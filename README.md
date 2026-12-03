@@ -18,6 +18,8 @@ Planty takes a top-down photo every 30 minutes, measures the visible leaf area a
 - Ignores neighbouring plants (only the largest green area is measured), optional measuring area
 - Re-measure all stored photos after changing settings
 - Measurements as CSV (download link on the page) and a permanent log file
+- **New grow** button: finishes the current grow and starts a new measurement series. Nothing is deleted, the old grow is kept in its own folders
+- Light, dark or automatic theme (follows the system setting), chosen in the page header
 - No cloud, no account, everything stays on your computer
 
 ## Hardware requirements
@@ -76,6 +78,16 @@ Without the installer: `python3 planty.py`, then open http://localhost:8090.
    - Another plant in the picture → set a *Messbereich* (measuring area), shown as a yellow frame
 3. Let it run. The growth figure becomes meaningful from the second day on.
 
+### Starting a new grow
+
+Under **Einstellungen → Neuer Grow** you can give the finished grow a name and press **Grow abschließen und neu starten**. Planty then
+
+- moves the measurements and working photos to `daten/grows/<name>/`,
+- moves the daily photos in your daily photo folder into a subfolder `<name>/`,
+- starts a new measurement series right away with a fresh photo.
+
+Nothing is deleted. Earlier grows are listed on the settings page with a CSV download.
+
 ### Settings
 
 All settings are in the web page and are stored in `config.json` (created on first start, not part of the repository).
@@ -101,6 +113,7 @@ All settings are in the web page and are stored in `config.json` (created on fir
 |---|---|
 | `daten/messungen.csv` | One line per photo: time, file, leaf area in %, brightness, measured yes/no |
 | `daten/fotos/` | Working photos (800×600) used for measuring and re-measuring |
+| `daten/grows/<name>/` | Finished grows: their `messungen.csv` and `fotos/` |
 | `daten/planty.log` | Permanent log: every photo with leaf area, skipped dark photos, errors, settings changes |
 | your daily photo folder | `YYYY-MM-DD.jpg`, one full-resolution photo per day |
 

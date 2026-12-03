@@ -16,6 +16,8 @@ Planty macht alle 30 Minuten ein Foto von oben, misst die sichtbare Blattfläche
 - Ignoriert Nachbarpflanzen (gemessen wird nur die größte grüne Fläche), Messbereich einstellbar
 - Alle gespeicherten Fotos nach geänderten Einstellungen neu messen
 - Messwerte als CSV (Download-Link auf der Seite) und ein dauerhaftes Protokoll
+- Knopf **Neuer Grow**: schließt den laufenden Grow ab und beginnt eine neue Messreihe. Es wird nichts gelöscht, der alte Grow bleibt in eigenen Ordnern erhalten
+- Helles, dunkles oder automatisches Design (richtet sich nach der Systemeinstellung), wählbar oben rechts
 - Keine Cloud, kein Konto, alles bleibt auf deinem Rechner
 
 ## Hardware-Voraussetzungen
@@ -74,6 +76,16 @@ Ohne Installer: `python3 planty.py`, dann http://localhost:8090 öffnen.
    - Eine andere Pflanze im Bild → *Messbereich* setzen (wird als gelber Rahmen angezeigt)
 3. Laufen lassen. Ab dem zweiten Tag gibt es eine Wachstumszahl.
 
+### Neuen Grow beginnen
+
+Unter **Einstellungen → Neuer Grow** kannst du dem fertigen Grow einen Namen geben und **Grow abschließen und neu starten** drücken. Planty
+
+- verschiebt die Messwerte und Arbeitsfotos nach `daten/grows/<Name>/`,
+- verschiebt die Tagesfotos in deinem Tagesfoto-Ordner in einen Unterordner `<Name>/`,
+- beginnt sofort eine neue Messreihe mit einem frischen Foto.
+
+Gelöscht wird nichts. Frühere Grows stehen auf der Einstellungsseite, jeweils mit CSV-Download.
+
 ### Einstellungen
 
 Alle Einstellungen gibt es auf der Webseite. Sie werden in `config.json` gespeichert (entsteht beim ersten Start, gehört nicht zum Repository).
@@ -99,6 +111,7 @@ Alle Einstellungen gibt es auf der Webseite. Sie werden in `config.json` gespeic
 |---|---|
 | `daten/messungen.csv` | Eine Zeile pro Foto: Zeit, Datei, Blattfläche in %, Helligkeit, gemessen ja/nein |
 | `daten/fotos/` | Arbeitsfotos (800×600) zum Messen und Neu-Messen |
+| `daten/grows/<Name>/` | Abgeschlossene Grows: deren `messungen.csv` und `fotos/` |
 | `daten/planty.log` | Dauerhaftes Protokoll: jedes Foto mit Blattfläche, übersprungene dunkle Fotos, Fehler, geänderte Einstellungen |
 | dein Ordner für die Tagesfotos | `JJJJ-MM-TT.jpg`, ein Foto pro Tag in voller Auflösung |
 

@@ -33,6 +33,7 @@ DATEN = BASIS / "daten"
 FOTOS = DATEN / "fotos"            # Arbeitsfotos (800x600) für Messung/Neuberechnung
 MESS_CSV = DATEN / "messungen.csv"
 STATUS = DATEN / "status.json"
+GROWS = DATEN / "grows"            # abgeschlossene Grows (nach „Neuer Grow“)
 
 STANDARD = {
     "kamera_url": "http://esp32cam.local",
@@ -301,11 +302,12 @@ def eine_runde():
     bild = Image.open(io.BytesIO(daten)).convert("RGB")
     _, helligkeit, flaeche = maske_berechnen(bild, cfg)
     gemessen = helligkeit >= cfg["min_helligkeit"]
-    ordner = FOTOS / zeit.strftime("%Y-%m-%d")
-    ordner.mkdir(parents=True, exist_ok=True)
-    datei = ordner / zeit.strftime("%H%M%S.jpg")
-    bild.resize(ANALYSE_GROESSE, Image.LANCZOS).save(datei, "JPEG", quality=88)
+    klein = bild.resize(ANALYSE_GROESSE, Image.LANCZOS)
     with sperre:
+        ordner = FOTOS / zeit.strftime("%Y-%m-%d")
+        ordner.mkdir(parents=True, exist_ok=True)
+        datei = ordner / zeit.strftime("%H%M%S.jpg")
+        klein.save(datei, "JPEG", quality=88)
         neu = not MESS_CSV.exists()
         with MESS_CSV.open("a", newline="") as f:
             wr = csv.DictWriter(f, FELDER)
@@ -350,6 +352,58 @@ def neu_berechnen():
     melde(f"Neu berechnet: {len(zeilen)} Messungen")
 
 
+def ordnername(text):
+    text = "".join(c for c in text if c not in '/\\:*?"<>|').strip(" .")
+    return text[:80]
+
+
+def neuer_grow(name=""):
+    """Sichert den laufenden Grow komplett (Messungen, Arbeitsfotos, Tagesfotos)
+    in eigene Ordner und beginnt eine neue Messreihe. Es wird nichts gelöscht."""
+    cfg = lade_config()
+    with sperre:
+        messungen = lese_messungen()
+        if not messungen:
+            raise ValueError("Es gibt noch keine Messungen – nichts zu sichern.")
+        von, bis = messungen[0]["zeit"][:10], messungen[-1]["zeit"][:10]
+        name = ordnername(name) or f"Grow {von} bis {bis}"
+        ziel, n = GROWS / name, 2
+        while ziel.exists():
+            ziel, n = GROWS / f"{name} ({n})", n + 1
+        name = ziel.name
+        ziel.mkdir(parents=True)
+        for quelle in (MESS_CSV, FOTOS, STATUS):
+            if quelle.exists():
+                shutil.move(str(quelle), str(ziel / quelle.name))
+        FOTOS.mkdir(parents=True, exist_ok=True)
+        # Tagesfotos im Archivordner in einen Unterordner verschieben
+        archiv = Path(os.path.expanduser(cfg["archiv_ordner"]))
+        tagesfotos = sorted(archiv.glob("[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].jpg")) \
+            if archiv.is_dir() else []
+        if tagesfotos:
+            unter = archiv / name
+            unter.mkdir(exist_ok=True)
+            for f in tagesfotos:
+                shutil.move(str(f), str(unter / f.name))
+    melde(f"Neuer Grow gestartet – bisheriger Grow ({len(messungen)} Messungen, "
+          f"{len(tagesfotos)} Tagesfotos) gesichert als „{name}“")
+    return name
+
+
+def fruehere_grows():
+    if not GROWS.is_dir():
+        return []
+    erg = []
+    for d in sorted(GROWS.iterdir()):
+        csvd = d / "messungen.csv"
+        if d.is_dir() and csvd.exists():
+            with csvd.open(newline="") as f:
+                zeilen = list(csv.DictReader(f))
+            erg.append({"name": d.name, "messungen": len(zeilen),
+                        "tage": len({z["zeit"][:10] for z in zeilen})})
+    return erg
+
+
 def aufnahme_schleife():
     while True:
         try:
@@ -365,23 +419,52 @@ def aufnahme_schleife():
 
 
 # ---------------------------------------------------------------- Weboberfläche
-CSS = """
-body{font-family:system-ui,sans-serif;margin:0;background:#f4f6f2;color:#1d2a1d}
-header{background:#2f5d34;color:#fff;padding:14px 24px;display:flex;align-items:baseline;gap:20px}
-header h1{margin:0;font-size:22px} header a{color:#cfe8cf}
-main{max-width:1150px;margin:auto;padding:20px;display:grid;gap:20px}
-.karte{background:#fff;border-radius:10px;padding:18px;box-shadow:0 1px 3px #0002}
-.reihe{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px}
-.zahl{font-size:34px;font-weight:700} .klein{color:#667;font-size:13px}
-.plus{color:#23802f} .minus{color:#b3261e}
-table{border-collapse:collapse;width:100%} td,th{padding:6px 10px;border-bottom:1px solid #e3e7e0;text-align:right}
-td:first-child,th:first-child{text-align:left}
-img.foto{width:100%;border-radius:8px}
-.zwei{display:grid;grid-template-columns:1fr 1fr;gap:20px} @media(max-width:800px){.zwei{grid-template-columns:1fr}}
-button,input[type=submit]{background:#2f5d34;color:#fff;border:0;border-radius:6px;padding:8px 14px;cursor:pointer}
-label{display:block;margin:8px 0 2px;font-size:14px} input[type=text],input[type=number]{width:100%;padding:6px;box-sizing:border-box}
-pre{font-size:12px;max-height:220px;overflow:auto;background:#f4f6f2;padding:8px}
+HELL = ("--bg:#f4f6f2;--karte:#fff;--text:#1d2a1d;--leise:#667;--linie:#e3e7e0;--kopf:#2f5d34;"
+        "--kopf-link:#cfe8cf;--akzent:#2f5d34;--punkt:#9cc79f;--plus:#23802f;--minus:#b3261e;"
+        "--balken:#3f8f47;--balken-neg:#c0504d;--achse:#999;--feld:#fff;--schatten:#0002;--gefahr:#b3261e")
+DUNKEL = ("--bg:#111611;--karte:#1b221b;--text:#e2ece2;--leise:#9aa89a;--linie:#2c372c;--kopf:#1d3a21;"
+          "--kopf-link:#a9d8ad;--akzent:#4f9a57;--punkt:#62a069;--plus:#72d27d;--minus:#ff8a80;"
+          "--balken:#58b062;--balken-neg:#e07470;--achse:#5c6b5c;--feld:#232c23;--schatten:#0008;--gefahr:#d9534f")
+CSS = f"""
+:root{{{HELL};color-scheme:light}}
+html[data-thema=dunkel]{{{DUNKEL};color-scheme:dark}}
+@media(prefers-color-scheme:dark){{html[data-thema=auto]{{{DUNKEL};color-scheme:dark}}}}
+body{{font-family:system-ui,sans-serif;margin:0;background:var(--bg);color:var(--text)}}
+header{{background:var(--kopf);color:#fff;padding:14px 24px;display:flex;align-items:baseline;gap:20px;flex-wrap:wrap}}
+header h1{{margin:0;font-size:22px}} header a{{color:var(--kopf-link)}}
+header select{{margin-left:auto;background:transparent;color:#fff;border:1px solid var(--kopf-link);border-radius:6px;padding:4px 6px}}
+header select option{{color:#000}}
+main{{max-width:1150px;margin:auto;padding:20px;display:grid;gap:20px}}
+.karte{{background:var(--karte);border-radius:10px;padding:18px;box-shadow:0 1px 3px var(--schatten)}}
+.reihe{{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px}}
+.zahl{{font-size:34px;font-weight:700}} .klein{{color:var(--leise);font-size:13px}}
+.plus{{color:var(--plus)}} .minus{{color:var(--minus)}}
+a{{color:var(--plus)}}
+table{{border-collapse:collapse;width:100%}} td,th{{padding:6px 10px;border-bottom:1px solid var(--linie);text-align:right}}
+td:first-child,th:first-child{{text-align:left}}
+img.foto{{width:100%;border-radius:8px}}
+.zwei{{display:grid;grid-template-columns:1fr 1fr;gap:20px}} @media(max-width:800px){{.zwei{{grid-template-columns:1fr}}}}
+button,input[type=submit]{{background:var(--akzent);color:#fff;border:0;border-radius:6px;padding:8px 14px;cursor:pointer}}
+button.gefahr{{background:var(--gefahr)}}
+label{{display:block;margin:8px 0 2px;font-size:14px}}
+input[type=text],input[type=number]{{width:100%;padding:6px;box-sizing:border-box;background:var(--feld);color:var(--text);border:1px solid var(--linie);border-radius:4px}}
+pre{{font-size:12px;max-height:220px;overflow:auto;background:var(--bg);padding:8px}}
+svg .leise{{fill:var(--leise)}} svg .text{{fill:var(--text)}}
 """
+
+
+def seite(titel, inhalt, nachladen=False):
+    """Gemeinsamer Rahmen aller Seiten inkl. Hell/Dunkel-Auswahl (im Browser gespeichert)."""
+    neu = "<script>setTimeout(()=>location.reload(),300000)</script>" if nachladen else ""
+    return f"""<!DOCTYPE html><html lang="de" data-thema="auto"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script>document.documentElement.dataset.thema=localStorage.getItem("planty-thema")||"auto"</script>
+<title>{titel}</title><style>{CSS}</style></head><body>
+<header><h1>🌱 Planty healthcare</h1><a href="/">Übersicht</a><a href="/einstellungen">Einstellungen</a>
+<select id="thema" title="Darstellung" onchange="localStorage.setItem('planty-thema',this.value);document.documentElement.dataset.thema=this.value">
+<option value="auto">◐ Automatisch</option><option value="hell">☀ Hell</option><option value="dunkel">☾ Dunkel</option></select></header>
+<script>document.getElementById("thema").value=document.documentElement.dataset.thema</script>
+<main>{inhalt}</main>{neu}</body></html>"""
 
 
 def svg_diagramme(tage, messungen):
@@ -405,20 +488,20 @@ def svg_diagramme(tage, messungen):
     teile = [f'<svg viewBox="0 0 {W} {H}" width="100%" style="font-size:11px">']
     for k in range(5):
         v = ymax * k / 4
-        teile.append(f'<line x1="{L}" x2="{W-R}" y1="{Y(v):.1f}" y2="{Y(v):.1f}" stroke="#e3e7e0"/>'
-                     f'<text x="{L-6}" y="{Y(v)+4:.1f}" text-anchor="end" fill="#667">{v:.1f}%</text>')
+        teile.append(f'<line x1="{L}" x2="{W-R}" y1="{Y(v):.1f}" y2="{Y(v):.1f}" style="stroke:var(--linie)"/>'
+                     f'<text x="{L-6}" y="{Y(v)+4:.1f}" text-anchor="end" class="leise">{v:.1f}%</text>')
     for p in punkte:
-        teile.append(f'<circle cx="{X(p[0]):.1f}" cy="{Y(p[1]):.1f}" r="2" fill="#9cc79f"/>')
+        teile.append(f'<circle cx="{X(p[0]):.1f}" cy="{Y(p[1]):.1f}" r="2" style="fill:var(--punkt)"/>')
     med = [(datetime.fromisoformat(t["tag"] + "T12:00:00"), t["flaeche"]) for t in tage]
     if len(med) > 1:
-        teile.append('<polyline fill="none" stroke="#2f5d34" stroke-width="2.5" points="' +
+        teile.append('<polyline fill="none" style="stroke:var(--akzent)" stroke-width="2.5" points="' +
                      " ".join(f"{X(t):.1f},{Y(v):.1f}" for t, v in med) + '"/>')
     schritt = max(1, len(tage) // 12)
     for t in tage[::schritt]:
         x = X(datetime.fromisoformat(t["tag"] + "T12:00:00"))
         if L <= x <= W - R:
-            teile.append(f'<text x="{x:.1f}" y="{H-8}" text-anchor="middle" fill="#667">{t["tag"][5:]}</text>')
-    teile.append(f'<text x="{L}" y="{O-3}" fill="#667">Blattfläche (Anteil am Bild) – Punkte: Einzelfotos, Linie: Tagesmedian</text></svg>')
+            teile.append(f'<text x="{x:.1f}" y="{H-8}" text-anchor="middle" class="leise">{t["tag"][5:]}</text>')
+    teile.append(f'<text x="{L}" y="{O-3}" class="leise">Blattfläche (Anteil am Bild) – Punkte: Einzelfotos, Linie: Tagesmedian</text></svg>')
 
     # Wachstum pro Tag als Balken
     wt = [t for t in tage if t["wachstum"] is not None]
@@ -429,23 +512,23 @@ def svg_diagramme(tage, messungen):
         null = O + oben / bereich * ph
         bw = pw / len(wt)
         teile.append(f'<svg viewBox="0 0 {W} {H}" width="100%" style="font-size:11px">')
-        teile.append(f'<line x1="{L}" x2="{W-R}" y1="{null:.1f}" y2="{null:.1f}" stroke="#999"/>')
+        teile.append(f'<line x1="{L}" x2="{W-R}" y1="{null:.1f}" y2="{null:.1f}" style="stroke:var(--achse)"/>')
         for v in (oben, unten):
             if v:
                 y = null - v / bereich * ph
-                teile.append(f'<text x="{L-6}" y="{y+4:.1f}" text-anchor="end" fill="#667">{v:+.0f}%</text>')
+                teile.append(f'<text x="{L-6}" y="{y+4:.1f}" text-anchor="end" class="leise">{v:+.0f}%</text>')
         for i, t in enumerate(wt):
             h_ = t["wachstum"] / bereich * ph
             x = L + i * bw + bw * 0.15
-            farbe = "#3f8f47" if h_ >= 0 else "#c0504d"
+            farbe = "var(--balken)" if h_ >= 0 else "var(--balken-neg)"
             teile.append(f'<rect x="{x:.1f}" y="{min(null, null-h_):.1f}" width="{bw*0.7:.1f}" '
-                         f'height="{abs(h_):.1f}" fill="{farbe}"><title>{t["tag"]}: {t["wachstum"]:+.1f} %</title></rect>')
+                         f'height="{abs(h_):.1f}" style="fill:{farbe}"><title>{t["tag"]}: {t["wachstum"]:+.1f} %</title></rect>')
             if len(wt) <= 31:
                 teile.append(f'<text x="{x+bw*0.35:.1f}" y="{(null-h_-4) if h_>=0 else (null-h_+12):.1f}" '
-                             f'text-anchor="middle">{t["wachstum"]:+.0f}</text>')
+                             f'text-anchor="middle" class="text">{t["wachstum"]:+.0f}</text>')
             if i % max(1, len(wt) // 12) == 0:
-                teile.append(f'<text x="{x+bw*0.35:.1f}" y="{H-8}" text-anchor="middle" fill="#667">{t["tag"][5:]}</text>')
-        teile.append(f'<text x="{L}" y="{O-3}" fill="#667">Wachstum pro Tag in % (Tagesmedian gegenüber Vortag)</text></svg>')
+                teile.append(f'<text x="{x+bw*0.35:.1f}" y="{H-8}" text-anchor="middle" class="leise">{t["tag"][5:]}</text>')
+        teile.append(f'<text x="{L}" y="{O-3}" class="leise">Wachstum pro Tag in % (Tagesmedian gegenüber Vortag)</text></svg>')
     return "".join(teile)
 
 
@@ -488,11 +571,7 @@ def seite_start():
                 f' – Helligkeit {letzte["helligkeit"]}</div><img class="foto" src="/foto?f={q}"></div>'
                 f'<div><div class="klein">Erkannte Pflanze (magenta) – so wird gemessen</div>'
                 f'<img class="foto" src="/overlay?f={q}"></div></div>')
-    return f"""<!DOCTYPE html><html lang="de"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Planty healthcare</title><style>{CSS}</style></head><body>
-<header><h1>🌱 Planty healthcare</h1><a href="/">Übersicht</a><a href="/einstellungen">Einstellungen</a></header>
-<main>
+    return seite("Planty healthcare", f"""
 <div class="karte reihe">{k_html}</div>
 <div class="karte">{svg_diagramme(tage, messungen)}</div>
 <div class="karte">{foto}
@@ -503,7 +582,7 @@ def seite_start():
 <div class="karte"><h3 style="margin-top:0">Protokoll</h3>
 <p class="klein">Vollständig in <code>daten/planty.log</code> – alle Messwerte als Tabelle:
 <a href="/daten.csv" download="planty-messungen.csv">messungen.csv herunterladen</a></p><pre>{html.escape(chr(10).join(reversed(log)))}</pre></div>
-</main><script>setTimeout(()=>location.reload(),300000)</script></body></html>"""
+""", nachladen=True)
 
 
 def seite_einstellungen(meldung=""):
@@ -514,11 +593,11 @@ def seite_einstellungen(meldung=""):
         return (f'<label>{titel}</label><input type="{typ}" name="{name}" '
                 f'value="{e(str(wert))}" {extra}>')
     roi = ",".join(f"{v:g}" for v in c["roi"])
-    return f"""<!DOCTYPE html><html lang="de"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Planty healthcare – Einstellungen</title><style>{CSS}</style></head><body>
-<header><h1>🌱 Planty healthcare</h1><a href="/">Übersicht</a><a href="/einstellungen">Einstellungen</a></header>
-<main><div class="karte"><p><b>{e(meldung)}</b></p>
+    grows = "".join(
+        f'<tr><td>{e(g["name"])}</td><td>{g["tage"]}</td><td>{g["messungen"]}</td>'
+        f'<td><a href="/grow.csv?name={urllib.parse.quote(g["name"])}" download="{e(g["name"])}.csv">CSV</a></td></tr>'
+        for g in fruehere_grows())
+    return seite("Planty healthcare – Einstellungen", f"""<div class="karte"><p><b>{e(meldung)}</b></p>
 <form method="post" action="/einstellungen">
 {feld("archiv_ordner", "Ordner für die Tagesfotos (ein Foto pro Tag)", c["archiv_ordner"])}
 {feld("archiv_uhrzeit", "Uhrzeit des Tagesfotos (das nächstliegende Foto wird behalten)", c["archiv_uhrzeit"])}
@@ -532,7 +611,18 @@ def seite_einstellungen(meldung=""):
 <p><input type="submit" value="Speichern"></p></form>
 <form method="post" action="/neuberechnen"><button>Alle Fotos mit diesen Einstellungen neu messen</button></form>
 <p class="klein">Nach Änderungen an Messbereich oder Schwelle neu messen, sonst passen alte und neue Werte nicht zusammen.
-Das Ergebnis siehst du im Overlay auf der Übersicht.</p></div></main></body></html>"""
+Das Ergebnis siehst du im Overlay auf der Übersicht.</p></div>
+<div class="karte"><h3 style="margin-top:0">Neuer Grow</h3>
+<p>Beginnt eine neue Messreihe, z. B. für eine neue Pflanze. <b>Es wird nichts gelöscht:</b>
+alle Messwerte und Fotos des bisherigen Grows werden in <code>daten/grows/&lt;Name&gt;</code> gesichert,
+die Tagesfotos kommen in einen Unterordner <code>&lt;Name&gt;</code> im Tagesfoto-Ordner.</p>
+<form method="post" action="/neuergrow" onsubmit="return confirm('Bisherigen Grow sichern und neue Messreihe beginnen?')">
+<label>Name für den bisherigen Grow (leer = „Grow Startdatum bis Enddatum“)</label>
+<input type="text" name="name" placeholder="z. B. Sämling Nr. 1">
+<p><button class="gefahr">Grow abschließen und neu starten</button></p></form>
+{"<h4>Frühere Grows</h4><table><tr><th>Name</th><th>Tage</th><th>Messungen</th><th></th></tr>" + grows + "</table>" if grows else ""}
+</div>
+""")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -574,6 +664,12 @@ class Handler(BaseHTTPRequestHandler):
                     return self.senden("nicht gefunden", "text/plain", 404)
                 daten = pfad.read_bytes() if u.path == "/foto" else overlay(pfad, lade_config())
                 self.senden(daten, "image/jpeg")
+            elif u.path == "/grow.csv":
+                name = urllib.parse.parse_qs(u.query).get("name", [""])[0]
+                pfad = (GROWS / name / "messungen.csv").resolve()
+                if GROWS.resolve() not in pfad.parents or not pfad.is_file():
+                    return self.senden("nicht gefunden", "text/plain", 404)
+                self.senden(pfad.read_bytes(), "text/csv; charset=utf-8")
             elif u.path == "/daten.csv":
                 self.senden(MESS_CSV.read_bytes() if MESS_CSV.exists() else b"",
                             "text/csv; charset=utf-8")
@@ -590,6 +686,13 @@ class Handler(BaseHTTPRequestHandler):
             jetzt_foto.set()
             time.sleep(6)
             return self.weiter("/")
+        if self.path == "/neuergrow":
+            try:
+                name = neuer_grow(wert("name"))
+                jetzt_foto.set()   # neue Messreihe gleich mit einem Foto beginnen
+                return self.senden(seite_einstellungen(f"Gesichert als „{name}“ – neue Messreihe läuft."))
+            except Exception as e:
+                return self.senden(seite_einstellungen(f"Nicht ausgeführt: {e}"))
         if self.path == "/neuberechnen":
             neu_berechnen()
             return self.weiter("/")

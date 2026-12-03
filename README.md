@@ -80,13 +80,19 @@ Without the installer: `python3 planty.py`, then open http://localhost:8090.
 
 ### Starting a new grow
 
-Under **Einstellungen → Neuer Grow** you can give the finished grow a name and press **Grow abschließen und neu starten**. The date range is added to the name automatically, e.g. `Seedling 1 – 2026-12-03 bis 2027-02-15` (without a name: `Grow – …`). Planty then
+Under **Einstellungen → Neuer Grow** you can give the finished grow a name and press **Grow abschließen und neu starten**. The date range is added to the name automatically, e.g. `Seedling 1 – 2026-12-03 bis 2027-02-15` (without a name: `Grow – …`). You can choose the date format there: `2026-12-03` (sorts correctly in file managers) or `03.12.2026`. Planty then
 
 - moves the measurements and working photos to `daten/grows/<name>/`,
 - moves the daily photos in your daily photo folder into a subfolder `<name>/`,
 - starts a new measurement series right away with a fresh photo.
 
 Nothing is deleted. Earlier grows are listed on the settings page with a CSV download.
+
+### Finished a grow by accident?
+
+Press **Fortsetzen** (resume) next to the grow in the list. Planty moves its measurements, working photos and daily photos back and keeps measuring. Measurements taken since the grow was finished are added. If two daily photos exist for the same day, the one closer to the daily photo time is kept and the other one stays in the grow's subfolder as `YYYY-MM-DD (ersetzt).jpg`.
+
+If a different plant is being measured right now, finish that grow first, then resume the old one.
 
 ### Settings
 
@@ -106,6 +112,7 @@ All settings are in the web page and are stored in `config.json` (created on fir
 | `arbeitsfotos_tage` | `0` | Delete working photos after this many days (0 = keep) |
 | `web_adresse` | `127.0.0.1` | `0.0.0.0` makes the page reachable from other devices in your network (there is **no password**) |
 | `web_port` | `8090` | Port of the web page |
+| `datumsformat` | `iso` | Date format in the folder name of a finished grow: `iso` = 2026-12-03, `de` = 03.12.2026 |
 
 ### Files
 

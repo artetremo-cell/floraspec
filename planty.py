@@ -48,6 +48,7 @@ STANDARD = {
     "arbeitsfotos_tage": 0,         # 0 = Arbeitsfotos nie löschen
     "web_adresse": "127.0.0.1",     # "0.0.0.0" = auch vom Handy im WLAN erreichbar
     "web_port": 8090,
+    "datumsformat": "iso",          # Ordnername beim Abschluss: "iso" = 2026-12-03, "de" = 03.12.2026
 }
 
 FELDER = ["zeit", "datei", "flaeche_prozent", "helligkeit", "gemessen"]
@@ -357,16 +358,30 @@ def ordnername(text):
     return text[:80]
 
 
-def neuer_grow(name=""):
+DATUMSFORMATE = {"iso": "2026-12-03", "de": "03.12.2026"}
+
+
+def datum_text(iso, fmt):
+    if fmt == "de":
+        j, m, t = iso.split("-")
+        return f"{t}.{m}.{j}"
+    return iso
+
+
+def neuer_grow(name="", datumsformat=None):
     """Sichert den laufenden Grow komplett (Messungen, Arbeitsfotos, Tagesfotos)
     in eigene Ordner und beginnt eine neue Messreihe. Es wird nichts gelöscht."""
     cfg = lade_config()
+    if datumsformat in DATUMSFORMATE and datumsformat != cfg["datumsformat"]:
+        cfg["datumsformat"] = datumsformat
+        speichere_config(cfg)
+    fmt = cfg["datumsformat"]
     with sperre:
         messungen = lese_messungen()
         if not messungen:
             raise ValueError("Es gibt noch keine Messungen – nichts zu sichern.")
         von, bis = messungen[0]["zeit"][:10], messungen[-1]["zeit"][:10]
-        zeitraum = f"{von} bis {bis}"   # nur Datum, ohne Uhrzeit
+        zeitraum = f"{datum_text(von, fmt)} bis {datum_text(bis, fmt)}"   # nur Datum
         name = f"{ordnername(name) or 'Grow'} – {zeitraum}"
         ziel, n = GROWS / name, 2
         while ziel.exists():
@@ -389,6 +404,67 @@ def neuer_grow(name=""):
     melde(f"Neuer Grow gestartet – bisheriger Grow ({len(messungen)} Messungen, "
           f"{len(tagesfotos)} Tagesfotos) gesichert als „{name}“")
     return name
+
+
+def grow_fortsetzen(name):
+    """Holt einen abgeschlossenen Grow zurück und lässt ihn weiterlaufen.
+    Messungen, die seit dem Abschluss dazugekommen sind, werden angehängt."""
+    cfg = lade_config()
+    quelle = (GROWS / name).resolve()
+    if GROWS.resolve() != quelle.parent or not (quelle / "messungen.csv").is_file():
+        raise ValueError("Diesen Grow gibt es nicht.")
+    with sperre:
+        # 1. Messungen zusammenführen (nach Zeit sortiert, doppelte Zeiten nur einmal)
+        with (quelle / "messungen.csv").open(newline="") as f:
+            alt = list(csv.DictReader(f))
+        neu = lese_messungen()
+        zeilen = {z["zeit"]: z for z in alt}
+        zeilen.update({z["zeit"]: z for z in neu})
+        schreibe_messungen([zeilen[k] for k in sorted(zeilen)])
+        # 2. Arbeitsfotos zurückholen
+        if (quelle / "fotos").is_dir():
+            for f in sorted((quelle / "fotos").rglob("*.jpg")):
+                ziel = FOTOS / f.relative_to(quelle / "fotos")
+                ziel.parent.mkdir(parents=True, exist_ok=True)
+                if not ziel.exists():
+                    shutil.move(str(f), str(ziel))
+        # 3. Tagesfotos zurückholen; gibt es den Tag schon, gewinnt das Foto näher an der Archiv-Uhrzeit
+        st_alt = {"archiv": {}}
+        if (quelle / "status.json").is_file():
+            st_alt = json.loads((quelle / "status.json").read_text())
+        st = lade_status()
+        archiv = Path(os.path.expanduser(cfg["archiv_ordner"]))
+        unter = archiv / name
+        zurueck = 0
+        if unter.is_dir():
+            for f in sorted(unter.glob("[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].jpg")):
+                tag = f.stem
+                ziel = archiv / f.name
+                a, b = st_alt["archiv"].get(tag), st["archiv"].get(tag)
+                if ziel.exists() and not (a is not None and (b is None or a < b)):
+                    continue    # aktuelles Tagesfoto ist besser – altes bleibt im Unterordner
+                if ziel.exists():
+                    ziel.replace(unter / f"{tag} (ersetzt).jpg")
+                shutil.move(str(f), str(ziel))
+                if a is not None:
+                    st["archiv"][tag] = a
+                zurueck += 1
+        for tag, a in st_alt["archiv"].items():
+            st["archiv"].setdefault(tag, a)
+        speichere_status(st)
+        # 4. Übertragenes aufräumen: nur Dateien, deren Inhalt jetzt im laufenden Grow steckt,
+        #    und leere Ordner. Alles andere bleibt liegen.
+        for datei in ("messungen.csv", "status.json"):
+            (quelle / datei).unlink(missing_ok=True)
+        for ordner in (quelle, unter):
+            if ordner.is_dir():
+                for d in sorted(ordner.rglob("*"), reverse=True):
+                    if d.is_dir() and not any(d.iterdir()):
+                        d.rmdir()
+                if not any(ordner.iterdir()):
+                    ordner.rmdir()
+    melde(f"Grow „{name}“ fortgesetzt: {len(alt)} alte + {len(neu)} neue Messungen, "
+          f"{zurueck} Tagesfotos zurückgeholt")
 
 
 def fruehere_grows():
@@ -594,10 +670,17 @@ def seite_einstellungen(meldung=""):
         return (f'<label>{titel}</label><input type="{typ}" name="{name}" '
                 f'value="{e(str(wert))}" {extra}>')
     roi = ",".join(f"{v:g}" for v in c["roi"])
+    anzahl_jetzt = len(lese_messungen())
     grows = "".join(
         f'<tr><td>{e(g["name"])}</td><td>{g["tage"]}</td><td>{g["messungen"]}</td>'
-        f'<td><a href="/grow.csv?name={urllib.parse.quote(g["name"])}" download="{e(g["name"])}.csv">CSV</a></td></tr>'
+        f'<td><a href="/grow.csv?name={urllib.parse.quote(g["name"])}" download="{e(g["name"])}.csv">CSV</a></td>'
+        f'<td><form method="post" action="/fortsetzen" style="margin:0" '
+        f'onsubmit="return confirm(\'Diesen Grow wieder aufnehmen und weiterlaufen lassen? '
+        f'Die {anzahl_jetzt} Messungen der aktuellen Messreihe werden angehängt.\')">'
+        f'<input type="hidden" name="name" value="{e(g["name"])}"><button>Fortsetzen</button></form></td></tr>'
         for g in fruehere_grows())
+    fmt_opt = "".join(f'<option value="{k}"{" selected" if c["datumsformat"] == k else ""}>{v}</option>'
+                      for k, v in DATUMSFORMATE.items())
     return seite("Planty healthcare – Einstellungen", f"""<div class="karte"><p><b>{e(meldung)}</b></p>
 <form method="post" action="/einstellungen">
 {feld("archiv_ordner", "Ordner für die Tagesfotos (ein Foto pro Tag)", c["archiv_ordner"])}
@@ -621,8 +704,13 @@ die Tagesfotos kommen in einen Unterordner <code>&lt;Name&gt;</code> im Tagesfot
 <label>Name für den bisherigen Grow – der Zeitraum wird automatisch angehängt,
 z. B. „Sämling Nr. 1 – 2026-12-03 bis 2027-02-15“ (leer = „Grow – …“)</label>
 <input type="text" name="name" placeholder="z. B. Sämling Nr. 1">
+<label>Datumsformat im Ordnernamen</label>
+<select name="datumsformat" style="padding:6px;background:var(--feld);color:var(--text);border:1px solid var(--linie);border-radius:4px">{fmt_opt}</select>
 <p><button class="gefahr">Grow abschließen und neu starten</button></p></form>
-{"<h4>Frühere Grows</h4><table><tr><th>Name</th><th>Tage</th><th>Messungen</th><th></th></tr>" + grows + "</table>" if grows else ""}
+{"<h4>Frühere Grows</h4><table><tr><th>Name</th><th>Tage</th><th>Messungen</th><th></th><th></th></tr>" + grows + "</table>" if grows else ""}
+{"""<p class="klein"><b>Aus Versehen abgeschlossen?</b> „Fortsetzen“ holt den Grow mit allen Messwerten und Fotos zurück
+und lässt ihn weiterlaufen. Was seit dem Abschluss gemessen wurde, wird angehängt. Läuft gerade eine andere Pflanze,
+diese vorher mit „Grow abschließen“ sichern.</p>""" if grows else ""}
 </div>
 """)
 
@@ -688,9 +776,15 @@ class Handler(BaseHTTPRequestHandler):
             jetzt_foto.set()
             time.sleep(6)
             return self.weiter("/")
+        if self.path == "/fortsetzen":
+            try:
+                grow_fortsetzen(wert("name"))
+                return self.senden(seite_einstellungen(f"„{wert('name')}“ läuft wieder weiter."))
+            except Exception as e:
+                return self.senden(seite_einstellungen(f"Nicht ausgeführt: {e}"))
         if self.path == "/neuergrow":
             try:
-                name = neuer_grow(wert("name"))
+                name = neuer_grow(wert("name"), wert("datumsformat"))
                 jetzt_foto.set()   # neue Messreihe gleich mit einem Foto beginnen
                 return self.senden(seite_einstellungen(f"Gesichert als „{name}“ – neue Messreihe läuft."))
             except Exception as e:

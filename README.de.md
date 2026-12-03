@@ -78,13 +78,19 @@ Ohne Installer: `python3 planty.py`, dann http://localhost:8090 öffnen.
 
 ### Neuen Grow beginnen
 
-Unter **Einstellungen → Neuer Grow** kannst du dem fertigen Grow einen Namen geben und **Grow abschließen und neu starten** drücken. Der Zeitraum wird automatisch angehängt, z. B. `Sämling Nr. 1 – 2026-12-03 bis 2027-02-15` (ohne Namen: `Grow – …`). Planty
+Unter **Einstellungen → Neuer Grow** kannst du dem fertigen Grow einen Namen geben und **Grow abschließen und neu starten** drücken. Der Zeitraum wird automatisch angehängt, z. B. `Sämling Nr. 1 – 2026-12-03 bis 2027-02-15` (ohne Namen: `Grow – …`). Das Datumsformat kannst du dort wählen: `2026-12-03` (sortiert sich im Dateimanager richtig) oder `03.12.2026`. Planty
 
 - verschiebt die Messwerte und Arbeitsfotos nach `daten/grows/<Name>/`,
 - verschiebt die Tagesfotos in deinem Tagesfoto-Ordner in einen Unterordner `<Name>/`,
 - beginnt sofort eine neue Messreihe mit einem frischen Foto.
 
 Gelöscht wird nichts. Frühere Grows stehen auf der Einstellungsseite, jeweils mit CSV-Download.
+
+### Aus Versehen abgeschlossen?
+
+In der Liste neben dem Grow auf **Fortsetzen** drücken. Planty holt Messwerte, Arbeitsfotos und Tagesfotos zurück und misst weiter. Was seit dem Abschluss gemessen wurde, wird angehängt. Gibt es für einen Tag zwei Tagesfotos, bleibt das näher an der Tagesfoto-Uhrzeit, das andere bleibt im Unterordner des Grows als `JJJJ-MM-TT (ersetzt).jpg` liegen.
+
+Läuft gerade eine andere Pflanze, diese vorher mit „Grow abschließen“ sichern und danach den alten Grow fortsetzen.
 
 ### Einstellungen
 
@@ -104,6 +110,7 @@ Alle Einstellungen gibt es auf der Webseite. Sie werden in `config.json` gespeic
 | `arbeitsfotos_tage` | `0` | Arbeitsfotos nach so vielen Tagen löschen (0 = behalten) |
 | `web_adresse` | `127.0.0.1` | `0.0.0.0` macht die Seite für andere Geräte im Netzwerk erreichbar (es gibt **kein Passwort**) |
 | `web_port` | `8090` | Port der Webseite |
+| `datumsformat` | `iso` | Datumsformat im Ordnernamen eines abgeschlossenen Grows: `iso` = 2026-12-03, `de` = 03.12.2026 |
 
 ### Dateien
 

@@ -15,6 +15,12 @@ Planty macht alle 30 Minuten ein Foto von oben, misst die sichtbare Blattfläche
 - Ein Tagesfoto (das nächste an einer Uhrzeit deiner Wahl, Standard 12:00) in voller Auflösung, gespeichert in deinem Ordner als `JJJJ-MM-TT.jpg`
 - Fotos bei ausgeschaltetem Licht werden erkannt und übersprungen
 - Warnung oben auf der Seite, wenn die Kamera länger nicht antwortet (Standard 60 Min.); Planty versucht es alle 5 Minuten weiter und macht von selbst weiter
+- **Warnungen** oben auf der Seite, im Protokoll und als Desktop-Benachrichtigung (jeweils abschaltbar):
+  - Blattfläche springt von Foto zu Foto um mehr als 25 % (Hand, Etikett oder Gelbtafel im Bild, Kamera verrutscht)
+  - Einmessen nach dem Umhängen unsicher (Fotos passen nicht zusammen oder ungewöhnlicher Maßstab)
+  - Mehr als 10 % der Pflanze sind gelb (Hinweis auf Mangel oder Stress; im Overlay orange markiert)
+  - Licht länger als 12 Stunden aus
+- **Schaltzeiten des Lichts** (optional): im Dunkeln keine Fotos, und 10 Minuten nach dem Einschalten eine Lichtkontrolle: Ist das Licht an, und ist es so hell und gleichmäßig verteilt wie am Vortag (z. B. eine von mehreren Lampen ausgefallen)?
 - Ignoriert Nachbarpflanzen (gemessen wird nur die größte grüne Fläche), Messbereich einstellbar
 - Alle gespeicherten Fotos nach geänderten Einstellungen neu messen
 - **Dieses Foto nicht werten**: z. B. wenn eine Hand im Bild ist oder die Kamera nicht auf die Pflanze zeigt. Foto und Rohwert bleiben erhalten, fließen aber nicht in Kurve und Wachstum ein (rückgängig machbar)
@@ -138,6 +144,10 @@ Alle Einstellungen gibt es auf der Webseite. Sie werden in `config.json` gespeic
 | `min_helligkeit` | `40` | Dunklere Fotos (0–255) gelten als „Licht aus“ und werden nicht gemessen |
 | `roi` | `[0, 0, 1, 1]` | Messbereich x1, y1, x2, y2 als Anteil des Bildes |
 | `nur_groesste_pflanze` | `true` | Nur die größte zusammenhängende grüne Fläche messen |
+| `licht_an`, `licht_aus` | leer | Schaltzeiten der Lampe (HH:MM). Dazwischen keine Fotos, 10 Min. nach „an“ Lichtkontrolle |
+| `licht_warnung_stunden` | `12` | Warnung, wenn das Licht länger aus ist (0 = keine) |
+| `gelb_warnung_prozent` | `10` | Warnung, wenn so viel % der Pflanze gelb sind (Median der letzten 3 Fotos; 0 = keine) |
+| `sprung_warnung_prozent` | `25` | Warnung, wenn die Blattfläche gegenüber den Fotos der letzten 3 Std. so stark springt (0 = keine) |
 | `gelb_ausblenden` | `true` | Gelbes (Gelbtafeln, Etiketten) nicht mitzählen: Grün muss Rot um 10 % übertreffen. Stark vergilbte Blätter zählen dann auch weniger |
 | `foto_aufloesung` | `15` | *framesize* der Kamera für die Fotos. 15 = UXGA 1600×1200 beim aktuellen esp32-camera-Treiber; ältere Treiber zählen anders (auf der Webseite der Kamera nachsehen). |
 | `arbeitsfotos_tage` | `0` | Arbeitsfotos nach so vielen Tagen löschen (0 = behalten) |
@@ -150,12 +160,13 @@ Alle Einstellungen gibt es auf der Webseite. Sie werden in `config.json` gespeic
 
 | Pfad | Inhalt |
 |---|---|
-| `daten/pflanzen/<id>/messungen.csv` | Eine Zeile pro Foto: Zeit, Datei, Blattfläche in %, Helligkeit, gemessen ja/nein |
+| `daten/pflanzen/<id>/messungen.csv` | Eine Zeile pro Foto: Zeit, Datei, Blattfläche in %, Helligkeit, gemessen ja/nein, Gelbanteil der Pflanze in % |
 | `daten/pflanzen/<id>/fotos/` | Arbeitsfotos (800×600) zum Messen und Neu-Messen |
 | `daten/pflanzen/<id>/erreichbar.json`, `kamera_laufzeit.json` | Erreichbarkeit der Kamera und zuletzt gesehene Laufzeit (für Warnung und Neustart-Erkennung) |
 | `daten/pflanzen/<id>/ausgeschlossen.json` | Fotos, die nicht gewertet werden |
 | `daten/pflanzen/<id>/kamera.json` | Zeitpunkte, an denen die Kamera umgehängt wurde (mit Notiz) |
 | `daten/pflanzen/<id>/grows/<Name>/` | Abgeschlossene Grows: deren `messungen.csv`, `fotos/` und `kamera.json` |
+| `daten/pflanzen/<id>/warnungen.json` | Alle Warnungen, offene und gesehene |
 | `daten/pflanzen/<id>/planty.log` | Dauerhaftes Protokoll: jedes Foto mit Blattfläche, übersprungene dunkle Fotos, Fehler, geänderte Einstellungen |
 | dein Ordner für die Tagesfotos | `JJJJ-MM-TT.jpg`, ein Foto pro Tag in voller Auflösung |
 

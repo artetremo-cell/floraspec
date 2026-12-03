@@ -17,6 +17,12 @@ Planty takes a top-down photo every 30 minutes, measures the visible leaf area a
 - One daily photo (closest to a time you choose, default 12:00) in full resolution, saved to your own folder as `YYYY-MM-DD.jpg`
 - Photos taken with the light off are detected and skipped
 - Warning at the top of the page if the camera does not answer for a while (default 60 min); Planty retries every 5 minutes and continues by itself
+- **Warnings** at the top of the page, in the log and as a desktop notification (each can be switched off):
+  - Leaf area jumps by more than 25 % from one photo to the next (hand, label or sticky trap in the picture, camera moved)
+  - Calibration after moving the camera looks wrong (photos don't match or unusual scale)
+  - More than 10 % of the plant is yellow (hint of deficiency or stress; marked orange in the overlay)
+  - Light off for more than 12 hours
+- **Light schedule** (optional): no photos while the light is off, and a light check 10 minutes after it switches on: is the light on, and is it as bright and evenly spread as the day before (e.g. one of several lamps failed)?
 - Ignores neighbouring plants (only the largest green area is measured), optional measuring area
 - Re-measure all stored photos after changing settings
 - **Dieses Foto nicht werten** (don't count this photo): e.g. if a hand is in the picture or the camera is not pointing at the plant. The photo and its raw value are kept, it is just left out of the curve and growth figures (and can be counted again)
@@ -140,6 +146,10 @@ All settings are in the web page and are stored in `config.json` (created on fir
 | `min_helligkeit` | `40` | Darker photos (0–255) count as "light off" and are not measured |
 | `roi` | `[0, 0, 1, 1]` | Measuring area x1, y1, x2, y2 as fractions of the image |
 | `nur_groesste_pflanze` | `true` | Only measure the largest connected green area |
+| `licht_an`, `licht_aus` | empty | Light switching times (HH:MM). No photos in between, light check 10 min after "on" |
+| `licht_warnung_stunden` | `12` | Warn if the light is off for longer (0 = never) |
+| `gelb_warnung_prozent` | `10` | Warn if this % of the plant is yellow (median of the last 3 photos; 0 = never) |
+| `sprung_warnung_prozent` | `25` | Warn if the leaf area jumps this much against the photos of the last 3 h (0 = never) |
 | `gelb_ausblenden` | `true` | Don't count yellow things (sticky traps, labels): green must exceed red by 10 %. Very yellowed leaves then count less, too |
 | `foto_aufloesung` | `15` | Camera *framesize* used for photos. 15 = UXGA 1600×1200 with the current esp32-camera driver; older drivers number differently (check the camera's web page). |
 | `arbeitsfotos_tage` | `0` | Delete working photos after this many days (0 = keep) |
@@ -152,12 +162,13 @@ All settings are in the web page and are stored in `config.json` (created on fir
 
 | Path | Content |
 |---|---|
-| `daten/pflanzen/<id>/messungen.csv` | One line per photo: time, file, leaf area in %, brightness, measured yes/no |
+| `daten/pflanzen/<id>/messungen.csv` | One line per photo: time, file, leaf area in %, brightness, measured yes/no, yellow share of the plant in % |
 | `daten/pflanzen/<id>/fotos/` | Working photos (800×600) used for measuring and re-measuring |
 | `daten/pflanzen/<id>/erreichbar.json`, `kamera_laufzeit.json` | Camera availability and last seen uptime (for the warning and restart detection) |
 | `daten/pflanzen/<id>/ausgeschlossen.json` | Photos that are not counted |
 | `daten/pflanzen/<id>/kamera.json` | Times the camera was moved (with notes) |
 | `daten/pflanzen/<id>/grows/<name>/` | Finished grows: their `messungen.csv`, `fotos/` and `kamera.json` |
+| `daten/pflanzen/<id>/warnungen.json` | All warnings, open and dismissed |
 | `daten/pflanzen/<id>/planty.log` | Permanent log: every photo with leaf area, skipped dark photos, errors, settings changes |
 | your daily photo folder | `YYYY-MM-DD.jpg`, one full-resolution photo per day |
 

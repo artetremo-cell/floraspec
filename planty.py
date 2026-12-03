@@ -20,6 +20,7 @@ import threading
 import time
 import contextvars
 import re
+import subprocess
 import urllib.parse
 import urllib.request
 from collections import deque
@@ -27,7 +28,7 @@ from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from PIL import Image, ImageFilter
+from PIL import Image, ImageChops, ImageFilter, ImageStat
 
 BASIS = Path(__file__).resolve().parent
 CONFIG = BASIS / "config.json"
@@ -52,14 +53,20 @@ STANDARD = {
     "arbeitsfotos_tage": 0,         # 0 = Arbeitsfotos nie löschen
     "kamera_warnung_minuten": 60,   # so lange ohne Foto → Warnung oben auf der Seite
     "datumsformat": "iso",          # Ordnername beim Abschluss: "iso" = 2026-12-03, "de" = 03.12.2026
+    "licht_an": "",                 # Schaltzeiten der Lampe "HH:MM" (leer = unbekannt). Dazwischen
+    "licht_aus": "",                #   keine Fotos, und LICHT_KONTROLLE Min. nach „an“ eine Lichtkontrolle
+    "licht_warnung_stunden": 12,    # Warnung, wenn das Licht länger aus ist (0 = aus)
+    "gelb_warnung_prozent": 10,     # Warnung, wenn so viel der Pflanze gelb ist (0 = aus)
+    "sprung_warnung_prozent": 25,   # Warnung, wenn die Blattfläche von Foto zu Foto so stark springt (0 = aus)
 }
+LICHT_KONTROLLE = 10                # Minuten nach dem Einschalten: erstes Foto des Tages
 # Einstellungen für das ganze Programm
 STANDARD_GLOBAL = {
     "web_adresse": "127.0.0.1",     # "0.0.0.0" = auch vom Handy im WLAN erreichbar
     "web_port": 8090,
 }
 
-FELDER = ["zeit", "datei", "flaeche_prozent", "helligkeit", "gemessen"]
+FELDER = ["zeit", "datei", "flaeche_prozent", "helligkeit", "gemessen", "gelb_prozent"]
 ANALYSE_GROESSE = (800, 600)
 
 
@@ -79,10 +86,13 @@ class Pflanze:
         self.pause = self.ordner / "pause.json"       # existiert, solange die Kamera umgehängt wird
         self.grows = self.ordner / "grows"            # abgeschlossene Grows
         self.logdatei = self.ordner / "planty.log"
+        self.warnungen = self.ordner / "warnungen.json"  # Warnungen (offen und gesehen)
+        self.warn_sperre = threading.Lock()
         self.basis = f"/p/{pid}"                      # Adresse in der Weboberfläche
         self.sperre = threading.Lock()
         self.foto_sperre = threading.Lock()           # nie zwei Aufnahmen gleichzeitig
         self.jetzt_foto = threading.Event()
+        self.nur_planen = False                       # geweckt, nur um den Aufnahmeplan neu zu berechnen
         self.log = deque(maxlen=200)
         self.ordner.mkdir(parents=True, exist_ok=True)
         self.fotos.mkdir(exist_ok=True)
@@ -316,11 +326,57 @@ def groesste_flaeche(maske):
     return Image.composite(maske, Image.new("L", maske.size, 0), behalten)
 
 
+def gelb_maske(bild):
+    """Gelbe Pixel: Rot und Grün etwa gleich, kaum Blau, nicht zu dunkel."""
+    w, h = bild.size
+    out = bytearray(w * h)
+    for i, (r, g, b) in enumerate(bild.getdata()):
+        s = r + g + b
+        if s > 150 and r * 0.7 < g <= r * 1.1 and b < 0.75 * min(r, g) and (r + g - 2 * b) > 0.25 * s:
+            out[i] = 255
+    return Image.frombytes("L", (w, h), bytes(out))
+
+
+def gelb_anteil(bild, pflanze):
+    """Anteil gelber Fläche an der Pflanze in % und die Maske dazu. Gezählt wird nur Gelb,
+    das an der Pflanze hängt (vergilbte Blätter) – eine Gelbtafel daneben zählt nicht."""
+    bild = bild.convert("RGB")
+    if bild.size != ANALYSE_GROESSE:
+        bild = bild.resize(ANALYSE_GROESSE, Image.BILINEAR)
+    gelb = gelb_maske(bild)
+    leer = Image.new("L", bild.size, 0)
+    if not pflanze.getbbox() or not gelb.getbbox():
+        return 0.0, leer
+    kw, kh = 200, 150
+    klein = lambda m: m.resize((kw, kh), Image.BOX).point(lambda v: 255 if v > 20 else 0)
+    kp, kg = klein(pflanze), klein(gelb)
+    p = bytearray(ImageChops.lighter(kp, kg).filter(ImageFilter.MaxFilter(3)).tobytes())
+    saat = kp.tobytes()
+    drin = bytearray(kw * kh)
+    stapel = [i for i in range(kw * kh) if saat[i] and p[i]]
+    for i in stapel:
+        drin[i] = 255
+    while stapel:
+        i = stapel.pop()
+        y, x = divmod(i, kw)
+        for j in (i - 1 if x else -1, i + 1 if x < kw - 1 else -1,
+                  i - kw if y else -1, i + kw if y < kh - 1 else -1):
+            if j >= 0 and p[j] and not drin[j]:
+                drin[j] = 255
+                stapel.append(j)
+    bereich = Image.frombytes("L", (kw, kh), bytes(drin)).resize(bild.size, Image.NEAREST)
+    gelb = ImageChops.multiply(gelb, bereich)
+    ng, npf = gelb.histogram()[255], pflanze.histogram()[255]
+    return (ng / (ng + npf) * 100 if ng + npf else 0.0), gelb
+
+
 def overlay(pfad, cfg):
     bild = Image.open(pfad).convert("RGB").resize(ANALYSE_GROESSE)
     maske, _, _ = maske_berechnen(bild, cfg)
+    _, gelb = gelb_anteil(bild, maske)
     farbig = bild.copy()
     farbig.paste((255, 0, 255), mask=maske)
+    farbig.paste((255, 140, 0), mask=gelb)
     erg = Image.blend(bild, farbig, 0.55)
     # Messbereich einzeichnen
     from PIL import ImageDraw
@@ -342,10 +398,19 @@ def lese_messungen():
         return list(csv.DictReader(f))
 
 
+def csv_spalten_pruefen():
+    """Ältere messungen.csv bekommen die neuen Spalten (leer) – einmalig, nichts geht verloren."""
+    if P().mess_csv.exists():
+        with P().mess_csv.open(newline="") as f:
+            kopf = next(csv.reader(f), [])
+        if kopf and kopf != FELDER:
+            schreibe_messungen(lese_messungen())
+
+
 def schreibe_messungen(zeilen):
     tmp = P().mess_csv.with_suffix(".tmp")
     with tmp.open("w", newline="") as f:
-        wr = csv.DictWriter(f, FELDER, extrasaction="ignore")
+        wr = csv.DictWriter(f, FELDER, extrasaction="ignore", restval="")
         wr.writeheader()
         wr.writerows(zeilen)
     tmp.replace(P().mess_csv)
@@ -369,6 +434,8 @@ def foto_werten(zeit, werten):
         (aus.discard if werten else aus.add)(zeit)
         speichere_ausschluss(aus)
     melde(f"Foto {zeit.replace('T', ' ')} " + ("wird wieder gewertet" if werten else "wird nicht gewertet"))
+    if not werten:
+        warnungen_erledigen(lambda w: w.get("foto_zeit") == zeit, "Foto wird nicht gewertet")
 
 
 def lade_positionen(pfad=None):
@@ -538,9 +605,11 @@ def eine_runde(anzahl=1):
 
 def auswerten(cfg, zeit, daten):
     bild = Image.open(io.BytesIO(daten)).convert("RGB")
-    _, helligkeit, flaeche = maske_berechnen(bild, cfg)
+    maske, helligkeit, flaeche = maske_berechnen(bild, cfg)
     gemessen = helligkeit >= cfg["min_helligkeit"]
+    gelb = gelb_anteil(bild, maske)[0] if gemessen else 0.0
     klein = bild.resize(ANALYSE_GROESSE, Image.LANCZOS)
+    csv_spalten_pruefen()
     with P().sperre:
         ordner = P().fotos / zeit.strftime("%Y-%m-%d")
         ordner.mkdir(parents=True, exist_ok=True)
@@ -553,14 +622,20 @@ def auswerten(cfg, zeit, daten):
                 wr.writeheader()
             wr.writerow({"zeit": zeit.isoformat(), "datei": str(datei.relative_to(P().fotos)),
                          "flaeche_prozent": f"{flaeche:.4f}",
-                         "helligkeit": f"{helligkeit:.1f}", "gemessen": int(gemessen)})
+                         "helligkeit": f"{helligkeit:.1f}", "gemessen": int(gemessen),
+                         "gelb_prozent": f"{gelb:.2f}" if gemessen else ""})
         if gemessen:
             archiv_pruefen(cfg, lade_status(), zeit, daten)
     if gemessen:
-        melde(f"Foto: Blattfläche {flaeche:.2f} % (Helligkeit {helligkeit:.0f})")
+        melde(f"Foto: Blattfläche {flaeche:.2f} % (Helligkeit {helligkeit:.0f})"
+              + (f", davon gelb {gelb:.1f} %" if gelb >= 1 else ""))
         einmessen_melden()
     else:
         melde(f"Foto zu dunkel (Helligkeit {helligkeit:.0f}) – nicht gemessen")
+    try:
+        pruefen(cfg)
+    except Exception as e:
+        melde(f"Fehler bei den Prüfungen: {e}")
 
 
 def einmessen_melden():
@@ -578,6 +653,218 @@ def einmessen_melden():
     else:
         melde(f"Kamera-Position {letzte['nr']} eingemessen: Pflanze im Bild vorher {letzte['vorher_roh']:.2f} %, "
               f"jetzt {letzte['nachher']:.2f} % → Maßstab ×{letzte['faktor']:.3f} gegenüber Position 1")
+        werte = [float(m["flaeche_prozent"]) for m in hell]
+        streuung = (max(werte) - min(werte)) / max(statistics.median(werte), 1e-9)
+        verhaeltnis = letzte["nachher"] / max(letzte["vorher_roh"], 1e-9)
+        if streuung > 0.10:
+            warnen("einmessen", "Einmessen unsicher – Fotos nach dem Umhängen passen nicht zusammen",
+                   f"Die {len(werte)} Fotos nach dem Umhängen zeigen {min(werte):.2f} bis {max(werte):.2f} % – "
+                   "hat die Kamera noch gewackelt oder war etwas im Bild? Overlay prüfen; notfalls nochmal umhängen.",
+                   hell[-1])
+        elif not 0.5 <= verhaeltnis <= 2.0:
+            warnen("einmessen", "Ungewöhnlicher Maßstab nach dem Umhängen",
+                   f"Vorher {letzte['vorher_roh']:.2f} %, nachher {letzte['nachher']:.2f} % der Bildfläche. "
+                   "Bitte im Overlay prüfen, ob wirklich die Pflanze erkannt wird (und nicht z. B. ein Etikett).",
+                   hell[-1])
+
+
+# ---------------------------------------------------------------- Warnungen
+def lade_warnungen():
+    if P().warnungen.exists():
+        return json.loads(P().warnungen.read_text())
+    return {"liste": [], "zustand": {}}
+
+
+def speichere_warnungen(w):
+    tmp = P().warnungen.with_suffix(".tmp")
+    tmp.write_text(json.dumps(w, indent=2, ensure_ascii=False) + "\n")
+    tmp.replace(P().warnungen)
+
+
+def offene_warnungen():
+    return [w for w in lade_warnungen()["liste"] if w.get("offen")]
+
+
+def warnen(art, titel, text, messung=None):
+    """Legt eine Warnung an (oben auf der Seite, im Protokoll, als Desktop-Benachrichtigung)."""
+    with P().warn_sperre:
+        w = lade_warnungen()
+        nr = max((x["id"] for x in w["liste"]), default=0) + 1
+        eintrag = {"id": nr, "zeit": datetime.now().replace(microsecond=0).isoformat(),
+                   "art": art, "titel": titel, "text": text, "offen": True}
+        if messung:
+            eintrag.update(foto=messung["datei"], foto_zeit=messung["zeit"])
+        w["liste"].append(eintrag)
+        speichere_warnungen(w)
+    melde(f"WARNUNG: {titel} – {text}")
+    try:
+        name = lade_config()["name"]
+        subprocess.run(["notify-send", "-a", "Planty healthcare", "-i", str(BASIS / "icon.svg"),
+                        f"Planty: {name} – {titel}", text], timeout=5, capture_output=True)
+    except Exception:
+        pass
+
+
+def warnungen_erledigen(passt, grund, nr=None):
+    """Schließt offene Warnungen, auf die passt(w) zutrifft (oder die mit Nummer nr)."""
+    with P().warn_sperre:
+        w = lade_warnungen()
+        erledigt = []
+        for x in w["liste"]:
+            if x.get("offen") and (x["id"] == nr if nr is not None else passt(x)):
+                x["offen"] = False
+                x["erledigt"] = f"{datetime.now():%Y-%m-%dT%H:%M:%S} {grund}"
+                erledigt.append(x["titel"])
+        if erledigt:
+            speichere_warnungen(w)
+    for t in erledigt:
+        melde(f"Warnung erledigt ({grund}): {t}")
+
+
+def zustand(schluessel, wert=None):
+    """Kleiner Merker in warnungen.json, damit jede Warnung nur einmal kommt."""
+    with P().warn_sperre:
+        w = lade_warnungen()
+        if wert is None:
+            return w["zustand"].get(schluessel)
+        w["zustand"][schluessel] = wert
+        speichere_warnungen(w)
+
+
+def pruefen(cfg):
+    """Nach jedem Foto: Sprung in der Blattfläche, Gelbanteil, Licht zu lange aus."""
+    messungen = lese_messungen()
+    if not messungen:
+        return
+    korrigiere(messungen)
+    neu = messungen[-1]
+    jetzt = datetime.fromisoformat(neu["zeit"])
+
+    if neu["gemessen"] == "1":
+        # Licht ist an → offene Lichtwarnungen erledigen sich von selbst
+        warnungen_erledigen(lambda w: w["art"] in ("licht_aus", "licht_morgen"), "Licht ist wieder an")
+        zustand("licht_gewarnt", False)
+
+    if neu["zaehlt"]:
+        # 1. Sprung: Vergleich mit den letzten Fotos derselben Kamera-Position (höchstens 3 Std. alt)
+        grenze = cfg["sprung_warnung_prozent"] / 100
+        vorige = [m for m in messungen[:-1] if m["zaehlt"] and m["position"] == neu["position"]
+                  and jetzt - datetime.fromisoformat(m["zeit"]) <= timedelta(hours=3)][-3:]
+        if grenze > 0 and vorige and not any(w["art"] == "sprung" for w in offene_warnungen()):
+            vorher = statistics.median(float(m["flaeche_prozent"]) for m in vorige)
+            jetzt_wert = float(neu["flaeche_prozent"])
+            if vorher > 0 and abs(jetzt_wert / vorher - 1) > grenze:
+                warnen("sprung", f"Blattfläche springt um {(jetzt_wert / vorher - 1) * 100:+.0f} %",
+                       f"Eben {jetzt_wert:.2f} %, kurz davor {vorher:.2f} %. So schnell wächst keine Pflanze – "
+                       "ist etwas im Bild (Hand, Etikett, Gelbtafel), hat sich die Kamera bewegt oder hängt die "
+                       "Pflanze anders? Wenn das Foto falsch ist: „Foto nicht werten“.", neu)
+        # 2. Gelb: Median der letzten 3 Fotos, damit ein einzelnes Foto keinen Alarm macht
+        grenze = cfg["gelb_warnung_prozent"]
+        letzte = [float(m["gelb_prozent"]) for m in messungen if m["zaehlt"] and m.get("gelb_prozent")][-3:]
+        if grenze > 0 and len(letzte) == 3:
+            gelb = statistics.median(letzte)
+            if gelb >= grenze and not zustand("gelb_gewarnt"):
+                zustand("gelb_gewarnt", True)
+                warnen("gelb", f"{gelb:.0f} % der Pflanze sind gelb",
+                       "Vergilbte Blätter können auf Nährstoffmangel (oft Stickstoff), zu viel oder zu wenig "
+                       "Wasser, Lichtstress oder Wurzelprobleme hinweisen. Im Overlay ist das Gelb orange markiert.",
+                       neu)
+            elif gelb < grenze * 0.7 and zustand("gelb_gewarnt"):
+                zustand("gelb_gewarnt", False)
+                melde(f"Gelbanteil wieder unter {grenze} % ({gelb:.1f} %)")
+
+    # 3. Licht zu lange aus (nur wenn tatsächlich dunkle Fotos kommen, die Kamera also läuft)
+    stunden = cfg["licht_warnung_stunden"]
+    if stunden > 0 and neu["gemessen"] != "1" and not zustand("licht_gewarnt"):
+        hell = [m for m in messungen if m["gemessen"] == "1"]
+        seit = datetime.fromisoformat(hell[-1]["zeit"]) if hell else None
+        # Das letzte helle Foto kann bis zu einem Intervall vor dem Ausschalten liegen
+        spielraum = timedelta(minutes=int(cfg["intervall_minuten"]) + LICHT_KONTROLLE)
+        if seit and jetzt - seit > timedelta(hours=stunden) + spielraum:
+            zustand("licht_gewarnt", True)
+            dauer = (jetzt - seit).total_seconds() / 3600
+            warnen("licht_aus", f"Licht seit über {dauer:.0f} Stunden aus",
+                   f"Das letzte helle Foto ist vom {seit:%d.%m. %H:%M}. Zeitschaltuhr, Lampe und Stecker prüfen.",
+                   neu)
+
+
+def licht_plan(cfg):
+    """(an, aus) in Minuten seit Mitternacht, oder None, wenn keine Schaltzeiten eingetragen sind."""
+    try:
+        an = [int(v) for v in cfg["licht_an"].split(":")]
+        aus = [int(v) for v in cfg["licht_aus"].split(":")]
+        return an[0] * 60 + an[1], aus[0] * 60 + aus[1]
+    except (ValueError, IndexError, AttributeError):
+        return None
+
+
+def im_dunkeln(cfg, t):
+    """True, wenn t zwischen „aus“ und „an“ + LICHT_KONTROLLE liegt (dann kein Foto)."""
+    plan = licht_plan(cfg)
+    if not plan or plan[0] == plan[1]:
+        return False
+    an, aus = plan
+    bis = (an + LICHT_KONTROLLE) % 1440
+    m = t.hour * 60 + t.minute + t.second / 60
+    return aus <= m < bis if aus < bis else (m >= aus or m < bis)
+
+
+def naechste_kontrolle(cfg, nach):
+    """Zeitpunkt der nächsten Lichtkontrolle (LICHT_KONTROLLE Min. nach dem Einschalten)."""
+    plan = licht_plan(cfg)
+    if not plan or plan[0] == plan[1]:
+        return None
+    t = nach.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(minutes=plan[0] + LICHT_KONTROLLE)
+    while t <= nach:
+        t += timedelta(days=1)
+    return t
+
+
+def licht_kontrolle(cfg):
+    """Erstes Foto nach dem Einschalten: ist das Licht an, und zwar überall?"""
+    messungen = lese_messungen()
+    if not messungen:
+        return
+    korrigiere(messungen)
+    neu = messungen[-1]
+    plan = licht_plan(cfg)
+    an = f"{plan[0] // 60:02d}:{plan[0] % 60:02d}"
+    if neu["gemessen"] != "1":
+        warnen("licht_morgen", f"Licht ist um {an} nicht angegangen",
+               f"Das Kontrollfoto {LICHT_KONTROLLE} Min. nach dem Einschalten ist dunkel "
+               f"(Helligkeit {float(neu['helligkeit']):.0f}). Zeitschaltuhr, Lampe und Stecker prüfen.", neu)
+        return
+    # Vergleich mit den hellen Fotos vom Vortag an derselben Kamera-Position: Gesamthelligkeit und
+    # Helligkeitsverteilung im Bild (3×3 Felder). Fällt eine von mehreren Lampen aus, wird ein Teil
+    # des Bildes dunkler – das fällt auch auf, wenn die Kamera die Belichtung nachregelt.
+    jetzt = datetime.fromisoformat(neu["zeit"])
+    ref = [m for m in messungen[:-1] if m["gemessen"] == "1" and m["position"] == neu["position"]
+           and not m["ausgeschlossen"] and timedelta(hours=2) < jetzt - datetime.fromisoformat(m["zeit"]) < timedelta(hours=36)][-6:]
+    hell = float(neu["helligkeit"])
+    if len(ref) < 2:
+        melde(f"Lichtkontrolle {an}: Licht ist an (Helligkeit {hell:.0f}) – noch keine Vergleichsfotos")
+        return
+    ref_hell = statistics.median(float(m["helligkeit"]) for m in ref)
+
+    def felder(datei):
+        g = Image.open(P().fotos / datei).convert("L")
+        w, h = g.size
+        v = [ImageStat.Stat(g.crop((x * w // 3, y * h // 3, (x + 1) * w // 3, (y + 1) * h // 3))).mean[0]
+             for y in range(3) for x in range(3)]
+        mittel = sum(v) / 9 or 1
+        return [a / mittel for a in v]
+    try:
+        jetzt_f = felder(neu["datei"])
+        ref_f = [statistics.median(sp) for sp in zip(*(felder(m["datei"]) for m in ref))]
+        abweichung = max(abs(a / b - 1) for a, b in zip(jetzt_f, ref_f))
+    except OSError:
+        abweichung = 0
+    if hell < ref_hell * 0.7 or abweichung > 0.25:
+        warnen("licht_morgen", "Licht ist an, aber nicht wie sonst – evtl. nicht alle Lampen an",
+               f"Helligkeit {hell:.0f} (sonst {ref_hell:.0f}), Verteilung im Bild weicht um bis zu "
+               f"{abweichung * 100:.0f} % ab. Sind alle Lampen an? Hat jemand die Lampe verstellt?", neu)
+    else:
+        melde(f"Lichtkontrolle {an}: Licht ist an (Helligkeit {hell:.0f}, sonst {ref_hell:.0f})")
 
 
 def pause_info():
@@ -671,10 +958,12 @@ def neu_berechnen():
             pfad = P().fotos / z["datei"]
             if not pfad.exists():
                 continue
-            _, hell, fl = maske_berechnen(Image.open(pfad), cfg)
+            bild = Image.open(pfad).convert("RGB")
+            maske, hell, fl = maske_berechnen(bild, cfg)
             z["flaeche_prozent"] = f"{fl:.4f}"
             z["helligkeit"] = f"{hell:.1f}"
             z["gemessen"] = str(int(hell >= cfg["min_helligkeit"]))
+            z["gelb_prozent"] = f"{gelb_anteil(bild, maske)[0]:.2f}" if z["gemessen"] == "1" else ""
         schreibe_messungen(zeilen)
     melde(f"Neu berechnet: {len(zeilen)} Messungen")
 
@@ -730,7 +1019,7 @@ def neuer_grow(name="", datumsformat=None):
             ziel, n = P().grows / f"{name} ({n})", n + 1
         name = ziel.name
         ziel.mkdir(parents=True)
-        for quelle in (P().mess_csv, P().fotos, P().status, P().kamera, P().ausschluss):
+        for quelle in (P().mess_csv, P().fotos, P().status, P().kamera, P().ausschluss, P().warnungen):
             if quelle.exists():
                 shutil.move(str(quelle), str(ziel / quelle.name))
         P().fotos.mkdir(parents=True, exist_ok=True)
@@ -860,6 +1149,7 @@ def fruehere_grows():
 def aufnahme_schleife(pf):
     _aktuell.set(pf)
     log_laden(pf.log, pf.logdatei)
+    kontrolle = nur_planen = False
     while True:
         pause = pause_info()
         if pause:
@@ -876,18 +1166,36 @@ def aufnahme_schleife(pf):
                 P().jetzt_foto.clear()
                 continue
         else:
-            try:
-                eine_runde()
-            except Exception as e:
-                melde(f"Fehler beim Foto: {e}")
+            cfg = lade_config()
+            if kontrolle or not (nur_planen or im_dunkeln(cfg, datetime.now())):
+                try:
+                    eine_runde()
+                    if kontrolle:
+                        licht_kontrolle(cfg)
+                except Exception as e:
+                    melde(f"Fehler beim Foto: {e}")
         cfg = lade_config()
         # auf festes Raster legen (z. B. :00 und :30), damit die Zeiten jeden Tag gleich sind.
         # Antwortet die Kamera nicht, alle 5 Minuten neu versuchen, damit die Lücke klein bleibt.
+        # Mit Schaltzeiten: im Dunkeln kein Foto, dafür ein Kontrollfoto kurz nach dem Einschalten.
         iv = max(1, int(cfg["intervall_minuten"])) * 60
         if erreichbarkeit().get("fehler_seit"):
             iv = min(iv, 300)
-        warte = iv - (time.time() % iv)
-        P().jetzt_foto.wait(warte)
+        jetzt = time.time()
+        ziel = jetzt + iv - (jetzt % iv)
+        for _ in range(2000):
+            if not im_dunkeln(cfg, datetime.fromtimestamp(ziel)):
+                break
+            ziel += iv
+        k = naechste_kontrolle(cfg, datetime.now())
+        kontrolle = bool(k) and k.timestamp() <= ziel
+        if kontrolle:
+            ziel = k.timestamp()
+        P().jetzt_foto.wait(max(0, ziel - time.time()))
+        nur_planen = P().nur_planen
+        P().nur_planen = False
+        if P().jetzt_foto.is_set():      # vorzeitig geweckt (z. B. neuer Grow) → normales Foto
+            kontrolle = False
         P().jetzt_foto.clear()
 
 
@@ -932,7 +1240,7 @@ def seite(titel, inhalt, nachladen=False):
     neu = "<script>setTimeout(()=>location.reload(),300000)</script>" if nachladen else ""
     pf = _aktuell.get()
     if pf:
-        inhalt = ausfall_hinweis() + pause_hinweis() + inhalt
+        inhalt = ausfall_hinweis() + pause_hinweis() + warn_hinweis() + inhalt
         inhalt = re.sub(r'(href|action|src)="/(?!/)', lambda m: f'{m.group(1)}="{pf.basis}/', inhalt)
         name = html.escape(lade_config()["name"])
         menue = (f'<a href="/">Alle Pflanzen</a><b>{name}</b><a href="{pf.basis}/">Übersicht</a>'
@@ -965,6 +1273,32 @@ macht automatisch weiter, sobald die Kamera wieder antwortet.</p>
 <p>Prüfen: Hat die Kamera Strom? Ist sie im WLAN (<a href="{html.escape(c["kamera_url"])}" target="_blank">{html.escape(c["kamera_url"])}</a>
 öffnen)? Hilft nichts, die Kamera kurz vom Strom trennen und wieder anstecken.</p>
 <p class="klein">Letzte Fehlermeldung: {html.escape(fehler)}</p></div>"""
+
+
+def warn_hinweis():
+    offen = offene_warnungen()
+    if not offen:
+        return ""
+    teile = []
+    for w in reversed(offen):
+        foto = ""
+        if w.get("foto") and (P().fotos / w["foto"]).exists():
+            q = urllib.parse.quote(w["foto"])
+            foto = (f'<a href="/overlay?f={q}" target="_blank"><img src="/overlay?f={q}" '
+                    f'style="width:160px;border-radius:6px;float:right;margin-left:12px"></a>')
+        nicht_werten = ""
+        if w["art"] == "sprung" and w.get("foto_zeit"):
+            nicht_werten = (f'<form method="post" action="/werten" style="margin:0;display:inline">'
+                            f'<input type="hidden" name="zeit" value="{html.escape(w["foto_zeit"])}">'
+                            f'<input type="hidden" name="werten" value="0">'
+                            f'<button class="gefahr">Foto nicht werten</button></form> ')
+        teile.append(f"""<div class="karte" style="border:3px solid #e69500;overflow:auto">{foto}
+<h3 style="margin-top:0">⚠ {html.escape(w["titel"])}</h3>
+<p>{html.escape(w["text"])}</p>
+<p class="klein">{w["zeit"].replace("T", " ")[:16]}</p>
+{nicht_werten}<form method="post" action="/warnung/ok" style="margin:0;display:inline">
+<input type="hidden" name="id" value="{w["id"]}"><button>OK, gesehen</button></form></div>""")
+    return "".join(teile)
 
 
 def pause_hinweis():
@@ -1115,7 +1449,7 @@ def seite_start():
         foto = (f'<div class="zwei"><div><div class="klein">Letztes Foto {letzte["zeit"].replace("T", " ")}'
                 f' – Helligkeit {letzte["helligkeit"]}{" – <b>wird nicht gewertet</b>" if aus else ""}</div>'
                 f'<img class="foto" src="/foto?f={q}"></div>'
-                f'<div><div class="klein">Erkannte Pflanze (magenta) – so wird gemessen</div>'
+                f'<div><div class="klein">Erkannte Pflanze (magenta), gelbe Blattteile (orange) – so wird gemessen</div>'
                 f'<img class="foto" src="/overlay?f={q}"></div></div>'
                 f'<form method="post" action="/werten" style="margin:8px 0 0">'
                 f'<input type="hidden" name="zeit" value="{html.escape(letzte["zeit"])}">'
@@ -1134,7 +1468,7 @@ def seite_start():
 <div class="karte"><h3 style="margin-top:0">Tage</h3><table><tr><th>Tag</th><th>Blattfläche</th>
 <th>Wachstum</th><th>Fotos</th></tr>{zeilen}</table></div>
 <div class="karte"><h3 style="margin-top:0">Protokoll</h3>
-<p class="klein">Vollständig in <code>daten/pflanzen/{P().id}/planty.log</code> – alle Messwerte als Tabelle:
+<p class="klein">Vollständig in <code>daten/pflanzen/{P().id}/planty.log</code>, Warnungen in <code>warnungen.json</code> – alle Messwerte als Tabelle:
 <a href="/daten.csv" download="planty-messungen.csv">messungen.csv herunterladen</a></p><pre>{html.escape(chr(10).join(reversed(P().log)))}</pre></div>
 """, nachladen=True)
 
@@ -1199,6 +1533,13 @@ def seite_einstellungen(meldung=""):
 {feld("gruen_schwelle", "Grün-Schwelle (kleiner = mehr wird als Pflanze erkannt)", c["gruen_schwelle"], "number", 'step="0.01"')}
 {feld("min_helligkeit", "Mindesthelligkeit (darunter = Licht aus, keine Messung)", c["min_helligkeit"], "number")}
 {feld("kamera_warnung_minuten", "Warnung, wenn die Kamera so viele Minuten nicht antwortet", c["kamera_warnung_minuten"], "number", 'min="10"')}
+<div class="zwei"><div>{feld("licht_an", "Licht an um (HH:MM, leer = unbekannt)", c["licht_an"], "text", 'placeholder="z. B. 06:00"')}</div>
+<div>{feld("licht_aus", "Licht aus um (HH:MM)", c["licht_aus"], "text", 'placeholder="z. B. 00:00"')}</div></div>
+<p class="klein">Mit Schaltzeiten macht Planty im Dunkeln keine Fotos und prüft {LICHT_KONTROLLE} Minuten nach dem Einschalten,
+ob das Licht an ist – und ob es so hell und gleichmäßig ist wie am Vortag (z. B. eine von mehreren Lampen aus).</p>
+{feld("licht_warnung_stunden", "Warnung, wenn das Licht länger aus ist als … Stunden (0 = keine)", c["licht_warnung_stunden"], "number", 'min="0" step="0.5"')}
+{feld("gelb_warnung_prozent", "Warnung, wenn mehr als … % der Pflanze gelb sind (0 = keine)", c["gelb_warnung_prozent"], "number", 'min="0"')}
+{feld("sprung_warnung_prozent", "Warnung, wenn die Blattfläche von Foto zu Foto um mehr als … % springt (0 = keine)", c["sprung_warnung_prozent"], "number", 'min="0"')}
 <label><input type="checkbox" name="nur_groesste_pflanze" {"checked" if c["nur_groesste_pflanze"] else ""}>
  Nur die größte grüne Fläche messen (Nachbarpflanzen ignorieren)</label>
 <label><input type="checkbox" name="gelb_ausblenden" {"checked" if c["gelb_ausblenden"] else ""}>
@@ -1244,6 +1585,8 @@ def pflanze_kurz(pf):
             hinweis = "📷 Kamera wird gerade umgehängt"
         elif kamera_ausfall():
             hinweis = "⚠ Kamera nicht erreichbar"
+        elif offene_warnungen():
+            hinweis = "⚠ " + offene_warnungen()[-1]["titel"]
         return {"pf": pf, "name": cfg["name"], "kamera": cfg["kamera_url"], "letzte": letzte,
                 "heute": heute, "hinweis": hinweis, "tage": len(tage)}
     finally:
@@ -1417,6 +1760,10 @@ class Handler(BaseHTTPRequestHandler):
             if wert("zeit"):
                 foto_werten(wert("zeit"), wert("werten") == "1")
             return self.weiter("/")
+        if self.path == "/warnung/ok":
+            if wert("id").isdigit():
+                warnungen_erledigen(None, "gesehen", int(wert("id")))
+            return self.weiter("/")
         if self.path == "/umhaengen/start":
             umhaengen_starten()
             return self.weiter("/umhaengen")
@@ -1452,6 +1799,17 @@ class Handler(BaseHTTPRequestHandler):
                 hh, mm = map(int, wert("archiv_uhrzeit").split(":"))
                 if not (0 <= hh < 24 and 0 <= mm < 60):
                     raise ValueError("Uhrzeit bitte als HH:MM")
+                licht = {}
+                for k in ("licht_an", "licht_aus"):
+                    v = wert(k)
+                    if v:
+                        lh, lm = map(int, v.split(":"))
+                        if not (0 <= lh < 24 and 0 <= lm < 60):
+                            raise ValueError("Schaltzeiten bitte als HH:MM")
+                        v = f"{lh:02d}:{lm:02d}"
+                    licht[k] = v
+                if bool(licht["licht_an"]) != bool(licht["licht_aus"]):
+                    raise ValueError("Bitte beide Schaltzeiten eintragen (oder beide leer lassen)")
                 ordner = Path(os.path.expanduser(wert("archiv_ordner")))
                 if not ordner.is_absolute():
                     raise ValueError("Ordner bitte als vollständigen Pfad angeben")
@@ -1468,8 +1826,14 @@ class Handler(BaseHTTPRequestHandler):
                     "kamera_warnung_minuten": max(10, int(wert("kamera_warnung_minuten"))),
                     "nur_groesste_pflanze": "nur_groesste_pflanze" in form,
                     "gelb_ausblenden": "gelb_ausblenden" in form,
+                    "licht_warnung_stunden": max(0.0, float(wert("licht_warnung_stunden") or 0)),
+                    "gelb_warnung_prozent": max(0.0, float(wert("gelb_warnung_prozent") or 0)),
+                    "sprung_warnung_prozent": max(0.0, float(wert("sprung_warnung_prozent") or 0)),
+                    **licht,
                 })
                 speichere_config(c)
+                P().nur_planen = True   # Aufnahmeplan sofort neu berechnen, ohne Foto
+                P().jetzt_foto.set()
                 melde("Einstellungen gespeichert")
                 return self.senden(seite_einstellungen("Gespeichert."))
             except Exception as e:

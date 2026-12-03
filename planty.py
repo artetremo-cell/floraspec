@@ -20,6 +20,8 @@ import threading
 import time
 import contextvars
 import re
+import socket
+import ipaddress
 import subprocess
 import urllib.parse
 import urllib.request
@@ -90,6 +92,7 @@ class Pflanze:
         self.warn_sperre = threading.Lock()
         self.basis = f"/p/{pid}"                      # Adresse in der Weboberfläche
         self.sperre = threading.Lock()
+        self.rechnet = threading.Lock()               # „Alle Fotos neu messen“ läuft
         self.foto_sperre = threading.Lock()           # nie zwei Aufnahmen gleichzeitig
         self.jetzt_foto = threading.Event()
         self.nur_planen = False                       # geweckt, nur um den Aufnahmeplan neu zu berechnen
@@ -604,17 +607,19 @@ def eine_runde(anzahl=1):
 
 
 def auswerten(cfg, zeit, daten):
-    bild = Image.open(io.BytesIO(daten)).convert("RGB")
+    # Gemessen wird das gespeicherte Arbeitsfoto (800x600) – genau wie bei „Alle Fotos neu messen“,
+    # damit live gemessene und neu gemessene Werte exakt übereinstimmen.
+    ordner = P().fotos / zeit.strftime("%Y-%m-%d")
+    ordner.mkdir(parents=True, exist_ok=True)
+    datei = ordner / zeit.strftime("%H%M%S.jpg")
+    Image.open(io.BytesIO(daten)).convert("RGB").resize(ANALYSE_GROESSE, Image.LANCZOS).save(
+        datei, "JPEG", quality=88)
+    bild = Image.open(datei).convert("RGB")
     maske, helligkeit, flaeche = maske_berechnen(bild, cfg)
     gemessen = helligkeit >= cfg["min_helligkeit"]
     gelb = gelb_anteil(bild, maske)[0] if gemessen else 0.0
-    klein = bild.resize(ANALYSE_GROESSE, Image.LANCZOS)
-    csv_spalten_pruefen()
     with P().sperre:
-        ordner = P().fotos / zeit.strftime("%Y-%m-%d")
-        ordner.mkdir(parents=True, exist_ok=True)
-        datei = ordner / zeit.strftime("%H%M%S.jpg")
-        klein.save(datei, "JPEG", quality=88)
+        csv_spalten_pruefen()
         neu = not P().mess_csv.exists()
         with P().mess_csv.open("a", newline="") as f:
             wr = csv.DictWriter(f, FELDER)
@@ -828,6 +833,8 @@ def licht_kontrolle(cfg):
     korrigiere(messungen)
     neu = messungen[-1]
     plan = licht_plan(cfg)
+    if not plan:
+        return
     an = f"{plan[0] // 60:02d}:{plan[0] % 60:02d}"
     if neu["gemessen"] != "1":
         warnen("licht_morgen", f"Licht ist um {an} nicht angegangen",
@@ -950,22 +957,36 @@ def aufraeumen(cfg):
 
 
 def neu_berechnen():
-    """Misst alle gespeicherten Arbeitsfotos mit den aktuellen Einstellungen neu."""
-    cfg = lade_config()
-    with P().sperre:
-        zeilen = lese_messungen()
-        for z in zeilen:
+    """Misst alle gespeicherten Arbeitsfotos mit den aktuellen Einstellungen neu.
+    Rechnet ohne Sperre (dauert bei vielen Fotos lange, neue Fotos sollen nicht warten)
+    und schreibt nur kurz am Ende – Messungen, die währenddessen dazukommen, bleiben erhalten."""
+    if not P().rechnet.acquire(blocking=False):
+        return
+    try:
+        cfg = lade_config()
+        start = time.time()
+        neu = {}
+        alle = lese_messungen()
+        melde(f"Neu messen gestartet: {len(alle)} Fotos")
+        for i, z in enumerate(alle, 1):
             pfad = P().fotos / z["datei"]
-            if not pfad.exists():
-                continue
-            bild = Image.open(pfad).convert("RGB")
-            maske, hell, fl = maske_berechnen(bild, cfg)
-            z["flaeche_prozent"] = f"{fl:.4f}"
-            z["helligkeit"] = f"{hell:.1f}"
-            z["gemessen"] = str(int(hell >= cfg["min_helligkeit"]))
-            z["gelb_prozent"] = f"{gelb_anteil(bild, maske)[0]:.2f}" if z["gemessen"] == "1" else ""
-        schreibe_messungen(zeilen)
-    melde(f"Neu berechnet: {len(zeilen)} Messungen")
+            if pfad.exists():
+                bild = Image.open(pfad).convert("RGB")
+                maske, hell, fl = maske_berechnen(bild, cfg)
+                gemessen = hell >= cfg["min_helligkeit"]
+                neu[z["zeit"]] = {"flaeche_prozent": f"{fl:.4f}", "helligkeit": f"{hell:.1f}",
+                                  "gemessen": str(int(gemessen)),
+                                  "gelb_prozent": f"{gelb_anteil(bild, maske)[0]:.2f}" if gemessen else ""}
+            if i % 500 == 0:
+                melde(f"Neu messen: {i} von {len(alle)} Fotos")
+        with P().sperre:
+            zeilen = lese_messungen()
+            for z in zeilen:
+                z.update(neu.get(z["zeit"], {}))
+            schreibe_messungen(zeilen)
+        melde(f"Neu berechnet: {len(neu)} Messungen ({time.time() - start:.0f} s)")
+    finally:
+        P().rechnet.release()
 
 
 def ordnername(text):
@@ -1149,10 +1170,12 @@ def fruehere_grows():
 def aufnahme_schleife(pf):
     _aktuell.set(pf)
     log_laden(pf.log, pf.logdatei)
-    kontrolle = nur_planen = False
+    kontrolle = nur_planen = nach_pause = False
     while True:
         pause = pause_info()
         if pause:
+            nach_pause = True
+            P().nur_planen = False
             # Kamera wird gerade umgehängt: nicht fotografieren. Wer das Abschließen
             # vergisst, bekommt es nach PAUSE_MAX_MIN automatisch erledigt.
             alter = (datetime.now() - datetime.fromisoformat(pause["seit"])).total_seconds()
@@ -1167,13 +1190,16 @@ def aufnahme_schleife(pf):
                 continue
         else:
             cfg = lade_config()
-            if kontrolle or not (nur_planen or im_dunkeln(cfg, datetime.now())):
+            # Nach einer Pause hat „Fertig“ die Fotos schon gemacht (bzw. „Abbrechen“ braucht
+            # keins) – also kein Extra-Foto außer der Reihe, nur den Plan neu berechnen.
+            if kontrolle or not (nur_planen or nach_pause or im_dunkeln(cfg, datetime.now())):
                 try:
                     eine_runde()
                     if kontrolle:
                         licht_kontrolle(cfg)
                 except Exception as e:
                     melde(f"Fehler beim Foto: {e}")
+            nach_pause = False
         cfg = lade_config()
         # auf festes Raster legen (z. B. :00 und :30), damit die Zeiten jeden Tag gleich sind.
         # Antwortet die Kamera nicht, alle 5 Minuten neu versuchen, damit die Lücke klein bleibt.
@@ -1429,7 +1455,8 @@ def seite_start():
 
     kacheln = [
         ("Wachstum heute", pct(heute["wachstum"]) if heute else "–",
-         ("vorläufig – bis jetzt vs. gestern bis zur gleichen Uhrzeit" if heute and heute["laeuft"]
+         ("erster Messtag – Wachstum ab morgen" if heute and len(tage) == 1
+          else "vorläufig – bis jetzt vs. gestern bis zur gleichen Uhrzeit" if heute and heute["laeuft"]
           else "Tagesmedian vs. Vortag") + (f" ({heute['anzahl']} Fotos)" if heute else "")),
         ("Ø pro Tag", pct(schnitt), f"seit {tage[0]['tag']}" if tage else ""),
         ("Gesamt", pct(gesamt) if schnitt is not None else "–", "seit Messbeginn"),
@@ -1606,10 +1633,10 @@ def seite_alle(meldung=""):
         flaeche = f'{k["heute"]["flaeche"]:.2f} %' if k["heute"] else "–"
         karten.append(f"""<a href="{pf.basis}/" style="text-decoration:none;color:inherit">
 <div class="karte"><h3 style="margin-top:0">🌱 {html.escape(k["name"])}</h3>{bild}
-{f'<p style="color:var(--minus)"><b>{k["hinweis"]}</b></p>' if k["hinweis"] else ""}
+{f'<p style="color:var(--minus)"><b>{html.escape(k["hinweis"])}</b></p>' if k["hinweis"] else ""}
 <div class="reihe" style="margin-top:10px"><div><div class="klein">Wachstum heute</div><div class="zahl" style="font-size:26px">{wachstum}</div></div>
 <div><div class="klein">Blattfläche</div><div class="zahl" style="font-size:26px">{flaeche}</div></div></div>
-<p class="klein">{html.escape(k["kamera"])} · {k["tage"]} Tage gemessen</p></div></a>""")
+<p class="klein">{html.escape(k["kamera"])} · {k["tage"]} {"Tag" if k["tage"] == 1 else "Tage"} gemessen</p></div></a>""")
     return seite("Alle Pflanzen", f"""
 <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:20px">{"".join(karten)}</div>
 <div class="karte"><h3 style="margin-top:0">Pflanze hinzufügen</h3>
@@ -1697,7 +1724,26 @@ class Handler(BaseHTTPRequestHandler):
             return "/" + (teile[3] if len(teile) > 3 else "")
         return None
 
+    def erlaubt(self):
+        """Schutz vor fremden Webseiten: Eine Seite im Internet darf Planty nicht über den
+        Browser fernsteuern (Formular an 127.0.0.1 schicken) und nicht über einen auf
+        127.0.0.1 umgebogenen Namen (DNS-Rebinding) lesen."""
+        host = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]").lower()
+        eigene = {"localhost", socket.gethostname().lower(), socket.gethostname().lower() + ".local"}
+        try:
+            ipaddress.ip_address(host)
+        except ValueError:
+            if host not in eigene:
+                return False
+        if self.command == "POST":
+            herkunft = self.headers.get("Origin")
+            if herkunft and urllib.parse.urlparse(herkunft).netloc != self.headers.get("Host"):
+                return False
+        return True
+
     def do_GET(self):
+        if not self.erlaubt():
+            return self.senden("verboten", "text/plain", 403)
         u = urllib.parse.urlparse(self.path)
         pfad = self.pflanze_waehlen()
         if pfad is False:
@@ -1734,6 +1780,18 @@ class Handler(BaseHTTPRequestHandler):
             self.senden(f"Fehler: {html.escape(str(e))}", code=500)
 
     def do_POST(self):
+        if not self.erlaubt():
+            return self.senden("verboten", "text/plain", 403)
+        try:
+            self.post()
+        except Exception as e:
+            try:
+                melde(f"Fehler bei {self.path}: {e}")
+                self.senden(f"Fehler: {html.escape(str(e))}", "text/plain; charset=utf-8", 500)
+            except Exception:
+                pass
+
+    def post(self):
         laenge = int(self.headers.get("Content-Length", 0))
         form = urllib.parse.parse_qs(self.rfile.read(laenge).decode())
         wert = lambda k: form.get(k, [""])[0].strip()
@@ -1788,8 +1846,13 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:
                 return self.senden(seite_einstellungen(f"Nicht ausgeführt: {e}"))
         if self.path == "/neuberechnen":
-            neu_berechnen()
-            return self.weiter("/")
+            if P().rechnet.locked():
+                return self.senden(seite_einstellungen("Neu messen läuft schon – Fortschritt im Protokoll."))
+            kontext = contextvars.copy_context()
+            threading.Thread(target=kontext.run, args=(neu_berechnen,), daemon=True).start()
+            return self.senden(seite_einstellungen(
+                "Neu messen läuft im Hintergrund – bei vielen Fotos kann das dauern. "
+                "Fortschritt und Ende stehen im Protokoll auf der Übersicht."))
         if self.path == "/einstellungen":
             c = lade_config()
             try:
@@ -1810,6 +1873,9 @@ class Handler(BaseHTTPRequestHandler):
                     licht[k] = v
                 if bool(licht["licht_an"]) != bool(licht["licht_aus"]):
                     raise ValueError("Bitte beide Schaltzeiten eintragen (oder beide leer lassen)")
+                kurl = wert("kamera_url").rstrip("/") or STANDARD["kamera_url"]
+                if not kurl.startswith(("http://", "https://")):
+                    raise ValueError("Kamera-Adresse bitte mit http:// angeben")
                 ordner = Path(os.path.expanduser(wert("archiv_ordner")))
                 if not ordner.is_absolute():
                     raise ValueError("Ordner bitte als vollständigen Pfad angeben")
@@ -1819,7 +1885,7 @@ class Handler(BaseHTTPRequestHandler):
                     "archiv_ordner": str(ordner),
                     "archiv_uhrzeit": f"{hh:02d}:{mm:02d}",
                     "intervall_minuten": max(5, int(wert("intervall_minuten"))),
-                    "kamera_url": wert("kamera_url") or STANDARD["kamera_url"],
+                    "kamera_url": kurl,
                     "roi": roi,
                     "gruen_schwelle": float(wert("gruen_schwelle")),
                     "min_helligkeit": float(wert("min_helligkeit")),
@@ -1866,7 +1932,6 @@ def alte_daten_umziehen():
 
 
 def laeuft_schon(cfg):
-    import socket
     adr = "127.0.0.1" if cfg["web_adresse"] == "0.0.0.0" else cfg["web_adresse"]
     try:
         socket.create_connection((adr, cfg["web_port"]), timeout=1).close()

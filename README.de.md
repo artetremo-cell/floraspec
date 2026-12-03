@@ -138,6 +138,7 @@ Alle Einstellungen gibt es auf der Webseite. Sie werden in `config.json` gespeic
 | `min_helligkeit` | `40` | Dunklere Fotos (0–255) gelten als „Licht aus“ und werden nicht gemessen |
 | `roi` | `[0, 0, 1, 1]` | Messbereich x1, y1, x2, y2 als Anteil des Bildes |
 | `nur_groesste_pflanze` | `true` | Nur die größte zusammenhängende grüne Fläche messen |
+| `gelb_ausblenden` | `true` | Gelbes (Gelbtafeln, Etiketten) nicht mitzählen: Grün muss Rot um 10 % übertreffen. Stark vergilbte Blätter zählen dann auch weniger |
 | `foto_aufloesung` | `15` | *framesize* der Kamera für die Fotos. 15 = UXGA 1600×1200 beim aktuellen esp32-camera-Treiber; ältere Treiber zählen anders (auf der Webseite der Kamera nachsehen). |
 | `arbeitsfotos_tage` | `0` | Arbeitsfotos nach so vielen Tagen löschen (0 = behalten) |
 | `web_adresse` | `127.0.0.1` | `0.0.0.0` macht die Seite für andere Geräte im Netzwerk erreichbar (es gibt **kein Passwort**) |

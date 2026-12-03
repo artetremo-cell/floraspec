@@ -48,6 +48,7 @@ STANDARD = {
     "min_helligkeit": 40,           # dunklere Fotos (Licht aus) werden nicht gemessen
     "roi": [0.0, 0.0, 1.0, 1.0],    # Messbereich x1,y1,x2,y2 als Anteil des Bildes
     "nur_groesste_pflanze": True,   # Nachbarpflanzen / Störflecken ignorieren
+    "gelb_ausblenden": True,        # Gelbes (Gelbtafeln, Etiketten) zählt nicht: Grün muss Rot um 10 % übertreffen
     "arbeitsfotos_tage": 0,         # 0 = Arbeitsfotos nie löschen
     "kamera_warnung_minuten": 60,   # so lange ohne Foto → Warnung oben auf der Seite
     "datumsformat": "iso",          # Ordnername beim Abschluss: "iso" = 2026-12-03, "de" = 03.12.2026
@@ -262,6 +263,7 @@ def maske_berechnen(bild, cfg):
     w, h = bild.size
     px = bild.getdata()
     th = cfg["gruen_schwelle"]
+    gr = 1.1 if cfg.get("gelb_ausblenden", True) else 0.0
     x1, y1, x2, y2 = cfg["roi"]
     rx1, ry1, rx2, ry2 = int(x1 * w), int(y1 * h), int(x2 * w), int(y2 * h)
     werte = bytearray(w * h)
@@ -269,7 +271,7 @@ def maske_berechnen(bild, cfg):
     for i, (r, g, b) in enumerate(px):
         s = r + g + b
         summe += s
-        if s > 60 and (2 * g - r - b) > th * s:
+        if s > 60 and (2 * g - r - b) > th * s and g > r * gr:
             y, x = divmod(i, w)
             if rx1 <= x < rx2 and ry1 <= y < ry2:
                 werte[i] = 255
@@ -1199,6 +1201,8 @@ def seite_einstellungen(meldung=""):
 {feld("kamera_warnung_minuten", "Warnung, wenn die Kamera so viele Minuten nicht antwortet", c["kamera_warnung_minuten"], "number", 'min="10"')}
 <label><input type="checkbox" name="nur_groesste_pflanze" {"checked" if c["nur_groesste_pflanze"] else ""}>
  Nur die größte grüne Fläche messen (Nachbarpflanzen ignorieren)</label>
+<label><input type="checkbox" name="gelb_ausblenden" {"checked" if c["gelb_ausblenden"] else ""}>
+ Gelbes nicht als Pflanze zählen (Gelbtafeln, Etiketten) – danach „Alle Fotos neu messen“</label>
 <p><input type="submit" value="Speichern"></p></form>
 <form method="post" action="/neuberechnen"><button>Alle Fotos mit diesen Einstellungen neu messen</button></form>
 <p class="klein">Nach Änderungen an Messbereich oder Schwelle neu messen, sonst passen alte und neue Werte nicht zusammen.
@@ -1463,6 +1467,7 @@ class Handler(BaseHTTPRequestHandler):
                     "min_helligkeit": float(wert("min_helligkeit")),
                     "kamera_warnung_minuten": max(10, int(wert("kamera_warnung_minuten"))),
                     "nur_groesste_pflanze": "nur_groesste_pflanze" in form,
+                    "gelb_ausblenden": "gelb_ausblenden" in form,
                 })
                 speichere_config(c)
                 melde("Einstellungen gespeichert")

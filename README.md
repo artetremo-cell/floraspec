@@ -140,6 +140,7 @@ All settings are in the web page and are stored in `config.json` (created on fir
 | `min_helligkeit` | `40` | Darker photos (0–255) count as "light off" and are not measured |
 | `roi` | `[0, 0, 1, 1]` | Measuring area x1, y1, x2, y2 as fractions of the image |
 | `nur_groesste_pflanze` | `true` | Only measure the largest connected green area |
+| `gelb_ausblenden` | `true` | Don't count yellow things (sticky traps, labels): green must exceed red by 10 %. Very yellowed leaves then count less, too |
 | `foto_aufloesung` | `15` | Camera *framesize* used for photos. 15 = UXGA 1600×1200 with the current esp32-camera driver; older drivers number differently (check the camera's web page). |
 | `arbeitsfotos_tage` | `0` | Delete working photos after this many days (0 = keep) |
 | `web_adresse` | `127.0.0.1` | `0.0.0.0` makes the page reachable from other devices in your network (there is **no password**) |

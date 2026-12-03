@@ -28,7 +28,7 @@ Planty macht alle 30 Minuten ein Foto von oben, misst die sichtbare Blattfläche
 | Teil | Hinweise |
 |---|---|
 | **ESP32-Kameramodul** mit WLAN | Getestet mit einem **ESP32-S3 CAM (N16R8, 16 MB Flash, 8 MB PSRAM) mit OV3660-Sensor**. Andere ESP32-CAM-Boards (z. B. AI-Thinker ESP32-CAM mit OV2640) sollten auch gehen. Für hohe Auflösungen wird PSRAM gebraucht. |
-| **Firmware**: das Beispiel *CameraWebServer* von Espressif | Planty nutzt dessen HTTP-Adressen `/capture`, `/status` und `/control`. Siehe unten. |
+| **Firmware** | Die Planty-Firmware aus diesem Repository (empfohlen) oder das Beispiel *CameraWebServer* von Espressif. Planty nutzt die HTTP-Adressen `/capture`, `/status` und `/control`. Siehe unten. |
 | **USB-Netzteil** für die Kamera | 5 V, mindestens 1 A empfohlen. Ein kurzes, dickes Kabel nehmen: Bei dünnen oder langen Kabeln kann die Spannung bei Fotos und WLAN-Spitzen einbrechen, dann hängt sich das ESP32 auf. |
 | **Halterung** | Die Kamera muss **fest und gerade über der Pflanze** hängen. Verrutscht sie, springen die Messwerte. |
 | **Rechner** im selben WLAN/Netzwerk | Auf ihm läuft Planty. Linux (getestet mit Linux Mint 22); das Python-Programm selbst läuft auch auf anderen Systemen, nur `install.sh` ist Linux-spezifisch. Ein Raspberry Pi geht auch. |
@@ -42,58 +42,28 @@ Planty macht alle 30 Minuten ein Foto von oben, misst die sichtbare Blattfläche
 
 ### Kamera einrichten
 
-1. Arduino IDE (oder `arduino-cli`) mit dem Boardpaket **esp32** von Espressif installieren.
-2. *Datei → Beispiele → ESP32 → Camera → CameraWebServer* öffnen.
-3. In `board_config.h` dein Kameramodell wählen (für die ESP32-S3 CAM: `CAMERA_MODEL_ESP32S3_EYE`), im Sketch WLAN-Name und Passwort eintragen.
-4. Board-Einstellungen für einen ESP32-S3 mit PSRAM: *PSRAM: OPI PSRAM*, *Partition Scheme: Huge APP*.
-5. Optional, aber praktisch: der Kamera einen festen Namen im Netzwerk geben, damit sie unter `http://esp32cam.local` erreichbar ist. In `setup()` nach der WLAN-Verbindung einfügen:
-   ```cpp
-   #include <ESPmDNS.h>
-   // ...
-   if (MDNS.begin("esp32cam")) MDNS.addService("http", "tcp", 80);
+**Empfohlen: die Planty-Firmware** in [`firmware/PlantyCam`](firmware/PlantyCam). Das ist das Beispiel *CameraWebServer* von Espressif mit ein paar Ergänzungen:
+
+- fester Name im Netzwerk, die Kamera ist unter `http://esp32cam.local` erreichbar
+- **Selbstheilung**: Ein Wachhund startet die Kamera neu, wenn sie hängt, und nach 60 s ohne WLAN startet sie ebenfalls neu (statt hängen zu bleiben, bis man sie absteckt)
+- **Neustart-Diagnose**: `/status` meldet zusätzlich Laufzeit und Grund des letzten Neustarts. Planty schreibt jeden Neustart ins Protokoll, z. B. „Grund: Spannungseinbruch“ (Netzteil oder Kabel zu schwach)
+- die LEDs lassen sich abschalten (`-DLEDS_AUS=1`)
+
+1. `arduino-cli` (oder die Arduino IDE) mit dem Boardpaket **esp32** von Espressif installieren (getestet mit 4.0.0).
+2. `firmware/PlantyCam/wlan_daten.beispiel.h` im selben Ordner nach `wlan_daten.h` kopieren und WLAN-Name und Passwort eintragen. Diese Datei wird von git ignoriert.
+3. In `board_config.h` das Kameramodell wählen (für die ESP32-S3 CAM: `CAMERA_MODEL_ESP32S3_EYE`, ist schon eingestellt).
+4. Die Kamera mit einem **Datenkabel** anschließen (reine Ladekabel gehen nicht) und aufspielen:
+   ```bash
+   cd firmware/PlantyCam
+   arduino-cli compile --fqbn esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,CDCOnBoot=cdc,PartitionScheme=huge_app --build-path build .
+   arduino-cli upload  --fqbn esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,CDCOnBoot=cdc,PartitionScheme=huge_app --build-path build -p /dev/ttyACM0 .
    ```
-   Alternativ die IP-Adresse der Kamera verwenden.
-6. Hochladen, die Adresse der Kamera im Browser öffnen und prüfen, ob das Bild deine Pflanze zeigt.
+   Startet das Aufspielen nicht: **BOOT** gedrückt halten, **RST** drücken, BOOT loslassen und noch einmal versuchen. Anderer Name als `esp32cam`: beim `compile` `--build-property 'compiler.cpp.extra_flags=-DCAM_NAME="meinecam"'` anhängen.
+5. `http://esp32cam.local` im Browser öffnen und prüfen, ob das Bild deine Pflanze zeigt.
 
-#### Optional: Selbstheilung und Neustart-Diagnose
+Die Firmware basiert auf dem Beispiel von Espressif und steht unter der **Apache License 2.0** ([`firmware/LICENSE-APACHE-2.0.txt`](firmware/LICENSE-APACHE-2.0.txt)), nicht unter der Lizenz des restlichen Planty. Die Änderungen stehen oben in `PlantyCam.ino` und `app_httpd.cpp`.
 
-ESP32-Kameras hängen sich manchmal auf (oft wegen eines schwachen Netzteils oder dünnen Kabels) und müssen dann abgesteckt werden. Mit diesen Ergänzungen startet sich die Kamera selbst neu und verrät Planty, warum. Planty schreibt dann z. B. „Kamera wurde neu gestartet – Grund: Spannungseinbruch“ ins Protokoll.
-
-Im Haupt-Sketch (`CameraWebServer.ino`):
-
-```cpp
-#include "esp_system.h"
-int letzterResetGrund = 0;   // wird von app_httpd.cpp gelesen
-
-// am Anfang von setup():
-letzterResetGrund = (int)esp_reset_reason();
-
-// die WLAN-Warteschleife in setup() ersetzen – nicht ewig warten:
-unsigned long wlanStart = millis();
-while (WiFi.status() != WL_CONNECTED) {
-  delay(500);
-  if (millis() - wlanStart > 30000) ESP.restart();
-}
-
-// am Ende von setup(): automatischer Neustart, wenn das System hängt
-enableLoopWDT();
-
-void loop() {   // Neustart, wenn das WLAN länger als 60 s weg ist
-  static unsigned long wlanWegSeit = 0;
-  if (WiFi.status() != WL_CONNECTED) {
-    if (!wlanWegSeit) wlanWegSeit = millis();
-    if (millis() - wlanWegSeit > 60000) ESP.restart();
-  } else wlanWegSeit = 0;
-  delay(1000);
-}
-```
-
-In `app_httpd.cpp`, in `status_handler()`: `json_response` auf 1536 Bytes vergrößern, über der Funktion `extern int letzterResetGrund;` deklarieren und vor der schließenden `'}'` einfügen:
-
-```cpp
-p += snprintf(p, end - p, ",\"uptime_s\":%lu,\"reset_grund\":%d",
-              (unsigned long)(esp_timer_get_time() / 1000000ULL), letzterResetGrund);
-```
+**Alternative:** Das unveränderte Beispiel *CameraWebServer* von Espressif (*Datei → Beispiele → ESP32 → Camera → CameraWebServer*) geht auch. Dann nimmst du die IP-Adresse der Kamera, und Selbstheilung und Neustart-Diagnose fehlen.
 
 ## Installation
 
@@ -202,7 +172,7 @@ Planty healthcare ist zusammen mit **Claude** (KI-Assistent von Anthropic) in [C
 
 ## Lizenz
 
-**[PolyForm Noncommercial 1.0.0](LICENSE.md)**: Nutzen, Ändern und Weitergeben ist für **nicht-kommerzielle** Zwecke frei. Bei der Weitergabe den Lizenztext (oder dessen URL) und die Zeile `Required Notice` beilegen.
+**[PolyForm Noncommercial 1.0.0](LICENSE.md)** (außer der Firmware in `firmware/`, siehe oben): Nutzen, Ändern und Weitergeben ist für **nicht-kommerzielle** Zwecke frei. Bei der Weitergabe den Lizenztext (oder dessen URL) und die Zeile `Required Notice` beilegen.
 
 **Kommerzielle Nutzung** braucht eine eigene Lizenz. Kontakt: **artetremo@gmail.com**
 

@@ -30,7 +30,7 @@ Planty takes a top-down photo every 30 minutes, measures the visible leaf area a
 | Part | Notes |
 |---|---|
 | **ESP32 camera module** with Wi-Fi | Tested with an **ESP32-S3 CAM (N16R8, 16 MB flash, 8 MB PSRAM) with OV3660 sensor**. Other ESP32-CAM boards (e.g. AI-Thinker ESP32-CAM with OV2640) should work too. PSRAM is needed for high resolutions. |
-| **Firmware**: Espressif's *CameraWebServer* example | Planty uses its HTTP endpoints `/capture`, `/status` and `/control`. See below. |
+| **Firmware** | The Planty firmware from this repository (recommended) or Espressif's *CameraWebServer* example. Planty uses the HTTP endpoints `/capture`, `/status` and `/control`. See below. |
 | **USB power supply** for the camera | 5 V, at least 1 A recommended. Use a short, thick cable: thin or long cables can let the voltage drop during photos and Wi-Fi peaks, and the ESP32 then hangs. |
 | **Holder** | The camera must be mounted **fixed, straight above the plant**. If it moves, the measurement jumps. |
 | **Computer** in the same Wi-Fi/LAN | Runs Planty. Linux (tested on Linux Mint 22); the Python program itself also runs on other systems, only `install.sh` is Linux-specific. A Raspberry Pi works too. |
@@ -44,58 +44,28 @@ Planty takes a top-down photo every 30 minutes, measures the visible leaf area a
 
 ### Setting up the camera
 
-1. Install the Arduino IDE (or `arduino-cli`) with the **esp32** board package from Espressif.
-2. Open *File → Examples → ESP32 → Camera → CameraWebServer*.
-3. In `board_config.h` select your camera model (for the ESP32-S3 CAM: `CAMERA_MODEL_ESP32S3_EYE`), enter your Wi-Fi name and password in the sketch.
-4. Board settings for an ESP32-S3 with PSRAM: *PSRAM: OPI PSRAM*, *Partition scheme: Huge APP*.
-5. Optional but handy: give the camera a fixed name in the network, so it is reachable as `http://esp32cam.local`. Add to `setup()` after the Wi-Fi connection:
-   ```cpp
-   #include <ESPmDNS.h>
-   // ...
-   if (MDNS.begin("esp32cam")) MDNS.addService("http", "tcp", 80);
+**Recommended: the Planty firmware** in [`firmware/PlantyCam`](firmware/PlantyCam). It is Espressif's *CameraWebServer* example with a few additions:
+
+- fixed network name, so the camera is reachable as `http://esp32cam.local`
+- **self-healing**: a watchdog restarts the camera if it hangs, and it restarts after 60 s without Wi-Fi (instead of hanging until you unplug it)
+- **restart diagnosis**: `/status` also reports uptime and the reason of the last restart. Planty writes every restart to its log, e.g. "Grund: Spannungseinbruch" (brownout = power supply or cable too weak)
+- the LEDs can be switched off (`-DLEDS_AUS=1`)
+
+1. Install `arduino-cli` (or the Arduino IDE) with the **esp32** board package from Espressif (tested with 4.0.0).
+2. Copy `firmware/PlantyCam/wlan_daten.beispiel.h` to `wlan_daten.h` in the same folder and enter your Wi-Fi name and password. This file is ignored by git.
+3. In `board_config.h` select your camera model (for the ESP32-S3 CAM: `CAMERA_MODEL_ESP32S3_EYE`, already set).
+4. Connect the camera with a **data cable** (pure charging cables don't work) and upload:
+   ```bash
+   cd firmware/PlantyCam
+   arduino-cli compile --fqbn esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,CDCOnBoot=cdc,PartitionScheme=huge_app --build-path build .
+   arduino-cli upload  --fqbn esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,CDCOnBoot=cdc,PartitionScheme=huge_app --build-path build -p /dev/ttyACM0 .
    ```
-   Alternatively use the camera's IP address.
-6. Upload, open the camera's address in a browser and check that the picture shows your plant.
+   If the upload doesn't start, hold **BOOT**, press **RST**, release BOOT and try again. Other name than `esp32cam`: add `--build-property 'compiler.cpp.extra_flags=-DCAM_NAME="mycam"'` to `compile`.
+5. Open `http://esp32cam.local` in a browser and check that the picture shows your plant.
 
-#### Optional: self-healing and restart diagnosis
+The firmware is based on Espressif's example and is licensed under the **Apache License 2.0** ([`firmware/LICENSE-APACHE-2.0.txt`](firmware/LICENSE-APACHE-2.0.txt)), not under the license of the rest of Planty. The changes are listed at the top of `PlantyCam.ino` and `app_httpd.cpp`.
 
-ESP32 cameras sometimes hang (often because of a weak power supply or a thin cable) and then need to be unplugged. These additions make the camera restart by itself and tell Planty why it restarted. Planty then writes e.g. "Kamera wurde neu gestartet – Grund: Spannungseinbruch" (brownout) to its log.
-
-In the main sketch (`CameraWebServer.ino`):
-
-```cpp
-#include "esp_system.h"
-int letzterResetGrund = 0;   // read by app_httpd.cpp
-
-// at the start of setup():
-letzterResetGrund = (int)esp_reset_reason();
-
-// replace the Wi-Fi wait loop in setup() – don't wait forever:
-unsigned long wlanStart = millis();
-while (WiFi.status() != WL_CONNECTED) {
-  delay(500);
-  if (millis() - wlanStart > 30000) ESP.restart();
-}
-
-// at the end of setup(): restart automatically if the system hangs
-enableLoopWDT();
-
-void loop() {   // restart if Wi-Fi is gone for more than 60 s
-  static unsigned long wlanWegSeit = 0;
-  if (WiFi.status() != WL_CONNECTED) {
-    if (!wlanWegSeit) wlanWegSeit = millis();
-    if (millis() - wlanWegSeit > 60000) ESP.restart();
-  } else wlanWegSeit = 0;
-  delay(1000);
-}
-```
-
-In `app_httpd.cpp`, in `status_handler()`: enlarge `json_response` to 1536 bytes, declare `extern int letzterResetGrund;` above the function, and add before the closing `'}'`:
-
-```cpp
-p += snprintf(p, end - p, ",\"uptime_s\":%lu,\"reset_grund\":%d",
-              (unsigned long)(esp_timer_get_time() / 1000000ULL), letzterResetGrund);
-```
+**Alternative:** Espressif's unchanged *CameraWebServer* example (*File → Examples → ESP32 → Camera → CameraWebServer*) works too. Then you use the camera's IP address, and there is no self-healing or restart diagnosis.
 
 ## Installation
 
@@ -204,7 +174,7 @@ Planty healthcare was built together with **Claude** (Anthropic's AI assistant) 
 
 ## License
 
-**[PolyForm Noncommercial 1.0.0](LICENSE.md)**: free to use, modify and share for any **non-commercial** purpose. When you pass it on, include the license text (or its URL) and the `Required Notice` line.
+**[PolyForm Noncommercial 1.0.0](LICENSE.md)** (except the firmware in `firmware/`, see above): free to use, modify and share for any **non-commercial** purpose. When you pass it on, include the license text (or its URL) and the `Required Notice` line.
 
 **Commercial use** needs a separate license. Contact: **artetremo@gmail.com**
 

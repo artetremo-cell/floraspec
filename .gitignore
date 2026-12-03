@@ -2,3 +2,5 @@ config.json
 daten/
 __pycache__/
 *.tmp
+firmware/*/wlan_daten.h
+firmware/*/build/

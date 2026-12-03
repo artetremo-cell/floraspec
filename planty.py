@@ -34,6 +34,7 @@ FOTOS = DATEN / "fotos"            # Arbeitsfotos (800x600) für Messung/Neubere
 MESS_CSV = DATEN / "messungen.csv"
 STATUS = DATEN / "status.json"
 KAMERA = DATEN / "kamera.json"     # Zeitpunkte, an denen die Kamera umgehängt wurde
+ERREICHBAR = DATEN / "erreichbar.json"   # letzter Erfolg / seit wann die Kamera nicht antwortet
 PAUSE = DATEN / "pause.json"       # existiert, solange die Kamera gerade umgehängt wird
 PAUSE_MAX_MIN = 120                # danach wird das Umhängen automatisch abgeschlossen
 SERIE = 3                          # Fotos direkt vor und direkt nach dem Umhängen
@@ -52,6 +53,7 @@ STANDARD = {
     "arbeitsfotos_tage": 0,         # 0 = Arbeitsfotos nie löschen
     "web_adresse": "127.0.0.1",     # "0.0.0.0" = auch vom Handy im WLAN erreichbar
     "web_port": 8090,
+    "kamera_warnung_minuten": 60,   # so lange ohne Foto → Warnung oben auf der Seite
     "datumsformat": "iso",          # Ordnername beim Abschluss: "iso" = 2026-12-03, "de" = 03.12.2026
 }
 
@@ -364,11 +366,55 @@ def archiv_pruefen(cfg, st, zeit, quelle):
     speichere_status(st)
 
 
+def erreichbarkeit():
+    if ERREICHBAR.exists():
+        return json.loads(ERREICHBAR.read_text())
+    return {}
+
+
+def erreichbarkeit_merken(ok, fehler=""):
+    """Merkt sich, ob die Kamera antwortet, und protokolliert Ausfall und Rückkehr je einmal."""
+    e = erreichbarkeit()
+    jetzt = datetime.now().replace(microsecond=0)
+    if ok:
+        if e.get("fehler_seit"):
+            dauer = (jetzt - datetime.fromisoformat(e["fehler_seit"])).total_seconds() / 60
+            melde(f"Kamera wieder erreichbar (war {dauer:.0f} Min. weg)")
+        e = {"letzter_erfolg": jetzt.isoformat()}
+    else:
+        e.setdefault("fehler_seit", jetzt.isoformat())
+        e["letzter_fehler"] = fehler[:200]
+        dauer = (jetzt - datetime.fromisoformat(e["fehler_seit"])).total_seconds() / 60
+        grenze = lade_config()["kamera_warnung_minuten"]
+        if dauer >= grenze and not e.get("gewarnt"):
+            e["gewarnt"] = True
+            melde(f"WARNUNG: Kamera seit {dauer:.0f} Min. nicht erreichbar – bitte prüfen "
+                  f"(Strom, Kabel, WLAN; notfalls kurz ab- und wieder anstecken)")
+    ERREICHBAR.write_text(json.dumps(e, indent=2, ensure_ascii=False) + "\n")
+
+
+def kamera_ausfall():
+    """Liefert (seit, Minuten, Fehler), wenn die Kamera länger als erlaubt nicht antwortet."""
+    e = erreichbarkeit()
+    if not e.get("fehler_seit") or pause_info():
+        return None
+    seit = datetime.fromisoformat(e["fehler_seit"])
+    minuten = (datetime.now() - seit).total_seconds() / 60
+    if minuten < lade_config()["kamera_warnung_minuten"]:
+        return None
+    return seit, minuten, e.get("letzter_fehler", "")
+
+
 def eine_runde(anzahl=1):
     """Fotografiert (anzahl Fotos am Stück) und wertet jedes aus. Gibt die Anzahl zurück."""
     cfg = lade_config()
     with foto_sperre:
-        fotos = foto_machen(cfg, anzahl)
+        try:
+            fotos = foto_machen(cfg, anzahl)
+        except Exception as e:
+            erreichbarkeit_merken(False, str(e))
+            raise
+    erreichbarkeit_merken(True)
     for zeit, daten in fotos:
         auswerten(cfg, zeit, daten)
     aufraeumen(cfg)
@@ -705,8 +751,11 @@ def aufnahme_schleife():
             except Exception as e:
                 melde(f"Fehler beim Foto: {e}")
         cfg = lade_config()
-        # auf festes Raster legen (z. B. :00 und :30), damit die Zeiten jeden Tag gleich sind
+        # auf festes Raster legen (z. B. :00 und :30), damit die Zeiten jeden Tag gleich sind.
+        # Antwortet die Kamera nicht, alle 5 Minuten neu versuchen, damit die Lücke klein bleibt.
         iv = max(1, int(cfg["intervall_minuten"])) * 60
+        if erreichbarkeit().get("fehler_seit"):
+            iv = min(iv, 300)
         warte = iv - (time.time() % iv)
         jetzt_foto.wait(warte)
         jetzt_foto.clear()
@@ -758,7 +807,23 @@ def seite(titel, inhalt, nachladen=False):
 <select id="thema" title="Darstellung" onchange="localStorage.setItem('planty-thema',this.value);document.documentElement.dataset.thema=this.value">
 <option value="auto">◐ Automatisch</option><option value="hell">☀ Hell</option><option value="dunkel">☾ Dunkel</option></select></header>
 <script>document.getElementById("thema").value=document.documentElement.dataset.thema</script>
-<main>{pause_hinweis()}{inhalt}</main>{neu}</body></html>"""
+<main>{ausfall_hinweis()}{pause_hinweis()}{inhalt}</main>{neu}</body></html>"""
+
+
+def ausfall_hinweis():
+    ausfall = kamera_ausfall()
+    if not ausfall:
+        return ""
+    seit, minuten, fehler = ausfall
+    c = lade_config()
+    dauer = f"{minuten / 60:.1f} Std." if minuten >= 120 else f"{minuten:.0f} Min."
+    return f"""<div class="karte" style="border:3px solid var(--gefahr)">
+<h3 style="margin-top:0">⚠ Kamera nicht erreichbar – seit {seit:%d.%m. %H:%M} ({dauer})</h3>
+<p>Seitdem gibt es keine neuen Fotos und Messwerte. Planty versucht es alle 5 Minuten weiter und
+macht automatisch weiter, sobald die Kamera wieder antwortet.</p>
+<p>Prüfen: Hat die Kamera Strom? Ist sie im WLAN (<a href="{html.escape(c["kamera_url"])}" target="_blank">{html.escape(c["kamera_url"])}</a>
+öffnen)? Hilft nichts, die Kamera kurz vom Strom trennen und wieder anstecken.</p>
+<p class="klein">Letzte Fehlermeldung: {html.escape(fehler)}</p></div>"""
 
 
 def pause_hinweis():
@@ -974,6 +1039,7 @@ def seite_einstellungen(meldung=""):
 {feld("roi", "Messbereich x1,y1,x2,y2 (0–1, z. B. 0.1,0,1,1 schneidet links 10 % ab)", roi)}
 {feld("gruen_schwelle", "Grün-Schwelle (kleiner = mehr wird als Pflanze erkannt)", c["gruen_schwelle"], "number", 'step="0.01"')}
 {feld("min_helligkeit", "Mindesthelligkeit (darunter = Licht aus, keine Messung)", c["min_helligkeit"], "number")}
+{feld("kamera_warnung_minuten", "Warnung, wenn die Kamera so viele Minuten nicht antwortet", c["kamera_warnung_minuten"], "number", 'min="10"')}
 <label><input type="checkbox" name="nur_groesste_pflanze" {"checked" if c["nur_groesste_pflanze"] else ""}>
  Nur die größte grüne Fläche messen (Nachbarpflanzen ignorieren)</label>
 <p><input type="submit" value="Speichern"></p></form>
@@ -1111,6 +1177,7 @@ class Handler(BaseHTTPRequestHandler):
                     "roi": roi,
                     "gruen_schwelle": float(wert("gruen_schwelle")),
                     "min_helligkeit": float(wert("min_helligkeit")),
+                    "kamera_warnung_minuten": max(10, int(wert("kamera_warnung_minuten"))),
                     "nur_groesste_pflanze": "nur_groesste_pflanze" in form,
                 })
                 speichere_config(c)

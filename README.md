@@ -15,6 +15,7 @@ Planty takes a top-down photo every 30 minutes, measures the visible leaf area a
 - Charts: leaf area over time and growth per day
 - One daily photo (closest to a time you choose, default 12:00) in full resolution, saved to your own folder as `YYYY-MM-DD.jpg`
 - Photos taken with the light off are detected and skipped
+- Warning at the top of the page if the camera does not answer for a while (default 60 min); Planty retries every 5 minutes and continues by itself
 - Ignores neighbouring plants (only the largest green area is measured), optional measuring area
 - Re-measure all stored photos after changing settings
 - Measurements as CSV (download link on the page) and a permanent log file
@@ -29,7 +30,7 @@ Planty takes a top-down photo every 30 minutes, measures the visible leaf area a
 |---|---|
 | **ESP32 camera module** with Wi-Fi | Tested with an **ESP32-S3 CAM (N16R8, 16 MB flash, 8 MB PSRAM) with OV3660 sensor**. Other ESP32-CAM boards (e.g. AI-Thinker ESP32-CAM with OV2640) should work too. PSRAM is needed for high resolutions. |
 | **Firmware**: Espressif's *CameraWebServer* example | Planty uses its HTTP endpoints `/capture`, `/status` and `/control`. See below. |
-| **USB power supply** for the camera | 5 V, at least 1 A recommended. |
+| **USB power supply** for the camera | 5 V, at least 1 A recommended. Use a short, thick cable: thin or long cables can let the voltage drop during photos and Wi-Fi peaks, and the ESP32 then hangs. |
 | **Holder** | The camera must be mounted **fixed, straight above the plant**. If it moves, the measurement jumps. |
 | **Computer** in the same Wi-Fi/LAN | Runs Planty. Linux (tested on Linux Mint 22); the Python program itself also runs on other systems, only `install.sh` is Linux-specific. A Raspberry Pi works too. |
 | *Recommended:* constant light | A grow light gives far steadier measurements than changing daylight. |
@@ -125,6 +126,7 @@ All settings are in the web page and are stored in `config.json` (created on fir
 | `arbeitsfotos_tage` | `0` | Delete working photos after this many days (0 = keep) |
 | `web_adresse` | `127.0.0.1` | `0.0.0.0` makes the page reachable from other devices in your network (there is **no password**) |
 | `web_port` | `8090` | Port of the web page |
+| `kamera_warnung_minuten` | `60` | Show a warning when the camera has not answered for this many minutes |
 | `datumsformat` | `iso` | Date format in the folder name of a finished grow: `iso` = 2026-12-03, `de` = 03.12.2026 |
 
 ### Files

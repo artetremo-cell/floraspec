@@ -16,7 +16,7 @@ Planty macht alle 30 Minuten ein Foto von oben, misst die sichtbare Blattfläche
 - Ignoriert Nachbarpflanzen (gemessen wird nur die größte grüne Fläche), Messbereich einstellbar
 - Alle gespeicherten Fotos nach geänderten Einstellungen neu messen
 - Messwerte als CSV (Download-Link auf der Seite) und ein dauerhaftes Protokoll
-- Knopf **Kamera umgehängt**: Hängst du die Kamera höher, weil die Pflanze wächst, misst Planty neu ein und die Wachstumskurve läuft ohne Sprung weiter. Jedes Umhängen wird im Protokoll vermerkt und im Diagramm mit 📷 markiert
+- Knopf **Kamera umhängen**: Hängst du die Kamera höher, weil die Pflanze wächst, misst Planty neu ein und die Wachstumskurve läuft ohne Sprung weiter. Jedes Umhängen wird im Protokoll vermerkt und im Diagramm mit 📷 markiert
 - Knopf **Neuer Grow**: schließt den laufenden Grow ab und beginnt eine neue Messreihe. Es wird nichts gelöscht, der alte Grow bleibt in eigenen Ordnern erhalten
 - Helles, dunkles oder automatisches Design (richtet sich nach der Systemeinstellung), wählbar oben rechts
 - Keine Cloud, kein Konto, alles bleibt auf deinem Rechner
@@ -81,11 +81,13 @@ Ohne Installer: `python3 planty.py`, dann http://localhost:8090 öffnen.
 
 Wächst die Pflanze, muss die Kamera irgendwann höher. Danach wirkt die Pflanze im Bild kleiner, und die Kurve würde einbrechen. So vermeidest du das:
 
-1. Kamera umhängen und ausrichten (Livebild auf der Webseite der Kamera prüfen).
-2. **Direkt danach** auf der Übersicht **📷 Kamera umgehängt** drücken und bestätigen. Optional eine Notiz eintragen, z. B. „20 cm höher“, und den Messbereich zurücksetzen.
-3. Planty macht sofort ein Foto und vergleicht die Blattfläche vor dem Umhängen (Median der letzten 5 hellen Fotos) mit der danach (Median der ersten 5 hellen Fotos). Das Verhältnis ist der Maßstab. Alle späteren Werte werden damit multipliziert und bleiben so mit Kamera-Position 1 vergleichbar.
+1. **Bevor du die Kamera anfasst**, auf der Übersicht **📷 Kamera umhängen** und dann **Umhängen starten** drücken. Planty macht 3 Fotos von der alten Position und pausiert die automatische Aufnahme.
+2. Kamera umhängen und ausrichten (Livebild auf der Webseite der Kamera prüfen). Solange steht oben auf jeder Seite ein Hinweis.
+3. Im Hinweis auf **Fertig – Kamera umgehängt** drücken. Optional eine Notiz eintragen, z. B. „20 cm höher“, und den Messbereich zurücksetzen. Planty macht 3 Fotos von der neuen Position und vergleicht sie mit den 3 Fotos von vorher (jeweils der Median). Das Verhältnis ist der Maßstab. Alle späteren Werte werden damit multipliziert und bleiben so mit Kamera-Position 1 vergleichbar. Die automatische Aufnahme läuft weiter.
 
-Der Grow läuft dabei weiter. Die Rohwerte in `messungen.csv` werden nie verändert. Der CSV-Download enthält zwei zusätzliche Spalten, `kamera_position` und `flaeche_umgerechnet`. Ist beim Umhängen das Licht aus, misst Planty mit dem nächsten hellen Foto ein. Du kannst die Kamera beliebig oft umhängen. Die Seite listet alle Positionen mit ihrem Maßstab auf.
+Doch nicht umgehängt? **Abbrechen – nicht umgehängt** setzt die Aufnahme einfach fort. Wer „Fertig“ vergisst: Nach 2 Stunden schließt Planty das Umhängen automatisch ab (wurde die Kamera nicht bewegt, ergibt sich einfach ein Maßstab von etwa ×1,0).
+
+Der Grow läuft dabei weiter. Die Rohwerte in `messungen.csv` werden nie verändert. Der CSV-Download enthält zwei zusätzliche Spalten, `kamera_position` und `flaeche_umgerechnet`. Ist beim Umhängen das Licht aus, misst Planty mit den nächsten hellen Fotos ein. Du kannst die Kamera beliebig oft umhängen. Die Seite listet alle Positionen mit ihrem Maßstab auf.
 
 ### Neuen Grow beginnen
 
@@ -145,7 +147,7 @@ Alle Einstellungen gibt es auf der Webseite. Sie werden in `config.json` gespeic
 Die Blattfläche von oben hängt gut mit der Pflanzenmasse zusammen, besonders bei jungen Pflanzen. Zu beachten:
 
 - Wächst die Pflanze auf die Kamera zu, wirkt sie etwas größer, als sie ist. Die Zahlen zeigen den Trend, nicht die exakte Masse.
-- Ist die Pflanze breiter als das Bild, steigt der Wert nicht mehr. Dann die Kamera höher hängen und **📷 Kamera umgehängt** drücken.
+- Ist die Pflanze breiter als das Bild, steigt der Wert nicht mehr. Dann die Kamera höher hängen und **📷 Kamera umhängen** nutzen.
 - Blätter, die sich überdecken, zählen nur einmal.
 - Nach Änderungen an Messbereich oder Schwelle **Alle Fotos neu messen** drücken, sonst passen alte und neue Werte nicht zusammen.
 

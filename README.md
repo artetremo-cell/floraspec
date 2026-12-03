@@ -18,7 +18,7 @@ Planty takes a top-down photo every 30 minutes, measures the visible leaf area a
 - Ignores neighbouring plants (only the largest green area is measured), optional measuring area
 - Re-measure all stored photos after changing settings
 - Measurements as CSV (download link on the page) and a permanent log file
-- **Camera moved** button: when you hang the camera higher as the plant grows, Planty re-calibrates and the growth curve continues without a jump. Every move is noted in the log and marked 📷 in the chart
+- **Kamera umhängen** (move camera) button: when you hang the camera higher as the plant grows, Planty re-calibrates and the growth curve continues without a jump. Every move is noted in the log and marked 📷 in the chart
 - **New grow** button: finishes the current grow and starts a new measurement series. Nothing is deleted, the old grow is kept in its own folders
 - Light, dark or automatic theme (follows the system setting), chosen in the page header
 - No cloud, no account, everything stays on your computer
@@ -83,11 +83,13 @@ Without the installer: `python3 planty.py`, then open http://localhost:8090.
 
 As the plant grows, the camera has to go higher at some point. After that the plant looks smaller in the picture, and the curve would drop. To avoid this:
 
-1. Move and align the camera (check the live image on the camera's web page).
-2. **Right after that** press **📷 Kamera umgehängt** on the overview page and confirm. You can add a note, e.g. "20 cm higher", and reset the measuring area.
-3. Planty takes a photo immediately and compares the leaf area before the move (median of the last 5 photos with the light on) with the area after it (median of the first 5 photos). The ratio is the scale factor. All later values are multiplied by it, so they stay comparable with camera position 1.
+1. **Before touching the camera**, press **📷 Kamera umhängen** on the overview page and then **Umhängen starten**. Planty takes 3 photos from the old position and pauses the automatic photos.
+2. Move and align the camera (check the live image on the camera's web page). While the camera is being moved, a notice is shown at the top of every page.
+3. Press **Fertig – Kamera umgehängt** in that notice. You can add a note, e.g. "20 cm higher", and reset the measuring area. Planty takes 3 photos from the new position and compares them with the 3 photos from before (median each). The ratio is the scale factor. All later values are multiplied by it, so they stay comparable with camera position 1. Automatic photos continue.
 
-The grow keeps running. The raw values in `messungen.csv` are never changed. The CSV download contains two extra columns, `kamera_position` and `flaeche_umgerechnet`. If the light is off when you move the camera, Planty calibrates with the next photo taken with the light on. You can move the camera as often as you like. The page lists all positions with their scale factor.
+Changed your mind? **Abbrechen – nicht umgehängt** simply resumes. If you forget to press "Fertig", Planty finishes the move automatically after 2 hours (if the camera was not moved, the scale factor is simply about ×1.0).
+
+The grow keeps running. The raw values in `messungen.csv` are never changed. The CSV download contains two extra columns, `kamera_position` and `flaeche_umgerechnet`. If the light is off when you move the camera, Planty calibrates with the next photos taken with the light on. You can move the camera as often as you like. The page lists all positions with their scale factor.
 
 ### Starting a new grow
 
@@ -147,7 +149,7 @@ All settings are in the web page and are stored in `config.json` (created on fir
 The top-view leaf area correlates well with plant biomass, especially for young plants. Keep in mind:
 
 - When the plant grows towards the camera, it looks a bit larger than it is. The figures show the trend, not exact biomass.
-- Once the plant is wider than the picture, the value stops rising. Move the camera up and press **📷 Kamera umgehängt**.
+- Once the plant is wider than the picture, the value stops rising. Move the camera up and press **📷 Kamera umhängen**.
 - Leaves that cover each other are only counted once.
 - After changing the measuring area or threshold, press **Alle Fotos neu messen** (re-measure all photos), otherwise old and new values do not match.
 

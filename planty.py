@@ -34,6 +34,9 @@ FOTOS = DATEN / "fotos"            # Arbeitsfotos (800x600) für Messung/Neubere
 MESS_CSV = DATEN / "messungen.csv"
 STATUS = DATEN / "status.json"
 KAMERA = DATEN / "kamera.json"     # Zeitpunkte, an denen die Kamera umgehängt wurde
+PAUSE = DATEN / "pause.json"       # existiert, solange die Kamera gerade umgehängt wird
+PAUSE_MAX_MIN = 120                # danach wird das Umhängen automatisch abgeschlossen
+SERIE = 3                          # Fotos direkt vor und direkt nach dem Umhängen
 GROWS = DATEN / "grows"            # abgeschlossene Grows (nach „Neuer Grow“)
 
 STANDARD = {
@@ -56,6 +59,7 @@ FELDER = ["zeit", "datei", "flaeche_prozent", "helligkeit", "gemessen"]
 ANALYSE_GROESSE = (800, 600)
 
 sperre = threading.Lock()
+foto_sperre = threading.Lock()      # nie zwei Aufnahmen gleichzeitig
 log = deque(maxlen=200)
 jetzt_foto = threading.Event()
 
@@ -123,9 +127,11 @@ def hole(url, timeout=15):
         return r.read()
 
 
-def foto_machen(cfg):
-    """Holt ein Foto in hoher Auflösung und stellt danach die alte Auflösung
-    (für den Livestream) wieder her."""
+def foto_machen(cfg, anzahl=1):
+    """Holt Fotos in hoher Auflösung und stellt danach die alte Auflösung
+    (für den Livestream) wieder her. Die Auflösung wird nur einmal umgeschaltet,
+    auch bei mehreren Fotos – häufiges Umschalten kann die ESP32-CAM aufhängen.
+    Gibt eine Liste von (Zeitpunkt, JPEG-Daten) zurück."""
     basis = cfg["kamera_url"].rstrip("/")
     alt = None
     try:
@@ -140,15 +146,21 @@ def foto_machen(cfg):
         # erste Bilder nach dem Umschalten verwerfen (Belichtung regelt nach)
         for _ in range(2):
             hole(basis + "/capture")
-        daten = hole(basis + "/capture")
+        fotos = []
+        for i in range(anzahl):
+            if i:
+                time.sleep(1.5)     # Kamera Luft lassen, eindeutige Dateinamen (Sekunden)
+            zeit = datetime.now().replace(microsecond=0)
+            daten = hole(basis + "/capture")
+            Image.open(io.BytesIO(daten)).verify()
+            fotos.append((zeit, daten))
     finally:
         if alt is not None and alt != ziel:
             try:
                 hole(f"{basis}/control?var=framesize&val={alt}", 5)
             except Exception:
                 pass
-    Image.open(io.BytesIO(daten)).verify()
-    return daten
+    return fotos
 
 
 # ---------------------------------------------------------------- Analyse
@@ -259,14 +271,15 @@ def speichere_positionen(pos, pfad=None):
                                            indent=2, ensure_ascii=False) + "\n")
 
 
-EINMESS_FOTOS = 5   # so viele helle Fotos vor/nach dem Umhängen werden verglichen
+EINMESS_FOTOS = SERIE   # so viele helle Fotos vor/nach dem Umhängen werden verglichen
 
 
 def korrigiere(messungen, positionen=None):
     """Rechnet die Blattfläche über Kamera-Umhängungen hinweg auf einen Maßstab um.
 
-    Nach jedem Umhängen wird die Fläche vorher (Median der letzten 5 hellen Fotos)
-    mit der Fläche nachher (Median der ersten 5 hellen Fotos) verglichen. Daraus
+    Nach jedem Umhängen wird die Fläche vorher (Median der letzten 3 hellen Fotos,
+    normalerweise die Serie direkt vor dem Umhängen) mit der Fläche nachher (Median
+    der ersten 3 hellen Fotos, die Serie direkt danach) verglichen. Daraus
     ergibt sich ein Faktor, mit dem alle späteren Werte multipliziert werden – so
     läuft die Kurve ohne Sprung weiter. Die Rohwerte in messungen.csv bleiben unverändert.
     Ergänzt jede Messung um "position" (1, 2, …) und "wert" (umgerechnete Fläche)."""
@@ -351,10 +364,18 @@ def archiv_pruefen(cfg, st, zeit, quelle):
     speichere_status(st)
 
 
-def eine_runde():
+def eine_runde(anzahl=1):
+    """Fotografiert (anzahl Fotos am Stück) und wertet jedes aus. Gibt die Anzahl zurück."""
     cfg = lade_config()
-    zeit = datetime.now().replace(microsecond=0)
-    daten = foto_machen(cfg)
+    with foto_sperre:
+        fotos = foto_machen(cfg, anzahl)
+    for zeit, daten in fotos:
+        auswerten(cfg, zeit, daten)
+    aufraeumen(cfg)
+    return len(fotos)
+
+
+def auswerten(cfg, zeit, daten):
     bild = Image.open(io.BytesIO(daten)).convert("RGB")
     _, helligkeit, flaeche = maske_berechnen(bild, cfg)
     gemessen = helligkeit >= cfg["min_helligkeit"]
@@ -379,28 +400,64 @@ def eine_runde():
         einmessen_melden()
     else:
         melde(f"Foto zu dunkel (Helligkeit {helligkeit:.0f}) – nicht gemessen")
-    aufraeumen(cfg)
 
 
 def einmessen_melden():
-    """Protokolliert, sobald nach dem Umhängen das erste helle Foto da ist."""
+    """Protokolliert den Maßstab, sobald nach dem Umhängen genug helle Fotos da sind."""
     if not lade_positionen():
         return
     messungen = lese_messungen()
     infos = korrigiere(messungen)
     letzte = infos[-1]
     hell = [m for m in messungen if m["gemessen"] == "1" and m["position"] == letzte["nr"]]
-    if len(hell) != 1:
+    if len(hell) != EINMESS_FOTOS:
         return
     if letzte["vorher"] is None:
         melde(f"Kamera-Position {letzte['nr']}: keine Messung von vorher – Maßstab bleibt ×{letzte['faktor']:.3f}")
     else:
         melde(f"Kamera-Position {letzte['nr']} eingemessen: Pflanze im Bild vorher {letzte['vorher_roh']:.2f} %, "
-              f"jetzt {letzte['nachher']:.2f} % → Maßstab ×{letzte['faktor']:.3f} gegenüber Position 1 "
-              f"(wird mit den nächsten {EINMESS_FOTOS - 1} Fotos noch verfeinert)")
+              f"jetzt {letzte['nachher']:.2f} % → Maßstab ×{letzte['faktor']:.3f} gegenüber Position 1")
 
 
-def kamera_umgehaengt(notiz="", roi_zuruecksetzen=False):
+def pause_info():
+    if PAUSE.exists():
+        return json.loads(PAUSE.read_text())
+    return None
+
+
+def serie(grund):
+    """Mehrere Fotos kurz hintereinander, damit der Vergleich vorher/nachher robust ist.
+    Gibt zurück, wie viele geklappt haben."""
+    try:
+        return eine_runde(SERIE)
+    except Exception as e:
+        melde(f"Fehler bei den Fotos ({grund}): {e}")
+        return 0
+
+
+def umhaengen_starten():
+    """Schritt 1: Fotos von der alten Position machen, dann Aufnahme pausieren."""
+    if pause_info():
+        return
+    ok = serie("vorher")
+    PAUSE.write_text(json.dumps({"seit": datetime.now().replace(microsecond=0).isoformat()}))
+    if ok:
+        melde(f"Kamera umhängen gestartet: {ok} Fotos von der alten Position gemacht, "
+              f"automatische Aufnahme pausiert")
+    else:
+        melde("Kamera umhängen gestartet, aber die Kamera war nicht erreichbar – zum Einmessen "
+              "werden die letzten Fotos vor dem Start verwendet. Automatische Aufnahme pausiert")
+
+
+def umhaengen_abbrechen():
+    if pause_info():
+        PAUSE.unlink(missing_ok=True)
+        melde("Kamera umhängen abgebrochen – Aufnahme läuft weiter")
+
+
+def umhaengen_fertig(notiz="", roi_zuruecksetzen=False, automatisch=False):
+    """Schritt 2: neue Position vermerken, Fotos machen, Aufnahme fortsetzen."""
+    pause = pause_info()
     with sperre:
         pos = lade_positionen()
         pos.append({"seit": datetime.now().replace(microsecond=0).isoformat(), "notiz": notiz[:200]})
@@ -413,9 +470,16 @@ def kamera_umgehaengt(notiz="", roi_zuruecksetzen=False):
             cfg["roi"] = [0.0, 0.0, 1.0, 1.0]
             speichere_config(cfg)
             extra = ", Messbereich auf ganzes Bild zurückgesetzt"
-    melde(f"Kamera umgehängt → Position {nr}" + (f" ({notiz})" if notiz else "") + extra
-          + " – nächstes helles Foto misst neu ein")
-    jetzt_foto.set()
+    dauer = ""
+    if pause:
+        minuten = (datetime.now() - datetime.fromisoformat(pause["seit"])).total_seconds() / 60
+        dauer = f" nach {minuten:.0f} Min. Pause"
+    wie = f"automatisch abgeschlossen (nach {PAUSE_MAX_MIN} Min.)" if automatisch else "umgehängt"
+    melde(f"Kamera {wie} → Position {nr}" + (f" ({notiz})" if notiz else "") + extra + dauer)
+    PAUSE.unlink(missing_ok=True)
+    if not serie("nachher"):
+        melde("Kamera nach dem Umhängen nicht erreichbar – eingemessen wird mit den nächsten "
+              "hellen Fotos, sobald sie wieder antwortet")
 
 
 def aufraeumen(cfg):
@@ -621,10 +685,25 @@ def fruehere_grows():
 
 def aufnahme_schleife():
     while True:
-        try:
-            eine_runde()
-        except Exception as e:
-            melde(f"Fehler beim Foto: {e}")
+        pause = pause_info()
+        if pause:
+            # Kamera wird gerade umgehängt: nicht fotografieren. Wer das Abschließen
+            # vergisst, bekommt es nach PAUSE_MAX_MIN automatisch erledigt.
+            alter = (datetime.now() - datetime.fromisoformat(pause["seit"])).total_seconds()
+            if alter >= PAUSE_MAX_MIN * 60:
+                try:
+                    umhaengen_fertig(automatisch=True)
+                except Exception as e:
+                    melde(f"Fehler beim automatischen Abschließen: {e}")
+            else:
+                jetzt_foto.wait(30)
+                jetzt_foto.clear()
+                continue
+        else:
+            try:
+                eine_runde()
+            except Exception as e:
+                melde(f"Fehler beim Foto: {e}")
         cfg = lade_config()
         # auf festes Raster legen (z. B. :00 und :30), damit die Zeiten jeden Tag gleich sind
         iv = max(1, int(cfg["intervall_minuten"])) * 60
@@ -679,7 +758,32 @@ def seite(titel, inhalt, nachladen=False):
 <select id="thema" title="Darstellung" onchange="localStorage.setItem('planty-thema',this.value);document.documentElement.dataset.thema=this.value">
 <option value="auto">◐ Automatisch</option><option value="hell">☀ Hell</option><option value="dunkel">☾ Dunkel</option></select></header>
 <script>document.getElementById("thema").value=document.documentElement.dataset.thema</script>
-<main>{inhalt}</main>{neu}</body></html>"""
+<main>{pause_hinweis()}{inhalt}</main>{neu}</body></html>"""
+
+
+def pause_hinweis():
+    pause = pause_info()
+    if not pause:
+        return ""
+    c = lade_config()
+    seit = datetime.fromisoformat(pause["seit"])
+    ende = seit + timedelta(minutes=PAUSE_MAX_MIN)
+    roi_gesetzt = c["roi"] != [0.0, 0.0, 1.0, 1.0]
+    return f"""<div class="karte" style="border:3px solid var(--gefahr)">
+<h3 style="margin-top:0">📷 Kamera wird umgehängt – automatische Aufnahme pausiert seit {seit:%H:%M}</h3>
+<p>Kamera jetzt umhängen und ausrichten (Livebild: <a href="{html.escape(c["kamera_url"])}" target="_blank">{html.escape(c["kamera_url"])}</a>).
+Wenn sie hängt, hier auf <b>Fertig</b> drücken. Planty macht dann {SERIE} Fotos von der neuen Position und misst den Maßstab neu ein.</p>
+<form method="post" action="/umhaengen/fertig">
+<label>Notiz (optional), z. B. „20 cm höher gehängt“</label>
+<input type="text" name="notiz" maxlength="200">
+<label><input type="checkbox" name="roi_zuruecksetzen" {"checked" if roi_gesetzt else ""}>
+ Messbereich auf ganzes Bild zurücksetzen{" (aktuell gesetzt)" if roi_gesetzt else ""}</label>
+<p><button>Fertig – Kamera umgehängt</button></p></form>
+<form method="post" action="/umhaengen/abbrechen" style="margin:0"
+ onsubmit="return confirm('Kamera wurde nicht umgehängt – Aufnahme einfach fortsetzen?')">
+<button class="gefahr">Abbrechen – nicht umgehängt</button>
+<span class="klein">Wird bis {ende:%H:%M} nicht auf Fertig gedrückt, schließt Planty das Umhängen automatisch ab.</span></form>
+</div>"""
 
 
 def svg_diagramme(tage, messungen, infos=()):
@@ -802,7 +906,7 @@ def seite_start():
 <div class="karte">{foto}
 <div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
 <form method="post" action="/jetzt" style="margin:0"><button>Jetzt ein Foto machen</button></form>
-<a href="/umhaengen"><button type="button">📷 Kamera umgehängt</button></a>
+<a href="/umhaengen"><button type="button">📷 Kamera umhängen</button></a>
 <span class="klein">nächstes Foto automatisch alle {cfg["intervall_minuten"]} Min.</span></div></div>
 <div class="karte"><h3 style="margin-top:0">Tage</h3><table><tr><th>Tag</th><th>Blattfläche</th>
 <th>Wachstum</th><th>Fotos</th></tr>{zeilen}</table></div>
@@ -819,25 +923,26 @@ def seite_umhaengen():
     liste = "".join(
         f'<tr><td>📷 {i["nr"]}</td><td>{i["seit"].replace("T", " ") if i["seit"] else "Messbeginn"}</td>'
         f'<td>×{i["faktor"]:.3f}</td><td>{html.escape(i["notiz"])}</td></tr>' for i in infos)
-    return seite("Planty healthcare – Kamera umgehängt", f"""<div class="karte">
-<h3 style="margin-top:0">📷 Kamera umgehängt</h3>
-<p>Wenn die Pflanze wächst, muss die Kamera irgendwann höher oder woanders hin. Danach wirkt die Pflanze
-im Bild kleiner oder größer, und die Kurve würde springen. Mit diesem Knopf läuft der Grow einfach weiter:</p>
-<ol><li>Kamera umhängen und ausrichten (Livebild: <a href="{html.escape(c["kamera_url"])}" target="_blank">{html.escape(c["kamera_url"])}</a>).</li>
-<li><b>Direkt danach</b> hier bestätigen. Planty macht sofort ein Foto.</li>
-<li>Planty vergleicht die Blattfläche vorher und nachher und rechnet ab jetzt alle Werte auf denselben Maßstab um.
-Die Originalwerte bleiben in <code>messungen.csv</code> erhalten.</li></ol>
-<p class="klein">Bei ausgeschaltetem Licht wird mit dem nächsten hellen Foto eingemessen.
-Das Umhängen wird im Protokoll und im Diagramm (📷) vermerkt.</p>
-<form method="post" action="/umhaengen" onsubmit="return confirm('Kamera wurde umgehängt – jetzt neu einmessen?')">
-<label>Notiz (optional), z. B. „20 cm höher gehängt“</label>
-<input type="text" name="notiz" maxlength="200">
-<label><input type="checkbox" name="roi_zuruecksetzen" {"checked" if roi_gesetzt else ""}>
- Messbereich auf ganzes Bild zurücksetzen{" (aktuell gesetzt)" if roi_gesetzt else ""}</label>
-<p><button>Kamera wurde umgehängt – neu einmessen</button> <a href="/">Abbrechen</a></p></form>
-<h4>Kamera-Positionen in diesem Grow</h4>
+    tabelle = f"""<h4>Kamera-Positionen in diesem Grow</h4>
 <table><tr><th>Position</th><th>seit</th><th>Maßstab</th><th>Notiz</th></tr>{liste}</table>
-<p class="klein">Maßstab: damit werden die Werte dieser Position multipliziert, um sie mit Position 1 vergleichbar zu machen.</p>
+<p class="klein">Maßstab: damit werden die Werte dieser Position multipliziert, um sie mit Position 1 vergleichbar zu machen.</p>"""
+    if pause_info():   # Schritt 2 steht im Hinweis oben auf der Seite
+        return seite("Planty healthcare – Kamera umhängen", f'<div class="karte">{tabelle}</div>')
+    return seite("Planty healthcare – Kamera umhängen", f"""<div class="karte">
+<h3 style="margin-top:0">📷 Kamera umhängen</h3>
+<p>Wenn die Pflanze wächst, muss die Kamera irgendwann höher oder woanders hin. Danach wirkt die Pflanze
+im Bild kleiner oder größer, und die Kurve würde springen. So läuft der Grow einfach weiter:</p>
+<ol><li><b>Bevor du die Kamera anfasst</b>, hier auf <b>Umhängen starten</b> drücken. Planty macht {SERIE} Fotos
+von der alten Position und pausiert die automatische Aufnahme.</li>
+<li>Kamera umhängen und ausrichten.</li>
+<li>Auf <b>Fertig – Kamera umgehängt</b> drücken (erscheint dann oben auf jeder Seite). Planty macht {SERIE} Fotos
+von der neuen Position, vergleicht vorher und nachher und rechnet ab jetzt alle Werte auf denselben Maßstab um.</li></ol>
+<p class="klein">Die Originalwerte bleiben in <code>messungen.csv</code> erhalten. Das Umhängen wird im Protokoll
+und im Diagramm (📷) vermerkt. Vergisst du „Fertig“, schließt Planty nach {PAUSE_MAX_MIN // 60} Stunden automatisch ab.
+Ist das Licht aus, wird mit den nächsten hellen Fotos eingemessen.</p>
+<form method="post" action="/umhaengen/start" style="margin:0">
+<p><button>Umhängen starten</button> <a href="/">Abbrechen</a></p></form>
+{tabelle}
 </div>""")
 
 
@@ -953,12 +1058,21 @@ class Handler(BaseHTTPRequestHandler):
         form = urllib.parse.parse_qs(self.rfile.read(laenge).decode())
         wert = lambda k: form.get(k, [""])[0].strip()
         if self.path == "/jetzt":
-            jetzt_foto.set()
-            time.sleep(6)
+            if not pause_info():
+                try:
+                    eine_runde()
+                except Exception as e:
+                    melde(f"Fehler beim Foto: {e}")
             return self.weiter("/")
-        if self.path == "/umhaengen":
-            kamera_umgehaengt(wert("notiz"), "roi_zuruecksetzen" in form)
-            time.sleep(6)
+        if self.path == "/umhaengen/start":
+            umhaengen_starten()
+            return self.weiter("/umhaengen")
+        if self.path == "/umhaengen/fertig":
+            if pause_info():
+                umhaengen_fertig(wert("notiz"), "roi_zuruecksetzen" in form)
+            return self.weiter("/")
+        if self.path == "/umhaengen/abbrechen":
+            umhaengen_abbrechen()
             return self.weiter("/")
         if self.path == "/fortsetzen":
             try:

@@ -38,7 +38,7 @@ After=network-online.target
 
 [Service]
 ExecStart=/usr/bin/python3 "$DIR/planty.py"
-Restart=always
+Restart=on-failure
 RestartSec=30
 
 [Install]

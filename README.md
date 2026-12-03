@@ -9,7 +9,9 @@ Planty takes a top-down photo every 30 minutes, measures the visible leaf area a
 
 ## Features
 
-- **Several plants**, one camera each: an overview of all plants, and for each plant its own settings, measurements, grows, log and daily photo folder
+- **Setup wizard** on first start and for every new grow: step by step through camera, plants, light schedule, photos, retention, warnings and detection. Finally click the plants in the picture and measuring starts. Everything is written to the log as a **start record**
+- **Up to 4 plants per camera**: each plant is marked with a click in the picture and measured on its own while it stands apart. Once plants grow together, Planty measures only their **combined leaf area (total mass)** and tells you once. If they separate again, individual values come back automatically
+- **Several cameras**: an overview of all cameras, and for each its own settings, measurements, grows, log and daily photo folder
 - Automatic photos at a fixed interval (default every 30 min, at :00 and :30)
 - Leaf area detection (green pixels) with a live preview of what is measured
 - Growth per day in %, average growth per day, total growth since the start
@@ -21,14 +23,16 @@ Planty takes a top-down photo every 30 minutes, measures the visible leaf area a
   - Leaf area jumps by more than 25 % from one photo to the next (hand, label or sticky trap in the picture, camera moved)
   - Calibration after moving the camera looks wrong (photos don't match or unusual scale)
   - More than 10 % of the plant is yellow (hint of deficiency or stress; marked orange in the overlay)
-  - Light off for more than 12 hours
-- **Light schedule** (optional): no photos while the light is off, and a light check 10 minutes after it switches on: is the light on, and is it as bright and evenly spread as the day before (e.g. one of several lamps failed)?
-- Ignores neighbouring plants (only the largest green area is measured), optional measuring area
+  - Light is off although the schedule says it should be on (two dark photos in a row)
+  - Plants have grown together (once, for information)
+- **Light schedule** from 24/0 (always on) to 6/18: no photos while the light is off, and a light check 10 minutes after it switches on: is the light on, and is it as bright and evenly spread as the day before (e.g. one of several lamps failed)?
+- Ignores neighbouring plants and stray spots (only what belongs to a marked plant is measured), optional measuring area
+- **Photo retention**: delete working photos and daily photos separately after 1–90 days, 0 = never (default). Measurements are always kept
 - Re-measure all stored photos after changing settings
 - **Dieses Foto nicht werten** (don't count this photo): e.g. if a hand is in the picture or the camera is not pointing at the plant. The photo and its raw value are kept, it is just left out of the curve and growth figures (and can be counted again)
 - Measurements as CSV (download link on the page) and a permanent log file
 - **Kamera umhängen** (move camera) button: when you hang the camera higher as the plant grows, Planty re-calibrates and the growth curve continues without a jump. Every move is noted in the log and marked 📷 in the chart
-- **New grow** button: finishes the current grow and starts a new measurement series. Nothing is deleted, the old grow is kept in its own folders
+- **Grow abschließen** (finish grow) button: saves the current grow completely in its own folders (nothing is deleted), then you set up the next grow
 - Light, dark or automatic theme (follows the system setting), chosen in the page header
 - No cloud, no account, everything stays on your computer
 
@@ -40,13 +44,13 @@ Planty takes a top-down photo every 30 minutes, measures the visible leaf area a
 | **Firmware** | The Planty firmware from this repository (recommended) or Espressif's *CameraWebServer* example. Planty uses the HTTP endpoints `/capture`, `/status` and `/control`. See below. |
 | **USB power supply** for the camera | 5 V, at least 1 A recommended. Use a short, thick cable: thin or long cables can let the voltage drop during photos and Wi-Fi peaks, and the ESP32 then hangs. |
 | **Holder** | The camera must be mounted **fixed, straight above the plant**. If it moves, the measurement jumps. |
-| **Computer** in the same Wi-Fi/LAN | Runs Planty. Linux (tested on Linux Mint 22); the Python program itself also runs on other systems, only `install.sh` is Linux-specific. A Raspberry Pi works too. |
+| **Computer** in the same Wi-Fi/LAN | Runs Planty. Linux (tested on Linux Mint 22); for Windows see below, `install.sh` is Linux-specific. A Raspberry Pi works too. |
 | *Recommended:* constant light | A grow light gives far steadier measurements than changing daylight. |
 
 ### Software
 
 - Python 3.8 or newer
-- Pillow: `sudo apt install python3-pil`
+- Pillow: `sudo apt install python3-pil` (Windows: `py -m pip install pillow`)
 - Nothing else: no OpenCV, no numpy, no web framework.
 
 ### Setting up the camera
@@ -89,20 +93,48 @@ Without the installer: `python3 planty.py`, then open http://localhost:8090.
 
 > Planty only measures while it is running. Without `--autostart` it runs from the double-click until you log out or restart.
 
+### Windows
+
+Planty itself is plain Python and also runs on Windows (so far it has only been tested on Linux):
+
+1. Install Python from [python.org](https://www.python.org/downloads/) (tick **"Add python.exe to PATH"**).
+2. In a command prompt: `py -m pip install pillow`
+3. In the Planty folder: `py planty.py --oeffnen` – starts Planty and opens the browser.
+
+To start it automatically, put a shortcut to `pythonw.exe "C:\path\to\planty.py"` into the startup folder (`Win+R`, `shell:startup`); `pythonw` runs without a console window. There are no desktop notifications on Windows; warnings show up on the web page and in the log. The camera address `http://esp32cam.local` usually works on Windows 10/11; if not, enter the camera's IP address (see your router).
+
 ## Usage
 
-1. Open **Einstellungen** (settings) and set at least the **camera address** and the **folder for the daily photos**.
-2. Click **Jetzt ein Foto machen** (take a photo now) and check the right picture: the plant should be coloured magenta, nothing else.
-   - Too little detected → lower the *Grün-Schwelle* (green threshold), e.g. 0.04
-   - Soil or pot detected → raise it, e.g. 0.08
-   - Another plant in the picture → set a *Messbereich* (measuring area), shown as a yellow frame
-3. Let it run. The growth figure becomes meaningful from the second day on.
+### First start
 
-### Several plants
+On first start the **setup wizard** opens and goes through all settings once:
 
-The start page shows all plants. Under **Pflanze hinzufügen** (add plant) enter a name and the address of its camera, e.g. `http://esp32cam2.local` (with the Planty firmware, give each camera its own name with `-DCAM_NAME="esp32cam2"`, see above). A new plant starts paused: align the camera, check the live image and press **Fertig – Kamera ausgerichtet**. Only then does it start measuring, so it doesn't measure your desk in the meantime.
+1. **Camera**: name (e.g. "Tent left") and address
+2. **Grow and plants**: how many plants the camera sees (1–4) and their names
+3. **Light**: when the light switches on and for how many hours (24/0 to 6/18)
+4. **Photos**: interval, time and folder of the daily photos
+5. **Retention**: after how many days working photos and daily photos are deleted (0 = never)
+6. **Warnings**: what should be reported
+7. **Detection**: the defaults usually fit
 
-Each plant has its own settings page (name, camera, daily photo folder, …), its own grows and its own log. Data of plant `pflanze-2` lives in `daten/pflanzen/pflanze-2/`.
+Then you get a fresh photo: **align the camera**, press **Neues Foto** (new photo) and **click the centre of each plant** (optional with one plant). **Fertig – Messung starten** takes the first photo; from then on Planty measures by itself.
+
+Check the right picture on the overview: every plant should be coloured in its colour, nothing else.
+- Too little detected → lower the *Grün-Schwelle* (green threshold) in the settings, e.g. 0.04
+- Soil or pot detected → raise it, e.g. 0.08
+- A plant "nicht gefunden" (not found) → **Einstellungen → Pflanzen neu markieren** (mark plants again)
+
+The growth figure becomes meaningful from the second day on.
+
+### Several plants per camera
+
+If a camera sees several plants, each plant owns the green area under its mark (or the nearest one). The overview shows all plants together at the top and each plant below, with its own colour, curve and status.
+
+Once two plants have grown so far that their leaves touch in the picture, Planty can no longer tell which leaf belongs to which plant. From then on only their **combined leaf area (total mass)** counts. The total curve at the top continues normally; only the individual curves end. Planty reports this once. If the plants separate again (e.g. because you move them apart), individual values come back automatically.
+
+### Several cameras
+
+The start page shows all cameras. **＋ Kamera einrichten** starts the wizard for another camera (with the Planty firmware give every camera its own name: `-DCAM_NAME=\"esp32cam2\"`, see above). Every camera has its own settings, grows, log and daily photo folder. Data of `kamera-2` lives in `daten/kameras/kamera-2/`.
 
 ### Moving the camera
 
@@ -110,72 +142,75 @@ As the plant grows, the camera has to go higher at some point. After that the pl
 
 1. **Before touching the camera**, press **📷 Kamera umhängen** on the overview page and then **Umhängen starten**. Planty takes 3 photos from the old position and pauses the automatic photos.
 2. Move and align the camera (check the live image on the camera's web page). While the camera is being moved, a notice is shown at the top of every page.
-3. Press **Fertig – Kamera umgehängt** in that notice. You can add a note, e.g. "20 cm higher", and reset the measuring area. Planty takes 3 photos from the new position and compares them with the 3 photos from before (median each). The ratio is the scale factor. All later values are multiplied by it, so they stay comparable with camera position 1. Automatic photos continue.
+3. Press **Fertig** in that notice, mark the plants again on the fresh photo and press **Fertig – Kamera umgehängt**. You can add a note, e.g. "20 cm higher", and reset the measuring area. Planty takes 3 photos from the new position and compares them with the 3 photos from before (median each). The ratio is the scale factor. All later values are multiplied by it, so they stay comparable with camera position 1. Automatic photos continue.
 
 Changed your mind? **Abbrechen – nicht umgehängt** simply resumes. If you forget to press "Fertig", Planty finishes the move automatically after 2 hours (if the camera was not moved, the scale factor is simply about ×1.0).
 
 The grow keeps running. The raw values in `messungen.csv` are never changed. The CSV download contains two extra columns, `kamera_position` and `flaeche_umgerechnet`. If the light is off when you move the camera, Planty calibrates with the next photos taken with the light on. You can move the camera as often as you like. The page lists all positions with their scale factor.
 
-### Starting a new grow
+### Finishing a grow and starting a new one
 
-Under **Einstellungen → Neuer Grow** you can give the finished grow a name and press **Grow abschließen und neu starten**. The date range is added to the name automatically, e.g. `Seedling 1 – 2026-12-03 bis 2027-02-15` (without a name: `Grow – …`). You can choose the date format there: `2026-12-03` (sorts correctly in file managers) or `03.12.2026`. Planty then
+Under **Einstellungen → Grow abschließen** you can give the finished grow a name (pre-filled with the name from the setup). The date range is added automatically, e.g. `Seedling 1 – 2026-12-03 bis 2027-02-15`. This
 
-- moves the measurements and working photos to `daten/pflanzen/<id>/grows/<name>/`,
+- moves the measurements, working photos and settings of the grow to `daten/kameras/<id>/grows/<name>/`,
 - moves the daily photos in your daily photo folder into a subfolder `<name>/`,
-- starts a new measurement series right away with a fresh photo.
+- stops the camera until you have **set up the new grow**. The wizard then only asks for plants and light schedule; the other camera settings stay.
 
 Nothing is deleted. Earlier grows are listed on the settings page with a CSV download.
 
 ### Finished a grow by accident?
 
-Press **Fortsetzen** (resume) next to the grow in the list. Planty moves its measurements, working photos and daily photos back and keeps measuring. Measurements taken since the grow was finished are added. If two daily photos exist for the same day, the one closer to the daily photo time stays `YYYY-MM-DD.jpg`, the other one is kept next to it as `YYYY-MM-DD (ersetzt).jpg`. The grow's folders, whose names now show an outdated date range, are removed once they are empty. If something else is still in them (e.g. a file you put there yourself), the folder is kept and renamed to `… (fortgesetzt am <date>)`.
-
-If a different plant is being measured right now, finish that grow first, then resume the old one.
+Press **Fortsetzen** (resume) next to the grow in the list. Planty moves its measurements, working photos, daily photos, warnings, plants and light schedule back and keeps measuring. Measurements taken since the grow was finished are appended. If there are two daily photos for one day, the one closer to the daily photo time stays; the other is renamed `YYYY-MM-DD (ersetzt).jpg`.
 
 ### Settings
 
-All settings are in the web page and are stored in `config.json` (created on first start, not part of the repository). They apply per plant, except `web_adresse` and `web_port`. `name` is the plant's name.
+All settings are in the web page and are stored in `config.json` (created on first start, not part of the repository). They apply per camera, except `web_adresse` and `web_port`.
 
 | Setting | Default | Meaning |
 |---|---|---|
+| `name` | `Kamera 1` | Name of the camera or place |
 | `kamera_url` | `http://esp32cam.local` | Address of the camera |
+| `pflanzen` | one | Names of the 1–4 plants of this grow (the number can only change with a new grow) |
+| `grow_name` | empty | Name of the current grow (becomes the folder name when finished) |
 | `intervall_minuten` | `30` | Minutes between photos |
-| `archiv_ordner` | `<Pictures>/Planty healthcare` | Folder for the daily photos |
+| `archiv_ordner` | `<Pictures>/Planty healthcare/<name>` | Folder for the daily photos (one per camera) |
 | `archiv_uhrzeit` | `12:00` | The photo closest to this time is kept |
+| `licht_an`, `licht_stunden` | – | Light schedule: light on at HH:MM for this many hours (6–24, 24 = always on). `licht_aus` is calculated |
+| `licht_ueberwachen` | `true` | Light check 10 min after switching on, warning if the light is off during the light phase |
+| `gelb_warnung_prozent` | `10` | Warn if this % of the leaf area is yellow (median of the last 3 photos; 0 = never) |
+| `sprung_warnung_prozent` | `25` | Warn if the leaf area jumps this much against the photos of the last 3 h (0 = never) |
+| `kamera_warnung_minuten` | `60` | Show a warning when the camera has not answered for this many minutes |
+| `benachrichtigen` | `true` | Warnings also as desktop notifications (Linux) |
+| `arbeitsfotos_tage` | `0` | Delete working photos after this many days (1–90, 0 = never) |
+| `tagesfotos_tage` | `0` | Delete daily photos after this many days (1–90, 0 = never) |
 | `gruen_schwelle` | `0.06` | Green threshold (Excess Green index) |
 | `min_helligkeit` | `40` | Darker photos (0–255) count as "light off" and are not measured |
 | `roi` | `[0, 0, 1, 1]` | Measuring area x1, y1, x2, y2 as fractions of the image |
-| `nur_groesste_pflanze` | `true` | Only measure the largest connected green area |
-| `licht_an`, `licht_aus` | empty | Light switching times (HH:MM). No photos in between, light check 10 min after "on" |
-| `licht_warnung_stunden` | `12` | Warn if the light is off for longer (0 = never) |
-| `gelb_warnung_prozent` | `10` | Warn if this % of the plant is yellow (median of the last 3 photos; 0 = never) |
-| `sprung_warnung_prozent` | `25` | Warn if the leaf area jumps this much against the photos of the last 3 h (0 = never) |
+| `nur_groesste_pflanze` | `true` | One plant without a mark: only measure the largest connected green area |
 | `gelb_ausblenden` | `true` | Don't count yellow things (sticky traps, labels): green must exceed red by 10 %. Very yellowed leaves then count less, too |
-| `foto_aufloesung` | `15` | Camera *framesize* used for photos. 15 = UXGA 1600×1200 with the current esp32-camera driver; older drivers number differently (check the camera's web page). |
-| `arbeitsfotos_tage` | `0` | Delete working photos after this many days (0 = keep) |
-| `web_adresse` | `127.0.0.1` | `0.0.0.0` makes the page reachable from other devices in your network (there is **no password**) |
-| `web_port` | `8090` | Port of the web page |
-| `kamera_warnung_minuten` | `60` | Show a warning when the camera has not answered for this many minutes |
 | `datumsformat` | `iso` | Date format in the folder name of a finished grow: `iso` = 2026-12-03, `de` = 03.12.2026 |
+| `foto_aufloesung` | `15` | Camera *framesize* used for photos. 15 = UXGA 1600×1200 with the current esp32-camera driver; older drivers number differently (check the camera's web page). Only in `config.json` |
+| `web_adresse` | `127.0.0.1` | `0.0.0.0` makes the page reachable from other devices in your network (there is **no password**). Only in `config.json` |
+| `web_port` | `8090` | Port of the web page. Only in `config.json` |
 
 ### Files
 
 | Path | Content |
 |---|---|
-| `daten/pflanzen/<id>/messungen.csv` | One line per photo: time, file, leaf area in %, brightness, measured yes/no, yellow share of the plant in % |
-| `daten/pflanzen/<id>/fotos/` | Working photos (800×600) used for measuring and re-measuring |
-| `daten/pflanzen/<id>/erreichbar.json`, `kamera_laufzeit.json` | Camera availability and last seen uptime (for the warning and restart detection) |
-| `daten/pflanzen/<id>/ausgeschlossen.json` | Photos that are not counted |
-| `daten/pflanzen/<id>/kamera.json` | Times the camera was moved (with notes) |
-| `daten/pflanzen/<id>/grows/<name>/` | Finished grows: their `messungen.csv`, `fotos/` and `kamera.json` |
-| `daten/pflanzen/<id>/warnungen.json` | All warnings, open and dismissed |
-| `daten/pflanzen/<id>/planty.log` | Permanent log: every photo with leaf area, skipped dark photos, errors, settings changes |
+| `daten/kameras/<id>/messungen.csv` | One line per photo: time, file, leaf area of all plants in %, brightness, measured yes/no, yellow share in %, leaf area per plant (`pflanze1_prozent` …, empty = grown together) and which plants have grown together (`verbunden`, e.g. `1+2`) |
+| `daten/kameras/<id>/fotos/` | Working photos (800×600) used for measuring and re-measuring |
+| `daten/kameras/<id>/erreichbar.json`, `kamera_laufzeit.json` | Camera availability and last seen uptime (for the warning and restart detection) |
+| `daten/kameras/<id>/ausgeschlossen.json` | Photos that are not counted |
+| `daten/kameras/<id>/kamera.json` | Plant marks and times the camera was moved (with notes and new marks) |
+| `daten/kameras/<id>/grows/<name>/` | Finished grows: their `messungen.csv`, `fotos/`, `kamera.json`, `warnungen.json` and settings (`grow.json`) |
+| `daten/kameras/<id>/warnungen.json` | All warnings, open and dismissed |
+| `daten/kameras/<id>/planty.log` | Permanent log: every photo with leaf area, skipped dark photos, errors, settings changes |
 | your daily photo folder | `YYYY-MM-DD.jpg`, one full-resolution photo per day |
 
 ## How the measurement works
 
 1. Every pixel is checked with the **Excess Green index** `(2G − R − B) / (R + G + B)`. Above the threshold it counts as plant. This colour index is a standard method in plant phenotyping and is fairly robust against changes in brightness.
-2. Optionally only the largest connected green area is kept (removes neighbouring plants and stray pixels).
+2. Neighbouring green pixels are joined into areas. Each marked plant owns the area under its mark (or the nearest one); other areas (neighbouring plants, stray pixels) don't count. One plant without a mark: the largest area. If two marks lie on the same area, those plants have grown together.
 3. The leaf area is the share of plant pixels in the image (or in the measuring area).
 4. Per day the **median** of all photos taken with the light on is used, so single bad photos and leaf movement during the day do not matter much.
 5. **Growth per day** = median today ÷ median of the previous day − 1. If days are missing, the average daily rate over the gap is shown. For the current day, today so far is compared with the previous day up to the same time of day.
@@ -185,6 +220,7 @@ The top-view leaf area correlates well with plant biomass, especially for young 
 - When the plant grows towards the camera, it looks a bit larger than it is. The figures show the trend, not exact biomass.
 - Once the plant is wider than the picture, the value stops rising. Move the camera up and press **📷 Kamera umhängen**.
 - Leaves that cover each other are only counted once.
+- Slight movement from a fan hardly matters: in a test with 15 photos 1.5 s apart, the leaf edges visibly moved, but the measured area varied by only 0.1 % (standard deviation). Leaves rising and drooping over the day have a bigger effect. That is why the median of all photos of a day is used, and the current day is compared with the previous day up to the same time.
 - After changing the measuring area or threshold, press **Alle Fotos neu messen** (re-measure all photos), otherwise old and new values do not match.
 
 ## About

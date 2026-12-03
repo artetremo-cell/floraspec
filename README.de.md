@@ -15,7 +15,7 @@ Planty macht alle 30 Minuten ein Foto von oben, misst die sichtbare Blattfläche
 - Fotos bei ausgeschaltetem Licht werden erkannt und übersprungen
 - Ignoriert Nachbarpflanzen (gemessen wird nur die größte grüne Fläche), Messbereich einstellbar
 - Alle gespeicherten Fotos nach geänderten Einstellungen neu messen
-- Messwerte als CSV (`/daten.csv`)
+- Messwerte als CSV (Download-Link auf der Seite) und ein dauerhaftes Protokoll
 - Keine Cloud, kein Konto, alles bleibt auf deinem Rechner
 
 ## Hardware-Voraussetzungen
@@ -99,7 +99,7 @@ Alle Einstellungen gibt es auf der Webseite. Sie werden in `config.json` gespeic
 |---|---|
 | `daten/messungen.csv` | Eine Zeile pro Foto: Zeit, Datei, Blattfläche in %, Helligkeit, gemessen ja/nein |
 | `daten/fotos/` | Arbeitsfotos (800×600) zum Messen und Neu-Messen |
-| `daten/planty.log` | Protokoll, wenn über die Desktop-Verknüpfung gestartet |
+| `daten/planty.log` | Dauerhaftes Protokoll: jedes Foto mit Blattfläche, übersprungene dunkle Fotos, Fehler, geänderte Einstellungen |
 | dein Ordner für die Tagesfotos | `JJJJ-MM-TT.jpg`, ein Foto pro Tag in voller Auflösung |
 
 ## So wird gemessen

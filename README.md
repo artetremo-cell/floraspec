@@ -17,7 +17,7 @@ Planty takes a top-down photo every 30 minutes, measures the visible leaf area a
 - Photos taken with the light off are detected and skipped
 - Ignores neighbouring plants (only the largest green area is measured), optional measuring area
 - Re-measure all stored photos after changing settings
-- Measurements as CSV (`/daten.csv`)
+- Measurements as CSV (download link on the page) and a permanent log file
 - No cloud, no account, everything stays on your computer
 
 ## Hardware requirements
@@ -101,7 +101,7 @@ All settings are in the web page and are stored in `config.json` (created on fir
 |---|---|
 | `daten/messungen.csv` | One line per photo: time, file, leaf area in %, brightness, measured yes/no |
 | `daten/fotos/` | Working photos (800×600) used for measuring and re-measuring |
-| `daten/planty.log` | Log when started from the desktop shortcut |
+| `daten/planty.log` | Permanent log: every photo with leaf area, skipped dark photos, errors, settings changes |
 | your daily photo folder | `YYYY-MM-DD.jpg`, one full-resolution photo per day |
 
 ## How the measurement works

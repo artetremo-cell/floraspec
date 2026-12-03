@@ -57,10 +57,26 @@ log = deque(maxlen=200)
 jetzt_foto = threading.Event()
 
 
+LOGDATEI = DATEN / "planty.log"
+
+
 def melde(text):
+    """Schreibt eine Zeile ins dauerhafte Protokoll (daten/planty.log)."""
     zeile = f"{datetime.now():%Y-%m-%d %H:%M:%S}  {text}"
     log.append(zeile)
     print(zeile, flush=True)
+    try:
+        with LOGDATEI.open("a") as f:
+            f.write(zeile + "\n")
+    except OSError:
+        pass
+
+
+def log_laden():
+    """Holt die letzten Protokollzeilen nach einem Neustart zurück."""
+    if LOGDATEI.exists():
+        with LOGDATEI.open(errors="replace") as f:
+            log.extend(z.rstrip("\n") for z in deque(f, maxlen=log.maxlen))
 
 
 # ---------------------------------------------------------------- Konfiguration
@@ -484,7 +500,9 @@ def seite_start():
 <span class="klein"> nächstes automatisch alle {cfg["intervall_minuten"]} Min.</span></form></div>
 <div class="karte"><h3 style="margin-top:0">Tage</h3><table><tr><th>Tag</th><th>Blattfläche</th>
 <th>Wachstum</th><th>Fotos</th></tr>{zeilen}</table></div>
-<div class="karte"><h3 style="margin-top:0">Protokoll</h3><pre>{html.escape(chr(10).join(reversed(log)))}</pre></div>
+<div class="karte"><h3 style="margin-top:0">Protokoll</h3>
+<p class="klein">Vollständig in <code>daten/planty.log</code> – alle Messwerte als Tabelle:
+<a href="/daten.csv" download="planty-messungen.csv">messungen.csv herunterladen</a></p><pre>{html.escape(chr(10).join(reversed(log)))}</pre></div>
 </main><script>setTimeout(()=>location.reload(),300000)</script></body></html>"""
 
 
@@ -622,9 +640,8 @@ def oeffnen(cfg):
     import subprocess
     import webbrowser
     if not laeuft_schon(cfg):
-        logdatei = open(DATEN / "planty.log", "a")
         subprocess.Popen([sys.executable, str(Path(__file__).resolve())],
-                         stdout=logdatei, stderr=subprocess.STDOUT,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          stdin=subprocess.DEVNULL, start_new_session=True)
         for _ in range(50):
             time.sleep(0.2)
@@ -648,6 +665,7 @@ def main():
     if laeuft_schon(cfg):
         print(f"Planty healthcare läuft schon auf Port {cfg['web_port']}.")
         return
+    log_laden()
     threading.Thread(target=aufnahme_schleife, daemon=True).start()
     srv = ThreadingHTTPServer((cfg["web_adresse"], cfg["web_port"]), Handler)
     melde(f"Weboberfläche: http://{cfg['web_adresse']}:{cfg['web_port']}")

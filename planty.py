@@ -33,6 +33,7 @@ DATEN = BASIS / "daten"
 FOTOS = DATEN / "fotos"            # Arbeitsfotos (800x600) für Messung/Neuberechnung
 MESS_CSV = DATEN / "messungen.csv"
 STATUS = DATEN / "status.json"
+KAMERA = DATEN / "kamera.json"     # Zeitpunkte, an denen die Kamera umgehängt wurde
 GROWS = DATEN / "grows"            # abgeschlossene Grows (nach „Neuer Grow“)
 
 STANDARD = {
@@ -246,12 +247,66 @@ def schreibe_messungen(zeilen):
     tmp.replace(MESS_CSV)
 
 
+def lade_positionen(pfad=None):
+    pfad = pfad or KAMERA
+    if pfad.exists():
+        return json.loads(pfad.read_text()).get("positionen", [])
+    return []
+
+
+def speichere_positionen(pos, pfad=None):
+    (pfad or KAMERA).write_text(json.dumps({"positionen": sorted(pos, key=lambda p: p["seit"])},
+                                           indent=2, ensure_ascii=False) + "\n")
+
+
+EINMESS_FOTOS = 5   # so viele helle Fotos vor/nach dem Umhängen werden verglichen
+
+
+def korrigiere(messungen, positionen=None):
+    """Rechnet die Blattfläche über Kamera-Umhängungen hinweg auf einen Maßstab um.
+
+    Nach jedem Umhängen wird die Fläche vorher (Median der letzten 5 hellen Fotos)
+    mit der Fläche nachher (Median der ersten 5 hellen Fotos) verglichen. Daraus
+    ergibt sich ein Faktor, mit dem alle späteren Werte multipliziert werden – so
+    läuft die Kurve ohne Sprung weiter. Die Rohwerte in messungen.csv bleiben unverändert.
+    Ergänzt jede Messung um "position" (1, 2, …) und "wert" (umgerechnete Fläche)."""
+    if positionen is None:
+        positionen = lade_positionen()
+    grenzen = sorted(p["seit"] for p in positionen)
+    infos = [{"nr": 1, "seit": None, "notiz": "", "faktor": 1.0, "vorher": None, "nachher": None}]
+    for i, p in enumerate(sorted(positionen, key=lambda p: p["seit"])):
+        infos.append({"nr": i + 2, "seit": p["seit"], "notiz": p.get("notiz", ""),
+                      "faktor": None, "vorher": None, "nachher": None})
+    for m in messungen:
+        m["position"] = 1 + sum(1 for g in grenzen if m["zeit"] >= g)
+    hell = [m for m in messungen if m["gemessen"] == "1"]
+    for info in infos:
+        nr = info["nr"]
+        eigene = [m for m in hell if m["position"] == nr]
+        if nr > 1:
+            alte = [m for m in hell if m["position"] == nr - 1][-EINMESS_FOTOS:]
+            vorher = [m["wert"] for m in alte]
+            nachher = [float(m["flaeche_prozent"]) for m in eigene][:EINMESS_FOTOS]
+            faktor = infos[nr - 2]["faktor"]
+            if vorher and nachher and statistics.median(nachher) > 0:
+                info["vorher"] = statistics.median(vorher)
+                info["nachher"] = statistics.median(nachher)
+                info["vorher_roh"] = statistics.median(float(m["flaeche_prozent"]) for m in alte)
+                faktor = info["vorher"] / info["nachher"]
+            info["faktor"] = faktor
+        for m in eigene:
+            m["wert"] = float(m["flaeche_prozent"]) * info["faktor"]
+    for m in messungen:
+        m.setdefault("wert", None)
+    return infos
+
+
 def tageswerte(messungen):
     """Median der Blattfläche pro Tag und Wachstum gegenüber dem Vortag."""
     tage = {}
     for m in messungen:
         if m["gemessen"] == "1":
-            tage.setdefault(m["zeit"][:10], []).append(float(m["flaeche_prozent"]))
+            tage.setdefault(m["zeit"][:10], []).append(m["wert"])
     erg, vorher = [], None
     heute = date.today().isoformat()
     for tag in sorted(tage):
@@ -264,7 +319,7 @@ def tageswerte(messungen):
                 # Tag läuft noch: mit dem Vortag bis zur gleichen Uhrzeit vergleichen,
                 # sonst verfälschen die fehlenden Nachmittagswerte das Ergebnis
                 uhr = datetime.now().strftime("%H:%M:%S")
-                frueh = [float(m["flaeche_prozent"]) for m in messungen
+                frueh = [m["wert"] for m in messungen
                          if m["gemessen"] == "1" and m["zeit"][:10] == vorher[0]
                          and m["zeit"][11:19] <= uhr]
                 if frueh:
@@ -321,9 +376,46 @@ def eine_runde():
             archiv_pruefen(cfg, lade_status(), zeit, daten)
     if gemessen:
         melde(f"Foto: Blattfläche {flaeche:.2f} % (Helligkeit {helligkeit:.0f})")
+        einmessen_melden()
     else:
         melde(f"Foto zu dunkel (Helligkeit {helligkeit:.0f}) – nicht gemessen")
     aufraeumen(cfg)
+
+
+def einmessen_melden():
+    """Protokolliert, sobald nach dem Umhängen das erste helle Foto da ist."""
+    if not lade_positionen():
+        return
+    messungen = lese_messungen()
+    infos = korrigiere(messungen)
+    letzte = infos[-1]
+    hell = [m for m in messungen if m["gemessen"] == "1" and m["position"] == letzte["nr"]]
+    if len(hell) != 1:
+        return
+    if letzte["vorher"] is None:
+        melde(f"Kamera-Position {letzte['nr']}: keine Messung von vorher – Maßstab bleibt ×{letzte['faktor']:.3f}")
+    else:
+        melde(f"Kamera-Position {letzte['nr']} eingemessen: Pflanze im Bild vorher {letzte['vorher_roh']:.2f} %, "
+              f"jetzt {letzte['nachher']:.2f} % → Maßstab ×{letzte['faktor']:.3f} gegenüber Position 1 "
+              f"(wird mit den nächsten {EINMESS_FOTOS - 1} Fotos noch verfeinert)")
+
+
+def kamera_umgehaengt(notiz="", roi_zuruecksetzen=False):
+    with sperre:
+        pos = lade_positionen()
+        pos.append({"seit": datetime.now().replace(microsecond=0).isoformat(), "notiz": notiz[:200]})
+        speichere_positionen(pos)
+    nr = len(pos) + 1
+    extra = ""
+    if roi_zuruecksetzen:
+        cfg = lade_config()
+        if cfg["roi"] != [0.0, 0.0, 1.0, 1.0]:
+            cfg["roi"] = [0.0, 0.0, 1.0, 1.0]
+            speichere_config(cfg)
+            extra = ", Messbereich auf ganzes Bild zurückgesetzt"
+    melde(f"Kamera umgehängt → Position {nr}" + (f" ({notiz})" if notiz else "") + extra
+          + " – nächstes helles Foto misst neu ein")
+    jetzt_foto.set()
 
 
 def aufraeumen(cfg):
@@ -404,7 +496,7 @@ def neuer_grow(name="", datumsformat=None):
             ziel, n = GROWS / f"{name} ({n})", n + 1
         name = ziel.name
         ziel.mkdir(parents=True)
-        for quelle in (MESS_CSV, FOTOS, STATUS):
+        for quelle in (MESS_CSV, FOTOS, STATUS, KAMERA):
             if quelle.exists():
                 shutil.move(str(quelle), str(ziel / quelle.name))
         FOTOS.mkdir(parents=True, exist_ok=True)
@@ -469,11 +561,16 @@ def grow_fortsetzen(name):
         for tag, a in st_alt["archiv"].items():
             st["archiv"].setdefault(tag, a)
         speichere_status(st)
+        # Kamera-Umhängungen zusammenführen
+        pos_alt = lade_positionen(quelle / "kamera.json")
+        if pos_alt:
+            pos = {p["seit"]: p for p in pos_alt + lade_positionen()}
+            speichere_positionen(list(pos.values()))
         # 4. Aufräumen: die übernommenen Dateien und leere Ordner entfernen, damit kein
         #    Ordner mit veraltetem Zeitraum im Namen übrig bleibt. Liegt noch etwas anderes
         #    darin (z. B. von Hand abgelegt), bleibt der Ordner erhalten, bekommt aber den
         #    Zusatz „(fortgesetzt am …)“.
-        for datei in ("messungen.csv", "status.json"):
+        for datei in ("messungen.csv", "status.json", "kamera.json"):
             (quelle / datei).unlink(missing_ok=True)
         heute = datum_text(date.today().isoformat(), cfg["datumsformat"])
         for ordner in (quelle, unter):
@@ -489,6 +586,23 @@ def grow_fortsetzen(name):
                     melde(f"Ordner „{ordner.name}“ war nicht leer – umbenannt in „{rest.name}“")
     melde(f"Grow „{name}“ fortgesetzt: {len(alt)} alte + {len(neu)} neue Messungen, "
           f"{zurueck} Tagesfotos zurückgeholt")
+
+
+def csv_export(ordner):
+    """messungen.csv eines Grows plus Kamera-Position und umgerechnete Fläche."""
+    pfad = ordner / "messungen.csv"
+    if not pfad.exists():
+        return b""
+    with pfad.open(newline="") as f:
+        zeilen = list(csv.DictReader(f))
+    korrigiere(zeilen, lade_positionen(ordner / "kamera.json"))
+    puffer = io.StringIO()
+    wr = csv.writer(puffer)
+    wr.writerow(FELDER + ["kamera_position", "flaeche_umgerechnet"])
+    for z in zeilen:
+        wr.writerow([z[k] for k in FELDER] + [z["position"],
+                    "" if z["wert"] is None else f"{z['wert']:.4f}"])
+    return puffer.getvalue().encode()
 
 
 def fruehere_grows():
@@ -568,11 +682,11 @@ def seite(titel, inhalt, nachladen=False):
 <main>{inhalt}</main>{neu}</body></html>"""
 
 
-def svg_diagramme(tage, messungen):
+def svg_diagramme(tage, messungen, infos=()):
     """Zwei SVG-Diagramme: Blattfläche (Messpunkte + Tagesmedian) und Wachstum/Tag."""
     W, H, L, R, O, U = 1060, 260, 55, 15, 15, 30
     pw, ph = W - L - R, H - O - U
-    punkte = [(datetime.fromisoformat(m["zeit"]), float(m["flaeche_prozent"]))
+    punkte = [(datetime.fromisoformat(m["zeit"]), m["wert"])
               for m in messungen if m["gemessen"] == "1"]
     if not punkte:
         return "<p>Noch keine Messungen.</p>"
@@ -591,6 +705,13 @@ def svg_diagramme(tage, messungen):
         v = ymax * k / 4
         teile.append(f'<line x1="{L}" x2="{W-R}" y1="{Y(v):.1f}" y2="{Y(v):.1f}" style="stroke:var(--linie)"/>'
                      f'<text x="{L-6}" y="{Y(v)+4:.1f}" text-anchor="end" class="leise">{v:.1f}%</text>')
+    for info in infos[1:]:      # Kamera umgehängt: gestrichelte Linie
+        x = X(datetime.fromisoformat(info["seit"]))
+        if L <= x <= W - R:
+            teile.append(f'<line x1="{x:.1f}" x2="{x:.1f}" y1="{O}" y2="{O+ph}" style="stroke:var(--leise)" '
+                         f'stroke-dasharray="4 4"><title>Kamera umgehängt {info["seit"].replace("T", " ")}'
+                         f'{" – " + html.escape(info["notiz"]) if info["notiz"] else ""}</title></line>'
+                         f'<text x="{x+4:.1f}" y="{O+12}" class="leise">📷 {info["nr"]}</text>')
     for p in punkte:
         teile.append(f'<circle cx="{X(p[0]):.1f}" cy="{Y(p[1]):.1f}" r="2" style="fill:var(--punkt)"/>')
     med = [(datetime.fromisoformat(t["tag"] + "T12:00:00"), t["flaeche"]) for t in tage]
@@ -602,7 +723,7 @@ def svg_diagramme(tage, messungen):
         x = X(datetime.fromisoformat(t["tag"] + "T12:00:00"))
         if L <= x <= W - R:
             teile.append(f'<text x="{x:.1f}" y="{H-8}" text-anchor="middle" class="leise">{t["tag"][5:]}</text>')
-    teile.append(f'<text x="{L}" y="{O-3}" class="leise">Blattfläche (Anteil am Bild) – Punkte: Einzelfotos, Linie: Tagesmedian</text></svg>')
+    teile.append(f'<text x="{L}" y="{O-3}" class="leise">Blattfläche (Anteil am Bild{", umgerechnet auf Kamera-Position 1" if len(infos) > 1 else ""}) – Punkte: Einzelfotos, Linie: Tagesmedian{", 📷 = Kamera umgehängt" if len(infos) > 1 else ""}</text></svg>')
 
     # Wachstum pro Tag als Balken
     wt = [t for t in tage if t["wachstum"] is not None]
@@ -636,7 +757,9 @@ def svg_diagramme(tage, messungen):
 def seite_start():
     cfg = lade_config()
     messungen = lese_messungen()
+    infos = korrigiere(messungen)
     tage = tageswerte(messungen)
+    umgehaengt = {i["seit"][:10] for i in infos[1:]}
     letzte = messungen[-1] if messungen else None
     heute = tage[-1] if tage else None
     gemessen = [t for t in tage if t["wachstum"] is not None]
@@ -657,13 +780,14 @@ def seite_start():
           else "Tagesmedian vs. Vortag") + (f" ({heute['anzahl']} Fotos)" if heute else "")),
         ("Ø pro Tag", pct(schnitt), f"seit {tage[0]['tag']}" if tage else ""),
         ("Gesamt", pct(gesamt) if schnitt is not None else "–", "seit Messbeginn"),
-        ("Blattfläche", f"{heute['flaeche']:.2f} %" if heute else "–", "Anteil am Bild"),
+        ("Blattfläche", f"{heute['flaeche']:.2f} %" if heute else "–",
+         f"umgerechnet auf Kamera-Position 1 (jetzt Position {len(infos)})" if len(infos) > 1 else "Anteil am Bild"),
     ]
     k_html = "".join(f'<div><div class="klein">{a}</div><div class="zahl">{b}</div>'
                      f'<div class="klein">{c}</div></div>' for a, b, c in kacheln)
 
     zeilen = "".join(
-        f'<tr><td>{t["tag"]}{" (läuft)" if t["laeuft"] else ""}</td><td>{t["flaeche"]:.2f} %</td><td>{pct(t["wachstum"])}</td>'
+        f'<tr><td>{t["tag"]}{" (läuft)" if t["laeuft"] else ""}{" 📷" if t["tag"] in umgehaengt else ""}</td><td>{t["flaeche"]:.2f} %</td><td>{pct(t["wachstum"])}</td>'
         f'<td>{t["anzahl"]}</td></tr>' for t in reversed(tage))
     foto = ""
     if letzte:
@@ -674,16 +798,47 @@ def seite_start():
                 f'<img class="foto" src="/overlay?f={q}"></div></div>')
     return seite("Planty healthcare", f"""
 <div class="karte reihe">{k_html}</div>
-<div class="karte">{svg_diagramme(tage, messungen)}</div>
+<div class="karte">{svg_diagramme(tage, messungen, infos)}</div>
 <div class="karte">{foto}
-<form method="post" action="/jetzt" style="margin-top:12px"><button>Jetzt ein Foto machen</button>
-<span class="klein"> nächstes automatisch alle {cfg["intervall_minuten"]} Min.</span></form></div>
+<div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+<form method="post" action="/jetzt" style="margin:0"><button>Jetzt ein Foto machen</button></form>
+<a href="/umhaengen"><button type="button">📷 Kamera umgehängt</button></a>
+<span class="klein">nächstes Foto automatisch alle {cfg["intervall_minuten"]} Min.</span></div></div>
 <div class="karte"><h3 style="margin-top:0">Tage</h3><table><tr><th>Tag</th><th>Blattfläche</th>
 <th>Wachstum</th><th>Fotos</th></tr>{zeilen}</table></div>
 <div class="karte"><h3 style="margin-top:0">Protokoll</h3>
 <p class="klein">Vollständig in <code>daten/planty.log</code> – alle Messwerte als Tabelle:
 <a href="/daten.csv" download="planty-messungen.csv">messungen.csv herunterladen</a></p><pre>{html.escape(chr(10).join(reversed(log)))}</pre></div>
 """, nachladen=True)
+
+
+def seite_umhaengen():
+    c = lade_config()
+    infos = korrigiere(lese_messungen())
+    roi_gesetzt = c["roi"] != [0.0, 0.0, 1.0, 1.0]
+    liste = "".join(
+        f'<tr><td>📷 {i["nr"]}</td><td>{i["seit"].replace("T", " ") if i["seit"] else "Messbeginn"}</td>'
+        f'<td>×{i["faktor"]:.3f}</td><td>{html.escape(i["notiz"])}</td></tr>' for i in infos)
+    return seite("Planty healthcare – Kamera umgehängt", f"""<div class="karte">
+<h3 style="margin-top:0">📷 Kamera umgehängt</h3>
+<p>Wenn die Pflanze wächst, muss die Kamera irgendwann höher oder woanders hin. Danach wirkt die Pflanze
+im Bild kleiner oder größer, und die Kurve würde springen. Mit diesem Knopf läuft der Grow einfach weiter:</p>
+<ol><li>Kamera umhängen und ausrichten (Livebild: <a href="{html.escape(c["kamera_url"])}" target="_blank">{html.escape(c["kamera_url"])}</a>).</li>
+<li><b>Direkt danach</b> hier bestätigen. Planty macht sofort ein Foto.</li>
+<li>Planty vergleicht die Blattfläche vorher und nachher und rechnet ab jetzt alle Werte auf denselben Maßstab um.
+Die Originalwerte bleiben in <code>messungen.csv</code> erhalten.</li></ol>
+<p class="klein">Bei ausgeschaltetem Licht wird mit dem nächsten hellen Foto eingemessen.
+Das Umhängen wird im Protokoll und im Diagramm (📷) vermerkt.</p>
+<form method="post" action="/umhaengen" onsubmit="return confirm('Kamera wurde umgehängt – jetzt neu einmessen?')">
+<label>Notiz (optional), z. B. „20 cm höher gehängt“</label>
+<input type="text" name="notiz" maxlength="200">
+<label><input type="checkbox" name="roi_zuruecksetzen" {"checked" if roi_gesetzt else ""}>
+ Messbereich auf ganzes Bild zurücksetzen{" (aktuell gesetzt)" if roi_gesetzt else ""}</label>
+<p><button>Kamera wurde umgehängt – neu einmessen</button> <a href="/">Abbrechen</a></p></form>
+<h4>Kamera-Positionen in diesem Grow</h4>
+<table><tr><th>Position</th><th>seit</th><th>Maßstab</th><th>Notiz</th></tr>{liste}</table>
+<p class="klein">Maßstab: damit werden die Werte dieser Position multipliziert, um sie mit Position 1 vergleichbar zu machen.</p>
+</div>""")
 
 
 def seite_einstellungen(meldung=""):
@@ -772,6 +927,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.senden(seite_start())
             elif u.path == "/einstellungen":
                 self.senden(seite_einstellungen())
+            elif u.path == "/umhaengen":
+                self.senden(seite_umhaengen())
             elif u.path in ("/foto", "/overlay"):
                 pfad = self.foto_pfad(u.query)
                 if not pfad:
@@ -783,10 +940,9 @@ class Handler(BaseHTTPRequestHandler):
                 pfad = (GROWS / name / "messungen.csv").resolve()
                 if GROWS.resolve() not in pfad.parents or not pfad.is_file():
                     return self.senden("nicht gefunden", "text/plain", 404)
-                self.senden(pfad.read_bytes(), "text/csv; charset=utf-8")
+                self.senden(csv_export(pfad.parent), "text/csv; charset=utf-8")
             elif u.path == "/daten.csv":
-                self.senden(MESS_CSV.read_bytes() if MESS_CSV.exists() else b"",
-                            "text/csv; charset=utf-8")
+                self.senden(csv_export(DATEN), "text/csv; charset=utf-8")
             else:
                 self.senden("nicht gefunden", "text/plain", 404)
         except Exception as e:
@@ -798,6 +954,10 @@ class Handler(BaseHTTPRequestHandler):
         wert = lambda k: form.get(k, [""])[0].strip()
         if self.path == "/jetzt":
             jetzt_foto.set()
+            time.sleep(6)
+            return self.weiter("/")
+        if self.path == "/umhaengen":
+            kamera_umgehaengt(wert("notiz"), "roi_zuruecksetzen" in form)
             time.sleep(6)
             return self.weiter("/")
         if self.path == "/fortsetzen":

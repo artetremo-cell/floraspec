@@ -16,6 +16,7 @@ Planty macht alle 30 Minuten ein Foto von oben, misst die sichtbare Blattfläche
 - Ignoriert Nachbarpflanzen (gemessen wird nur die größte grüne Fläche), Messbereich einstellbar
 - Alle gespeicherten Fotos nach geänderten Einstellungen neu messen
 - Messwerte als CSV (Download-Link auf der Seite) und ein dauerhaftes Protokoll
+- Knopf **Kamera umgehängt**: Hängst du die Kamera höher, weil die Pflanze wächst, misst Planty neu ein und die Wachstumskurve läuft ohne Sprung weiter. Jedes Umhängen wird im Protokoll vermerkt und im Diagramm mit 📷 markiert
 - Knopf **Neuer Grow**: schließt den laufenden Grow ab und beginnt eine neue Messreihe. Es wird nichts gelöscht, der alte Grow bleibt in eigenen Ordnern erhalten
 - Helles, dunkles oder automatisches Design (richtet sich nach der Systemeinstellung), wählbar oben rechts
 - Keine Cloud, kein Konto, alles bleibt auf deinem Rechner
@@ -76,6 +77,16 @@ Ohne Installer: `python3 planty.py`, dann http://localhost:8090 öffnen.
    - Eine andere Pflanze im Bild → *Messbereich* setzen (wird als gelber Rahmen angezeigt)
 3. Laufen lassen. Ab dem zweiten Tag gibt es eine Wachstumszahl.
 
+### Kamera umhängen
+
+Wächst die Pflanze, muss die Kamera irgendwann höher. Danach wirkt die Pflanze im Bild kleiner, und die Kurve würde einbrechen. So vermeidest du das:
+
+1. Kamera umhängen und ausrichten (Livebild auf der Webseite der Kamera prüfen).
+2. **Direkt danach** auf der Übersicht **📷 Kamera umgehängt** drücken und bestätigen. Optional eine Notiz eintragen, z. B. „20 cm höher“, und den Messbereich zurücksetzen.
+3. Planty macht sofort ein Foto und vergleicht die Blattfläche vor dem Umhängen (Median der letzten 5 hellen Fotos) mit der danach (Median der ersten 5 hellen Fotos). Das Verhältnis ist der Maßstab. Alle späteren Werte werden damit multipliziert und bleiben so mit Kamera-Position 1 vergleichbar.
+
+Der Grow läuft dabei weiter. Die Rohwerte in `messungen.csv` werden nie verändert. Der CSV-Download enthält zwei zusätzliche Spalten, `kamera_position` und `flaeche_umgerechnet`. Ist beim Umhängen das Licht aus, misst Planty mit dem nächsten hellen Foto ein. Du kannst die Kamera beliebig oft umhängen. Die Seite listet alle Positionen mit ihrem Maßstab auf.
+
 ### Neuen Grow beginnen
 
 Unter **Einstellungen → Neuer Grow** kannst du dem fertigen Grow einen Namen geben und **Grow abschließen und neu starten** drücken. Der Zeitraum wird automatisch angehängt, z. B. `Sämling Nr. 1 – 2026-12-03 bis 2027-02-15` (ohne Namen: `Grow – …`). Das Datumsformat kannst du dort wählen: `2026-12-03` (sortiert sich im Dateimanager richtig) oder `03.12.2026`. Planty
@@ -118,7 +129,8 @@ Alle Einstellungen gibt es auf der Webseite. Sie werden in `config.json` gespeic
 |---|---|
 | `daten/messungen.csv` | Eine Zeile pro Foto: Zeit, Datei, Blattfläche in %, Helligkeit, gemessen ja/nein |
 | `daten/fotos/` | Arbeitsfotos (800×600) zum Messen und Neu-Messen |
-| `daten/grows/<Name>/` | Abgeschlossene Grows: deren `messungen.csv` und `fotos/` |
+| `daten/kamera.json` | Zeitpunkte, an denen die Kamera umgehängt wurde (mit Notiz) |
+| `daten/grows/<Name>/` | Abgeschlossene Grows: deren `messungen.csv`, `fotos/` und `kamera.json` |
 | `daten/planty.log` | Dauerhaftes Protokoll: jedes Foto mit Blattfläche, übersprungene dunkle Fotos, Fehler, geänderte Einstellungen |
 | dein Ordner für die Tagesfotos | `JJJJ-MM-TT.jpg`, ein Foto pro Tag in voller Auflösung |
 
@@ -133,7 +145,7 @@ Alle Einstellungen gibt es auf der Webseite. Sie werden in `config.json` gespeic
 Die Blattfläche von oben hängt gut mit der Pflanzenmasse zusammen, besonders bei jungen Pflanzen. Zu beachten:
 
 - Wächst die Pflanze auf die Kamera zu, wirkt sie etwas größer, als sie ist. Die Zahlen zeigen den Trend, nicht die exakte Masse.
-- Ist die Pflanze breiter als das Bild, steigt der Wert nicht mehr. Dann die Kamera höher hängen und eine neue Messreihe beginnen.
+- Ist die Pflanze breiter als das Bild, steigt der Wert nicht mehr. Dann die Kamera höher hängen und **📷 Kamera umgehängt** drücken.
 - Blätter, die sich überdecken, zählen nur einmal.
 - Nach Änderungen an Messbereich oder Schwelle **Alle Fotos neu messen** drücken, sonst passen alte und neue Werte nicht zusammen.
 

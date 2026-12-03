@@ -18,6 +18,7 @@ Planty takes a top-down photo every 30 minutes, measures the visible leaf area a
 - Ignores neighbouring plants (only the largest green area is measured), optional measuring area
 - Re-measure all stored photos after changing settings
 - Measurements as CSV (download link on the page) and a permanent log file
+- **Camera moved** button: when you hang the camera higher as the plant grows, Planty re-calibrates and the growth curve continues without a jump. Every move is noted in the log and marked 📷 in the chart
 - **New grow** button: finishes the current grow and starts a new measurement series. Nothing is deleted, the old grow is kept in its own folders
 - Light, dark or automatic theme (follows the system setting), chosen in the page header
 - No cloud, no account, everything stays on your computer
@@ -78,6 +79,16 @@ Without the installer: `python3 planty.py`, then open http://localhost:8090.
    - Another plant in the picture → set a *Messbereich* (measuring area), shown as a yellow frame
 3. Let it run. The growth figure becomes meaningful from the second day on.
 
+### Moving the camera
+
+As the plant grows, the camera has to go higher at some point. After that the plant looks smaller in the picture, and the curve would drop. To avoid this:
+
+1. Move and align the camera (check the live image on the camera's web page).
+2. **Right after that** press **📷 Kamera umgehängt** on the overview page and confirm. You can add a note, e.g. "20 cm higher", and reset the measuring area.
+3. Planty takes a photo immediately and compares the leaf area before the move (median of the last 5 photos with the light on) with the area after it (median of the first 5 photos). The ratio is the scale factor. All later values are multiplied by it, so they stay comparable with camera position 1.
+
+The grow keeps running. The raw values in `messungen.csv` are never changed. The CSV download contains two extra columns, `kamera_position` and `flaeche_umgerechnet`. If the light is off when you move the camera, Planty calibrates with the next photo taken with the light on. You can move the camera as often as you like. The page lists all positions with their scale factor.
+
 ### Starting a new grow
 
 Under **Einstellungen → Neuer Grow** you can give the finished grow a name and press **Grow abschließen und neu starten**. The date range is added to the name automatically, e.g. `Seedling 1 – 2026-12-03 bis 2027-02-15` (without a name: `Grow – …`). You can choose the date format there: `2026-12-03` (sorts correctly in file managers) or `03.12.2026`. Planty then
@@ -120,7 +131,8 @@ All settings are in the web page and are stored in `config.json` (created on fir
 |---|---|
 | `daten/messungen.csv` | One line per photo: time, file, leaf area in %, brightness, measured yes/no |
 | `daten/fotos/` | Working photos (800×600) used for measuring and re-measuring |
-| `daten/grows/<name>/` | Finished grows: their `messungen.csv` and `fotos/` |
+| `daten/kamera.json` | Times the camera was moved (with notes) |
+| `daten/grows/<name>/` | Finished grows: their `messungen.csv`, `fotos/` and `kamera.json` |
 | `daten/planty.log` | Permanent log: every photo with leaf area, skipped dark photos, errors, settings changes |
 | your daily photo folder | `YYYY-MM-DD.jpg`, one full-resolution photo per day |
 
@@ -135,7 +147,7 @@ All settings are in the web page and are stored in `config.json` (created on fir
 The top-view leaf area correlates well with plant biomass, especially for young plants. Keep in mind:
 
 - When the plant grows towards the camera, it looks a bit larger than it is. The figures show the trend, not exact biomass.
-- Once the plant is wider than the picture, the value stops rising. Move the camera up and start a new series.
+- Once the plant is wider than the picture, the value stops rising. Move the camera up and press **📷 Kamera umgehängt**.
 - Leaves that cover each other are only counted once.
 - After changing the measuring area or threshold, press **Alle Fotos neu messen** (re-measure all photos), otherwise old and new values do not match.
 

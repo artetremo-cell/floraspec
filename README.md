@@ -90,7 +90,7 @@ Nothing is deleted. Earlier grows are listed on the settings page with a CSV dow
 
 ### Finished a grow by accident?
 
-Press **Fortsetzen** (resume) next to the grow in the list. Planty moves its measurements, working photos and daily photos back and keeps measuring. Measurements taken since the grow was finished are added. If two daily photos exist for the same day, the one closer to the daily photo time is kept and the other one stays in the grow's subfolder as `YYYY-MM-DD (ersetzt).jpg`.
+Press **Fortsetzen** (resume) next to the grow in the list. Planty moves its measurements, working photos and daily photos back and keeps measuring. Measurements taken since the grow was finished are added. If two daily photos exist for the same day, the one closer to the daily photo time stays `YYYY-MM-DD.jpg`, the other one is kept next to it as `YYYY-MM-DD (ersetzt).jpg`. The grow's folders, whose names now show an outdated date range, are removed once they are empty. If something else is still in them (e.g. a file you put there yourself), the folder is kept and renamed to `… (fortgesetzt am <date>)`.
 
 If a different plant is being measured right now, finish that grow first, then resume the old one.
 

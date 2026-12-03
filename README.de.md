@@ -88,7 +88,7 @@ Gelöscht wird nichts. Frühere Grows stehen auf der Einstellungsseite, jeweils 
 
 ### Aus Versehen abgeschlossen?
 
-In der Liste neben dem Grow auf **Fortsetzen** drücken. Planty holt Messwerte, Arbeitsfotos und Tagesfotos zurück und misst weiter. Was seit dem Abschluss gemessen wurde, wird angehängt. Gibt es für einen Tag zwei Tagesfotos, bleibt das näher an der Tagesfoto-Uhrzeit, das andere bleibt im Unterordner des Grows als `JJJJ-MM-TT (ersetzt).jpg` liegen.
+In der Liste neben dem Grow auf **Fortsetzen** drücken. Planty holt Messwerte, Arbeitsfotos und Tagesfotos zurück und misst weiter. Was seit dem Abschluss gemessen wurde, wird angehängt. Gibt es für einen Tag zwei Tagesfotos, bleibt das näher an der Tagesfoto-Uhrzeit `JJJJ-MM-TT.jpg`, das andere liegt daneben als `JJJJ-MM-TT (ersetzt).jpg`. Die Ordner des Grows, deren Name jetzt einen veralteten Zeitraum zeigt, werden entfernt, sobald sie leer sind. Liegt noch etwas anderes darin (z. B. eine selbst abgelegte Datei), bleibt der Ordner erhalten und heißt dann `… (fortgesetzt am <Datum>)`.
 
 Läuft gerade eine andere Pflanze, diese vorher mit „Grow abschließen“ sichern und danach den alten Grow fortsetzen.
 

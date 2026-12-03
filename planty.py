@@ -368,6 +368,22 @@ def datum_text(iso, fmt):
     return iso
 
 
+TAGESFOTO_MUSTER = "[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*.jpg"   # inkl. „… (ersetzt).jpg“
+
+
+def freier_name(pfad):
+    """pfad, oder „name (2).jpg“, „name (3).jpg“ … falls schon vorhanden."""
+    n = 2
+    kandidat = pfad
+    while kandidat.exists():
+        if pfad.suffix.lower() == ".jpg":
+            kandidat = pfad.with_name(f"{pfad.stem} ({n}){pfad.suffix}")
+        else:
+            kandidat = pfad.with_name(f"{pfad.name} ({n})")
+        n += 1
+    return kandidat
+
+
 def neuer_grow(name="", datumsformat=None):
     """Sichert den laufenden Grow komplett (Messungen, Arbeitsfotos, Tagesfotos)
     in eigene Ordner und beginnt eine neue Messreihe. Es wird nichts gelöscht."""
@@ -394,8 +410,7 @@ def neuer_grow(name="", datumsformat=None):
         FOTOS.mkdir(parents=True, exist_ok=True)
         # Tagesfotos im Archivordner in einen Unterordner verschieben
         archiv = Path(os.path.expanduser(cfg["archiv_ordner"]))
-        tagesfotos = sorted(archiv.glob("[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].jpg")) \
-            if archiv.is_dir() else []
+        tagesfotos = sorted(archiv.glob(TAGESFOTO_MUSTER)) if archiv.is_dir() else []
         if tagesfotos:
             unter = archiv / name
             unter.mkdir(exist_ok=True)
@@ -437,25 +452,30 @@ def grow_fortsetzen(name):
         unter = archiv / name
         zurueck = 0
         if unter.is_dir():
-            for f in sorted(unter.glob("[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].jpg")):
-                tag = f.stem
+            for f in sorted(unter.glob(TAGESFOTO_MUSTER)):
+                tag = f.stem[:10]
                 ziel = archiv / f.name
-                a, b = st_alt["archiv"].get(tag), st["archiv"].get(tag)
-                if ziel.exists() and not (a is not None and (b is None or a < b)):
-                    continue    # aktuelles Tagesfoto ist besser – altes bleibt im Unterordner
-                if ziel.exists():
-                    ziel.replace(unter / f"{tag} (ersetzt).jpg")
-                shutil.move(str(f), str(ziel))
-                if a is not None:
-                    st["archiv"][tag] = a
+                if f.stem == tag and ziel.exists():
+                    # Für diesen Tag gibt es schon ein Tagesfoto: das näher an der
+                    # Archiv-Uhrzeit bleibt, das andere wird zu „TAG (ersetzt).jpg“.
+                    a, b = st_alt["archiv"].get(tag), st["archiv"].get(tag)
+                    if a is not None and (b is None or a < b):
+                        ziel.replace(freier_name(archiv / f"{tag} (ersetzt).jpg"))
+                        st["archiv"][tag] = a
+                    else:
+                        ziel = archiv / f"{tag} (ersetzt).jpg"
+                shutil.move(str(f), str(freier_name(ziel)))
                 zurueck += 1
         for tag, a in st_alt["archiv"].items():
             st["archiv"].setdefault(tag, a)
         speichere_status(st)
-        # 4. Übertragenes aufräumen: nur Dateien, deren Inhalt jetzt im laufenden Grow steckt,
-        #    und leere Ordner. Alles andere bleibt liegen.
+        # 4. Aufräumen: die übernommenen Dateien und leere Ordner entfernen, damit kein
+        #    Ordner mit veraltetem Zeitraum im Namen übrig bleibt. Liegt noch etwas anderes
+        #    darin (z. B. von Hand abgelegt), bleibt der Ordner erhalten, bekommt aber den
+        #    Zusatz „(fortgesetzt am …)“.
         for datei in ("messungen.csv", "status.json"):
             (quelle / datei).unlink(missing_ok=True)
+        heute = datum_text(date.today().isoformat(), cfg["datumsformat"])
         for ordner in (quelle, unter):
             if ordner.is_dir():
                 for d in sorted(ordner.rglob("*"), reverse=True):
@@ -463,6 +483,10 @@ def grow_fortsetzen(name):
                         d.rmdir()
                 if not any(ordner.iterdir()):
                     ordner.rmdir()
+                else:
+                    rest = freier_name(ordner.with_name(f"{ordner.name} (fortgesetzt am {heute})"))
+                    ordner.rename(rest)
+                    melde(f"Ordner „{ordner.name}“ war nicht leer – umbenannt in „{rest.name}“")
     melde(f"Grow „{name}“ fortgesetzt: {len(alt)} alte + {len(neu)} neue Messungen, "
           f"{zurueck} Tagesfotos zurückgeholt")
 

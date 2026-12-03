@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Planty healthcare – misst das Wachstum einer Pflanze mit einer ESP32-Kamera.
+"""Planty healthcare – misst das Wachstum von Pflanzen mit ESP32-Kameras (eine Kamera je Pflanze).
 
 Läuft als Dienst: macht in festen Abständen ein Foto, zählt die grünen
 Pixel (sichtbare Blattfläche von oben), berechnet daraus das Wachstum
@@ -18,6 +18,8 @@ import statistics
 import sys
 import threading
 import time
+import contextvars
+import re
 import urllib.parse
 import urllib.request
 from collections import deque
@@ -30,64 +32,95 @@ from PIL import Image, ImageFilter
 BASIS = Path(__file__).resolve().parent
 CONFIG = BASIS / "config.json"
 DATEN = BASIS / "daten"
-FOTOS = DATEN / "fotos"            # Arbeitsfotos (800x600) für Messung/Neuberechnung
-MESS_CSV = DATEN / "messungen.csv"
-STATUS = DATEN / "status.json"
-AUSSCHLUSS = DATEN / "ausgeschlossen.json"  # Fotos, die nicht gewertet werden (Rohwerte bleiben)
-KAMERA = DATEN / "kamera.json"     # Zeitpunkte, an denen die Kamera umgehängt wurde
-LAUFZEIT = DATEN / "kamera_laufzeit.json"  # zuletzt gesehene Laufzeit der Kamera (Neustarts erkennen)
-ERREICHBAR = DATEN / "erreichbar.json"   # letzter Erfolg / seit wann die Kamera nicht antwortet
-PAUSE = DATEN / "pause.json"       # existiert, solange die Kamera gerade umgehängt wird
+PFLANZEN_ORDNER = DATEN / "pflanzen"   # je Pflanze ein Unterordner mit allen Daten
 PAUSE_MAX_MIN = 120                # danach wird das Umhängen automatisch abgeschlossen
 SERIE = 3                          # Fotos direkt vor und direkt nach dem Umhängen
-GROWS = DATEN / "grows"            # abgeschlossene Grows (nach „Neuer Grow“)
 
+# Einstellungen je Pflanze
 STANDARD = {
+    "name": "Pflanze",
     "kamera_url": "http://esp32cam.local",
     "intervall_minuten": 30,
     "foto_aufloesung": 15,          # 15 = UXGA 1600x1200 (esp32-camera framesize)
-    "archiv_ordner": None,          # None = <Bilder-Ordner>/Planty healthcare
+    "archiv_ordner": None,          # None = <Bilder-Ordner>/Planty healthcare/<Name>
     "archiv_uhrzeit": "12:00",      # dieses Tagesfoto kommt ins Archiv (nächstliegendes)
     "gruen_schwelle": 0.06,         # Excess-Green (2g-r-b)/(r+g+b)
     "min_helligkeit": 40,           # dunklere Fotos (Licht aus) werden nicht gemessen
     "roi": [0.0, 0.0, 1.0, 1.0],    # Messbereich x1,y1,x2,y2 als Anteil des Bildes
     "nur_groesste_pflanze": True,   # Nachbarpflanzen / Störflecken ignorieren
     "arbeitsfotos_tage": 0,         # 0 = Arbeitsfotos nie löschen
-    "web_adresse": "127.0.0.1",     # "0.0.0.0" = auch vom Handy im WLAN erreichbar
-    "web_port": 8090,
     "kamera_warnung_minuten": 60,   # so lange ohne Foto → Warnung oben auf der Seite
     "datumsformat": "iso",          # Ordnername beim Abschluss: "iso" = 2026-12-03, "de" = 03.12.2026
+}
+# Einstellungen für das ganze Programm
+STANDARD_GLOBAL = {
+    "web_adresse": "127.0.0.1",     # "0.0.0.0" = auch vom Handy im WLAN erreichbar
+    "web_port": 8090,
 }
 
 FELDER = ["zeit", "datei", "flaeche_prozent", "helligkeit", "gemessen"]
 ANALYSE_GROESSE = (800, 600)
 
-sperre = threading.Lock()
-foto_sperre = threading.Lock()      # nie zwei Aufnahmen gleichzeitig
-log = deque(maxlen=200)
-jetzt_foto = threading.Event()
+
+class Pflanze:
+    """Alles, was zu einer Pflanze (= einer Kamera) gehört: Dateien, Sperren, Protokoll."""
+
+    def __init__(self, pid):
+        self.id = pid
+        self.ordner = PFLANZEN_ORDNER / pid
+        self.fotos = self.ordner / "fotos"            # Arbeitsfotos (800x600)
+        self.mess_csv = self.ordner / "messungen.csv"
+        self.status = self.ordner / "status.json"
+        self.ausschluss = self.ordner / "ausgeschlossen.json"  # nicht gewertete Fotos
+        self.kamera = self.ordner / "kamera.json"     # Zeitpunkte, an denen die Kamera umgehängt wurde
+        self.laufzeit = self.ordner / "kamera_laufzeit.json"   # Neustarts der Kamera erkennen
+        self.erreichbar = self.ordner / "erreichbar.json"      # seit wann die Kamera nicht antwortet
+        self.pause = self.ordner / "pause.json"       # existiert, solange die Kamera umgehängt wird
+        self.grows = self.ordner / "grows"            # abgeschlossene Grows
+        self.logdatei = self.ordner / "planty.log"
+        self.basis = f"/p/{pid}"                      # Adresse in der Weboberfläche
+        self.sperre = threading.Lock()
+        self.foto_sperre = threading.Lock()           # nie zwei Aufnahmen gleichzeitig
+        self.jetzt_foto = threading.Event()
+        self.log = deque(maxlen=200)
+        self.ordner.mkdir(parents=True, exist_ok=True)
+        self.fotos.mkdir(exist_ok=True)
 
 
-LOGDATEI = DATEN / "planty.log"
+PFLANZEN = {}                                   # id → Pflanze
+_aktuell = contextvars.ContextVar("pflanze", default=None)
+config_sperre = threading.Lock()
+global_log = deque(maxlen=200)
+GLOBAL_LOGDATEI = DATEN / "planty.log"
+
+
+def P():
+    """Die Pflanze, um die es gerade geht (je Aufnahme-Thread bzw. Webanfrage gesetzt)."""
+    pf = _aktuell.get()
+    if pf is None:
+        raise RuntimeError("keine Pflanze gewählt")
+    return pf
 
 
 def melde(text):
-    """Schreibt eine Zeile ins dauerhafte Protokoll (daten/planty.log)."""
+    """Schreibt eine Zeile ins dauerhafte Protokoll der Pflanze (sonst ins allgemeine)."""
     zeile = f"{datetime.now():%Y-%m-%d %H:%M:%S}  {text}"
-    log.append(zeile)
-    print(zeile, flush=True)
+    pf = _aktuell.get()
+    ziel, datei = (pf.log, pf.logdatei) if pf else (global_log, GLOBAL_LOGDATEI)
+    ziel.append(zeile)
+    print((f"[{pf.id}] " if pf else "") + zeile, flush=True)
     try:
-        with LOGDATEI.open("a") as f:
+        with datei.open("a") as f:
             f.write(zeile + "\n")
     except OSError:
         pass
 
 
-def log_laden():
+def log_laden(ziel, datei):
     """Holt die letzten Protokollzeilen nach einem Neustart zurück."""
-    if LOGDATEI.exists():
-        with LOGDATEI.open(errors="replace") as f:
-            log.extend(z.rstrip("\n") for z in deque(f, maxlen=log.maxlen))
+    if datei.exists():
+        with datei.open(errors="replace") as f:
+            ziel.extend(z.rstrip("\n") for z in deque(f, maxlen=ziel.maxlen))
 
 
 # ---------------------------------------------------------------- Konfiguration
@@ -102,27 +135,53 @@ def bilder_ordner():
     return Path.home() / "Pictures"
 
 
-def lade_config():
-    cfg = dict(STANDARD)
+def lade_gesamt():
     if CONFIG.exists():
-        cfg.update(json.loads(CONFIG.read_text()))
+        return json.loads(CONFIG.read_text())
+    return {"pflanzen": []}
+
+
+def speichere_gesamt(roh):
+    tmp = CONFIG.with_suffix(".tmp")
+    tmp.write_text(json.dumps(roh, indent=2, ensure_ascii=False) + "\n")
+    tmp.replace(CONFIG)
+
+
+def web_config():
+    roh = lade_gesamt()
+    return {k: roh.get(k, v) for k, v in STANDARD_GLOBAL.items()}
+
+
+def lade_config():
+    """Einstellungen der aktuellen Pflanze (plus die allgemeinen)."""
+    pf = P()
+    roh = lade_gesamt()
+    cfg = dict(STANDARD)
+    cfg.update(web_config())
+    cfg.update(next((e for e in roh["pflanzen"] if e["id"] == pf.id), {}))
     if not cfg["archiv_ordner"]:
-        cfg["archiv_ordner"] = str(bilder_ordner() / "Planty healthcare")
+        cfg["archiv_ordner"] = str(bilder_ordner() / "Planty healthcare" / ordnername(cfg["name"]))
     return cfg
 
 
 def speichere_config(cfg):
-    CONFIG.write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n")
+    pf = P()
+    with config_sperre:
+        roh = lade_gesamt()
+        eintrag = {"id": pf.id}
+        eintrag.update({k: v for k, v in cfg.items() if k not in STANDARD_GLOBAL and k != "id"})
+        roh["pflanzen"] = [eintrag if e["id"] == pf.id else e for e in roh["pflanzen"]]
+        speichere_gesamt(roh)
 
 
 def lade_status():
-    if STATUS.exists():
-        return json.loads(STATUS.read_text())
+    if P().status.exists():
+        return json.loads(P().status.read_text())
     return {"archiv": {}}
 
 
 def speichere_status(st):
-    STATUS.write_text(json.dumps(st, indent=2, ensure_ascii=False) + "\n")
+    P().status.write_text(json.dumps(st, indent=2, ensure_ascii=False) + "\n")
 
 
 # ---------------------------------------------------------------- Kamera
@@ -147,9 +206,9 @@ def neustart_pruefen(status):
         return
     jetzt = int(status["uptime_s"])
     vorher = None
-    if LAUFZEIT.exists():
-        vorher = json.loads(LAUFZEIT.read_text()).get("uptime_s")
-    LAUFZEIT.write_text(json.dumps({"uptime_s": jetzt, "reset_grund": status.get("reset_grund")}))
+    if P().laufzeit.exists():
+        vorher = json.loads(P().laufzeit.read_text()).get("uptime_s")
+    P().laufzeit.write_text(json.dumps({"uptime_s": jetzt, "reset_grund": status.get("reset_grund")}))
     if vorher is not None and jetzt < vorher:
         grund = status.get("reset_grund")
         text = NEUSTART_GRUENDE.get(grund, f"Code {grund}")
@@ -275,35 +334,35 @@ def overlay(pfad, cfg):
 
 # ---------------------------------------------------------------- Messungen
 def lese_messungen():
-    if not MESS_CSV.exists():
+    if not P().mess_csv.exists():
         return []
-    with MESS_CSV.open(newline="") as f:
+    with P().mess_csv.open(newline="") as f:
         return list(csv.DictReader(f))
 
 
 def schreibe_messungen(zeilen):
-    tmp = MESS_CSV.with_suffix(".tmp")
+    tmp = P().mess_csv.with_suffix(".tmp")
     with tmp.open("w", newline="") as f:
         wr = csv.DictWriter(f, FELDER, extrasaction="ignore")
         wr.writeheader()
         wr.writerows(zeilen)
-    tmp.replace(MESS_CSV)
+    tmp.replace(P().mess_csv)
 
 
 def lade_ausschluss(pfad=None):
-    pfad = pfad or AUSSCHLUSS
+    pfad = pfad or P().ausschluss
     if pfad.exists():
         return set(json.loads(pfad.read_text()).get("zeiten", []))
     return set()
 
 
 def speichere_ausschluss(zeiten, pfad=None):
-    (pfad or AUSSCHLUSS).write_text(json.dumps({"zeiten": sorted(zeiten)}, indent=2) + "\n")
+    (pfad or P().ausschluss).write_text(json.dumps({"zeiten": sorted(zeiten)}, indent=2) + "\n")
 
 
 def foto_werten(zeit, werten):
     """Schließt eine Messung aus (werten=False) oder nimmt sie wieder auf. Nichts wird gelöscht."""
-    with sperre:
+    with P().sperre:
         aus = lade_ausschluss()
         (aus.discard if werten else aus.add)(zeit)
         speichere_ausschluss(aus)
@@ -311,14 +370,14 @@ def foto_werten(zeit, werten):
 
 
 def lade_positionen(pfad=None):
-    pfad = pfad or KAMERA
+    pfad = pfad or P().kamera
     if pfad.exists():
         return json.loads(pfad.read_text()).get("positionen", [])
     return []
 
 
 def speichere_positionen(pos, pfad=None):
-    (pfad or KAMERA).write_text(json.dumps({"positionen": sorted(pos, key=lambda p: p["seit"])},
+    (pfad or P().kamera).write_text(json.dumps({"positionen": sorted(pos, key=lambda p: p["seit"])},
                                            indent=2, ensure_ascii=False) + "\n")
 
 
@@ -421,8 +480,8 @@ def archiv_pruefen(cfg, st, zeit, quelle):
 
 
 def erreichbarkeit():
-    if ERREICHBAR.exists():
-        return json.loads(ERREICHBAR.read_text())
+    if P().erreichbar.exists():
+        return json.loads(P().erreichbar.read_text())
     return {}
 
 
@@ -444,7 +503,7 @@ def erreichbarkeit_merken(ok, fehler=""):
             e["gewarnt"] = True
             melde(f"WARNUNG: Kamera seit {dauer:.0f} Min. nicht erreichbar – bitte prüfen "
                   f"(Strom, Kabel, WLAN; notfalls kurz ab- und wieder anstecken)")
-    ERREICHBAR.write_text(json.dumps(e, indent=2, ensure_ascii=False) + "\n")
+    P().erreichbar.write_text(json.dumps(e, indent=2, ensure_ascii=False) + "\n")
 
 
 def kamera_ausfall():
@@ -462,7 +521,7 @@ def kamera_ausfall():
 def eine_runde(anzahl=1):
     """Fotografiert (anzahl Fotos am Stück) und wertet jedes aus. Gibt die Anzahl zurück."""
     cfg = lade_config()
-    with foto_sperre:
+    with P().foto_sperre:
         try:
             fotos = foto_machen(cfg, anzahl)
         except Exception as e:
@@ -480,17 +539,17 @@ def auswerten(cfg, zeit, daten):
     _, helligkeit, flaeche = maske_berechnen(bild, cfg)
     gemessen = helligkeit >= cfg["min_helligkeit"]
     klein = bild.resize(ANALYSE_GROESSE, Image.LANCZOS)
-    with sperre:
-        ordner = FOTOS / zeit.strftime("%Y-%m-%d")
+    with P().sperre:
+        ordner = P().fotos / zeit.strftime("%Y-%m-%d")
         ordner.mkdir(parents=True, exist_ok=True)
         datei = ordner / zeit.strftime("%H%M%S.jpg")
         klein.save(datei, "JPEG", quality=88)
-        neu = not MESS_CSV.exists()
-        with MESS_CSV.open("a", newline="") as f:
+        neu = not P().mess_csv.exists()
+        with P().mess_csv.open("a", newline="") as f:
             wr = csv.DictWriter(f, FELDER)
             if neu:
                 wr.writeheader()
-            wr.writerow({"zeit": zeit.isoformat(), "datei": str(datei.relative_to(FOTOS)),
+            wr.writerow({"zeit": zeit.isoformat(), "datei": str(datei.relative_to(P().fotos)),
                          "flaeche_prozent": f"{flaeche:.4f}",
                          "helligkeit": f"{helligkeit:.1f}", "gemessen": int(gemessen)})
         if gemessen:
@@ -520,8 +579,8 @@ def einmessen_melden():
 
 
 def pause_info():
-    if PAUSE.exists():
-        return json.loads(PAUSE.read_text())
+    if P().pause.exists():
+        return json.loads(P().pause.read_text())
     return None
 
 
@@ -540,7 +599,7 @@ def umhaengen_starten():
     if pause_info():
         return
     ok = serie("vorher")
-    PAUSE.write_text(json.dumps({"seit": datetime.now().replace(microsecond=0).isoformat()}))
+    P().pause.write_text(json.dumps({"seit": datetime.now().replace(microsecond=0).isoformat()}))
     if ok:
         melde(f"Kamera umhängen gestartet: {ok} Fotos von der alten Position gemacht, "
               f"automatische Aufnahme pausiert")
@@ -551,14 +610,23 @@ def umhaengen_starten():
 
 def umhaengen_abbrechen():
     if pause_info():
-        PAUSE.unlink(missing_ok=True)
+        P().pause.unlink(missing_ok=True)
         melde("Kamera umhängen abgebrochen – Aufnahme läuft weiter")
 
 
 def umhaengen_fertig(notiz="", roi_zuruecksetzen=False, automatisch=False):
     """Schritt 2: neue Position vermerken, Fotos machen, Aufnahme fortsetzen."""
     pause = pause_info()
-    with sperre:
+    if (pause and pause.get("einrichten")) or not lese_messungen():
+        # Neue Pflanze: Kamera wurde zum ersten Mal ausgerichtet – keine Umhängung
+        P().pause.unlink(missing_ok=True)
+        melde("Kamera eingerichtet – Messung startet")
+        try:
+            eine_runde()
+        except Exception as e:
+            melde(f"Fehler beim Foto: {e}")
+        return
+    with P().sperre:
         pos = lade_positionen()
         pos.append({"seit": datetime.now().replace(microsecond=0).isoformat(), "notiz": notiz[:200]})
         speichere_positionen(pos)
@@ -576,7 +644,7 @@ def umhaengen_fertig(notiz="", roi_zuruecksetzen=False, automatisch=False):
         dauer = f" nach {minuten:.0f} Min. Pause"
     wie = f"automatisch abgeschlossen (nach {PAUSE_MAX_MIN} Min.)" if automatisch else "umgehängt"
     melde(f"Kamera {wie} → Position {nr}" + (f" ({notiz})" if notiz else "") + extra + dauer)
-    PAUSE.unlink(missing_ok=True)
+    P().pause.unlink(missing_ok=True)
     if not serie("nachher"):
         melde("Kamera nach dem Umhängen nicht erreichbar – eingemessen wird mit den nächsten "
               "hellen Fotos, sobald sie wieder antwortet")
@@ -587,7 +655,7 @@ def aufraeumen(cfg):
     if not tage:
         return
     grenze = (date.today() - timedelta(days=tage)).isoformat()
-    for ordner in FOTOS.iterdir():
+    for ordner in P().fotos.iterdir():
         if ordner.is_dir() and ordner.name < grenze:
             shutil.rmtree(ordner)
 
@@ -595,10 +663,10 @@ def aufraeumen(cfg):
 def neu_berechnen():
     """Misst alle gespeicherten Arbeitsfotos mit den aktuellen Einstellungen neu."""
     cfg = lade_config()
-    with sperre:
+    with P().sperre:
         zeilen = lese_messungen()
         for z in zeilen:
-            pfad = FOTOS / z["datei"]
+            pfad = P().fotos / z["datei"]
             if not pfad.exists():
                 continue
             _, hell, fl = maske_berechnen(Image.open(pfad), cfg)
@@ -648,22 +716,22 @@ def neuer_grow(name="", datumsformat=None):
         cfg["datumsformat"] = datumsformat
         speichere_config(cfg)
     fmt = cfg["datumsformat"]
-    with sperre:
+    with P().sperre:
         messungen = lese_messungen()
         if not messungen:
             raise ValueError("Es gibt noch keine Messungen – nichts zu sichern.")
         von, bis = messungen[0]["zeit"][:10], messungen[-1]["zeit"][:10]
         zeitraum = f"{datum_text(von, fmt)} bis {datum_text(bis, fmt)}"   # nur Datum
         name = f"{ordnername(name) or 'Grow'} – {zeitraum}"
-        ziel, n = GROWS / name, 2
+        ziel, n = P().grows / name, 2
         while ziel.exists():
-            ziel, n = GROWS / f"{name} ({n})", n + 1
+            ziel, n = P().grows / f"{name} ({n})", n + 1
         name = ziel.name
         ziel.mkdir(parents=True)
-        for quelle in (MESS_CSV, FOTOS, STATUS, KAMERA, AUSSCHLUSS):
+        for quelle in (P().mess_csv, P().fotos, P().status, P().kamera, P().ausschluss):
             if quelle.exists():
                 shutil.move(str(quelle), str(ziel / quelle.name))
-        FOTOS.mkdir(parents=True, exist_ok=True)
+        P().fotos.mkdir(parents=True, exist_ok=True)
         # Tagesfotos im Archivordner in einen Unterordner verschieben
         archiv = Path(os.path.expanduser(cfg["archiv_ordner"]))
         tagesfotos = sorted(archiv.glob(TAGESFOTO_MUSTER)) if archiv.is_dir() else []
@@ -681,10 +749,10 @@ def grow_fortsetzen(name):
     """Holt einen abgeschlossenen Grow zurück und lässt ihn weiterlaufen.
     Messungen, die seit dem Abschluss dazugekommen sind, werden angehängt."""
     cfg = lade_config()
-    quelle = (GROWS / name).resolve()
-    if GROWS.resolve() != quelle.parent or not (quelle / "messungen.csv").is_file():
+    quelle = (P().grows / name).resolve()
+    if P().grows.resolve() != quelle.parent or not (quelle / "messungen.csv").is_file():
         raise ValueError("Diesen Grow gibt es nicht.")
-    with sperre:
+    with P().sperre:
         # 1. Messungen zusammenführen (nach Zeit sortiert, doppelte Zeiten nur einmal)
         with (quelle / "messungen.csv").open(newline="") as f:
             alt = list(csv.DictReader(f))
@@ -695,7 +763,7 @@ def grow_fortsetzen(name):
         # 2. Arbeitsfotos zurückholen
         if (quelle / "fotos").is_dir():
             for f in sorted((quelle / "fotos").rglob("*.jpg")):
-                ziel = FOTOS / f.relative_to(quelle / "fotos")
+                ziel = P().fotos / f.relative_to(quelle / "fotos")
                 ziel.parent.mkdir(parents=True, exist_ok=True)
                 if not ziel.exists():
                     shutil.move(str(f), str(ziel))
@@ -774,10 +842,10 @@ def csv_export(ordner):
 
 
 def fruehere_grows():
-    if not GROWS.is_dir():
+    if not P().grows.is_dir():
         return []
     erg = []
-    for d in sorted(GROWS.iterdir()):
+    for d in sorted(P().grows.iterdir()):
         csvd = d / "messungen.csv"
         if d.is_dir() and csvd.exists():
             with csvd.open(newline="") as f:
@@ -787,21 +855,23 @@ def fruehere_grows():
     return erg
 
 
-def aufnahme_schleife():
+def aufnahme_schleife(pf):
+    _aktuell.set(pf)
+    log_laden(pf.log, pf.logdatei)
     while True:
         pause = pause_info()
         if pause:
             # Kamera wird gerade umgehängt: nicht fotografieren. Wer das Abschließen
             # vergisst, bekommt es nach PAUSE_MAX_MIN automatisch erledigt.
             alter = (datetime.now() - datetime.fromisoformat(pause["seit"])).total_seconds()
-            if alter >= PAUSE_MAX_MIN * 60:
+            if alter >= PAUSE_MAX_MIN * 60 and not pause.get("einrichten"):
                 try:
                     umhaengen_fertig(automatisch=True)
                 except Exception as e:
                     melde(f"Fehler beim automatischen Abschließen: {e}")
             else:
-                jetzt_foto.wait(30)
-                jetzt_foto.clear()
+                P().jetzt_foto.wait(30)
+                P().jetzt_foto.clear()
                 continue
         else:
             try:
@@ -815,8 +885,8 @@ def aufnahme_schleife():
         if erreichbarkeit().get("fehler_seit"):
             iv = min(iv, 300)
         warte = iv - (time.time() % iv)
-        jetzt_foto.wait(warte)
-        jetzt_foto.clear()
+        P().jetzt_foto.wait(warte)
+        P().jetzt_foto.clear()
 
 
 # ---------------------------------------------------------------- Weboberfläche
@@ -835,7 +905,7 @@ header{{background:var(--kopf);color:#fff;padding:14px 24px;display:flex;align-i
 header h1{{margin:0;font-size:22px}} header a{{color:var(--kopf-link)}}
 header select{{margin-left:auto;background:transparent;color:#fff;border:1px solid var(--kopf-link);border-radius:6px;padding:4px 6px}}
 header select option{{color:#000}}
-main{{max-width:1150px;margin:auto;padding:20px;display:grid;gap:20px}}
+main{{max-width:1150px;margin:auto;padding:20px;display:grid;grid-template-columns:minmax(0,1fr);gap:20px}}
 .karte{{background:var(--karte);border-radius:10px;padding:18px;box-shadow:0 1px 3px var(--schatten)}}
 .reihe{{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px}}
 .zahl{{font-size:34px;font-weight:700}} .klein{{color:var(--leise);font-size:13px}}
@@ -855,17 +925,28 @@ svg .leise{{fill:var(--leise)}} svg .text{{fill:var(--text)}}
 
 
 def seite(titel, inhalt, nachladen=False):
-    """Gemeinsamer Rahmen aller Seiten inkl. Hell/Dunkel-Auswahl (im Browser gespeichert)."""
+    """Gemeinsamer Rahmen aller Seiten inkl. Hell/Dunkel-Auswahl (im Browser gespeichert).
+    Auf Pflanzenseiten bekommen alle Links/Formulare die Adresse der Pflanze vorangestellt."""
     neu = "<script>setTimeout(()=>location.reload(),300000)</script>" if nachladen else ""
+    pf = _aktuell.get()
+    if pf:
+        inhalt = ausfall_hinweis() + pause_hinweis() + inhalt
+        inhalt = re.sub(r'(href|action|src)="/(?!/)', lambda m: f'{m.group(1)}="{pf.basis}/', inhalt)
+        name = html.escape(lade_config()["name"])
+        menue = (f'<a href="/">Alle Pflanzen</a><b>{name}</b><a href="{pf.basis}/">Übersicht</a>'
+                 f'<a href="{pf.basis}/einstellungen">Einstellungen</a>')
+        titel = f"{name} – {titel}"
+    else:
+        menue = '<a href="/">Alle Pflanzen</a>'
     return f"""<!DOCTYPE html><html lang="de" data-thema="auto"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <script>document.documentElement.dataset.thema=localStorage.getItem("planty-thema")||"auto"</script>
 <title>{titel}</title><style>{CSS}</style></head><body>
-<header><h1>🌱 Planty healthcare</h1><a href="/">Übersicht</a><a href="/einstellungen">Einstellungen</a>
+<header><h1>🌱 Planty healthcare</h1>{menue}
 <select id="thema" title="Darstellung" onchange="localStorage.setItem('planty-thema',this.value);document.documentElement.dataset.thema=this.value">
 <option value="auto">◐ Automatisch</option><option value="hell">☀ Hell</option><option value="dunkel">☾ Dunkel</option></select></header>
 <script>document.getElementById("thema").value=document.documentElement.dataset.thema</script>
-<main>{ausfall_hinweis()}{pause_hinweis()}{inhalt}</main>{neu}</body></html>"""
+<main>{inhalt}</main>{neu}</body></html>"""
 
 
 def ausfall_hinweis():
@@ -892,6 +973,15 @@ def pause_hinweis():
     seit = datetime.fromisoformat(pause["seit"])
     ende = seit + timedelta(minutes=PAUSE_MAX_MIN)
     roi_gesetzt = c["roi"] != [0.0, 0.0, 1.0, 1.0]
+    if pause.get("einrichten"):
+        kurl = html.escape(c["kamera_url"])
+        return f"""<div class="karte" style="border:3px solid var(--akzent)">
+<h3 style="margin-top:0">🆕 Kamera einrichten – gemessen wird erst nach „Fertig“</h3>
+<p>Hänge die Kamera <b>gerade von oben</b> über die Pflanze, sodass die ganze Pflanze mit etwas Rand im Bild ist.
+Prüfe das im Livebild: <a href="{kurl}" target="_blank">{kurl}</a> (dort „Start Stream“).
+Wenn alles passt, auf <b>Fertig</b> drücken – dann macht Planty das erste Foto und misst ab jetzt automatisch.</p>
+<form method="post" action="/umhaengen/fertig" style="margin:0"><button>Fertig – Kamera ausgerichtet</button></form>
+</div>"""
     return f"""<div class="karte" style="border:3px solid var(--gefahr)">
 <h3 style="margin-top:0">📷 Kamera wird umgehängt – automatische Aufnahme pausiert seit {seit:%H:%M}</h3>
 <p>Kamera jetzt umhängen und ausrichten (Livebild: <a href="{html.escape(c["kamera_url"])}" target="_blank">{html.escape(c["kamera_url"])}</a>).
@@ -1031,7 +1121,7 @@ def seite_start():
                 f'<button class="{"" if aus else "gefahr"}" title="Z. B. wenn eine Hand im Bild ist oder die Kamera '
                 f'nicht auf die Pflanze zeigt. Foto und Rohwert bleiben erhalten.">'
                 f'{"Foto wieder werten" if aus else "Dieses Foto nicht werten"}</button></form>')
-    return seite("Planty healthcare", f"""
+    return seite("Übersicht", f"""
 <div class="karte reihe">{k_html}</div>
 <div class="karte">{svg_diagramme(tage, messungen, infos)}</div>
 <div class="karte">{foto}
@@ -1042,8 +1132,8 @@ def seite_start():
 <div class="karte"><h3 style="margin-top:0">Tage</h3><table><tr><th>Tag</th><th>Blattfläche</th>
 <th>Wachstum</th><th>Fotos</th></tr>{zeilen}</table></div>
 <div class="karte"><h3 style="margin-top:0">Protokoll</h3>
-<p class="klein">Vollständig in <code>daten/planty.log</code> – alle Messwerte als Tabelle:
-<a href="/daten.csv" download="planty-messungen.csv">messungen.csv herunterladen</a></p><pre>{html.escape(chr(10).join(reversed(log)))}</pre></div>
+<p class="klein">Vollständig in <code>daten/pflanzen/{P().id}/planty.log</code> – alle Messwerte als Tabelle:
+<a href="/daten.csv" download="planty-messungen.csv">messungen.csv herunterladen</a></p><pre>{html.escape(chr(10).join(reversed(P().log)))}</pre></div>
 """, nachladen=True)
 
 
@@ -1058,8 +1148,8 @@ def seite_umhaengen():
 <table><tr><th>Position</th><th>seit</th><th>Maßstab</th><th>Notiz</th></tr>{liste}</table>
 <p class="klein">Maßstab: damit werden die Werte dieser Position multipliziert, um sie mit Position 1 vergleichbar zu machen.</p>"""
     if pause_info():   # Schritt 2 steht im Hinweis oben auf der Seite
-        return seite("Planty healthcare – Kamera umhängen", f'<div class="karte">{tabelle}</div>')
-    return seite("Planty healthcare – Kamera umhängen", f"""<div class="karte">
+        return seite("Kamera umhängen", f'<div class="karte">{tabelle}</div>')
+    return seite("Kamera umhängen", f"""<div class="karte">
 <h3 style="margin-top:0">📷 Kamera umhängen</h3>
 <p>Wenn die Pflanze wächst, muss die Kamera irgendwann höher oder woanders hin. Danach wirkt die Pflanze
 im Bild kleiner oder größer, und die Kurve würde springen. So läuft der Grow einfach weiter:</p>
@@ -1096,8 +1186,9 @@ def seite_einstellungen(meldung=""):
         for g in fruehere_grows())
     fmt_opt = "".join(f'<option value="{k}"{" selected" if c["datumsformat"] == k else ""}>{v}</option>'
                       for k, v in DATUMSFORMATE.items())
-    return seite("Planty healthcare – Einstellungen", f"""<div class="karte"><p><b>{e(meldung)}</b></p>
+    return seite("Einstellungen", f"""<div class="karte"><p><b>{e(meldung)}</b></p>
 <form method="post" action="/einstellungen">
+{feld("name", "Name der Pflanze", c["name"])}
 {feld("archiv_ordner", "Ordner für die Tagesfotos (ein Foto pro Tag)", c["archiv_ordner"])}
 {feld("archiv_uhrzeit", "Uhrzeit des Tagesfotos (das nächstliegende Foto wird behalten)", c["archiv_uhrzeit"])}
 {feld("intervall_minuten", "Foto alle … Minuten", c["intervall_minuten"], "number", 'min="5"')}
@@ -1131,6 +1222,93 @@ diese vorher mit „Grow abschließen“ sichern.</p>""" if grows else ""}
 """)
 
 
+def pflanze_kurz(pf):
+    """Kennzahlen einer Pflanze für die Übersicht."""
+    token = _aktuell.set(pf)
+    try:
+        cfg = lade_config()
+        messungen = lese_messungen()
+        korrigiere(messungen)
+        tage = tageswerte(messungen)
+        letzte = messungen[-1] if messungen else None
+        heute = tage[-1] if tage else None
+        hinweis = ""
+        pause = pause_info()
+        if pause and pause.get("einrichten"):
+            hinweis = "🆕 Kamera einrichten – noch keine Messung"
+        elif pause:
+            hinweis = "📷 Kamera wird gerade umgehängt"
+        elif kamera_ausfall():
+            hinweis = "⚠ Kamera nicht erreichbar"
+        return {"pf": pf, "name": cfg["name"], "kamera": cfg["kamera_url"], "letzte": letzte,
+                "heute": heute, "hinweis": hinweis, "tage": len(tage)}
+    finally:
+        _aktuell.reset(token)
+
+
+def seite_alle(meldung=""):
+    karten = []
+    for pf in PFLANZEN.values():
+        k = pflanze_kurz(pf)
+        bild = ""
+        if k["letzte"]:
+            q = urllib.parse.quote(k["letzte"]["datei"])
+            bild = f'<img class="foto" src="{pf.basis}/foto?f={q}">'
+        w = k["heute"]["wachstum"] if k["heute"] else None
+        wachstum = "–" if w is None else f'<span class="{"plus" if w >= 0 else "minus"}">{w:+.1f} %</span>'
+        flaeche = f'{k["heute"]["flaeche"]:.2f} %' if k["heute"] else "–"
+        karten.append(f"""<a href="{pf.basis}/" style="text-decoration:none;color:inherit">
+<div class="karte"><h3 style="margin-top:0">🌱 {html.escape(k["name"])}</h3>{bild}
+{f'<p style="color:var(--minus)"><b>{k["hinweis"]}</b></p>' if k["hinweis"] else ""}
+<div class="reihe" style="margin-top:10px"><div><div class="klein">Wachstum heute</div><div class="zahl" style="font-size:26px">{wachstum}</div></div>
+<div><div class="klein">Blattfläche</div><div class="zahl" style="font-size:26px">{flaeche}</div></div></div>
+<p class="klein">{html.escape(k["kamera"])} · {k["tage"]} Tage gemessen</p></div></a>""")
+    return seite("Alle Pflanzen", f"""
+<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:20px">{"".join(karten)}</div>
+<div class="karte"><h3 style="margin-top:0">Pflanze hinzufügen</h3>
+<p><b>{html.escape(meldung)}</b></p>
+<p>Jede Pflanze braucht ihre eigene Kamera. Fotos, Messwerte, Grows und Tagesfotos werden getrennt gespeichert.</p>
+<form method="post" action="/neue_pflanze">
+<label>Name</label><input type="text" name="name" maxlength="60" placeholder="z. B. Zelt links">
+<label>Kamera-Adresse</label><input type="text" name="kamera_url" placeholder="http://esp32cam2.local">
+<p><button>Hinzufügen</button></p></form></div>
+<div class="karte"><h3 style="margin-top:0">Protokoll (allgemein)</h3><pre>{html.escape(chr(10).join(reversed(global_log)))}</pre></div>
+""", nachladen=True)
+
+
+def pflanze_anlegen(name, kamera_url):
+    if not kamera_url.startswith(("http://", "https://")):
+        raise ValueError("Kamera-Adresse bitte mit http:// angeben")
+    with config_sperre:
+        roh = lade_gesamt()
+        vorhanden = {e["id"] for e in roh["pflanzen"]}
+        n = 1
+        while f"pflanze-{n}" in vorhanden:
+            n += 1
+        pid = f"pflanze-{n}"
+        name = name.strip()[:60] or f"Pflanze {n}"
+        roh["pflanzen"].append({"id": pid, "name": name, "kamera_url": kamera_url.rstrip("/")})
+        speichere_gesamt(roh)
+    # Neue Pflanze startet pausiert, bis die Kamera ausgerichtet ist (sonst misst sie z. B. den Schreibtisch)
+    neu = Pflanze(pid)
+    neu.pause.write_text(json.dumps({"seit": datetime.now().replace(microsecond=0).isoformat(),
+                                     "einrichten": True}))
+    pf = pflanze_starten(pid)
+    token = _aktuell.set(pf)
+    try:
+        melde(f"Pflanze „{name}“ angelegt (Kamera {kamera_url})")
+    finally:
+        _aktuell.reset(token)
+    melde(f"Pflanze „{name}“ angelegt ({pid})")
+    return pf
+
+
+def pflanze_starten(pid):
+    pf = PFLANZEN[pid] = Pflanze(pid)
+    threading.Thread(target=aufnahme_schleife, args=(pf,), daemon=True, name=pid).start()
+    return pf
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -1146,19 +1324,42 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(inhalt)
 
     def weiter(self, ziel="/"):
+        pf = _aktuell.get()
+        if pf and ziel.startswith("/") and not ziel.startswith("/p/"):
+            ziel = pf.basis + ziel
         self.send_response(303)
         self.send_header("Location", ziel)
         self.end_headers()
 
     def foto_pfad(self, q):
         f = urllib.parse.parse_qs(q).get("f", [""])[0]
-        pfad = (FOTOS / f).resolve()
-        if FOTOS.resolve() not in pfad.parents or not pfad.is_file():
+        pfad = (P().fotos / f).resolve()
+        if P().fotos.resolve() not in pfad.parents or not pfad.is_file():
             return None
         return pfad
 
+    def pflanze_waehlen(self):
+        """/p/<id>/rest → Pflanze setzen, Pfad ohne Präfix zurückgeben. Sonst None."""
+        u = urllib.parse.urlparse(self.path)
+        teile = u.path.split("/", 3)
+        if len(teile) >= 3 and teile[1] == "p":
+            pf = PFLANZEN.get(teile[2])
+            if not pf:
+                return False
+            _aktuell.set(pf)
+            return "/" + (teile[3] if len(teile) > 3 else "")
+        return None
+
     def do_GET(self):
         u = urllib.parse.urlparse(self.path)
+        pfad = self.pflanze_waehlen()
+        if pfad is False:
+            return self.senden("Diese Pflanze gibt es nicht.", "text/plain; charset=utf-8", 404)
+        if pfad is None:
+            if u.path == "/":
+                return self.senden(seite_alle())
+            return self.senden("nicht gefunden", "text/plain", 404)
+        u = u._replace(path=pfad)
         try:
             if u.path == "/":
                 self.senden(seite_start())
@@ -1174,12 +1375,12 @@ class Handler(BaseHTTPRequestHandler):
                 self.senden(daten, "image/jpeg")
             elif u.path == "/grow.csv":
                 name = urllib.parse.parse_qs(u.query).get("name", [""])[0]
-                pfad = (GROWS / name / "messungen.csv").resolve()
-                if GROWS.resolve() not in pfad.parents or not pfad.is_file():
+                pfad = (P().grows / name / "messungen.csv").resolve()
+                if P().grows.resolve() not in pfad.parents or not pfad.is_file():
                     return self.senden("nicht gefunden", "text/plain", 404)
                 self.senden(csv_export(pfad.parent), "text/csv; charset=utf-8")
             elif u.path == "/daten.csv":
-                self.senden(csv_export(DATEN), "text/csv; charset=utf-8")
+                self.senden(csv_export(P().ordner), "text/csv; charset=utf-8")
             else:
                 self.senden("nicht gefunden", "text/plain", 404)
         except Exception as e:
@@ -1189,6 +1390,18 @@ class Handler(BaseHTTPRequestHandler):
         laenge = int(self.headers.get("Content-Length", 0))
         form = urllib.parse.parse_qs(self.rfile.read(laenge).decode())
         wert = lambda k: form.get(k, [""])[0].strip()
+        pfad = self.pflanze_waehlen()
+        if pfad is False:
+            return self.senden("Diese Pflanze gibt es nicht.", "text/plain; charset=utf-8", 404)
+        if pfad is None:
+            if self.path == "/neue_pflanze":
+                try:
+                    pf = pflanze_anlegen(wert("name"), wert("kamera_url"))
+                    return self.weiter(pf.basis + "/")
+                except Exception as e:
+                    return self.senden(seite_alle(f"Nicht angelegt: {e}"))
+            return self.senden("nicht gefunden", "text/plain", 404)
+        self.path = pfad
         if self.path == "/jetzt":
             if not pause_info():
                 try:
@@ -1219,7 +1432,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/neuergrow":
             try:
                 name = neuer_grow(wert("name"), wert("datumsformat"))
-                jetzt_foto.set()   # neue Messreihe gleich mit einem Foto beginnen
+                P().jetzt_foto.set()   # neue Messreihe gleich mit einem Foto beginnen
                 return self.senden(seite_einstellungen(f"Gesichert als „{name}“ – neue Messreihe läuft."))
             except Exception as e:
                 return self.senden(seite_einstellungen(f"Nicht ausgeführt: {e}"))
@@ -1240,6 +1453,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("Ordner bitte als vollständigen Pfad angeben")
                 ordner.mkdir(parents=True, exist_ok=True)
                 c.update({
+                    "name": wert("name")[:60] or c["name"],
                     "archiv_ordner": str(ordner),
                     "archiv_uhrzeit": f"{hh:02d}:{mm:02d}",
                     "intervall_minuten": max(5, int(wert("intervall_minuten"))),
@@ -1256,6 +1470,30 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:
                 return self.senden(seite_einstellungen(f"Nicht gespeichert: {e}"))
         self.senden("nicht gefunden", "text/plain", 404)
+
+
+def alte_daten_umziehen():
+    """Bis Dezember 2026 gab es nur eine Pflanze: Daten lagen direkt in daten/, die
+    Einstellungen flach in config.json. Das wird einmalig zu „Pflanze 1“ – nur verschoben."""
+    roh = lade_gesamt() if CONFIG.exists() else None
+    if roh is not None and "pflanzen" in roh:
+        return
+    eintrag = {"id": "pflanze-1", "name": "Pflanze 1"}
+    neu = {"pflanzen": [eintrag]}
+    for k, v in (roh or {}).items():
+        (neu if k in STANDARD_GLOBAL else eintrag)[k] = v
+    ziel = PFLANZEN_ORDNER / "pflanze-1"
+    ziel.mkdir(parents=True, exist_ok=True)
+    verschoben = []
+    for name in ("messungen.csv", "fotos", "status.json", "ausgeschlossen.json", "kamera.json",
+                 "kamera_laufzeit.json", "erreichbar.json", "pause.json", "grows", "planty.log"):
+        quelle = DATEN / name
+        if quelle.exists() and not (ziel / name).exists():
+            shutil.move(str(quelle), str(ziel / name))
+            verschoben.append(name)
+    speichere_gesamt(neu)
+    if verschoben:
+        melde(f"Daten auf mehrere Pflanzen umgestellt: {', '.join(verschoben)} → daten/pflanzen/pflanze-1/")
 
 
 def laeuft_schon(cfg):
@@ -1286,23 +1524,30 @@ def oeffnen(cfg):
 
 
 def main():
-    FOTOS.mkdir(parents=True, exist_ok=True)
-    cfg = lade_config()
-    if not CONFIG.exists():
-        speichere_config(cfg)
-    if "--einmal" in sys.argv:
-        eine_runde()
-        return
+    DATEN.mkdir(exist_ok=True)
+    cfg = web_config()
     if "--oeffnen" in sys.argv:
         oeffnen(cfg)
         return
     if laeuft_schon(cfg):
         print(f"Planty healthcare läuft schon auf Port {cfg['web_port']}.")
         return
-    log_laden()
-    threading.Thread(target=aufnahme_schleife, daemon=True).start()
+    log_laden(global_log, GLOBAL_LOGDATEI)
+    alte_daten_umziehen()
+    if not lade_gesamt()["pflanzen"]:
+        roh = lade_gesamt()
+        roh["pflanzen"] = [{"id": "pflanze-1", "name": "Pflanze 1"}]
+        speichere_gesamt(roh)
+    if "--einmal" in sys.argv:
+        for e in lade_gesamt()["pflanzen"]:
+            _aktuell.set(Pflanze(e["id"]))
+            eine_runde()
+        return
+    for e in lade_gesamt()["pflanzen"]:
+        pflanze_starten(e["id"])
     srv = ThreadingHTTPServer((cfg["web_adresse"], cfg["web_port"]), Handler)
-    melde(f"Weboberfläche: http://{cfg['web_adresse']}:{cfg['web_port']}")
+    melde(f"Weboberfläche: http://{cfg['web_adresse']}:{cfg['web_port']} – "
+          f"{len(PFLANZEN)} Pflanze(n): {', '.join(PFLANZEN)}")
     srv.serve_forever()
 
 

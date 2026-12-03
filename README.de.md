@@ -7,6 +7,7 @@ Planty macht alle 30 Minuten ein Foto von oben, misst die sichtbare Blattfläche
 
 ## Funktionen
 
+- **Mehrere Pflanzen**, je eine Kamera: Übersicht aller Pflanzen, und für jede Pflanze eigene Einstellungen, Messwerte, Grows, Protokoll und Tagesfoto-Ordner
 - Automatische Fotos in festem Abstand (Standard alle 30 Min., jeweils zur vollen und halben Stunde)
 - Erkennung der Blattfläche (grüne Pixel) mit Vorschau, was gemessen wird
 - Wachstum pro Tag in %, durchschnittliches Wachstum pro Tag, Gesamtwachstum seit Beginn
@@ -89,6 +90,12 @@ Ohne Installer: `python3 planty.py`, dann http://localhost:8090 öffnen.
    - Eine andere Pflanze im Bild → *Messbereich* setzen (wird als gelber Rahmen angezeigt)
 3. Laufen lassen. Ab dem zweiten Tag gibt es eine Wachstumszahl.
 
+### Mehrere Pflanzen
+
+Die Startseite zeigt alle Pflanzen. Unter **Pflanze hinzufügen** einen Namen und die Adresse ihrer Kamera eintragen, z. B. `http://esp32cam2.local` (mit der Planty-Firmware jeder Kamera einen eigenen Namen geben: `-DCAM_NAME="esp32cam2"`, siehe oben). Eine neue Pflanze startet pausiert: Kamera ausrichten, im Livebild prüfen und **Fertig – Kamera ausgerichtet** drücken. Erst dann wird gemessen, damit sie zwischendurch nicht den Schreibtisch misst.
+
+Jede Pflanze hat ihre eigene Einstellungsseite (Name, Kamera, Tagesfoto-Ordner, …), eigene Grows und ein eigenes Protokoll. Die Daten von `pflanze-2` liegen in `daten/pflanzen/pflanze-2/`.
+
 ### Kamera umhängen
 
 Wächst die Pflanze, muss die Kamera irgendwann höher. Danach wirkt die Pflanze im Bild kleiner, und die Kurve würde einbrechen. So vermeidest du das:
@@ -105,7 +112,7 @@ Der Grow läuft dabei weiter. Die Rohwerte in `messungen.csv` werden nie veränd
 
 Unter **Einstellungen → Neuer Grow** kannst du dem fertigen Grow einen Namen geben und **Grow abschließen und neu starten** drücken. Der Zeitraum wird automatisch angehängt, z. B. `Sämling Nr. 1 – 2026-12-03 bis 2027-02-15` (ohne Namen: `Grow – …`). Das Datumsformat kannst du dort wählen: `2026-12-03` (sortiert sich im Dateimanager richtig) oder `03.12.2026`. Planty
 
-- verschiebt die Messwerte und Arbeitsfotos nach `daten/grows/<Name>/`,
+- verschiebt die Messwerte und Arbeitsfotos nach `daten/pflanzen/<id>/grows/<Name>/`,
 - verschiebt die Tagesfotos in deinem Tagesfoto-Ordner in einen Unterordner `<Name>/`,
 - beginnt sofort eine neue Messreihe mit einem frischen Foto.
 
@@ -119,7 +126,7 @@ Läuft gerade eine andere Pflanze, diese vorher mit „Grow abschließen“ sich
 
 ### Einstellungen
 
-Alle Einstellungen gibt es auf der Webseite. Sie werden in `config.json` gespeichert (entsteht beim ersten Start, gehört nicht zum Repository).
+Alle Einstellungen gibt es auf der Webseite. Sie werden in `config.json` gespeichert (entsteht beim ersten Start, gehört nicht zum Repository). Sie gelten je Pflanze, außer `web_adresse` und `web_port`. `name` ist der Name der Pflanze.
 
 | Einstellung | Standard | Bedeutung |
 |---|---|---|
@@ -142,13 +149,13 @@ Alle Einstellungen gibt es auf der Webseite. Sie werden in `config.json` gespeic
 
 | Pfad | Inhalt |
 |---|---|
-| `daten/messungen.csv` | Eine Zeile pro Foto: Zeit, Datei, Blattfläche in %, Helligkeit, gemessen ja/nein |
-| `daten/fotos/` | Arbeitsfotos (800×600) zum Messen und Neu-Messen |
-| `daten/erreichbar.json`, `daten/kamera_laufzeit.json` | Erreichbarkeit der Kamera und zuletzt gesehene Laufzeit (für Warnung und Neustart-Erkennung) |
-| `daten/ausgeschlossen.json` | Fotos, die nicht gewertet werden |
-| `daten/kamera.json` | Zeitpunkte, an denen die Kamera umgehängt wurde (mit Notiz) |
-| `daten/grows/<Name>/` | Abgeschlossene Grows: deren `messungen.csv`, `fotos/` und `kamera.json` |
-| `daten/planty.log` | Dauerhaftes Protokoll: jedes Foto mit Blattfläche, übersprungene dunkle Fotos, Fehler, geänderte Einstellungen |
+| `daten/pflanzen/<id>/messungen.csv` | Eine Zeile pro Foto: Zeit, Datei, Blattfläche in %, Helligkeit, gemessen ja/nein |
+| `daten/pflanzen/<id>/fotos/` | Arbeitsfotos (800×600) zum Messen und Neu-Messen |
+| `daten/pflanzen/<id>/erreichbar.json`, `kamera_laufzeit.json` | Erreichbarkeit der Kamera und zuletzt gesehene Laufzeit (für Warnung und Neustart-Erkennung) |
+| `daten/pflanzen/<id>/ausgeschlossen.json` | Fotos, die nicht gewertet werden |
+| `daten/pflanzen/<id>/kamera.json` | Zeitpunkte, an denen die Kamera umgehängt wurde (mit Notiz) |
+| `daten/pflanzen/<id>/grows/<Name>/` | Abgeschlossene Grows: deren `messungen.csv`, `fotos/` und `kamera.json` |
+| `daten/pflanzen/<id>/planty.log` | Dauerhaftes Protokoll: jedes Foto mit Blattfläche, übersprungene dunkle Fotos, Fehler, geänderte Einstellungen |
 | dein Ordner für die Tagesfotos | `JJJJ-MM-TT.jpg`, ein Foto pro Tag in voller Auflösung |
 
 ## So wird gemessen

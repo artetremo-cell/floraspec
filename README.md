@@ -9,6 +9,7 @@ Planty takes a top-down photo every 30 minutes, measures the visible leaf area a
 
 ## Features
 
+- **Several plants**, one camera each: an overview of all plants, and for each plant its own settings, measurements, grows, log and daily photo folder
 - Automatic photos at a fixed interval (default every 30 min, at :00 and :30)
 - Leaf area detection (green pixels) with a live preview of what is measured
 - Growth per day in %, average growth per day, total growth since the start
@@ -91,6 +92,12 @@ Without the installer: `python3 planty.py`, then open http://localhost:8090.
    - Another plant in the picture → set a *Messbereich* (measuring area), shown as a yellow frame
 3. Let it run. The growth figure becomes meaningful from the second day on.
 
+### Several plants
+
+The start page shows all plants. Under **Pflanze hinzufügen** (add plant) enter a name and the address of its camera, e.g. `http://esp32cam2.local` (with the Planty firmware, give each camera its own name with `-DCAM_NAME="esp32cam2"`, see above). A new plant starts paused: align the camera, check the live image and press **Fertig – Kamera ausgerichtet**. Only then does it start measuring, so it doesn't measure your desk in the meantime.
+
+Each plant has its own settings page (name, camera, daily photo folder, …), its own grows and its own log. Data of plant `pflanze-2` lives in `daten/pflanzen/pflanze-2/`.
+
 ### Moving the camera
 
 As the plant grows, the camera has to go higher at some point. After that the plant looks smaller in the picture, and the curve would drop. To avoid this:
@@ -107,7 +114,7 @@ The grow keeps running. The raw values in `messungen.csv` are never changed. The
 
 Under **Einstellungen → Neuer Grow** you can give the finished grow a name and press **Grow abschließen und neu starten**. The date range is added to the name automatically, e.g. `Seedling 1 – 2026-12-03 bis 2027-02-15` (without a name: `Grow – …`). You can choose the date format there: `2026-12-03` (sorts correctly in file managers) or `03.12.2026`. Planty then
 
-- moves the measurements and working photos to `daten/grows/<name>/`,
+- moves the measurements and working photos to `daten/pflanzen/<id>/grows/<name>/`,
 - moves the daily photos in your daily photo folder into a subfolder `<name>/`,
 - starts a new measurement series right away with a fresh photo.
 
@@ -121,7 +128,7 @@ If a different plant is being measured right now, finish that grow first, then r
 
 ### Settings
 
-All settings are in the web page and are stored in `config.json` (created on first start, not part of the repository).
+All settings are in the web page and are stored in `config.json` (created on first start, not part of the repository). They apply per plant, except `web_adresse` and `web_port`. `name` is the plant's name.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -144,13 +151,13 @@ All settings are in the web page and are stored in `config.json` (created on fir
 
 | Path | Content |
 |---|---|
-| `daten/messungen.csv` | One line per photo: time, file, leaf area in %, brightness, measured yes/no |
-| `daten/fotos/` | Working photos (800×600) used for measuring and re-measuring |
-| `daten/erreichbar.json`, `daten/kamera_laufzeit.json` | Camera availability and last seen uptime (for the warning and restart detection) |
-| `daten/ausgeschlossen.json` | Photos that are not counted |
-| `daten/kamera.json` | Times the camera was moved (with notes) |
-| `daten/grows/<name>/` | Finished grows: their `messungen.csv`, `fotos/` and `kamera.json` |
-| `daten/planty.log` | Permanent log: every photo with leaf area, skipped dark photos, errors, settings changes |
+| `daten/pflanzen/<id>/messungen.csv` | One line per photo: time, file, leaf area in %, brightness, measured yes/no |
+| `daten/pflanzen/<id>/fotos/` | Working photos (800×600) used for measuring and re-measuring |
+| `daten/pflanzen/<id>/erreichbar.json`, `kamera_laufzeit.json` | Camera availability and last seen uptime (for the warning and restart detection) |
+| `daten/pflanzen/<id>/ausgeschlossen.json` | Photos that are not counted |
+| `daten/pflanzen/<id>/kamera.json` | Times the camera was moved (with notes) |
+| `daten/pflanzen/<id>/grows/<name>/` | Finished grows: their `messungen.csv`, `fotos/` and `kamera.json` |
+| `daten/pflanzen/<id>/planty.log` | Permanent log: every photo with leaf area, skipped dark photos, errors, settings changes |
 | your daily photo folder | `YYYY-MM-DD.jpg`, one full-resolution photo per day |
 
 ## How the measurement works

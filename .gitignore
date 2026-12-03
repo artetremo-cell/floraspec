@@ -1,0 +1,4 @@
+config.json
+daten/
+__pycache__/
+*.tmp

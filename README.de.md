@@ -1,0 +1,130 @@
+# 🌱 Planty healthcare
+
+**[🇬🇧 English version](README.md)**
+
+Misst, wie schnell deine Pflanze wächst, mit einem günstigen **ESP32-Kameramodul**.
+Planty macht alle 30 Minuten ein Foto von oben, misst die sichtbare Blattfläche und zeigt das **Wachstum pro Tag in %** auf einer kleinen Webseite. Pro Tag wird ein Foto in einem Ordner deiner Wahl aufgehoben. So entsteht über Wochen ein Zeitraffer deiner Pflanze.
+
+## Funktionen
+
+- Automatische Fotos in festem Abstand (Standard alle 30 Min., jeweils zur vollen und halben Stunde)
+- Erkennung der Blattfläche (grüne Pixel) mit Vorschau, was gemessen wird
+- Wachstum pro Tag in %, durchschnittliches Wachstum pro Tag, Gesamtwachstum seit Beginn
+- Diagramme: Blattfläche über die Zeit und Wachstum pro Tag
+- Ein Tagesfoto (das nächste an einer Uhrzeit deiner Wahl, Standard 12:00) in voller Auflösung, gespeichert in deinem Ordner als `JJJJ-MM-TT.jpg`
+- Fotos bei ausgeschaltetem Licht werden erkannt und übersprungen
+- Ignoriert Nachbarpflanzen (gemessen wird nur die größte grüne Fläche), Messbereich einstellbar
+- Alle gespeicherten Fotos nach geänderten Einstellungen neu messen
+- Messwerte als CSV (`/daten.csv`)
+- Keine Cloud, kein Konto, alles bleibt auf deinem Rechner
+
+## Hardware-Voraussetzungen
+
+| Teil | Hinweise |
+|---|---|
+| **ESP32-Kameramodul** mit WLAN | Getestet mit einem **ESP32-S3 CAM (N16R8, 16 MB Flash, 8 MB PSRAM) mit OV3660-Sensor**. Andere ESP32-CAM-Boards (z. B. AI-Thinker ESP32-CAM mit OV2640) sollten auch gehen. Für hohe Auflösungen wird PSRAM gebraucht. |
+| **Firmware**: das Beispiel *CameraWebServer* von Espressif | Planty nutzt dessen HTTP-Adressen `/capture`, `/status` und `/control`. Siehe unten. |
+| **USB-Netzteil** für die Kamera | 5 V, mindestens 1 A empfohlen. |
+| **Halterung** | Die Kamera muss **fest und gerade über der Pflanze** hängen. Verrutscht sie, springen die Messwerte. |
+| **Rechner** im selben WLAN/Netzwerk | Auf ihm läuft Planty. Linux (getestet mit Linux Mint 22); das Python-Programm selbst läuft auch auf anderen Systemen, nur `install.sh` ist Linux-spezifisch. Ein Raspberry Pi geht auch. |
+| *Empfohlen:* gleichmäßiges Licht | Eine Pflanzenlampe liefert viel ruhigere Messwerte als wechselndes Tageslicht. |
+
+### Software
+
+- Python 3.8 oder neuer
+- Pillow: `sudo apt install python3-pil`
+- Sonst nichts: kein OpenCV, kein numpy, kein Web-Framework.
+
+### Kamera einrichten
+
+1. Arduino IDE (oder `arduino-cli`) mit dem Boardpaket **esp32** von Espressif installieren.
+2. *Datei → Beispiele → ESP32 → Camera → CameraWebServer* öffnen.
+3. In `board_config.h` dein Kameramodell wählen (für die ESP32-S3 CAM: `CAMERA_MODEL_ESP32S3_EYE`), im Sketch WLAN-Name und Passwort eintragen.
+4. Board-Einstellungen für einen ESP32-S3 mit PSRAM: *PSRAM: OPI PSRAM*, *Partition Scheme: Huge APP*.
+5. Optional, aber praktisch: der Kamera einen festen Namen im Netzwerk geben, damit sie unter `http://esp32cam.local` erreichbar ist. In `setup()` nach der WLAN-Verbindung einfügen:
+   ```cpp
+   #include <ESPmDNS.h>
+   // ...
+   if (MDNS.begin("esp32cam")) MDNS.addService("http", "tcp", 80);
+   ```
+   Alternativ die IP-Adresse der Kamera verwenden.
+6. Hochladen, die Adresse der Kamera im Browser öffnen und prüfen, ob das Bild deine Pflanze zeigt.
+
+## Installation
+
+```bash
+git clone https://github.com/artetremo-cell/planty-healthcare.git
+cd planty-healthcare
+./install.sh               # Desktop-Verknüpfung + Menüeintrag
+./install.sh --autostart   # optional: zusätzlich nach jeder Anmeldung im Hintergrund laufen
+```
+
+Doppelklick auf **Planty healthcare** auf dem Schreibtisch: Planty startet (falls es noch nicht läuft) und öffnet **http://localhost:8090** im Browser.
+
+Ohne Installer: `python3 planty.py`, dann http://localhost:8090 öffnen.
+
+> Planty misst nur, solange es läuft. Ohne `--autostart` läuft es ab dem Doppelklick bis zum Abmelden oder Neustart.
+
+## Bedienung
+
+1. **Einstellungen** öffnen und mindestens die **Kamera-Adresse** und den **Ordner für die Tagesfotos** eintragen.
+2. **Jetzt ein Foto machen** klicken und das rechte Bild prüfen: Die Pflanze sollte magenta eingefärbt sein, sonst nichts.
+   - Zu wenig erkannt → *Grün-Schwelle* senken, z. B. 0.04
+   - Erde oder Topf erkannt → erhöhen, z. B. 0.08
+   - Eine andere Pflanze im Bild → *Messbereich* setzen (wird als gelber Rahmen angezeigt)
+3. Laufen lassen. Ab dem zweiten Tag gibt es eine Wachstumszahl.
+
+### Einstellungen
+
+Alle Einstellungen gibt es auf der Webseite. Sie werden in `config.json` gespeichert (entsteht beim ersten Start, gehört nicht zum Repository).
+
+| Einstellung | Standard | Bedeutung |
+|---|---|---|
+| `kamera_url` | `http://esp32cam.local` | Adresse der Kamera |
+| `intervall_minuten` | `30` | Minuten zwischen zwei Fotos |
+| `archiv_ordner` | `<Bilder>/Planty healthcare` | Ordner für die Tagesfotos |
+| `archiv_uhrzeit` | `12:00` | Das Foto, das dieser Uhrzeit am nächsten liegt, wird behalten |
+| `gruen_schwelle` | `0.06` | Grün-Schwelle (Excess-Green-Index) |
+| `min_helligkeit` | `40` | Dunklere Fotos (0–255) gelten als „Licht aus“ und werden nicht gemessen |
+| `roi` | `[0, 0, 1, 1]` | Messbereich x1, y1, x2, y2 als Anteil des Bildes |
+| `nur_groesste_pflanze` | `true` | Nur die größte zusammenhängende grüne Fläche messen |
+| `foto_aufloesung` | `15` | *framesize* der Kamera für die Fotos. 15 = UXGA 1600×1200 beim aktuellen esp32-camera-Treiber; ältere Treiber zählen anders (auf der Webseite der Kamera nachsehen). |
+| `arbeitsfotos_tage` | `0` | Arbeitsfotos nach so vielen Tagen löschen (0 = behalten) |
+| `web_adresse` | `127.0.0.1` | `0.0.0.0` macht die Seite für andere Geräte im Netzwerk erreichbar (es gibt **kein Passwort**) |
+| `web_port` | `8090` | Port der Webseite |
+
+### Dateien
+
+| Pfad | Inhalt |
+|---|---|
+| `daten/messungen.csv` | Eine Zeile pro Foto: Zeit, Datei, Blattfläche in %, Helligkeit, gemessen ja/nein |
+| `daten/fotos/` | Arbeitsfotos (800×600) zum Messen und Neu-Messen |
+| `daten/planty.log` | Protokoll, wenn über die Desktop-Verknüpfung gestartet |
+| dein Ordner für die Tagesfotos | `JJJJ-MM-TT.jpg`, ein Foto pro Tag in voller Auflösung |
+
+## So wird gemessen
+
+1. Jedes Pixel wird mit dem **Excess-Green-Index** `(2G − R − B) / (R + G + B)` geprüft. Liegt der Wert über der Schwelle, zählt es als Pflanze. Dieser Farbindex ist eine Standardmethode in der Pflanzenvermessung und recht unempfindlich gegen Helligkeitsschwankungen.
+2. Optional wird nur die größte zusammenhängende grüne Fläche behalten (entfernt Nachbarpflanzen und Störpixel).
+3. Die Blattfläche ist der Anteil der Pflanzenpixel am Bild (bzw. am Messbereich).
+4. Pro Tag zählt der **Median** aller Fotos bei eingeschaltetem Licht. Einzelne schlechte Fotos und Blattbewegungen im Tagesverlauf fallen so kaum ins Gewicht.
+5. **Wachstum pro Tag** = Median heute ÷ Median am Vortag − 1. Fehlen Tage, wird die durchschnittliche Tagesrate über die Lücke angezeigt. Für den laufenden Tag wird der bisherige Tag mit dem Vortag bis zur gleichen Uhrzeit verglichen.
+
+Die Blattfläche von oben hängt gut mit der Pflanzenmasse zusammen, besonders bei jungen Pflanzen. Zu beachten:
+
+- Wächst die Pflanze auf die Kamera zu, wirkt sie etwas größer, als sie ist. Die Zahlen zeigen den Trend, nicht die exakte Masse.
+- Ist die Pflanze breiter als das Bild, steigt der Wert nicht mehr. Dann die Kamera höher hängen und eine neue Messreihe beginnen.
+- Blätter, die sich überdecken, zählen nur einmal.
+- Nach Änderungen an Messbereich oder Schwelle **Alle Fotos neu messen** drücken, sonst passen alte und neue Werte nicht zusammen.
+
+## Über das Projekt
+
+Planty healthcare ist zusammen mit **Claude** (KI-Assistent von Anthropic) in [Claude Code](https://claude.com/claude-code) entstanden. Ich habe beschrieben, was ich brauche, Claude hat bestehende Ansätze recherchiert, das Programm geschrieben und mit meiner Kamera getestet, und ich habe es ausprobiert und Rückmeldung gegeben.
+
+## Lizenz
+
+**[PolyForm Noncommercial 1.0.0](LICENSE.md)**: Nutzen, Ändern und Weitergeben ist für **nicht-kommerzielle** Zwecke frei. Bei der Weitergabe den Lizenztext (oder dessen URL) und die Zeile `Required Notice` beilegen.
+
+**Kommerzielle Nutzung** braucht eine eigene Lizenz. Kontakt: **artetremo@gmail.com**
+
+© 2026 yingasamo

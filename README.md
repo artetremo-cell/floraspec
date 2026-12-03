@@ -1,0 +1,132 @@
+# 🌱 Planty healthcare
+
+**[🇩🇪 Deutsche Version](README.de.md)**
+
+Measures how fast your plant grows, using a cheap **ESP32 camera module**.
+Planty takes a top-down photo every 30 minutes, measures the visible leaf area and shows the **growth per day in %** in a small web page. One photo per day is kept in a folder of your choice, which gives you a time-lapse of your plant over weeks.
+
+> The user interface is in German.
+
+## Features
+
+- Automatic photos at a fixed interval (default every 30 min, at :00 and :30)
+- Leaf area detection (green pixels) with a live preview of what is measured
+- Growth per day in %, average growth per day, total growth since the start
+- Charts: leaf area over time and growth per day
+- One daily photo (closest to a time you choose, default 12:00) in full resolution, saved to your own folder as `YYYY-MM-DD.jpg`
+- Photos taken with the light off are detected and skipped
+- Ignores neighbouring plants (only the largest green area is measured), optional measuring area
+- Re-measure all stored photos after changing settings
+- Measurements as CSV (`/daten.csv`)
+- No cloud, no account, everything stays on your computer
+
+## Hardware requirements
+
+| Part | Notes |
+|---|---|
+| **ESP32 camera module** with Wi-Fi | Tested with an **ESP32-S3 CAM (N16R8, 16 MB flash, 8 MB PSRAM) with OV3660 sensor**. Other ESP32-CAM boards (e.g. AI-Thinker ESP32-CAM with OV2640) should work too. PSRAM is needed for high resolutions. |
+| **Firmware**: Espressif's *CameraWebServer* example | Planty uses its HTTP endpoints `/capture`, `/status` and `/control`. See below. |
+| **USB power supply** for the camera | 5 V, at least 1 A recommended. |
+| **Holder** | The camera must be mounted **fixed, straight above the plant**. If it moves, the measurement jumps. |
+| **Computer** in the same Wi-Fi/LAN | Runs Planty. Linux (tested on Linux Mint 22); the Python program itself also runs on other systems, only `install.sh` is Linux-specific. A Raspberry Pi works too. |
+| *Recommended:* constant light | A grow light gives far steadier measurements than changing daylight. |
+
+### Software
+
+- Python 3.8 or newer
+- Pillow: `sudo apt install python3-pil`
+- Nothing else: no OpenCV, no numpy, no web framework.
+
+### Setting up the camera
+
+1. Install the Arduino IDE (or `arduino-cli`) with the **esp32** board package from Espressif.
+2. Open *File → Examples → ESP32 → Camera → CameraWebServer*.
+3. In `board_config.h` select your camera model (for the ESP32-S3 CAM: `CAMERA_MODEL_ESP32S3_EYE`), enter your Wi-Fi name and password in the sketch.
+4. Board settings for an ESP32-S3 with PSRAM: *PSRAM: OPI PSRAM*, *Partition scheme: Huge APP*.
+5. Optional but handy: give the camera a fixed name in the network, so it is reachable as `http://esp32cam.local`. Add to `setup()` after the Wi-Fi connection:
+   ```cpp
+   #include <ESPmDNS.h>
+   // ...
+   if (MDNS.begin("esp32cam")) MDNS.addService("http", "tcp", 80);
+   ```
+   Alternatively use the camera's IP address.
+6. Upload, open the camera's address in a browser and check that the picture shows your plant.
+
+## Installation
+
+```bash
+git clone https://github.com/artetremo-cell/planty-healthcare.git
+cd planty-healthcare
+./install.sh               # desktop shortcut + menu entry
+./install.sh --autostart   # optional: also run in the background after every login
+```
+
+Double-click **Planty healthcare** on the desktop. Planty starts (if not already running) and opens **http://localhost:8090** in your browser.
+
+Without the installer: `python3 planty.py`, then open http://localhost:8090.
+
+> Planty only measures while it is running. Without `--autostart` it runs from the double-click until you log out or restart.
+
+## Usage
+
+1. Open **Einstellungen** (settings) and set at least the **camera address** and the **folder for the daily photos**.
+2. Click **Jetzt ein Foto machen** (take a photo now) and check the right picture: the plant should be coloured magenta, nothing else.
+   - Too little detected → lower the *Grün-Schwelle* (green threshold), e.g. 0.04
+   - Soil or pot detected → raise it, e.g. 0.08
+   - Another plant in the picture → set a *Messbereich* (measuring area), shown as a yellow frame
+3. Let it run. The growth figure becomes meaningful from the second day on.
+
+### Settings
+
+All settings are in the web page and are stored in `config.json` (created on first start, not part of the repository).
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `kamera_url` | `http://esp32cam.local` | Address of the camera |
+| `intervall_minuten` | `30` | Minutes between photos |
+| `archiv_ordner` | `<Pictures>/Planty healthcare` | Folder for the daily photos |
+| `archiv_uhrzeit` | `12:00` | The photo closest to this time is kept |
+| `gruen_schwelle` | `0.06` | Green threshold (Excess Green index) |
+| `min_helligkeit` | `40` | Darker photos (0–255) count as "light off" and are not measured |
+| `roi` | `[0, 0, 1, 1]` | Measuring area x1, y1, x2, y2 as fractions of the image |
+| `nur_groesste_pflanze` | `true` | Only measure the largest connected green area |
+| `foto_aufloesung` | `15` | Camera *framesize* used for photos. 15 = UXGA 1600×1200 with the current esp32-camera driver; older drivers number differently (check the camera's web page). |
+| `arbeitsfotos_tage` | `0` | Delete working photos after this many days (0 = keep) |
+| `web_adresse` | `127.0.0.1` | `0.0.0.0` makes the page reachable from other devices in your network (there is **no password**) |
+| `web_port` | `8090` | Port of the web page |
+
+### Files
+
+| Path | Content |
+|---|---|
+| `daten/messungen.csv` | One line per photo: time, file, leaf area in %, brightness, measured yes/no |
+| `daten/fotos/` | Working photos (800×600) used for measuring and re-measuring |
+| `daten/planty.log` | Log when started from the desktop shortcut |
+| your daily photo folder | `YYYY-MM-DD.jpg`, one full-resolution photo per day |
+
+## How the measurement works
+
+1. Every pixel is checked with the **Excess Green index** `(2G − R − B) / (R + G + B)`. Above the threshold it counts as plant. This colour index is a standard method in plant phenotyping and is fairly robust against changes in brightness.
+2. Optionally only the largest connected green area is kept (removes neighbouring plants and stray pixels).
+3. The leaf area is the share of plant pixels in the image (or in the measuring area).
+4. Per day the **median** of all photos taken with the light on is used, so single bad photos and leaf movement during the day do not matter much.
+5. **Growth per day** = median today ÷ median of the previous day − 1. If days are missing, the average daily rate over the gap is shown. For the current day, today so far is compared with the previous day up to the same time of day.
+
+The top-view leaf area correlates well with plant biomass, especially for young plants. Keep in mind:
+
+- When the plant grows towards the camera, it looks a bit larger than it is. The figures show the trend, not exact biomass.
+- Once the plant is wider than the picture, the value stops rising. Move the camera up and start a new series.
+- Leaves that cover each other are only counted once.
+- After changing the measuring area or threshold, press **Alle Fotos neu messen** (re-measure all photos), otherwise old and new values do not match.
+
+## About
+
+Planty healthcare was built together with **Claude** (Anthropic's AI assistant) in [Claude Code](https://claude.com/claude-code). I described what I needed, Claude researched existing approaches, wrote the program and tested it with my camera, and I tried it out and gave feedback.
+
+## License
+
+**[PolyForm Noncommercial 1.0.0](LICENSE.md)**: free to use, modify and share for any **non-commercial** purpose. When you pass it on, include the license text (or its URL) and the `Required Notice` line.
+
+**Commercial use** needs a separate license. Contact: **artetremo@gmail.com**
+
+© 2026 yingasamo

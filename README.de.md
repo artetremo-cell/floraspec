@@ -16,6 +16,7 @@ Planty macht alle 30 Minuten ein Foto von oben, misst die sichtbare Blattfläche
 - Warnung oben auf der Seite, wenn die Kamera länger nicht antwortet (Standard 60 Min.); Planty versucht es alle 5 Minuten weiter und macht von selbst weiter
 - Ignoriert Nachbarpflanzen (gemessen wird nur die größte grüne Fläche), Messbereich einstellbar
 - Alle gespeicherten Fotos nach geänderten Einstellungen neu messen
+- **Dieses Foto nicht werten**: z. B. wenn eine Hand im Bild ist oder die Kamera nicht auf die Pflanze zeigt. Foto und Rohwert bleiben erhalten, fließen aber nicht in Kurve und Wachstum ein (rückgängig machbar)
 - Messwerte als CSV (Download-Link auf der Seite) und ein dauerhaftes Protokoll
 - Knopf **Kamera umhängen**: Hängst du die Kamera höher, weil die Pflanze wächst, misst Planty neu ein und die Wachstumskurve läuft ohne Sprung weiter. Jedes Umhängen wird im Protokoll vermerkt und im Diagramm mit 📷 markiert
 - Knopf **Neuer Grow**: schließt den laufenden Grow ab und beginnt eine neue Messreihe. Es wird nichts gelöscht, der alte Grow bleibt in eigenen Ordnern erhalten
@@ -174,6 +175,7 @@ Alle Einstellungen gibt es auf der Webseite. Sie werden in `config.json` gespeic
 | `daten/messungen.csv` | Eine Zeile pro Foto: Zeit, Datei, Blattfläche in %, Helligkeit, gemessen ja/nein |
 | `daten/fotos/` | Arbeitsfotos (800×600) zum Messen und Neu-Messen |
 | `daten/erreichbar.json`, `daten/kamera_laufzeit.json` | Erreichbarkeit der Kamera und zuletzt gesehene Laufzeit (für Warnung und Neustart-Erkennung) |
+| `daten/ausgeschlossen.json` | Fotos, die nicht gewertet werden |
 | `daten/kamera.json` | Zeitpunkte, an denen die Kamera umgehängt wurde (mit Notiz) |
 | `daten/grows/<Name>/` | Abgeschlossene Grows: deren `messungen.csv`, `fotos/` und `kamera.json` |
 | `daten/planty.log` | Dauerhaftes Protokoll: jedes Foto mit Blattfläche, übersprungene dunkle Fotos, Fehler, geänderte Einstellungen |

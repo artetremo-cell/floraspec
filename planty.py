@@ -33,6 +33,7 @@ DATEN = BASIS / "daten"
 FOTOS = DATEN / "fotos"            # Arbeitsfotos (800x600) für Messung/Neuberechnung
 MESS_CSV = DATEN / "messungen.csv"
 STATUS = DATEN / "status.json"
+AUSSCHLUSS = DATEN / "ausgeschlossen.json"  # Fotos, die nicht gewertet werden (Rohwerte bleiben)
 KAMERA = DATEN / "kamera.json"     # Zeitpunkte, an denen die Kamera umgehängt wurde
 LAUFZEIT = DATEN / "kamera_laufzeit.json"  # zuletzt gesehene Laufzeit der Kamera (Neustarts erkennen)
 ERREICHBAR = DATEN / "erreichbar.json"   # letzter Erfolg / seit wann die Kamera nicht antwortet
@@ -283,10 +284,30 @@ def lese_messungen():
 def schreibe_messungen(zeilen):
     tmp = MESS_CSV.with_suffix(".tmp")
     with tmp.open("w", newline="") as f:
-        wr = csv.DictWriter(f, FELDER)
+        wr = csv.DictWriter(f, FELDER, extrasaction="ignore")
         wr.writeheader()
         wr.writerows(zeilen)
     tmp.replace(MESS_CSV)
+
+
+def lade_ausschluss(pfad=None):
+    pfad = pfad or AUSSCHLUSS
+    if pfad.exists():
+        return set(json.loads(pfad.read_text()).get("zeiten", []))
+    return set()
+
+
+def speichere_ausschluss(zeiten, pfad=None):
+    (pfad or AUSSCHLUSS).write_text(json.dumps({"zeiten": sorted(zeiten)}, indent=2) + "\n")
+
+
+def foto_werten(zeit, werten):
+    """Schließt eine Messung aus (werten=False) oder nimmt sie wieder auf. Nichts wird gelöscht."""
+    with sperre:
+        aus = lade_ausschluss()
+        (aus.discard if werten else aus.add)(zeit)
+        speichere_ausschluss(aus)
+    melde(f"Foto {zeit.replace('T', ' ')} " + ("wird wieder gewertet" if werten else "wird nicht gewertet"))
 
 
 def lade_positionen(pfad=None):
@@ -304,7 +325,7 @@ def speichere_positionen(pos, pfad=None):
 EINMESS_FOTOS = SERIE   # so viele helle Fotos vor/nach dem Umhängen werden verglichen
 
 
-def korrigiere(messungen, positionen=None):
+def korrigiere(messungen, positionen=None, ausschluss=None):
     """Rechnet die Blattfläche über Kamera-Umhängungen hinweg auf einen Maßstab um.
 
     Nach jedem Umhängen wird die Fläche vorher (Median der letzten 3 hellen Fotos,
@@ -315,6 +336,11 @@ def korrigiere(messungen, positionen=None):
     Ergänzt jede Messung um "position" (1, 2, …) und "wert" (umgerechnete Fläche)."""
     if positionen is None:
         positionen = lade_positionen()
+    if ausschluss is None:
+        ausschluss = lade_ausschluss()
+    for m in messungen:
+        m["ausgeschlossen"] = m["zeit"] in ausschluss
+        m["zaehlt"] = m["gemessen"] == "1" and not m["ausgeschlossen"]
     grenzen = sorted(p["seit"] for p in positionen)
     infos = [{"nr": 1, "seit": None, "notiz": "", "faktor": 1.0, "vorher": None, "nachher": None}]
     for i, p in enumerate(sorted(positionen, key=lambda p: p["seit"])):
@@ -322,7 +348,7 @@ def korrigiere(messungen, positionen=None):
                       "faktor": None, "vorher": None, "nachher": None})
     for m in messungen:
         m["position"] = 1 + sum(1 for g in grenzen if m["zeit"] >= g)
-    hell = [m for m in messungen if m["gemessen"] == "1"]
+    hell = [m for m in messungen if m["zaehlt"]]
     for info in infos:
         nr = info["nr"]
         eigene = [m for m in hell if m["position"] == nr]
@@ -348,7 +374,7 @@ def tageswerte(messungen):
     """Median der Blattfläche pro Tag und Wachstum gegenüber dem Vortag."""
     tage = {}
     for m in messungen:
-        if m["gemessen"] == "1":
+        if m["zaehlt"]:
             tage.setdefault(m["zeit"][:10], []).append(m["wert"])
     erg, vorher = [], None
     heute = date.today().isoformat()
@@ -363,7 +389,7 @@ def tageswerte(messungen):
                 # sonst verfälschen die fehlenden Nachmittagswerte das Ergebnis
                 uhr = datetime.now().strftime("%H:%M:%S")
                 frueh = [m["wert"] for m in messungen
-                         if m["gemessen"] == "1" and m["zeit"][:10] == vorher[0]
+                         if m["zaehlt"] and m["zeit"][:10] == vorher[0]
                          and m["zeit"][11:19] <= uhr]
                 if frueh:
                     ref = statistics.median(frueh)
@@ -483,7 +509,7 @@ def einmessen_melden():
     messungen = lese_messungen()
     infos = korrigiere(messungen)
     letzte = infos[-1]
-    hell = [m for m in messungen if m["gemessen"] == "1" and m["position"] == letzte["nr"]]
+    hell = [m for m in messungen if m["zaehlt"] and m["position"] == letzte["nr"]]
     if len(hell) != EINMESS_FOTOS:
         return
     if letzte["vorher"] is None:
@@ -634,7 +660,7 @@ def neuer_grow(name="", datumsformat=None):
             ziel, n = GROWS / f"{name} ({n})", n + 1
         name = ziel.name
         ziel.mkdir(parents=True)
-        for quelle in (MESS_CSV, FOTOS, STATUS, KAMERA):
+        for quelle in (MESS_CSV, FOTOS, STATUS, KAMERA, AUSSCHLUSS):
             if quelle.exists():
                 shutil.move(str(quelle), str(ziel / quelle.name))
         FOTOS.mkdir(parents=True, exist_ok=True)
@@ -699,6 +725,10 @@ def grow_fortsetzen(name):
         for tag, a in st_alt["archiv"].items():
             st["archiv"].setdefault(tag, a)
         speichere_status(st)
+        # Ausgeschlossene Fotos zusammenführen
+        aus_alt = lade_ausschluss(quelle / "ausgeschlossen.json")
+        if aus_alt:
+            speichere_ausschluss(aus_alt | lade_ausschluss())
         # Kamera-Umhängungen zusammenführen
         pos_alt = lade_positionen(quelle / "kamera.json")
         if pos_alt:
@@ -708,7 +738,7 @@ def grow_fortsetzen(name):
         #    Ordner mit veraltetem Zeitraum im Namen übrig bleibt. Liegt noch etwas anderes
         #    darin (z. B. von Hand abgelegt), bleibt der Ordner erhalten, bekommt aber den
         #    Zusatz „(fortgesetzt am …)“.
-        for datei in ("messungen.csv", "status.json", "kamera.json"):
+        for datei in ("messungen.csv", "status.json", "kamera.json", "ausgeschlossen.json"):
             (quelle / datei).unlink(missing_ok=True)
         heute = datum_text(date.today().isoformat(), cfg["datumsformat"])
         for ordner in (quelle, unter):
@@ -733,13 +763,13 @@ def csv_export(ordner):
         return b""
     with pfad.open(newline="") as f:
         zeilen = list(csv.DictReader(f))
-    korrigiere(zeilen, lade_positionen(ordner / "kamera.json"))
+    korrigiere(zeilen, lade_positionen(ordner / "kamera.json"), lade_ausschluss(ordner / "ausgeschlossen.json"))
     puffer = io.StringIO()
     wr = csv.writer(puffer)
-    wr.writerow(FELDER + ["kamera_position", "flaeche_umgerechnet"])
+    wr.writerow(FELDER + ["kamera_position", "flaeche_umgerechnet", "ausgeschlossen"])
     for z in zeilen:
         wr.writerow([z[k] for k in FELDER] + [z["position"],
-                    "" if z["wert"] is None else f"{z['wert']:.4f}"])
+                    "" if z["wert"] is None else f"{z['wert']:.4f}", int(z["ausgeschlossen"])])
     return puffer.getvalue().encode()
 
 
@@ -884,7 +914,7 @@ def svg_diagramme(tage, messungen, infos=()):
     W, H, L, R, O, U = 1060, 260, 55, 15, 15, 30
     pw, ph = W - L - R, H - O - U
     punkte = [(datetime.fromisoformat(m["zeit"]), m["wert"])
-              for m in messungen if m["gemessen"] == "1"]
+              for m in messungen if m["zaehlt"]]
     if not punkte:
         return "<p>Noch keine Messungen.</p>"
     t0, t1 = punkte[0][0], punkte[-1][0]
@@ -989,10 +1019,18 @@ def seite_start():
     foto = ""
     if letzte:
         q = urllib.parse.quote(letzte["datei"])
+        aus = letzte["ausgeschlossen"]
         foto = (f'<div class="zwei"><div><div class="klein">Letztes Foto {letzte["zeit"].replace("T", " ")}'
-                f' – Helligkeit {letzte["helligkeit"]}</div><img class="foto" src="/foto?f={q}"></div>'
+                f' – Helligkeit {letzte["helligkeit"]}{" – <b>wird nicht gewertet</b>" if aus else ""}</div>'
+                f'<img class="foto" src="/foto?f={q}"></div>'
                 f'<div><div class="klein">Erkannte Pflanze (magenta) – so wird gemessen</div>'
-                f'<img class="foto" src="/overlay?f={q}"></div></div>')
+                f'<img class="foto" src="/overlay?f={q}"></div></div>'
+                f'<form method="post" action="/werten" style="margin:8px 0 0">'
+                f'<input type="hidden" name="zeit" value="{html.escape(letzte["zeit"])}">'
+                f'<input type="hidden" name="werten" value="{1 if aus else 0}">'
+                f'<button class="{"" if aus else "gefahr"}" title="Z. B. wenn eine Hand im Bild ist oder die Kamera '
+                f'nicht auf die Pflanze zeigt. Foto und Rohwert bleiben erhalten.">'
+                f'{"Foto wieder werten" if aus else "Dieses Foto nicht werten"}</button></form>')
     return seite("Planty healthcare", f"""
 <div class="karte reihe">{k_html}</div>
 <div class="karte">{svg_diagramme(tage, messungen, infos)}</div>
@@ -1157,6 +1195,10 @@ class Handler(BaseHTTPRequestHandler):
                     eine_runde()
                 except Exception as e:
                     melde(f"Fehler beim Foto: {e}")
+            return self.weiter("/")
+        if self.path == "/werten":
+            if wert("zeit"):
+                foto_werten(wert("zeit"), wert("werten") == "1")
             return self.weiter("/")
         if self.path == "/umhaengen/start":
             umhaengen_starten()

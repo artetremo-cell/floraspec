@@ -18,6 +18,7 @@ Planty takes a top-down photo every 30 minutes, measures the visible leaf area a
 - Warning at the top of the page if the camera does not answer for a while (default 60 min); Planty retries every 5 minutes and continues by itself
 - Ignores neighbouring plants (only the largest green area is measured), optional measuring area
 - Re-measure all stored photos after changing settings
+- **Dieses Foto nicht werten** (don't count this photo): e.g. if a hand is in the picture or the camera is not pointing at the plant. The photo and its raw value are kept, it is just left out of the curve and growth figures (and can be counted again)
 - Measurements as CSV (download link on the page) and a permanent log file
 - **Kamera umhängen** (move camera) button: when you hang the camera higher as the plant grows, Planty re-calibrates and the growth curve continues without a jump. Every move is noted in the log and marked 📷 in the chart
 - **New grow** button: finishes the current grow and starts a new measurement series. Nothing is deleted, the old grow is kept in its own folders
@@ -176,6 +177,7 @@ All settings are in the web page and are stored in `config.json` (created on fir
 | `daten/messungen.csv` | One line per photo: time, file, leaf area in %, brightness, measured yes/no |
 | `daten/fotos/` | Working photos (800×600) used for measuring and re-measuring |
 | `daten/erreichbar.json`, `daten/kamera_laufzeit.json` | Camera availability and last seen uptime (for the warning and restart detection) |
+| `daten/ausgeschlossen.json` | Photos that are not counted |
 | `daten/kamera.json` | Times the camera was moved (with notes) |
 | `daten/grows/<name>/` | Finished grows: their `messungen.csv`, `fotos/` and `kamera.json` |
 | `daten/planty.log` | Permanent log: every photo with leaf area, skipped dark photos, errors, settings changes |

@@ -34,6 +34,7 @@ FOTOS = DATEN / "fotos"            # Arbeitsfotos (800x600) für Messung/Neubere
 MESS_CSV = DATEN / "messungen.csv"
 STATUS = DATEN / "status.json"
 KAMERA = DATEN / "kamera.json"     # Zeitpunkte, an denen die Kamera umgehängt wurde
+LAUFZEIT = DATEN / "kamera_laufzeit.json"  # zuletzt gesehene Laufzeit der Kamera (Neustarts erkennen)
 ERREICHBAR = DATEN / "erreichbar.json"   # letzter Erfolg / seit wann die Kamera nicht antwortet
 PAUSE = DATEN / "pause.json"       # existiert, solange die Kamera gerade umgehängt wird
 PAUSE_MAX_MIN = 120                # danach wird das Umhängen automatisch abgeschlossen
@@ -129,6 +130,31 @@ def hole(url, timeout=15):
         return r.read()
 
 
+# esp_reset_reason_t der ESP32-Firmware
+NEUSTART_GRUENDE = {
+    1: "Strom eingeschaltet / angesteckt", 2: "Reset-Taste", 3: "Neustart durch die Software (z. B. Selbstheilung)",
+    4: "Absturz", 5: "Wachhund (Interrupt)", 6: "Wachhund (System hing)", 7: "Wachhund",
+    9: "Spannungseinbruch (Netzteil/Kabel zu schwach)", 11: "über USB", 12: "über JTAG",
+    14: "Stromstörung", 15: "Prozessor hing",
+}
+
+
+def neustart_pruefen(status):
+    """Erkennt Neustarts der Kamera (Laufzeit wird kleiner) und protokolliert den Grund.
+    Funktioniert nur mit der Planty-Kamera-Firmware, die uptime_s/reset_grund meldet."""
+    if "uptime_s" not in status:
+        return
+    jetzt = int(status["uptime_s"])
+    vorher = None
+    if LAUFZEIT.exists():
+        vorher = json.loads(LAUFZEIT.read_text()).get("uptime_s")
+    LAUFZEIT.write_text(json.dumps({"uptime_s": jetzt, "reset_grund": status.get("reset_grund")}))
+    if vorher is not None and jetzt < vorher:
+        grund = status.get("reset_grund")
+        text = NEUSTART_GRUENDE.get(grund, f"Code {grund}")
+        melde(f"Kamera wurde neu gestartet (vor {jetzt // 60} Min.) – Grund: {text}")
+
+
 def foto_machen(cfg, anzahl=1):
     """Holt Fotos in hoher Auflösung und stellt danach die alte Auflösung
     (für den Livestream) wieder her. Die Auflösung wird nur einmal umgeschaltet,
@@ -137,7 +163,9 @@ def foto_machen(cfg, anzahl=1):
     basis = cfg["kamera_url"].rstrip("/")
     alt = None
     try:
-        alt = json.loads(hole(basis + "/status", 5)).get("framesize")
+        status = json.loads(hole(basis + "/status", 5))
+        alt = status.get("framesize")
+        neustart_pruefen(status)
     except Exception:
         pass
     ziel = cfg["foto_aufloesung"]

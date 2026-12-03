@@ -54,6 +54,46 @@ Planty macht alle 30 Minuten ein Foto von oben, misst die sichtbare Blattfläche
    Alternativ die IP-Adresse der Kamera verwenden.
 6. Hochladen, die Adresse der Kamera im Browser öffnen und prüfen, ob das Bild deine Pflanze zeigt.
 
+#### Optional: Selbstheilung und Neustart-Diagnose
+
+ESP32-Kameras hängen sich manchmal auf (oft wegen eines schwachen Netzteils oder dünnen Kabels) und müssen dann abgesteckt werden. Mit diesen Ergänzungen startet sich die Kamera selbst neu und verrät Planty, warum. Planty schreibt dann z. B. „Kamera wurde neu gestartet – Grund: Spannungseinbruch“ ins Protokoll.
+
+Im Haupt-Sketch (`CameraWebServer.ino`):
+
+```cpp
+#include "esp_system.h"
+int letzterResetGrund = 0;   // wird von app_httpd.cpp gelesen
+
+// am Anfang von setup():
+letzterResetGrund = (int)esp_reset_reason();
+
+// die WLAN-Warteschleife in setup() ersetzen – nicht ewig warten:
+unsigned long wlanStart = millis();
+while (WiFi.status() != WL_CONNECTED) {
+  delay(500);
+  if (millis() - wlanStart > 30000) ESP.restart();
+}
+
+// am Ende von setup(): automatischer Neustart, wenn das System hängt
+enableLoopWDT();
+
+void loop() {   // Neustart, wenn das WLAN länger als 60 s weg ist
+  static unsigned long wlanWegSeit = 0;
+  if (WiFi.status() != WL_CONNECTED) {
+    if (!wlanWegSeit) wlanWegSeit = millis();
+    if (millis() - wlanWegSeit > 60000) ESP.restart();
+  } else wlanWegSeit = 0;
+  delay(1000);
+}
+```
+
+In `app_httpd.cpp`, in `status_handler()`: `json_response` auf 1536 Bytes vergrößern, über der Funktion `extern int letzterResetGrund;` deklarieren und vor der schließenden `'}'` einfügen:
+
+```cpp
+p += snprintf(p, end - p, ",\"uptime_s\":%lu,\"reset_grund\":%d",
+              (unsigned long)(esp_timer_get_time() / 1000000ULL), letzterResetGrund);
+```
+
 ## Installation
 
 ```bash
@@ -133,6 +173,7 @@ Alle Einstellungen gibt es auf der Webseite. Sie werden in `config.json` gespeic
 |---|---|
 | `daten/messungen.csv` | Eine Zeile pro Foto: Zeit, Datei, Blattfläche in %, Helligkeit, gemessen ja/nein |
 | `daten/fotos/` | Arbeitsfotos (800×600) zum Messen und Neu-Messen |
+| `daten/erreichbar.json`, `daten/kamera_laufzeit.json` | Erreichbarkeit der Kamera und zuletzt gesehene Laufzeit (für Warnung und Neustart-Erkennung) |
 | `daten/kamera.json` | Zeitpunkte, an denen die Kamera umgehängt wurde (mit Notiz) |
 | `daten/grows/<Name>/` | Abgeschlossene Grows: deren `messungen.csv`, `fotos/` und `kamera.json` |
 | `daten/planty.log` | Dauerhaftes Protokoll: jedes Foto mit Blattfläche, übersprungene dunkle Fotos, Fehler, geänderte Einstellungen |

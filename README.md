@@ -56,6 +56,46 @@ Planty takes a top-down photo every 30 minutes, measures the visible leaf area a
    Alternatively use the camera's IP address.
 6. Upload, open the camera's address in a browser and check that the picture shows your plant.
 
+#### Optional: self-healing and restart diagnosis
+
+ESP32 cameras sometimes hang (often because of a weak power supply or a thin cable) and then need to be unplugged. These additions make the camera restart by itself and tell Planty why it restarted. Planty then writes e.g. "Kamera wurde neu gestartet – Grund: Spannungseinbruch" (brownout) to its log.
+
+In the main sketch (`CameraWebServer.ino`):
+
+```cpp
+#include "esp_system.h"
+int letzterResetGrund = 0;   // read by app_httpd.cpp
+
+// at the start of setup():
+letzterResetGrund = (int)esp_reset_reason();
+
+// replace the Wi-Fi wait loop in setup() – don't wait forever:
+unsigned long wlanStart = millis();
+while (WiFi.status() != WL_CONNECTED) {
+  delay(500);
+  if (millis() - wlanStart > 30000) ESP.restart();
+}
+
+// at the end of setup(): restart automatically if the system hangs
+enableLoopWDT();
+
+void loop() {   // restart if Wi-Fi is gone for more than 60 s
+  static unsigned long wlanWegSeit = 0;
+  if (WiFi.status() != WL_CONNECTED) {
+    if (!wlanWegSeit) wlanWegSeit = millis();
+    if (millis() - wlanWegSeit > 60000) ESP.restart();
+  } else wlanWegSeit = 0;
+  delay(1000);
+}
+```
+
+In `app_httpd.cpp`, in `status_handler()`: enlarge `json_response` to 1536 bytes, declare `extern int letzterResetGrund;` above the function, and add before the closing `'}'`:
+
+```cpp
+p += snprintf(p, end - p, ",\"uptime_s\":%lu,\"reset_grund\":%d",
+              (unsigned long)(esp_timer_get_time() / 1000000ULL), letzterResetGrund);
+```
+
 ## Installation
 
 ```bash
@@ -135,6 +175,7 @@ All settings are in the web page and are stored in `config.json` (created on fir
 |---|---|
 | `daten/messungen.csv` | One line per photo: time, file, leaf area in %, brightness, measured yes/no |
 | `daten/fotos/` | Working photos (800×600) used for measuring and re-measuring |
+| `daten/erreichbar.json`, `daten/kamera_laufzeit.json` | Camera availability and last seen uptime (for the warning and restart detection) |
 | `daten/kamera.json` | Times the camera was moved (with notes) |
 | `daten/grows/<name>/` | Finished grows: their `messungen.csv`, `fotos/` and `kamera.json` |
 | `daten/planty.log` | Permanent log: every photo with leaf area, skipped dark photos, errors, settings changes |

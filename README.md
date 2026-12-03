@@ -80,7 +80,7 @@ Without the installer: `python3 planty.py`, then open http://localhost:8090.
 
 ### Starting a new grow
 
-Under **Einstellungen → Neuer Grow** you can give the finished grow a name and press **Grow abschließen und neu starten**. Planty then
+Under **Einstellungen → Neuer Grow** you can give the finished grow a name and press **Grow abschließen und neu starten**. The date range is added to the name automatically, e.g. `Seedling 1 – 2026-12-03 bis 2027-02-15` (without a name: `Grow – …`). Planty then
 
 - moves the measurements and working photos to `daten/grows/<name>/`,
 - moves the daily photos in your daily photo folder into a subfolder `<name>/`,

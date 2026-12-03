@@ -78,7 +78,7 @@ Ohne Installer: `python3 planty.py`, dann http://localhost:8090 öffnen.
 
 ### Neuen Grow beginnen
 
-Unter **Einstellungen → Neuer Grow** kannst du dem fertigen Grow einen Namen geben und **Grow abschließen und neu starten** drücken. Planty
+Unter **Einstellungen → Neuer Grow** kannst du dem fertigen Grow einen Namen geben und **Grow abschließen und neu starten** drücken. Der Zeitraum wird automatisch angehängt, z. B. `Sämling Nr. 1 – 2026-12-03 bis 2027-02-15` (ohne Namen: `Grow – …`). Planty
 
 - verschiebt die Messwerte und Arbeitsfotos nach `daten/grows/<Name>/`,
 - verschiebt die Tagesfotos in deinem Tagesfoto-Ordner in einen Unterordner `<Name>/`,

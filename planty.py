@@ -366,7 +366,8 @@ def neuer_grow(name=""):
         if not messungen:
             raise ValueError("Es gibt noch keine Messungen – nichts zu sichern.")
         von, bis = messungen[0]["zeit"][:10], messungen[-1]["zeit"][:10]
-        name = ordnername(name) or f"Grow {von} bis {bis}"
+        zeitraum = f"{von} bis {bis}"   # nur Datum, ohne Uhrzeit
+        name = f"{ordnername(name) or 'Grow'} – {zeitraum}"
         ziel, n = GROWS / name, 2
         while ziel.exists():
             ziel, n = GROWS / f"{name} ({n})", n + 1
@@ -617,7 +618,8 @@ Das Ergebnis siehst du im Overlay auf der Übersicht.</p></div>
 alle Messwerte und Fotos des bisherigen Grows werden in <code>daten/grows/&lt;Name&gt;</code> gesichert,
 die Tagesfotos kommen in einen Unterordner <code>&lt;Name&gt;</code> im Tagesfoto-Ordner.</p>
 <form method="post" action="/neuergrow" onsubmit="return confirm('Bisherigen Grow sichern und neue Messreihe beginnen?')">
-<label>Name für den bisherigen Grow (leer = „Grow Startdatum bis Enddatum“)</label>
+<label>Name für den bisherigen Grow – der Zeitraum wird automatisch angehängt,
+z. B. „Sämling Nr. 1 – 2026-12-03 bis 2027-02-15“ (leer = „Grow – …“)</label>
 <input type="text" name="name" placeholder="z. B. Sämling Nr. 1">
 <p><button class="gefahr">Grow abschließen und neu starten</button></p></form>
 {"<h4>Frühere Grows</h4><table><tr><th>Name</th><th>Tage</th><th>Messungen</th><th></th></tr>" + grows + "</table>" if grows else ""}

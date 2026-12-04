@@ -226,6 +226,11 @@ def erreichbar(port):
 
 
 def main():
+    for strom in (sys.stdout, sys.stderr):          # Windows-Konsole (cp1252) kennt nicht jedes Zeichen
+        try:
+            strom.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
     ap = argparse.ArgumentParser()
     ap.add_argument("--planty", default=str(HIER.parent / "planty.py"))
     ap.add_argument("--python", default=sys.executable)

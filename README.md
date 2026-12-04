@@ -34,6 +34,7 @@ Planty takes a top-down photo every 30 minutes, measures the visible leaf area a
 - **Kamera umhängen** (move camera) button: when you hang the camera higher as the plant grows, Planty re-calibrates and the growth curve continues without a jump. Every move is noted in the log and marked 📷 in the chart
 - **Grow abschließen** (finish grow) button: saves the current grow completely in its own folders (nothing is deleted), then you set up the next grow
 - Light, dark or automatic theme (follows the system setting), chosen in the page header
+- **Choice of language** (German, English) in the page header – also used for warnings and Telegram. All texts live in language files, so adding your own language is easy (see [Your own language](#your-own-language))
 - No cloud, no account, everything stays on your computer
 
 ## Hardware requirements
@@ -173,9 +174,20 @@ Planty can send every warning to your phone through your own Telegram bot, toget
 
 The setting applies to all cameras. Token and chat ID are stored only in `config.json` (under `telegram`). If the internet is briefly down, Planty retries three more times (over about 12 minutes).
 
+### Your own language
+
+All texts of the web page, the warnings and the Telegram messages are in `sprachen/<code>.json` (`de.json`, `en.json`). To add a language:
+
+1. Copy `sprachen/en.json`, e.g. to `sprachen/fr.json`.
+2. Set `_name` to the name of the language (e.g. `"Français"`) and translate the texts. Placeholders like `{n}` or `{bot}` stay exactly as they are. Some texts contain HTML (`<b>`, `<a …>`), keep that too.
+3. Check: `python3 planty.py --sprachen-pruefen` shows for each language which texts are missing and where placeholders do not match.
+4. Reload the web page: the language appears in the selector in the header (changes to the files apply immediately, no restart needed).
+
+If a text is missing in a pack, Planty uses the English one, then the German one. The log (`planty.log`) stays German, it is meant for troubleshooting. New language packs are welcome as pull requests. Language files contain HTML, so only use packs from a trusted source.
+
 ### Settings
 
-All settings are in the web page and are stored in `config.json` (created on first start, not part of the repository). They apply per camera, except `web_adresse`, `web_port` and `telegram`.
+All settings are in the web page and are stored in `config.json` (created on first start, not part of the repository). They apply per camera, except `web_adresse`, `web_port`, `sprache` and `telegram`.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -203,6 +215,7 @@ All settings are in the web page and are stored in `config.json` (created on fir
 | `foto_aufloesung` | `15` | Camera *framesize* used for photos. 15 = UXGA 1600×1200 with the current esp32-camera driver; older drivers number differently (check the camera's web page). Only in `config.json` |
 | `web_adresse` | `127.0.0.1` | `0.0.0.0` makes the page reachable from other devices in your network (there is **no password**). Only in `config.json` |
 | `web_port` | `8090` | Port of the web page. Only in `config.json` |
+| `sprache` | system language | `de`, `en` or your own language pack (selector in the page header) |
 | `telegram` | off | Bot token, chat ID and on/off for warnings on your phone (all cameras) |
 
 ### Files
@@ -217,6 +230,7 @@ All settings are in the web page and are stored in `config.json` (created on fir
 | `daten/kameras/<id>/grows/<name>/` | Finished grows: their `messungen.csv`, `fotos/`, `kamera.json`, `warnungen.json` and settings (`grow.json`) |
 | `daten/kameras/<id>/warnungen.json` | All warnings, open and dismissed |
 | `daten/kameras/<id>/planty.log` | Permanent log: every photo with leaf area, skipped dark photos, errors, settings changes |
+| `sprachen/<code>.json` | Language packs (all texts of the web page, warnings and Telegram) |
 | your daily photo folder | `YYYY-MM-DD.jpg`, one full-resolution photo per day |
 
 ## How the measurement works

@@ -32,6 +32,7 @@ Planty macht alle 30 Minuten ein Foto von oben, misst die sichtbare Blattfläche
 - Knopf **Kamera umhängen**: Hängst du die Kamera höher, weil die Pflanze wächst, misst Planty neu ein und die Wachstumskurve läuft ohne Sprung weiter. Jedes Umhängen wird im Protokoll vermerkt und im Diagramm mit 📷 markiert
 - Knopf **Grow abschließen**: sichert den laufenden Grow komplett in eigene Ordner (nichts wird gelöscht), danach richtest du den nächsten Grow ein
 - Helles, dunkles oder automatisches Design (richtet sich nach der Systemeinstellung), wählbar oben rechts
+- **Sprache wählbar** (Deutsch, Englisch) oben rechts – gilt auch für Warnungen und Telegram. Alle Texte stehen in Sprachdateien, eigene Sprachen lassen sich einfach dazupacken (siehe [Eigene Sprache](#eigene-sprache))
 - Keine Cloud, kein Konto, alles bleibt auf deinem Rechner
 
 ## Hardware-Voraussetzungen
@@ -171,9 +172,20 @@ Planty kann jede Warnung über einen eigenen Telegram-Bot aufs Handy schicken, m
 
 Die Einstellung gilt für alle Kameras. Token und Chat-ID stehen nur in `config.json` (unter `telegram`). Ist das Internet kurz weg, versucht Planty es noch dreimal (über etwa 12 Minuten).
 
+### Eigene Sprache
+
+Alle Texte der Oberfläche, der Warnungen und der Telegram-Nachrichten stehen in `sprachen/<code>.json` (`de.json`, `en.json`). So kommt eine neue Sprache dazu:
+
+1. `sprachen/en.json` kopieren, z. B. nach `sprachen/fr.json`.
+2. `_name` auf den Namen der Sprache setzen (z. B. `"Français"`) und die Texte übersetzen. Platzhalter wie `{n}` oder `{bot}` bleiben genau so stehen. Manche Texte enthalten HTML (`<b>`, `<a …>`), das bleibt ebenfalls.
+3. Prüfen: `python3 planty.py --sprachen-pruefen` zeigt je Sprache, welche Texte fehlen und wo Platzhalter nicht passen.
+4. Die Webseite neu laden: Die Sprache erscheint in der Auswahl oben rechts (Änderungen an den Dateien gelten sofort, ein Neustart ist nicht nötig).
+
+Fehlt in einem Paket ein Text, nimmt Planty den englischen, dann den deutschen. Das Protokoll (`planty.log`) bleibt deutsch, es dient der Fehlersuche. Über ein neues Sprachpaket als Pull Request freuen wir uns. Sprachdateien enthalten HTML, also nur Pakete aus vertrauenswürdiger Quelle verwenden.
+
 ### Einstellungen
 
-Alle Einstellungen gibt es auf der Webseite. Sie werden in `config.json` gespeichert (entsteht beim ersten Start, gehört nicht zum Repository). Sie gelten je Kamera, außer `web_adresse`, `web_port` und `telegram`.
+Alle Einstellungen gibt es auf der Webseite. Sie werden in `config.json` gespeichert (entsteht beim ersten Start, gehört nicht zum Repository). Sie gelten je Kamera, außer `web_adresse`, `web_port`, `sprache` und `telegram`.
 
 | Einstellung | Standard | Bedeutung |
 |---|---|---|
@@ -201,6 +213,7 @@ Alle Einstellungen gibt es auf der Webseite. Sie werden in `config.json` gespeic
 | `foto_aufloesung` | `15` | *framesize* der Kamera für die Fotos. 15 = UXGA 1600×1200 beim aktuellen esp32-camera-Treiber; ältere Treiber zählen anders (auf der Webseite der Kamera nachsehen). Nur in `config.json` |
 | `web_adresse` | `127.0.0.1` | `0.0.0.0` macht die Seite für andere Geräte im Netzwerk erreichbar (es gibt **kein Passwort**). Nur in `config.json` |
 | `web_port` | `8090` | Port der Webseite. Nur in `config.json` |
+| `sprache` | nach Systemsprache | `de`, `en` oder ein eigenes Sprachpaket (Auswahl oben rechts auf der Seite) |
 | `telegram` | aus | Bot-Token, Chat-ID und an/aus für Warnungen aufs Handy (für alle Kameras) |
 
 ### Dateien
@@ -215,6 +228,7 @@ Alle Einstellungen gibt es auf der Webseite. Sie werden in `config.json` gespeic
 | `daten/kameras/<id>/grows/<Name>/` | Abgeschlossene Grows: deren `messungen.csv`, `fotos/`, `kamera.json`, `warnungen.json` und Einstellungen (`grow.json`) |
 | `daten/kameras/<id>/warnungen.json` | Alle Warnungen, offene und gesehene |
 | `daten/kameras/<id>/planty.log` | Dauerhaftes Protokoll: jedes Foto mit Blattfläche, übersprungene dunkle Fotos, Fehler, geänderte Einstellungen |
+| `sprachen/<code>.json` | Sprachpakete (alle Texte der Oberfläche, Warnungen und Telegram) |
 | dein Ordner für die Tagesfotos | `JJJJ-MM-TT.jpg`, ein Foto pro Tag in voller Auflösung |
 
 ## So wird gemessen

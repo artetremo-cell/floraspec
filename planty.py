@@ -85,6 +85,7 @@ LICHT_KONTROLLE = 10                # Minuten nach dem Einschalten: erstes Foto 
 STANDARD_GLOBAL = {
     "web_adresse": "127.0.0.1",     # "0.0.0.0" = auch vom Handy im WLAN erreichbar
     "web_port": 8090,
+    "sprache": None,                # "de", "en" … (sprachen/<code>.json); None = nach Systemsprache
 }
 
 FELDER = (["zeit", "datei", "flaeche_prozent", "helligkeit", "gemessen", "gelb_prozent"]
@@ -157,6 +158,104 @@ def log_laden(ziel, datei):
             ziel.extend(z.rstrip("\n") for z in deque(f, maxlen=ziel.maxlen))
 
 
+# ---------------------------------------------------------------- Sprache
+# Alle Texte der Oberfläche, Warnungen und Telegram-Nachrichten stehen in sprachen/<code>.json.
+# Eigene Sprache: en.json kopieren (z. B. nach fr.json), "_name" und die Texte übersetzen, Planty neu
+# starten. Fehlt ein Text, nimmt Planty Englisch, dann Deutsch. Prüfen: planty.py --sprachen-pruefen
+# Das Protokoll (planty.log) bleibt deutsch – es dient der Fehlersuche.
+SPRACH_ORDNER = BASIS / "sprachen"
+SPRACHE = {"code": "de"}                 # gewählte Sprache (config.json „sprache“)
+_pakete = {}                             # code → (Änderungszeit, Texte)
+
+
+def sprachen_laden():
+    """Liest die Sprachpakete (neu) ein, wenn sie sich geändert haben – Übersetzer sehen Änderungen sofort."""
+    vorhanden = set()
+    for f in SPRACH_ORDNER.glob("*.json"):
+        vorhanden.add(f.stem)
+        try:
+            zeit = f.stat().st_mtime
+            if f.stem in _pakete and _pakete[f.stem][0] == zeit:
+                continue
+            daten = json.loads(f.read_text(encoding="utf-8"))
+            if not isinstance(daten, dict):
+                raise ValueError("kein JSON-Objekt")
+            _pakete[f.stem] = (zeit, daten)
+        except (OSError, ValueError) as e:
+            print(f"Sprachpaket {f.name} wird ignoriert: {e}", flush=True)
+    for code in list(_pakete):
+        if code not in vorhanden:
+            del _pakete[code]
+
+
+def sprachen():
+    """[(code, Name)] aller Sprachpakete, z. B. [("de", "Deutsch"), ("en", "English")]."""
+    return sorted((c, str(d[1].get("_name", c))) for c, d in _pakete.items())
+
+
+def T(schluessel, **werte):
+    """Text in der gewählten Sprache; {platzhalter} werden mit werte gefüllt."""
+    for code in (SPRACHE["code"], "en", "de"):
+        text = _pakete.get(code, (0, {}))[1].get(schluessel)
+        if isinstance(text, str):
+            break
+    else:
+        return schluessel
+    if werte:
+        try:
+            return text.format(**werte)
+        except (KeyError, ValueError, IndexError):
+            return text
+    return text
+
+
+def standard_sprache():
+    """Deutsch, wenn das System deutsch eingestellt ist, sonst Englisch."""
+    lang = os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES") or os.environ.get("LANG") or ""
+    if not lang:
+        try:
+            import locale
+            lang = locale.getlocale()[0] or ""
+        except (ValueError, ImportError):
+            pass
+    return "de" if lang.lower().startswith(("de", "german")) else "en"
+
+
+def sprache_setzen(code):
+    if code not in _pakete:
+        raise ValueError(code)
+    with config_sperre:
+        roh = lade_gesamt()
+        roh["sprache"] = code
+        speichere_gesamt(roh)
+    SPRACHE["code"] = code
+
+
+def sprachen_pruefen():
+    """planty.py --sprachen-pruefen: Welche Texte fehlen in welchem Sprachpaket, wo passen Platzhalter nicht?"""
+    sprachen_laden()
+    quelle = Path(__file__).read_text(encoding="utf-8")
+    benutzt = set(re.findall(r"""\bT\(\s*["']([^"']+)["']""", quelle))
+    for k in re.findall(r"""\bwarnen\(\s*["'][^"']+["']\s*,\s*["']([^"']+)["']""", quelle):
+        benutzt |= {k + ".titel", k + ".text"}
+    platz = lambda s: set(re.findall(r"\{(\w+)\}", s))
+    de = _pakete.get("de", (0, {}))[1]
+    ok = True
+    for code, name in sprachen():
+        texte = _pakete[code][1]
+        fehlt = sorted(k for k in benutzt if k not in texte)
+        unbenutzt = sorted(k for k in texte if not k.startswith("_") and k not in benutzt)
+        falsch = sorted(k for k in texte if k in de and not k.startswith("_") and isinstance(texte[k], str)
+                        and platz(texte[k]) != platz(de[k]))
+        print(f"{code} ({name}): {len(texte)} Texte – {len(fehlt)} fehlen, {len(falsch)} mit anderen Platzhaltern, "
+              f"{len(unbenutzt)} unbenutzt")
+        for titel, liste in (("fehlt", fehlt), ("Platzhalter", falsch), ("unbenutzt", unbenutzt)):
+            for k in liste:
+                print(f"   {titel}: {k}")
+        ok = ok and not fehlt and not falsch
+    return ok
+
+
 # ---------------------------------------------------------------- Konfiguration
 def bilder_ordner():
     try:
@@ -183,7 +282,9 @@ def speichere_gesamt(roh):
 
 def web_config():
     roh = lade_gesamt()
-    return {k: roh.get(k, v) for k, v in STANDARD_GLOBAL.items()}
+    cfg = {k: roh.get(k, v) for k, v in STANDARD_GLOBAL.items()}
+    cfg["sprache"] = cfg["sprache"] or standard_sprache()
+    return cfg
 
 
 def lade_config():
@@ -706,8 +807,8 @@ def erreichbarkeit_merken(ok, fehler=""):
             dauer = (jetzt - datetime.fromisoformat(e["fehler_seit"])).total_seconds() / 60
             melde(f"Kamera wieder erreichbar (war {dauer:.0f} Min. weg)")
             if e.get("gewarnt"):
-                benachrichtigen("Kamera ist wieder erreichbar ✅",
-                                f"Sie war {dauer:.0f} Min. weg. Planty misst wieder normal weiter.", nachsehen=False)
+                benachrichtigen(T("kamera_zurueck.titel"), T("kamera_zurueck.text", minuten=f"{dauer:.0f}"),
+                                nachsehen=False)
         e = {"letzter_erfolg": jetzt.isoformat()}
     else:
         e.setdefault("fehler_seit", jetzt.isoformat())
@@ -718,9 +819,7 @@ def erreichbarkeit_merken(ok, fehler=""):
             e["gewarnt"] = True
             melde(f"WARNUNG: Kamera seit {dauer:.0f} Min. nicht erreichbar – bitte prüfen "
                   f"(Strom, Kabel, WLAN; notfalls kurz ab- und wieder anstecken)")
-            benachrichtigen(f"Kamera seit {dauer:.0f} Min. nicht erreichbar",
-                            "Seitdem gibt es keine Fotos und Messwerte. Hat die Kamera Strom, ist sie im WLAN? "
-                            "Notfalls kurz vom Strom trennen und wieder anstecken. Planty versucht es alle 5 Min. weiter.")
+            benachrichtigen(T("kamera_weg.titel", minuten=f"{dauer:.0f}"), T("kamera_weg.text"))
     P().erreichbar.write_text(json.dumps(e, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
@@ -808,12 +907,8 @@ def zusammenwachsen_melden(cfg, erg):
     bekannt = set(zustand("verbunden_gemeldet") or [])
     neu = [g for g in erg["verbunden"].split(",") if g and g not in bekannt]
     for g in neu:
-        wer = " und ".join(namen[int(i) - 1] for i in g.split("+"))
-        warnen("verbunden", f"{wer} sind zusammengewachsen",
-               "Ihre Blätter berühren sich im Bild, Planty kann sie nicht mehr auseinanderhalten. Ab jetzt "
-               "wird für sie nur noch die gemeinsame Blattfläche (Gesamtmasse) gemessen – das Wachstum aller "
-               "Pflanzen zusammen läuft ganz normal weiter. Wenn sie sich wieder trennen (z. B. nach dem "
-               "Auseinanderrücken), gibt es automatisch wieder Einzelwerte.")
+        wer = T("wort.und").join(namen[int(i) - 1] for i in g.split("+"))
+        warnen("verbunden", "warn.verbunden", {"wer": wer})
     if neu:
         zustand("verbunden_gemeldet", sorted(bekannt | set(neu)))
 
@@ -837,15 +932,11 @@ def einmessen_melden():
         streuung = (max(werte) - min(werte)) / max(statistics.median(werte), 1e-9)
         verhaeltnis = letzte["nachher"] / max(letzte["vorher_roh"], 1e-9)
         if streuung > 0.10:
-            warnen("einmessen", "Einmessen unsicher – Fotos nach dem Umhängen passen nicht zusammen",
-                   f"Die {len(werte)} Fotos nach dem Umhängen zeigen {min(werte):.2f} bis {max(werte):.2f} % – "
-                   "hat die Kamera noch gewackelt oder war etwas im Bild? Overlay prüfen; notfalls nochmal umhängen.",
-                   hell[-1])
+            warnen("einmessen", "warn.einmessen_unsicher",
+                   {"n": len(werte), "von": f"{min(werte):.2f}", "bis": f"{max(werte):.2f}"}, hell[-1])
         elif not 0.5 <= verhaeltnis <= 2.0:
-            warnen("einmessen", "Ungewöhnlicher Maßstab nach dem Umhängen",
-                   f"Vorher {letzte['vorher_roh']:.2f} %, nachher {letzte['nachher']:.2f} % der Bildfläche. "
-                   "Bitte im Overlay prüfen, ob wirklich die Pflanze erkannt wird (und nicht z. B. ein Etikett).",
-                   hell[-1])
+            warnen("einmessen", "warn.massstab",
+                   {"vorher": f"{letzte['vorher_roh']:.2f}", "nachher": f"{letzte['nachher']:.2f}"}, hell[-1])
 
 
 # ---------------------------------------------------------------- Warnungen
@@ -865,13 +956,16 @@ def offene_warnungen():
     return [w for w in lade_warnungen()["liste"] if w.get("offen")]
 
 
-def warnen(art, titel, text, messung=None):
-    """Legt eine Warnung an (oben auf der Seite, im Protokoll, als Desktop-Benachrichtigung)."""
+def warnen(art, schluessel, werte=None, messung=None):
+    """Legt eine Warnung an (oben auf der Seite, im Protokoll, Desktop, Telegram). Gespeichert wird der
+    Schlüssel ins Sprachpaket (<schluessel>.titel / .text) mit den Werten – angezeigt in der gewählten Sprache."""
+    werte = {k: str(v) for k, v in (werte or {}).items()}
+    titel, text = T(schluessel + ".titel", **werte), T(schluessel + ".text", **werte)
     with P().warn_sperre:
         w = lade_warnungen()
         nr = max((x["id"] for x in w["liste"]), default=0) + 1
         eintrag = {"id": nr, "zeit": datetime.now().replace(microsecond=0).isoformat(),
-                   "art": art, "titel": titel, "text": text, "offen": True}
+                   "art": art, "schluessel": schluessel, "werte": werte, "offen": True}
         if messung:
             eintrag.update(foto=messung["datei"], foto_zeit=messung["zeit"])
         w["liste"].append(eintrag)
@@ -918,6 +1012,12 @@ def speichere_telegram(tg):
         speichere_gesamt(roh)
 
 
+class TelegramFehler(ValueError):
+    def __init__(self, text, netz=False):
+        super().__init__(text)
+        self.netz = netz                # Internet weg → Wiederholen lohnt sich
+
+
 def telegram_api(token, methode, felder, foto=None, timeout=20):
     """Ruft die Bot-API auf. foto = (Dateiname, JPEG-Daten) → multipart. Fehler → ValueError mit Text."""
     url = TELEGRAM_API.format(token=token, methode=methode)
@@ -940,13 +1040,13 @@ def telegram_api(token, methode, felder, foto=None, timeout=20):
         try:
             antwort = json.loads(e.read())
         except ValueError:
-            raise ValueError(f"Telegram antwortet mit Fehler {e.code}") from None
+            raise TelegramFehler(T("telegram.fehler_code", code=e.code)) from None
     except (urllib.error.URLError, OSError) as e:
-        raise ValueError(f"Telegram nicht erreichbar (Internet?): {getattr(e, 'reason', e)}") from None
+        raise TelegramFehler(T("telegram.fehler_netz", grund=getattr(e, "reason", e)), netz=True) from None
     if not antwort.get("ok"):
         if antwort.get("error_code") in (401, 404):
-            raise ValueError("Telegram kennt diesen Bot-Token nicht – bitte nochmal genau aus BotFather kopieren")
-        raise ValueError(f"Telegram meldet: {antwort.get('description', 'unbekannter Fehler')}")
+            raise TelegramFehler(T("telegram.fehler_token"))
+        raise TelegramFehler(T("telegram.fehler_meldung", text=antwort.get("description", "?")))
     return antwort.get("result")
 
 
@@ -954,7 +1054,7 @@ def telegram_text(kamera, titel, text, nachsehen=True):
     e = html.escape
     symbol = "⚠️" if nachsehen else "ℹ️"
     return (f"🌱 <b>Planty · {e(kamera)}</b>\n{symbol} <b>{e(titel)}</b>\n\n{e(text)}"
-            + ("\n\n👀 Schau bitte mal nach dem Rechten." if nachsehen else ""))
+            + ("\n\n" + T("telegram.nachsehen") if nachsehen else ""))
 
 
 def telegram_senden(tg, nachricht, foto=None):
@@ -978,7 +1078,7 @@ def telegram_mit_wiederholung(tg, nachricht, foto=None):
             return
         except ValueError as e:
             fehler = str(e)
-            if "nicht erreichbar" not in fehler:
+            if not getattr(e, "netz", False):
                 break                   # z. B. falscher Token – Wiederholen hilft nicht
     melde(f"Telegram-Nachricht nicht verschickt: {fehler}")
 
@@ -992,8 +1092,7 @@ def telegram_chat_suchen(token):
         if chat:
             name = chat.get("first_name") or chat.get("title") or chat.get("username") or ""
             return str(chat["id"]), name
-    raise ValueError("Keine Nachricht an den Bot gefunden – öffne deinen Bot in Telegram, "
-                     "tippe auf „Start“ (oder schreib ihm „hallo“) und drück dann nochmal „Chat-ID suchen“.")
+    raise ValueError("Keine Nachricht an den Bot gefunden")
 
 
 def warnungen_erledigen(passt, grund, nr=None):
@@ -1005,7 +1104,7 @@ def warnungen_erledigen(passt, grund, nr=None):
             if x.get("offen") and (x["id"] == nr if nr is not None else passt(x)):
                 x["offen"] = False
                 x["erledigt"] = f"{datetime.now():%Y-%m-%dT%H:%M:%S} {grund}"
-                erledigt.append(x["titel"])
+                erledigt.append(warnung_texte(x)[0])
         if erledigt:
             speichere_warnungen(w)
     for t in erledigt:
@@ -1046,10 +1145,8 @@ def pruefen(cfg):
             vorher = statistics.median(float(m["flaeche_prozent"]) for m in vorige)
             jetzt_wert = float(neu["flaeche_prozent"])
             if vorher > 0 and abs(jetzt_wert / vorher - 1) > grenze:
-                warnen("sprung", f"Blattfläche springt um {(jetzt_wert / vorher - 1) * 100:+.0f} %",
-                       f"Eben {jetzt_wert:.2f} %, kurz davor {vorher:.2f} %. So schnell wächst keine Pflanze – "
-                       "ist etwas im Bild (Hand, Etikett, Gelbtafel), hat sich die Kamera bewegt oder hängt die "
-                       "Pflanze anders? Wenn das Foto falsch ist: „Foto nicht werten“.", neu)
+                warnen("sprung", "warn.sprung", {"prozent": f"{(jetzt_wert / vorher - 1) * 100:+.0f}",
+                                                  "jetzt": f"{jetzt_wert:.2f}", "vorher": f"{vorher:.2f}"}, neu)
         # 2. Gelb: Median der letzten 3 Fotos, damit ein einzelnes Foto keinen Alarm macht
         grenze = cfg["gelb_warnung_prozent"]
         letzte = [float(m["gelb_prozent"]) for m in messungen if m["zaehlt"] and m.get("gelb_prozent")][-3:]
@@ -1057,10 +1154,7 @@ def pruefen(cfg):
             gelb = statistics.median(letzte)
             if gelb >= grenze and not zustand("gelb_gewarnt"):
                 zustand("gelb_gewarnt", True)
-                warnen("gelb", f"{gelb:.0f} % der Pflanzen sind gelb",
-                       "Vergilbte Blätter können auf Nährstoffmangel (oft Stickstoff), zu viel oder zu wenig "
-                       "Wasser, Lichtstress oder Wurzelprobleme hinweisen. Im Overlay ist das Gelb orange markiert.",
-                       neu)
+                warnen("gelb", "warn.gelb", {"prozent": f"{gelb:.0f}"}, neu)
             elif gelb < grenze * 0.7 and zustand("gelb_gewarnt"):
                 zustand("gelb_gewarnt", False)
                 melde(f"Gelbanteil wieder unter {grenze} % ({gelb:.1f} %)")
@@ -1076,10 +1170,8 @@ def pruefen(cfg):
         if (vorher and vorher["gemessen"] != "1" and not vorher["ausgeschlossen"]
                 and not im_dunkeln(cfg, datetime.fromisoformat(vorher["zeit"])) and not im_dunkeln(cfg, jetzt)):
             zustand("licht_gewarnt", True)
-            warnen("licht_aus", "Licht ist aus, obwohl Lichtphase ist",
-                   f"Die letzten beiden Fotos ({datetime.fromisoformat(vorher['zeit']):%H:%M} und {jetzt:%H:%M}) "
-                   f"sind dunkel, laut Lichtplan sollte das Licht an sein ({licht_text(cfg)}). "
-                   "Zeitschaltuhr, Lampe und Stecker prüfen.", neu)
+            warnen("licht_aus", "warn.licht_phase", {"zeit1": f"{datetime.fromisoformat(vorher['zeit']):%H:%M}",
+                                                      "zeit2": f"{jetzt:%H:%M}", "plan": licht_text(cfg)}, neu)
         return
     # Ohne Lichtplan: Licht länger aus als erlaubt
     stunden = cfg["licht_warnung_stunden"]
@@ -1090,9 +1182,7 @@ def pruefen(cfg):
     if stunden > 0 and seit and jetzt - seit > timedelta(hours=stunden) + spielraum:
         zustand("licht_gewarnt", True)
         dauer = (jetzt - seit).total_seconds() / 3600
-        warnen("licht_aus", f"Licht seit über {dauer:.0f} Stunden aus",
-               f"Das letzte helle Foto ist vom {seit:%d.%m. %H:%M}. Zeitschaltuhr, Lampe und Stecker prüfen.",
-               neu)
+        warnen("licht_aus", "warn.licht_lange", {"stunden": f"{dauer:.0f}", "seit": f"{seit:%d.%m. %H:%M}"}, neu)
 
 
 def licht_plan(cfg):
@@ -1119,12 +1209,12 @@ def licht_stunden(cfg):
 def licht_text(cfg):
     plan = licht_plan(cfg)
     if not plan:
-        return "unbekannt"
+        return T("licht.unbekannt")
     st = licht_stunden(cfg)
     if st == 24:
-        return "24/0 (Dauerlicht)"
+        return T("licht.text_dauer")
     z = lambda m: f"{m // 60:02d}:{m % 60:02d}"
-    return f"{st:g}/{24 - st:g} – an {z(plan[0])}, aus {z(plan[1])}"
+    return T("licht.text", plan=f"{st:g}/{24 - st:g}", an=z(plan[0]), aus=z(plan[1]))
 
 
 def im_dunkeln(cfg, t):
@@ -1161,9 +1251,8 @@ def licht_kontrolle(cfg):
         return
     an = f"{plan[0] // 60:02d}:{plan[0] % 60:02d}"
     if neu["gemessen"] != "1":
-        warnen("licht_morgen", f"Licht ist um {an} nicht angegangen",
-               f"Das Kontrollfoto {LICHT_KONTROLLE} Min. nach dem Einschalten ist dunkel "
-               f"(Helligkeit {float(neu['helligkeit']):.0f}). Zeitschaltuhr, Lampe und Stecker prüfen.", neu)
+        warnen("licht_morgen", "warn.licht_morgen",
+               {"an": an, "minuten": LICHT_KONTROLLE, "hell": f"{float(neu['helligkeit']):.0f}"}, neu)
         return
     # Vergleich mit den hellen Fotos vom Vortag an derselben Kamera-Position: Gesamthelligkeit und
     # Helligkeitsverteilung im Bild (3×3 Felder). Fällt eine von mehreren Lampen aus, wird ein Teil
@@ -1191,9 +1280,8 @@ def licht_kontrolle(cfg):
     except OSError:
         abweichung = 0
     if hell < ref_hell * 0.7 or abweichung > 0.25:
-        warnen("licht_morgen", "Licht ist an, aber nicht wie sonst – evtl. nicht alle Lampen an",
-               f"Helligkeit {hell:.0f} (sonst {ref_hell:.0f}), Verteilung im Bild weicht um bis zu "
-               f"{abweichung * 100:.0f} % ab. Sind alle Lampen an? Hat jemand die Lampe verstellt?", neu)
+        warnen("licht_morgen", "warn.licht_anders",
+               {"hell": f"{hell:.0f}", "sonst": f"{ref_hell:.0f}", "abweichung": f"{abweichung * 100:.0f}"}, neu)
     else:
         melde(f"Lichtkontrolle {an}: Licht ist an (Helligkeit {hell:.0f}, sonst {ref_hell:.0f})")
 
@@ -1451,14 +1539,13 @@ def grow_fortsetzen(name):
     cfg = lade_config()
     quelle = (P().grows / name).resolve()
     if P().grows.resolve() != quelle.parent or not (quelle / "messungen.csv").is_file():
-        raise ValueError("Diesen Grow gibt es nicht.")
+        raise ValueError(T("fehler.grow_unbekannt"))
     schnappschuss = {}
     if (quelle / "grow.json").is_file():
         schnappschuss = json.loads((quelle / "grow.json").read_text(encoding="utf-8"))
     if (cfg["grow_laeuft"] and schnappschuss.get("pflanzen")
             and len(schnappschuss["pflanzen"]) != len(cfg["pflanzen"])):
-        raise ValueError(f"Der laufende Grow hat {len(cfg['pflanzen'])} Pflanze(n), dieser "
-                         f"{len(schnappschuss['pflanzen'])} – zuerst den laufenden Grow abschließen.")
+        raise ValueError(T("fehler.fortsetzen_anzahl", jetzt=len(cfg["pflanzen"]), alt=len(schnappschuss["pflanzen"])))
     with P().sperre:
         # 1. Messungen zusammenführen (nach Zeit sortiert, doppelte Zeiten nur einmal)
         with (quelle / "messungen.csv").open(newline="", encoding="utf-8") as f:
@@ -1728,43 +1815,56 @@ svg .leise{{fill:var(--leise)}} svg .text{{fill:var(--text)}}
 """
 
 
-def seite(titel, inhalt, nachladen=False, hinweise=True):
-    """Gemeinsamer Rahmen aller Seiten inkl. Hell/Dunkel-Auswahl (im Browser gespeichert).
-    Auf Kameraseiten bekommen alle Links/Formulare die Adresse der Kamera vorangestellt."""
+SPRACH_JS = """<script>function spracheWechseln(c){fetch('/sprache',{method:'POST',
+headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'sprache='+encodeURIComponent(c)}).then(function(){
+var p=location.pathname,e=p.split('/').pop();
+if(['telegram','fortsetzen','neuberechnen'].indexOf(e)>=0)p=p.slice(0,-e.length)+'einstellungen';location.href=p})}</script>"""
+
+
+def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv=""):
+    """Gemeinsamer Rahmen aller Seiten inkl. Hell/Dunkel- und Sprachauswahl.
+    Auf Kameraseiten bekommen alle Links/Formulare die Adresse der Kamera vorangestellt.
+    aktiv: hervorgehobener Menüpunkt ("start", "einstellungen", "alle")."""
+    sprachen_laden()
     neu = "<script>setTimeout(()=>location.reload(),300000)</script>" if nachladen else ""
     kam = _aktuell.get()
+    akt = lambda t: ' class="aktiv"' if aktiv == t else ""
     if kam:
         if hinweise:
             inhalt = ausfall_hinweis() + grow_hinweis() + pause_hinweis() + warn_hinweis() + inhalt
         inhalt = re.sub(r'(href|action|src)="/(?!/)', lambda m: f'{m.group(1)}="{kam.basis}/', inhalt)
         name = html.escape(lade_config()["name"])
-        akt = lambda t: ' class="aktiv"' if titel == t else ""
-        menue = (f'<nav><a href="{kam.basis}/"{akt("Übersicht")}>📊 Übersicht</a>'
-                 f'<a href="/">🏠 Alle Kameras</a><i></i><span>📷 {name}</span>'
-                 f'<a href="{kam.basis}/einstellungen"{akt("Einstellungen")}>⚙ Einstellungen</a></nav>'
+        menue = (f'<nav><a href="{kam.basis}/"{akt("start")}>{T("nav.uebersicht")}</a>'
+                 f'<a href="/">{T("nav.alle")}</a><i></i><span>📷 {name}</span>'
+                 f'<a href="{kam.basis}/einstellungen"{akt("einstellungen")}>{T("nav.einstellungen")}</a></nav>'
                  f'<script>localStorage.setItem("planty-kamera","{kam.basis}")</script>')
         titel = f"{name} – {titel}"
     else:
         # Ohne gewählte Kamera: Übersicht führt zur zuletzt besuchten Kamera, dazu jede Kamera direkt
         kams = list(KAMERAS.values())
-        aktiv = ' class="aktiv"' if titel == "Alle Kameras" else ""
         menue = "<nav>"
         if kams:
             basen = json.dumps([k.basis for k in kams])
-            menue += (f'<a id="zur-uebersicht" href="{kams[0].basis}/">📊 Übersicht</a>'
+            menue += (f'<a id="zur-uebersicht" href="{kams[0].basis}/">{T("nav.uebersicht")}</a>'
                       f'<script>(function(){{var b=localStorage.getItem("planty-kamera");'
                       f'if({basen}.indexOf(b)>=0)document.getElementById("zur-uebersicht").href=b+"/"}})()</script>')
-        menue += f'<a href="/"{aktiv}>🏠 Alle Kameras</a>'
+        menue += f'<a href="/"{akt("alle")}>{T("nav.alle")}</a>'
         if len(kams) > 1:
             menue += "<i></i>" + "".join(f'<a href="{k.basis}/">📷 {html.escape(kamera_name(k))}</a>' for k in kams)
         menue += "</nav>"
-    return f"""<!DOCTYPE html><html lang="de" data-thema="auto"><head><meta charset="utf-8">
+    wahl = ""
+    if len(sprachen()) > 1:
+        optionen = "".join(f'<option value="{html.escape(c)}"{" selected" if c == SPRACHE["code"] else ""}>'
+                           f'{html.escape(n)}</option>' for c, n in sprachen())
+        wahl = (f'<select id="sprache" title="{T("kopf.sprache")}" style="margin-left:auto" '
+                f'onchange="spracheWechseln(this.value)">{optionen}</select>' + SPRACH_JS)
+    return f"""<!DOCTYPE html><html lang="{html.escape(SPRACHE["code"])}" data-thema="auto"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <script>document.documentElement.dataset.thema=localStorage.getItem("planty-thema")||"auto"</script>
 <title>{titel}</title><style>{CSS}</style></head><body>
-<header><h1>🌱 Planty healthcare</h1>{menue}
-<select id="thema" title="Darstellung" onchange="localStorage.setItem('planty-thema',this.value);document.documentElement.dataset.thema=this.value">
-<option value="auto">◐ Automatisch</option><option value="hell">☀ Hell</option><option value="dunkel">☾ Dunkel</option></select></header>
+<header><h1>🌱 Planty healthcare</h1>{menue}{wahl}
+<select id="thema" title="{T("kopf.darstellung")}" {"" if wahl else 'style="margin-left:auto" '}onchange="localStorage.setItem('planty-thema',this.value);document.documentElement.dataset.thema=this.value">
+<option value="auto">{T("kopf.thema_auto")}</option><option value="hell">{T("kopf.thema_hell")}</option><option value="dunkel">{T("kopf.thema_dunkel")}</option></select></header>
 <script>document.getElementById("thema").value=document.documentElement.dataset.thema</script>
 <main>{inhalt}</main>{neu}</body></html>"""
 
@@ -1786,14 +1886,13 @@ def ausfall_hinweis():
         return ""
     seit, minuten, fehler = ausfall
     c = lade_config()
-    dauer = f"{minuten / 60:.1f} Std." if minuten >= 120 else f"{minuten:.0f} Min."
+    dauer = T("zeit.stunden", n=f"{minuten / 60:.1f}") if minuten >= 120 else T("zeit.minuten", n=f"{minuten:.0f}")
+    kurl = html.escape(c["kamera_url"])
     return f"""<div class="karte" style="border:3px solid var(--gefahr)">
-<h3 style="margin-top:0">⚠ Kamera nicht erreichbar – seit {seit:%d.%m. %H:%M} ({dauer})</h3>
-<p>Seitdem gibt es keine neuen Fotos und Messwerte. Planty versucht es alle 5 Minuten weiter und
-macht automatisch weiter, sobald die Kamera wieder antwortet.</p>
-<p>Prüfen: Hat die Kamera Strom? Ist sie im WLAN (<a href="{html.escape(c["kamera_url"])}" target="_blank">{html.escape(c["kamera_url"])}</a>
-öffnen)? Hilft nichts, die Kamera kurz vom Strom trennen und wieder anstecken.</p>
-<p class="klein">Letzte Fehlermeldung: {html.escape(fehler)}</p></div>"""
+<h3 style="margin-top:0">{T("ausfall.titel", seit=f"{seit:%d.%m. %H:%M}", dauer=dauer)}</h3>
+<p>{T("ausfall.text")}</p>
+<p>{T("ausfall.pruefen", link=f'<a href="{kurl}" target="_blank">{kurl}</a>')}</p>
+<p class="klein">{T("ausfall.fehler")} {html.escape(fehler)}</p></div>"""
 
 
 def grow_hinweis():
@@ -1802,20 +1901,25 @@ def grow_hinweis():
     if c["grow_laeuft"]:
         if licht_plan(c):
             return ""
-        return """<div class="karte" style="border:3px solid #e69500">
-<h3 style="margin-top:0">💡 Lichtplan fehlt noch</h3>
-<p>Bitte in den <a href="/einstellungen">Einstellungen</a> eintragen, wann das Licht angeht und wie viele Stunden
-es an ist. Ohne Lichtplan fotografiert Planty auch im Dunkeln und kann nicht prüfen, ob das Licht pünktlich angeht.</p></div>"""
+        return f"""<div class="karte" style="border:3px solid #e69500">
+<h3 style="margin-top:0">{T("hinweis.lichtplan.titel")}</h3>
+<p>{T("hinweis.lichtplan.text")}</p></div>"""
     if c["einrichtung"]:
-        return """<div class="karte" style="border:3px solid var(--akzent)">
-<h3 style="margin-top:0">🆕 Fast fertig: Pflanzen im Bild markieren</h3>
-<p>Die Einstellungen sind gespeichert. Jetzt noch die Kamera ausrichten und die Pflanzen anklicken –
-erst dann startet die Messung.</p><p><a href="/ausrichten"><button type="button">Kamera ausrichten und Pflanzen markieren</button></a></p></div>"""
-    return """<div class="karte" style="border:3px solid var(--akzent)">
-<h3 style="margin-top:0">Kein Grow läuft</h3>
-<p>Diese Kamera macht gerade keine Fotos. Für den nächsten Grow einmal kurz einrichten:
-wie viele Pflanzen, wie sie heißen und wann das Licht an ist.</p>
-<p><a href="/einrichten"><button type="button">Neuen Grow einrichten</button></a></p></div>"""
+        return f"""<div class="karte" style="border:3px solid var(--akzent)">
+<h3 style="margin-top:0">{T("hinweis.markieren.titel")}</h3>
+<p>{T("hinweis.markieren.text")}</p><p><a href="/ausrichten"><button type="button">{T("hinweis.markieren.knopf")}</button></a></p></div>"""
+    return f"""<div class="karte" style="border:3px solid var(--akzent)">
+<h3 style="margin-top:0">{T("hinweis.kein_grow.titel")}</h3>
+<p>{T("hinweis.kein_grow.text")}</p>
+<p><a href="/einrichten"><button type="button">{T("hinweis.kein_grow.knopf")}</button></a></p></div>"""
+
+
+def warnung_texte(w):
+    """(Titel, Text) einer Warnung in der gewählten Sprache (ältere Einträge: so wie gespeichert)."""
+    if w.get("schluessel"):
+        werte = w.get("werte") or {}
+        return T(w["schluessel"] + ".titel", **werte), T(w["schluessel"] + ".text", **werte)
+    return w.get("titel", ""), w.get("text", "")
 
 
 def warn_hinweis():
@@ -1824,6 +1928,7 @@ def warn_hinweis():
         return ""
     teile = []
     for w in reversed(offen):
+        titel, text = warnung_texte(w)
         foto = ""
         if w.get("foto") and (P().fotos / w["foto"]).exists():
             q = urllib.parse.quote(w["foto"])
@@ -1834,13 +1939,13 @@ def warn_hinweis():
             nicht_werten = (f'<form method="post" action="/werten" style="margin:0;display:inline">'
                             f'<input type="hidden" name="zeit" value="{html.escape(w["foto_zeit"])}">'
                             f'<input type="hidden" name="werten" value="0">'
-                            f'<button class="gefahr">Foto nicht werten</button></form> ')
+                            f'<button class="gefahr">{T("warnung.nicht_werten")}</button></form> ')
         teile.append(f"""<div class="karte" style="border:3px solid #e69500;overflow:auto">{foto}
-<h3 style="margin-top:0">⚠ {html.escape(w["titel"])}</h3>
-<p>{html.escape(w["text"])}</p>
+<h3 style="margin-top:0">⚠ {html.escape(titel)}</h3>
+<p>{html.escape(text)}</p>
 <p class="klein">{w["zeit"].replace("T", " ")[:16]}</p>
 {nicht_werten}<form method="post" action="/warnung/ok" style="margin:0;display:inline">
-<input type="hidden" name="id" value="{w["id"]}"><button>OK, gesehen</button></form></div>""")
+<input type="hidden" name="id" value="{w["id"]}"><button>{T("warnung.ok")}</button></form></div>""")
     return "".join(teile)
 
 
@@ -1853,16 +1958,13 @@ def pause_hinweis():
     ende = seit + timedelta(minutes=PAUSE_MAX_MIN)
     kurl = html.escape(c["kamera_url"])
     return f"""<div class="karte" style="border:3px solid var(--gefahr)">
-<h3 style="margin-top:0">📷 Kamera wird umgehängt – automatische Aufnahme pausiert seit {seit:%H:%M}</h3>
-<p>Kamera jetzt umhängen und ausrichten (Livebild: <a href="{kurl}" target="_blank">{kurl}</a>).
-Wenn sie hängt, auf <b>Fertig</b> drücken: Du bekommst ein frisches Foto, markierst darauf die Pflanzen,
-und Planty macht {SERIE} Fotos von der neuen Position und misst den Maßstab neu ein.</p>
-<p><a href="/ausrichten"><button type="button">Fertig – Kamera hängt, Pflanzen markieren</button></a></p>
+<h3 style="margin-top:0">{T("pause.titel", seit=f"{seit:%H:%M}")}</h3>
+<p>{T("pause.text", link=f'<a href="{kurl}" target="_blank">{kurl}</a>', n=SERIE)}</p>
+<p><a href="/ausrichten"><button type="button">{T("pause.fertig")}</button></a></p>
 <form method="post" action="/umhaengen/abbrechen" style="margin:0"
- onsubmit="return confirm('Kamera wurde nicht umgehängt – Aufnahme einfach fortsetzen?')">
-<button class="gefahr">Abbrechen – nicht umgehängt</button>
-<span class="klein">Wird bis {ende:%H:%M} nicht auf Fertig gedrückt, schließt Planty das Umhängen automatisch ab
-(mit den alten Markierungen).</span></form>
+ onsubmit="return confirm({html.escape(json.dumps(T("pause.abbrechen_frage")))})">
+<button class="gefahr">{T("pause.abbrechen")}</button>
+<span class="klein">{T("pause.automatisch", ende=f"{ende:%H:%M}")}</span></form>
 </div>"""
 
 
@@ -1870,9 +1972,9 @@ def svg_diagramme(tage, messungen, infos=()):
     """Blattfläche aller Pflanzen zusammen (Messpunkte + Tagesmedian) und Wachstum/Tag."""
     punkte = [(datetime.fromisoformat(m["zeit"]), m["wert"]) for m in messungen if m["zaehlt"]]
     if not punkte:
-        return "<p>Noch keine Messungen.</p>"
+        return f"<p>{T('start.keine_messungen')}</p>"
     serie_ = {"name": "", "farbe": "var(--akzent)", "punkt": "var(--punkt)", "punkte": punkte, "tage": tage}
-    return svg_flaeche([serie_], infos, "Blattfläche") + svg_wachstum(tage)
+    return svg_flaeche([serie_], infos, T("diagramm.blattflaeche")) + svg_wachstum(tage)
 
 
 def svg_flaeche(serien, infos, titel):
@@ -1900,9 +2002,10 @@ def svg_flaeche(serien, infos, titel):
     for info in infos[1:]:      # Kamera umgehängt: gestrichelte Linie
         x = X(datetime.fromisoformat(info["seit"]))
         if L <= x <= W - R:
+            notiz = " – " + html.escape(info["notiz"]) if info["notiz"] else ""
             teile.append(f'<line x1="{x:.1f}" x2="{x:.1f}" y1="{O}" y2="{O+ph}" style="stroke:var(--leise)" '
-                         f'stroke-dasharray="4 4"><title>Kamera umgehängt {info["seit"].replace("T", " ")}'
-                         f'{" – " + html.escape(info["notiz"]) if info["notiz"] else ""}</title></line>'
+                         f'stroke-dasharray="4 4"><title>{T("diagramm.umgehaengt")} {info["seit"].replace("T", " ")}'
+                         f'{notiz}</title></line>'
                          + (f'<text x="{x+4:.1f}" y="{O+12}" class="leise">📷 {info["nr"]}</text>' if x < W - R - 40 else
                             f'<text x="{x-4:.1f}" y="{O+12}" text-anchor="end" class="leise">📷 {info["nr"]}</text>'))
     for s in serien:
@@ -1918,9 +2021,9 @@ def svg_flaeche(serien, infos, titel):
         if L <= x <= W - R:
             teile.append(f'<text x="{x:.1f}" y="{H-8}" text-anchor="middle" class="leise">{tag[5:]}</text>')
     legende = "".join(f'<tspan style="fill:{s["farbe"]}"> ● {html.escape(s["name"])}</tspan>' for s in serien if s["name"])
-    teile.append(f'<text x="{L}" y="{O-3}" class="leise">{titel} (Anteil am Bild'
-                 f'{", umgerechnet auf Kamera-Position 1" if len(infos) > 1 else ""}) – Punkte: Einzelfotos, '
-                 f'Linie: Tagesmedian{", 📷 = Kamera umgehängt" if len(infos) > 1 else ""}{legende}</text></svg>')
+    beschriftung = (T("diagramm.legende_umgehaengt", titel=titel) if len(infos) > 1
+                    else T("diagramm.legende", titel=titel))
+    teile.append(f'<text x="{L}" y="{O-3}" class="leise">{beschriftung}{legende}</text></svg>')
     return "".join(teile)
 
 
@@ -1953,7 +2056,7 @@ def svg_wachstum(tage):
                          f'text-anchor="middle" class="text">{t["wachstum"]:+.0f}</text>')
         if i % max(1, len(wt) // 12) == 0:
             teile.append(f'<text x="{x+bw*0.35:.1f}" y="{H-8}" text-anchor="middle" class="leise">{t["tag"][5:]}</text>')
-    teile.append(f'<text x="{L}" y="{O-3}" class="leise">Wachstum pro Tag in % (Tagesmedian gegenüber Vortag)</text></svg>')
+    teile.append(f'<text x="{L}" y="{O-3}" class="leise">{T("diagramm.wachstum")}</text></svg>')
     return "".join(teile)
 
 
@@ -1970,15 +2073,15 @@ def licht_jetzt(cfg, jetzt=None):
     """Kurzer Text, ob gerade Licht ist – nach dem Lichtplan."""
     plan = licht_plan(cfg)
     if not plan:
-        return "💡 Lichtplan fehlt"
+        return T("licht.fehlt")
     an, aus = plan
     if an == aus:
-        return "☀ Dauerlicht 24/0"
+        return T("licht.dauer")
     jetzt = jetzt or datetime.now()
     m = jetzt.hour * 60 + jetzt.minute
     z = lambda v: f"{v // 60:02d}:{v % 60:02d}"
     hell = an <= m < aus if an < aus else (m >= an or m < aus)
-    return f"☀ Licht an · aus um {z(aus)}" if hell else f"🌙 Licht aus · an um {z(an)}"
+    return T("licht.ist_an", aus=z(aus)) if hell else T("licht.ist_aus", an=z(an))
 
 
 def grow_tag(cfg, messungen):
@@ -1999,12 +2102,12 @@ def pflanzen_chips(cfg, messungen, tage, mini=False):
         werte = [(cfg["pflanzen"][0]["name"], FARBEN_CSS[0], h, "")]
     else:
         werte = []
-        for name, farbe, t, st in pflanzen_status(cfg, messungen):
+        for name, farbe, t, st, art in pflanzen_status(cfg, messungen):
             h = t[-1] if t and t[-1]["laeuft"] else None
-            werte.append((name, farbe, h, "" if st == "wird einzeln gemessen" else st))
+            werte.append((name, farbe, h, "" if art == "einzeln" else st))
     teile = []
     for name, farbe, h, st in werte:
-        zeile = (f'{h["flaeche"]:.2f} % · {pct(h["wachstum"])}' if h else "noch kein Wert heute")
+        zeile = (f'{h["flaeche"]:.2f} % · {pct(h["wachstum"])}' if h else T("chip.kein_wert"))
         if st:
             zeile += f'<br>{html.escape(st)}'
         teile.append(f'<div class="chip" style="--f:{farbe}"><b>🌱 {html.escape(name)}</b>'
@@ -2015,8 +2118,8 @@ def pflanzen_chips(cfg, messungen, tage, mini=False):
 def wachstum_titel(tag):
     """„Wachstum heute“ – oder das Datum, wenn heute noch kein Wert da ist (z. B. Kamera aus)."""
     if not tag or tag["laeuft"]:
-        return "Wachstum heute"
-    return f"Wachstum am {tag['tag'][8:10]}.{tag['tag'][5:7]}."
+        return T("start.wachstum_heute")
+    return T("start.wachstum_am", datum=f"{tag['tag'][8:10]}.{tag['tag'][5:7]}.")
 
 
 def pct(v):
@@ -2026,7 +2129,8 @@ def pct(v):
 
 
 def pflanzen_status(cfg, messungen):
-    """Je Pflanze: (Name, Farbe, Tageswerte, Status-Text) – Status aus dem letzten hellen Foto."""
+    """Je Pflanze: (Name, Farbe, Tageswerte, Status-Text, Art) – Status aus dem letzten hellen Foto.
+    Art: "keine" (noch keine Messung), "verbunden", "fehlt" (Markierung findet nichts), "einzeln"."""
     letzte = next((m for m in reversed(messungen) if m["zaehlt"]), None)
     gruppen = [g.split("+") for g in (letzte or {}).get("verbunden", "").split(",") if g]
     namen = [p["name"] for p in cfg["pflanzen"]]
@@ -2035,14 +2139,15 @@ def pflanzen_status(cfg, messungen):
         nr = str(i + 1)
         gruppe = next((g for g in gruppen if nr in g), None)
         if letzte is None:
-            status = "noch keine Messung"
+            art, status = "keine", T("status.keine_messung")
         elif gruppe:
-            status = "zusammengewachsen mit " + " und ".join(namen[int(g) - 1] for g in gruppe if g != nr)
+            art = "verbunden"
+            status = T("status.verbunden", mit=T("wort.und").join(namen[int(g) - 1] for g in gruppe if g != nr))
         elif i >= len(letzte["werte"]) or letzte["werte"][i] is None:
-            status = "nicht gefunden – Markierung prüfen"
+            art, status = "fehlt", T("status.nicht_gefunden")
         else:
-            status = "wird einzeln gemessen"
-        erg.append((name, FARBEN_CSS[i % len(FARBEN_CSS)], tageswerte(messungen, pflanzen_wert(i)), status))
+            art, status = "einzeln", T("status.einzeln")
+        erg.append((name, FARBEN_CSS[i % len(FARBEN_CSS)], tageswerte(messungen, pflanzen_wert(i)), status, art))
     return erg
 
 
@@ -2051,10 +2156,9 @@ def seite_start():
     messungen = lese_messungen()
     if not cfg["grow_laeuft"] and not messungen:
         grows = fruehere_grows()
-        return seite("Übersicht", '<div class="karte"><p>Noch keine Messungen in diesem Grow.</p>'
-                     + (f'<p class="klein">{len(grows)} abgeschlossene Grows findest du in den '
-                        '<a href="/einstellungen">Einstellungen</a> (CSV-Download, Fortsetzen).</p>' if grows else "")
-                     + '</div>')
+        return seite(T("seite.uebersicht"), f'<div class="karte"><p>{T("start.leer")}</p>'
+                     + (f'<p class="klein">{T("start.fruehere", n=len(grows))}</p>' if grows else "")
+                     + '</div>', aktiv="start")
     infos = korrigiere(messungen)
     tage = tageswerte(messungen)
     umgehaengt = {i["seit"][:10] for i in infos[1:]}
@@ -2062,17 +2166,21 @@ def seite_start():
     heute = tage[-1] if tage else None
     n = len(cfg["pflanzen"])
     schnitt, gesamt = durchschnitt(tage)
-    zusammen = " – alle Pflanzen zusammen" if n > 1 else ""
+    zusammen = T("start.alle_zusammen") if n > 1 else ""
 
+    if heute and len(tage) == 1:
+        unter = T("start.erster_tag")
+    elif heute and heute["laeuft"]:
+        unter = T("start.vorlaeufig")
+    else:
+        unter = T("start.tagesmedian")
     kacheln = [
         (wachstum_titel(heute) + zusammen, pct(heute["wachstum"]) if heute else "–",
-         ("erster Messtag – Wachstum ab morgen" if heute and len(tage) == 1
-          else "vorläufig – bis jetzt vs. gestern bis zur gleichen Uhrzeit" if heute and heute["laeuft"]
-          else "Tagesmedian vs. Vortag") + (f" ({heute['anzahl']} Fotos)" if heute else "")),
-        ("Ø pro Tag", pct(schnitt), f"seit {tage[0]['tag']}" if tage else ""),
-        ("Gesamt", pct(gesamt), "seit Messbeginn"),
-        ("Blattfläche" + zusammen, f"{heute['flaeche']:.2f} %" if heute else "–",
-         f"umgerechnet auf Kamera-Position 1 (jetzt Position {len(infos)})" if len(infos) > 1 else "Anteil am Bild"),
+         unter + (" " + T("start.fotos_anzahl", n=heute["anzahl"]) if heute else "")),
+        (T("start.schnitt"), pct(schnitt), T("start.seit", tag=tage[0]["tag"]) if tage else ""),
+        (T("start.gesamt"), pct(gesamt), T("start.seit_beginn")),
+        (T("start.blattflaeche") + zusammen, f"{heute['flaeche']:.2f} %" if heute else "–",
+         T("start.umgerechnet", nr=len(infos)) if len(infos) > 1 else T("start.anteil")),
     ]
     symbole = ["📈", "📅", "🏁", "🍃"]
     k_html = "".join(f'<div class="kachel"><div class="titel">{s} {a}</div><div class="zahl">{b}</div>'
@@ -2080,15 +2188,16 @@ def seite_start():
     tag, seit = grow_tag(cfg, messungen)
     infos_k = []
     if tag:
-        infos_k.append(f"📅 Tag {tag} · seit {seit:%d.%m.%Y}")
-    infos_k.append(licht_jetzt(cfg) if cfg["grow_laeuft"] else "⏸ kein Grow aktiv")
-    infos_k.append(f"📷 alle {cfg['intervall_minuten']} Min.")
+        infos_k.append(T("start.tag", tag=tag, seit=f"{seit:%d.%m.%Y}"))
+    infos_k.append(licht_jetzt(cfg) if cfg["grow_laeuft"] else T("start.kein_grow_aktiv"))
+    infos_k.append(T("start.intervall", n=cfg["intervall_minuten"]))
     if letzte:
-        infos_k.append(f"🕒 letztes Foto {letzte['zeit'][11:16]}")
-    vorschau = (f'<img src="/foto?f={urllib.parse.quote(letzte["datei"])}" alt="Letztes Foto">' if letzte else "")
+        infos_k.append(T("start.letztes_foto_um", zeit=letzte["zeit"][11:16]))
+    vorschau = (f'<img src="/foto?f={urllib.parse.quote(letzte["datei"])}" alt="">' if letzte else "")
+    grow_name = html.escape(cfg["grow_name"]) or (T("start.mein_grow") if n == 1 else T("start.n_pflanzen", n=n))
     held = f"""<div class="held"><div class="text">
-<div class="oben">📷 {html.escape(cfg["name"])} · {"Grow" if cfg["grow_laeuft"] else "Grow abgeschlossen"}</div>
-<h2>{html.escape(cfg["grow_name"]) or ("Mein Grow" if n == 1 else f"{n} Pflanzen")}</h2>
+<div class="oben">📷 {html.escape(cfg["name"])} · {T("start.grow") if cfg["grow_laeuft"] else T("start.grow_abgeschlossen")}</div>
+<h2>{grow_name}</h2>
 <div class="infos">{"".join(f'<span class="info">{html.escape(t)}</span>' for t in infos_k)}</div>
 {pflanzen_chips(cfg, messungen, tage)}</div>{vorschau}</div>"""
 
@@ -2097,7 +2206,7 @@ def seite_start():
         status = pflanzen_status(cfg, messungen)
         zeilen_p = ""
         serien = []
-        for i, (name, farbe, tage_p, st) in enumerate(status):
+        for i, (name, farbe, tage_p, st, art) in enumerate(status):
             h = tage_p[-1] if tage_p and tage_p[-1]["laeuft"] else None
             s_p, _ = durchschnitt(tage_p)
             fl = "%.2f %%" % h["flaeche"] if h else "–"
@@ -2107,79 +2216,66 @@ def seite_start():
             punkte_p = [(datetime.fromisoformat(m["zeit"]), m["werte"][i]) for m in messungen
                         if m["zaehlt"] and i < len(m["werte"]) and m["werte"][i] is not None]
             serien.append({"name": name, "farbe": farbe, "punkt": farbe, "punkte": punkte_p, "tage": tage_p})
-        verbunden = any(st.startswith("zusammen") for *_, st in status)
-        pflanzen_html = f"""<div class="karte"><h3 style="margin-top:0">Pflanzen einzeln</h3>
-<table><tr><th>Pflanze</th><th>Blattfläche heute</th><th>Wachstum heute</th><th>Ø pro Tag</th><th>Status</th></tr>{zeilen_p}</table>
-{'<p class="klein">Zusammengewachsene Pflanzen lassen sich im Bild nicht mehr trennen – für sie zählt die gemeinsame '
- 'Blattfläche oben (Gesamtmasse). Ihre Einzelkurven enden hier.</p>' if verbunden else ''}
-{svg_flaeche(serien, infos, "Blattfläche je Pflanze")}</div>"""
+        verbunden = any(art == "verbunden" for *_, art in status)
+        pflanzen_html = f"""<div class="karte"><h3 style="margin-top:0">{T("start.einzeln.titel")}</h3>
+<table><tr><th>{T("start.einzeln.pflanze")}</th><th>{T("start.einzeln.flaeche")}</th><th>{T("start.einzeln.wachstum")}</th><th>{T("start.schnitt")}</th><th>{T("start.einzeln.status")}</th></tr>{zeilen_p}</table>
+{f'<p class="klein">{T("start.einzeln.verbunden")}</p>' if verbunden else ''}
+{svg_flaeche(serien, infos, T("diagramm.je_pflanze"))}</div>"""
 
     zeilen = "".join(
-        f'<tr><td>{t["tag"]}{" (läuft)" if t["laeuft"] else ""}{" 📷" if t["tag"] in umgehaengt else ""}</td><td>{t["flaeche"]:.2f} %</td><td>{pct(t["wachstum"])}</td>'
+        f'<tr><td>{t["tag"]}{" " + T("start.laeuft") if t["laeuft"] else ""}{" 📷" if t["tag"] in umgehaengt else ""}</td><td>{t["flaeche"]:.2f} %</td><td>{pct(t["wachstum"])}</td>'
         f'<td>{t["anzahl"]}</td></tr>' for t in reversed(tage))
     foto = ""
     if letzte:
         q = urllib.parse.quote(letzte["datei"])
         aus = letzte["ausgeschlossen"]
-        legende = ("Erkannte Pflanzen (Farbe und Nummer je Pflanze), gelbe Blattteile (orange)" if n > 1
-                   else "Erkannte Pflanze (magenta), gelbe Blattteile (orange)")
-        foto = (f'<div class="zwei"><div><div class="klein">Letztes Foto {letzte["zeit"].replace("T", " ")}'
-                f' – Helligkeit {letzte["helligkeit"]}{" – <b>wird nicht gewertet</b>" if aus else ""}</div>'
+        legende = T("start.legende_mehrere") if n > 1 else T("start.legende_eine")
+        foto = (f'<div class="zwei"><div><div class="klein">{T("start.letztes_foto", zeit=letzte["zeit"].replace("T", " "), hell=letzte["helligkeit"])}'
+                f'{" – <b>" + T("start.nicht_gewertet") + "</b>" if aus else ""}</div>'
                 f'<img class="foto" src="/foto?f={q}"></div>'
-                f'<div><div class="klein">{legende} – so wird gemessen</div>'
+                f'<div><div class="klein">{legende}</div>'
                 f'<img class="foto" src="/overlay?f={q}"></div></div>'
                 f'<form method="post" action="/werten" style="margin:8px 0 0">'
                 f'<input type="hidden" name="zeit" value="{html.escape(letzte["zeit"])}">'
                 f'<input type="hidden" name="werten" value="{1 if aus else 0}">'
-                f'<button class="{"" if aus else "gefahr"}" title="Z. B. wenn eine Hand im Bild ist oder die Kamera '
-                f'nicht auf die Pflanzen zeigt. Foto und Rohwert bleiben erhalten.">'
-                f'{"Foto wieder werten" if aus else "Dieses Foto nicht werten"}</button></form>')
+                f'<button class="{"" if aus else "gefahr"}" title="{T("start.nicht_werten_hilfe")}">'
+                f'{T("start.wieder_werten") if aus else T("start.nicht_werten")}</button></form>')
     knoepfe = ""
     if cfg["grow_laeuft"]:
         knoepfe = f"""<div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-<form method="post" action="/jetzt" style="margin:0"><button>Jetzt ein Foto machen</button></form>
-<a href="/umhaengen"><button type="button">📷 Kamera umhängen</button></a>
-<span class="klein">Foto alle {cfg["intervall_minuten"]} Min. · Licht {html.escape(licht_text(cfg))}</span></div>"""
-    return seite("Übersicht", f"""
+<form method="post" action="/jetzt" style="margin:0"><button>{T("start.jetzt_foto")}</button></form>
+<a href="/umhaengen"><button type="button">{T("start.umhaengen")}</button></a>
+<span class="klein">{T("start.foto_licht", n=cfg["intervall_minuten"], licht=html.escape(licht_text(cfg)))}</span></div>"""
+    return seite(T("seite.uebersicht"), f"""
 {held}
 <div class="kacheln">{k_html}</div>
 <div class="karte">{svg_diagramme(tage, messungen, infos)}</div>
 {pflanzen_html}
 <div class="karte">{foto}{knoepfe}</div>
-<div class="karte"><h3 style="margin-top:0">Tage{zusammen}</h3><table><tr><th>Tag</th><th>Blattfläche</th>
-<th>Wachstum</th><th>Fotos</th></tr>{zeilen}</table></div>
-<div class="karte"><h3 style="margin-top:0">Protokoll</h3>
-<p class="klein">Vollständig in <code>daten/kameras/{P().id}/planty.log</code>, Warnungen in <code>warnungen.json</code> – alle Messwerte als Tabelle:
-<a href="/daten.csv" download="planty-messungen.csv">messungen.csv herunterladen</a></p><pre>{html.escape(chr(10).join(reversed(P().log)))}</pre></div>
-""", nachladen=True)
+<div class="karte"><h3 style="margin-top:0">{T("start.tage")}{zusammen}</h3><table><tr><th>{T("start.tage.tag")}</th><th>{T("start.tage.flaeche")}</th>
+<th>{T("start.tage.wachstum")}</th><th>{T("start.tage.fotos")}</th></tr>{zeilen}</table></div>
+<div class="karte"><h3 style="margin-top:0">{T("start.protokoll")}</h3>
+<p class="klein">{T("start.protokoll_hilfe", pfad=f"daten/kameras/{P().id}/planty.log")}
+<a href="/daten.csv" download="planty-messungen.csv">{T("start.csv")}</a></p><pre>{html.escape(chr(10).join(reversed(P().log)))}</pre></div>
+""", nachladen=True, aktiv="start")
 
 
 def seite_umhaengen():
     c = lade_config()
     infos = korrigiere(lese_messungen())
     liste = "".join(
-        f'<tr><td>📷 {i["nr"]}</td><td>{i["seit"].replace("T", " ") if i["seit"] else "Messbeginn"}</td>'
+        f'<tr><td>📷 {i["nr"]}</td><td>{i["seit"].replace("T", " ") if i["seit"] else T("umhaengen.messbeginn")}</td>'
         f'<td>×{i["faktor"]:.3f}</td><td>{html.escape(i["notiz"])}</td></tr>' for i in infos)
-    tabelle = f"""<h4>Kamera-Positionen in diesem Grow</h4>
-<table><tr><th>Position</th><th>seit</th><th>Maßstab</th><th>Notiz</th></tr>{liste}</table>
-<p class="klein">Maßstab: damit werden die Werte dieser Position multipliziert, um sie mit Position 1 vergleichbar zu machen.</p>"""
+    tabelle = f"""<h4>{T("umhaengen.positionen")}</h4>
+<table><tr><th>{T("umhaengen.position")}</th><th>{T("umhaengen.seit")}</th><th>{T("umhaengen.massstab")}</th><th>{T("umhaengen.notiz")}</th></tr>{liste}</table>
+<p class="klein">{T("umhaengen.massstab_hilfe")}</p>"""
     if pause_info() or not c["grow_laeuft"]:   # Schritt 2 steht im Hinweis oben auf der Seite
-        return seite("Kamera umhängen", f'<div class="karte">{tabelle}</div>')
-    return seite("Kamera umhängen", f"""<div class="karte">
-<h3 style="margin-top:0">📷 Kamera umhängen</h3>
-<p>Wenn die Pflanzen wachsen, muss die Kamera irgendwann höher oder woanders hin. Danach wirken sie
-im Bild kleiner oder größer, und die Kurve würde springen. So läuft der Grow einfach weiter:</p>
-<ol><li><b>Bevor du die Kamera anfasst</b>, hier auf <b>Umhängen starten</b> drücken. Planty macht {SERIE} Fotos
-von der alten Position und pausiert die automatische Aufnahme.</li>
-<li>Kamera umhängen und ausrichten.</li>
-<li>Auf <b>Fertig</b> drücken (erscheint dann oben auf jeder Seite) und auf dem frischen Foto die Pflanzen
-markieren. Planty macht {SERIE} Fotos von der neuen Position, vergleicht vorher und nachher und rechnet ab
-jetzt alle Werte auf denselben Maßstab um.</li></ol>
-<p class="klein">Die Originalwerte bleiben in <code>messungen.csv</code> erhalten. Das Umhängen wird im Protokoll
-und im Diagramm (📷) vermerkt. Vergisst du „Fertig“, schließt Planty nach {PAUSE_MAX_MIN // 60} Stunden automatisch ab.
-Ist das Licht aus, wird mit den nächsten hellen Fotos eingemessen.</p>
+        return seite(T("seite.umhaengen"), f'<div class="karte">{tabelle}</div>')
+    return seite(T("seite.umhaengen"), f"""<div class="karte">
+<h3 style="margin-top:0">{T("umhaengen.titel")}</h3>
+{T("umhaengen.anleitung", n=SERIE, stunden=PAUSE_MAX_MIN // 60)}
 <form method="post" action="/umhaengen/start" style="margin:0">
-<p><button>Umhängen starten</button> <a href="/">Abbrechen</a></p></form>
+<p><button>{T("umhaengen.starten")}</button> <a href="/">{T("knopf.abbrechen")}</a></p></form>
 {tabelle}
 </div>""")
 
@@ -2198,106 +2294,97 @@ def formular(c, abschnitte, anzahl_waehlbar=False, schritte=False):
 
     teile = []
     if "kamera" in abschnitte:
-        teile.append(("Kamera", feld("name", "Name der Kamera bzw. des Platzes", c["name"],
-                                     extra='required maxlength="60" placeholder="z. B. Zelt links"')
-                      + feld("kamera_url", "Adresse der Kamera", c["kamera_url"],
-                             extra='required placeholder="http://esp32cam.local"',
-                             hilfe="So wie im Browser, z. B. http://esp32cam.local oder http://192.168.178.50")))
+        teile.append((T("form.kamera"),
+                      feld("name", T("form.kamera_name"), c["name"],
+                           extra=f'required maxlength="60" placeholder="{T("form.kamera_name_bsp")}"')
+                      + feld("kamera_url", T("form.kamera_url"), c["kamera_url"],
+                             extra='required placeholder="http://esp32cam.local"', hilfe=T("form.kamera_url_hilfe"))))
     if "pflanzen" in abschnitte:
         n = len(c["pflanzen"])
-        inhalt = feld("grow_name", "Name des Grows (optional)", c["grow_name"],
-                      extra='maxlength="60" placeholder="z. B. Sämlinge Dezember"',
-                      hilfe="Wird beim Abschließen zum Ordnernamen, der Zeitraum kommt automatisch dazu.")
+        inhalt = feld("grow_name", T("form.grow_name"), c["grow_name"],
+                      extra=f'maxlength="60" placeholder="{T("form.grow_name_bsp")}"', hilfe=T("form.grow_name_hilfe"))
         if anzahl_waehlbar:
             opts = "".join(f'<option value="{i}"{" selected" if i == n else ""}>{i}</option>'
                            for i in range(1, MAX_PFLANZEN + 1))
-            inhalt += (f'<label>Wie viele Pflanzen sieht diese Kamera?</label>'
+            inhalt += (f'<label>{T("form.anzahl")}</label>'
                        f'<select name="anzahl" onchange="pflanzenZeigen(this.value)">{opts}</select>'
-                       '<div class="klein">Bis zu 4 Pflanzen pro Kamera. Solange sie getrennt stehen, wird jede einzeln '
-                       'gemessen. Wachsen sie zusammen, misst Planty für sie nur noch die gemeinsame Blattfläche '
-                       '(Gesamtmasse).</div>')
+                       f'<div class="klein">{T("form.anzahl_hilfe")}</div>')
         for i in range(1, MAX_PFLANZEN + 1):
             if i > n and not anzahl_waehlbar:
                 break
-            name = c["pflanzen"][i - 1]["name"] if i <= n else f"Pflanze {i}"
+            name = c["pflanzen"][i - 1]["name"] if i <= n else T("pflanze.standardname", nr=i)
             inhalt += (f'<div class="pfl" data-nr="{i}"{"" if i <= n else " style=display:none"}>'
-                       + feld(f"pflanze{i}", f'<span style="color:{FARBEN_CSS[i - 1]}">●</span> Name Pflanze {i}',
-                              name, extra='maxlength="40"') + '</div>')
+                       + feld(f"pflanze{i}", f'<span style="color:{FARBEN_CSS[i - 1]}">●</span> '
+                              + T("form.pflanze_name", nr=i), name, extra='maxlength="40"') + '</div>')
         if anzahl_waehlbar:
             inhalt += ('<script>function pflanzenZeigen(n){document.querySelectorAll(".pfl").forEach('
                        'd=>d.style.display=+d.dataset.nr<=+n?"":"none")}</script>')
         else:
-            inhalt += '<div class="klein">Die Anzahl der Pflanzen lässt sich nur mit einem neuen Grow ändern.</div>'
-        teile.append(("Grow und Pflanzen", inhalt))
+            inhalt += f'<div class="klein">{T("form.anzahl_fest")}</div>'
+        teile.append((T("form.pflanzen"), inhalt))
     if "licht" in abschnitte:
         st = licht_stunden(c)
         an = c["licht_an"] if licht_plan(c) else ""
         presets = "".join(f'<button type="button" onclick="lichtSetzen({h})">{h}/{24 - h}</button> '
                           for h in (24, 20, 18, 16, 12, 6))
+        js_texte = json.dumps({"dauer": T("form.licht_js_dauer"), "aus": T("form.licht_js_aus")}).replace("</", "<\\/")
         inhalt = ('<div class="zwei"><div>'
-                  + feld("licht_an", "Licht geht an um", an, "time", 'oninput="lichtInfo()"')
+                  + feld("licht_an", T("form.licht_an"), an, "time", 'oninput="lichtInfo()"')
                   + '</div><div>'
-                  + feld("licht_stunden", f"Stunden Licht pro Tag ({LICHT_MIN_STUNDEN}–24)",
+                  + feld("licht_stunden", T("form.licht_stunden", min=LICHT_MIN_STUNDEN),
                          "" if st is None else f"{st:g}", "number",
                          f'required min="{LICHT_MIN_STUNDEN}" max="24" step="0.25" oninput="lichtInfo()"')
                   + f'</div></div><p>{presets}</p><div class="klein" id="licht_info"></div>'
-                  '<div class="klein">Von 24/0 (Dauerlicht) bis 6/18. Im Dunkeln macht Planty keine Fotos und prüft '
-                  f'{LICHT_KONTROLLE} Minuten nach dem Einschalten, ob das Licht an ist. Bei Dauerlicht ist die '
-                  'Uhrzeit egal.</div>'
-                  + """<script>
+                  + f'<div class="klein">{T("form.licht_hilfe", min=LICHT_KONTROLLE)}</div>'
+                  + "<script>const lichtTexte=" + js_texte + """;
 function lichtSetzen(h){document.querySelector('[name=licht_stunden]').value=h;lichtInfo()}
 function lichtInfo(){const a=document.querySelector('[name=licht_an]').value,
 h=parseFloat(document.querySelector('[name=licht_stunden]').value),o=document.getElementById('licht_info');
 if(isNaN(h)){o.textContent='';return}
-if(h>=24){o.textContent='Dauerlicht – das Licht ist immer an.';return}
+if(h>=24){o.textContent=lichtTexte.dauer;return}
 if(!a){o.textContent='';return}
 const[s,m]=a.split(':').map(Number),x=(s*60+m+Math.round(h*60))%1440,z=v=>String(v).padStart(2,'0');
-o.textContent=`Licht aus um ${z(Math.floor(x/60))}:${z(x%60)} (${h}/${24-h})`}
+o.textContent=lichtTexte.aus.replace('{zeit}',z(Math.floor(x/60))+':'+z(x%60)).replace('{plan}',h+'/'+(24-h))}
 lichtInfo()</script>""")
-        teile.append(("Licht", inhalt))
+        teile.append((T("form.licht"), inhalt))
     if "fotos" in abschnitte:
         fmt = "".join(f'<option value="{k}"{" selected" if c["datumsformat"] == k else ""}>{v}</option>'
                       for k, v in DATUMSFORMATE.items())
-        teile.append(("Fotos", feld("intervall_minuten", "Foto alle … Minuten", c["intervall_minuten"], "number",
-                                    'required min="5" max="1440"')
-                      + feld("archiv_uhrzeit", "Uhrzeit des Tagesfotos (das nächstliegende Foto wird behalten)",
-                             c["archiv_uhrzeit"], "time", "required")
-                      + feld("archiv_ordner", "Ordner für die Tagesfotos (ein Foto pro Tag)", c["archiv_ordner"],
-                             extra='placeholder="leer = Bilder/Planty healthcare/&lt;Name der Kamera&gt;"')
-                      + f'<label>Datumsformat für Ordnernamen abgeschlossener Grows</label><select name="datumsformat">{fmt}</select>'))
+        teile.append((T("form.fotos"),
+                      feld("intervall_minuten", T("form.intervall"), c["intervall_minuten"], "number",
+                           'required min="5" max="1440"')
+                      + feld("archiv_uhrzeit", T("form.archiv_uhrzeit"), c["archiv_uhrzeit"], "time", "required")
+                      + feld("archiv_ordner", T("form.archiv_ordner"), c["archiv_ordner"],
+                             extra=f'placeholder="{e(T("form.archiv_ordner_leer"))}"')
+                      + f'<label>{T("form.datumsformat")}</label><select name="datumsformat">{fmt}</select>'))
     if "aufbewahrung" in abschnitte:
-        teile.append(("Aufbewahrung der Fotos",
-                      feld("arbeitsfotos_tage", "Arbeitsfotos (alle paar Minuten) löschen nach … Tagen",
-                           c["arbeitsfotos_tage"], "number", 'required min="0" max="90"')
-                      + feld("tagesfotos_tage", "Tagesfotos (eins pro Tag im Tagesfoto-Ordner) löschen nach … Tagen",
-                             c["tagesfotos_tage"], "number", 'required min="0" max="90"')
-                      + '<div class="klein">1–90 Tage, <b>0 = nie löschen</b>. Die Messwerte bleiben immer erhalten. '
-                        'Gelöschte Arbeitsfotos lassen sich aber nicht mehr neu messen und nicht mehr im Overlay ansehen.</div>'))
+        teile.append((T("form.aufbewahrung"),
+                      feld("arbeitsfotos_tage", T("form.arbeitsfotos_tage"), c["arbeitsfotos_tage"], "number",
+                           'required min="0" max="90"')
+                      + feld("tagesfotos_tage", T("form.tagesfotos_tage"), c["tagesfotos_tage"], "number",
+                             'required min="0" max="90"')
+                      + f'<div class="klein">{T("form.aufbewahrung_hilfe")}</div>'))
     if "warnungen" in abschnitte:
-        teile.append(("Warnungen",
-                      feld("kamera_warnung_minuten", "Warnung, wenn die Kamera so viele Minuten nicht antwortet",
-                           c["kamera_warnung_minuten"], "number", 'required min="10" max="1440"')
-                      + haken("licht_ueberwachen", "Licht überwachen: Kontrollfoto nach dem Einschalten (alle Lampen an?) "
-                              "und Warnung, wenn es in der Lichtphase dunkel ist", c["licht_ueberwachen"])
-                      + feld("gelb_warnung_prozent", "Warnung, wenn mehr als … % der Blattfläche gelb sind (0 = keine)",
-                             c["gelb_warnung_prozent"], "number", 'required min="0" max="100"')
-                      + feld("sprung_warnung_prozent", "Warnung, wenn die Blattfläche von Foto zu Foto um mehr als … % "
-                             "springt (0 = keine)", c["sprung_warnung_prozent"], "number", 'required min="0" max="500"')
-                      + haken("benachrichtigen", "Warnungen auch als Benachrichtigung auf dem Desktop", c["benachrichtigen"])))
+        teile.append((T("form.warnungen"),
+                      feld("kamera_warnung_minuten", T("form.kamera_warnung"), c["kamera_warnung_minuten"], "number",
+                           'required min="10" max="1440"')
+                      + haken("licht_ueberwachen", T("form.licht_ueberwachen"), c["licht_ueberwachen"])
+                      + feld("gelb_warnung_prozent", T("form.gelb_warnung"), c["gelb_warnung_prozent"], "number",
+                             'required min="0" max="100"')
+                      + feld("sprung_warnung_prozent", T("form.sprung_warnung"), c["sprung_warnung_prozent"], "number",
+                             'required min="0" max="500"')
+                      + haken("benachrichtigen", T("form.desktop"), c["benachrichtigen"])))
     if "erkennung" in abschnitte:
         roi = ",".join(f"{v:g}" for v in c["roi"])
-        teile.append(("Erkennung (die Standardwerte passen meistens)",
-                      feld("gruen_schwelle", "Grün-Schwelle (kleiner = mehr wird als Pflanze erkannt)",
-                           c["gruen_schwelle"], "number", 'required step="0.01" min="0" max="1"')
-                      + feld("min_helligkeit", "Mindesthelligkeit (darunter = Licht aus, keine Messung)",
-                             c["min_helligkeit"], "number", 'required min="0" max="255"')
-                      + feld("roi", "Messbereich x1,y1,x2,y2 (0–1, z. B. 0.1,0,1,1 schneidet links 10 % ab)", roi,
-                             extra="required")
-                      + haken("nur_groesste_pflanze", "Bei einer Pflanze ohne Markierung nur die größte grüne Fläche "
-                              "messen (Nachbarpflanzen ignorieren)", c["nur_groesste_pflanze"])
-                      + haken("gelb_ausblenden", "Gelbes nicht als Pflanze zählen (Gelbtafeln, Etiketten)",
-                              c["gelb_ausblenden"])))
-    return "".join(f'<fieldset><legend>{f"Schritt {i} von {len(teile)}: " if schritte else ""}{titel}</legend>'
+        teile.append((T("form.erkennung"),
+                      feld("gruen_schwelle", T("form.gruen_schwelle"), c["gruen_schwelle"], "number",
+                           'required step="0.01" min="0" max="1"')
+                      + feld("min_helligkeit", T("form.min_helligkeit"), c["min_helligkeit"], "number",
+                             'required min="0" max="255"')
+                      + feld("roi", T("form.roi"), roi, extra="required")
+                      + haken("nur_groesste_pflanze", T("form.nur_groesste"), c["nur_groesste_pflanze"])
+                      + haken("gelb_ausblenden", T("form.gelb_ausblenden"), c["gelb_ausblenden"])))
+    return "".join(f'<fieldset><legend>{T("form.schritt", i=i, n=len(teile)) + " " if schritte else ""}{titel}</legend>'
                    f'{inhalt}</fieldset>' for i, (titel, inhalt) in enumerate(teile, 1))
 
 
@@ -2310,9 +2397,9 @@ def formular_lesen(form, c, abschnitte, anzahl_waehlbar=False, kamera_id=None):
         try:
             v = typ(wert(k).replace(",", "."))
         except ValueError:
-            raise ValueError(f"{titel}: bitte eine Zahl eingeben") from None
+            raise ValueError(T("fehler.zahl", feld=titel)) from None
         if not lo <= v <= hi:
-            raise ValueError(f"{titel}: erlaubt ist {lo:g} bis {hi:g}")
+            raise ValueError(T("fehler.bereich", feld=titel, von=f"{lo:g}", bis=f"{hi:g}"))
         return v
 
     def uhrzeit(k, titel):
@@ -2322,59 +2409,59 @@ def formular_lesen(form, c, abschnitte, anzahl_waehlbar=False, kamera_id=None):
                 return f"{h:02d}:{m:02d}"
         except ValueError:
             pass
-        raise ValueError(f"{titel}: bitte als Uhrzeit HH:MM")
+        raise ValueError(T("fehler.uhrzeit", feld=titel))
 
     neu = {}
     if "kamera" in abschnitte:
         neu["name"] = wert("name")[:60]
         if not neu["name"]:
-            raise ValueError("Bitte einen Namen für die Kamera eingeben")
+            raise ValueError(T("fehler.kamera_name"))
         url = wert("kamera_url").rstrip("/")
         if not url.startswith(("http://", "https://")):
-            raise ValueError("Kamera-Adresse bitte mit http:// angeben")
+            raise ValueError(T("fehler.kamera_url"))
         neu["kamera_url"] = url
     if "pflanzen" in abschnitte:
-        n = zahl("anzahl", int, 1, MAX_PFLANZEN, "Anzahl der Pflanzen") if anzahl_waehlbar else len(c["pflanzen"])
-        neu["pflanzen"] = [{"name": wert(f"pflanze{i}")[:40] or f"Pflanze {i}"} for i in range(1, n + 1)]
+        n = zahl("anzahl", int, 1, MAX_PFLANZEN, T("feld.anzahl")) if anzahl_waehlbar else len(c["pflanzen"])
+        neu["pflanzen"] = [{"name": wert(f"pflanze{i}")[:40] or T("pflanze.standardname", nr=i)}
+                           for i in range(1, n + 1)]
         neu["grow_name"] = ordnername(wert("grow_name"))
     if "licht" in abschnitte:
-        st = zahl("licht_stunden", float, LICHT_MIN_STUNDEN, 24, "Stunden Licht")
-        an = uhrzeit("licht_an", "Licht an") if (wert("licht_an") or st < 24) else "00:00"
+        st = zahl("licht_stunden", float, LICHT_MIN_STUNDEN, 24, T("feld.licht_stunden"))
+        an = uhrzeit("licht_an", T("feld.licht_an")) if (wert("licht_an") or st < 24) else "00:00"
         aus = (int(an[:2]) * 60 + int(an[3:]) + round(st * 60)) % 1440
         neu.update(licht_an=an, licht_stunden=st, licht_aus=f"{aus // 60:02d}:{aus % 60:02d}")
     if "fotos" in abschnitte:
-        neu["intervall_minuten"] = zahl("intervall_minuten", int, 5, 1440, "Foto alle … Minuten")
-        neu["archiv_uhrzeit"] = uhrzeit("archiv_uhrzeit", "Uhrzeit des Tagesfotos")
+        neu["intervall_minuten"] = zahl("intervall_minuten", int, 5, 1440, T("feld.intervall"))
+        neu["archiv_uhrzeit"] = uhrzeit("archiv_uhrzeit", T("feld.archiv_uhrzeit"))
         ordner = wert("archiv_ordner")
         ordner = Path(os.path.expanduser(ordner)) if ordner else standard_archiv(neu.get("name", c["name"]))
         if not ordner.is_absolute():
-            raise ValueError("Tagesfoto-Ordner bitte als vollständigen Pfad angeben")
+            raise ValueError(T("fehler.ordner_absolut"))
         for e in lade_gesamt()["kameras"]:
             anderer = e.get("archiv_ordner") or str(standard_archiv(e.get("name", "")))
             if e["id"] != kamera_id and Path(anderer).resolve() == ordner.resolve():
-                raise ValueError(f"Den Tagesfoto-Ordner benutzt schon die Kamera „{e.get('name')}“ – "
-                                 "bitte einen eigenen Ordner wählen")
+                raise ValueError(T("fehler.ordner_belegt", kamera=e.get("name")))
         ordner.mkdir(parents=True, exist_ok=True)
         neu["archiv_ordner"] = str(ordner)
         neu["datumsformat"] = wert("datumsformat") if wert("datumsformat") in DATUMSFORMATE else "iso"
     if "aufbewahrung" in abschnitte:
-        neu["arbeitsfotos_tage"] = zahl("arbeitsfotos_tage", int, 0, 90, "Arbeitsfotos löschen nach")
-        neu["tagesfotos_tage"] = zahl("tagesfotos_tage", int, 0, 90, "Tagesfotos löschen nach")
+        neu["arbeitsfotos_tage"] = zahl("arbeitsfotos_tage", int, 0, 90, T("feld.arbeitsfotos"))
+        neu["tagesfotos_tage"] = zahl("tagesfotos_tage", int, 0, 90, T("feld.tagesfotos"))
     if "warnungen" in abschnitte:
-        neu["kamera_warnung_minuten"] = zahl("kamera_warnung_minuten", int, 10, 1440, "Warnung Kamera")
+        neu["kamera_warnung_minuten"] = zahl("kamera_warnung_minuten", int, 10, 1440, T("feld.kamera_warnung"))
         neu["licht_ueberwachen"] = "licht_ueberwachen" in form
-        neu["gelb_warnung_prozent"] = zahl("gelb_warnung_prozent", float, 0, 100, "Warnung Gelbanteil")
-        neu["sprung_warnung_prozent"] = zahl("sprung_warnung_prozent", float, 0, 500, "Warnung Sprung")
+        neu["gelb_warnung_prozent"] = zahl("gelb_warnung_prozent", float, 0, 100, T("feld.gelb_warnung"))
+        neu["sprung_warnung_prozent"] = zahl("sprung_warnung_prozent", float, 0, 500, T("feld.sprung_warnung"))
         neu["benachrichtigen"] = "benachrichtigen" in form
     if "erkennung" in abschnitte:
-        neu["gruen_schwelle"] = zahl("gruen_schwelle", float, 0, 1, "Grün-Schwelle")
-        neu["min_helligkeit"] = zahl("min_helligkeit", float, 0, 255, "Mindesthelligkeit")
+        neu["gruen_schwelle"] = zahl("gruen_schwelle", float, 0, 1, T("feld.gruen_schwelle"))
+        neu["min_helligkeit"] = zahl("min_helligkeit", float, 0, 255, T("feld.min_helligkeit"))
         try:
             roi = [float(v) for v in wert("roi").split(",")]
         except ValueError:
             roi = []
         if len(roi) != 4 or not (0 <= roi[0] < roi[2] <= 1 and 0 <= roi[1] < roi[3] <= 1):
-            raise ValueError("Messbereich: vier Zahlen 0–1, x1<x2, y1<y2")
+            raise ValueError(T("fehler.roi"))
         neu["roi"] = roi
         neu["nur_groesste_pflanze"] = "nur_groesste_pflanze" in form
         neu["gelb_ausblenden"] = "gelb_ausblenden" in form
@@ -2391,7 +2478,7 @@ def form_werte(c, form):
         n = int(form.get("anzahl", [len(c["pflanzen"])])[0])
     except ValueError:
         n = len(c["pflanzen"])
-    c["pflanzen"] = [{"name": form.get(f"pflanze{i}", [f"Pflanze {i}"])[0]} for i in range(1, n + 1)]
+    c["pflanzen"] = [{"name": form.get(f"pflanze{i}", [T("pflanze.standardname", nr=i)])[0]} for i in range(1, n + 1)]
     if "min_helligkeit" in form:
         c["nur_groesste_pflanze"] = "nur_groesste_pflanze" in form
         c["gelb_ausblenden"] = "gelb_ausblenden" in form
@@ -2418,39 +2505,37 @@ def seite_einrichten(meldung="", form=None):
     kam = _aktuell.get()
     if kam is None:
         c = copy.deepcopy(STANDARD)
-        c["name"] = f"Kamera {len(KAMERAS) + 1}"
+        c["name"] = T("kamera.standardname", nr=len(KAMERAS) + 1)
+        c["pflanzen"] = [{"name": T("pflanze.standardname", nr=1)}]
         c["archiv_ordner"] = ""
         if KAMERAS:
             c["kamera_url"] = ""
         abschnitte = ABSCHNITTE
         erst = not KAMERAS
-        titel = "Willkommen bei Planty healthcare" if erst else "Neue Kamera einrichten"
-        intro = ("<p>Einmal alles einstellen, dann misst Planty von allein. Alles lässt sich später unter "
-                 "„Einstellungen“ ändern. Nach diesem Formular kommt noch ein letzter Schritt: Kamera ausrichten "
-                 "und die Pflanzen im Bild anklicken.</p>")
+        titel = T("einrichten.willkommen") if erst else T("einrichten.neue_kamera")
+        intro = f"<p>{T('einrichten.intro')}</p>"
         if erst:
-            intro = ("<p>Schön, dass du da bist! Planty fotografiert deine Pflanzen mit einer ESP32-Kamera von oben "
-                     "und berechnet daraus, wie schnell sie wachsen.</p>") + intro
+            intro = f"<p>{T('einrichten.intro_erst')}</p>" + intro
     else:
         c = lade_config()
         if c["grow_laeuft"]:
-            return seite("Neuer Grow", '<div class="karte"><p>Es läuft schon ein Grow. Für einen neuen zuerst in den '
-                         '<a href="/einstellungen">Einstellungen</a> „Grow abschließen“.</p></div>')
+            return seite(T("seite.neuer_grow"), f'<div class="karte"><p>{T("einrichten.laeuft_schon")}</p></div>')
         if not form:
             c["grow_name"] = ""
         abschnitte = ("pflanzen", "licht")
-        titel = "Neuen Grow einrichten"
-        tage = lambda v: f"nach {v} Tagen gelöscht" if int(v or 0) else "nie gelöscht"
-        intro = (f"""<p>Die Kamera ist schon eingerichtet – für den neuen Grow fehlen nur Pflanzen und Lichtplan.</p>
-<p class="klein">Bleibt wie bisher: Foto alle {c["intervall_minuten"]} Min., Tagesfoto um {c["archiv_uhrzeit"]} in
-{html.escape(c["archiv_ordner"])}, Arbeitsfotos werden {tage(c["arbeitsfotos_tage"])}, Tagesfotos {tage(c["tagesfotos_tage"])},
-Warnungen wie eingestellt. Ändern unter <a href="/einstellungen">Einstellungen</a>.</p>""")
+        titel = T("einrichten.neuer_grow")
+        tage = lambda v: T("einrichten.loeschen_nach", n=v) if int(v or 0) else T("einrichten.nie_loeschen")
+        intro = (f"<p>{T('einrichten.grow_intro')}</p><p class=\"klein\">"
+                 + T("einrichten.bleibt", n=c["intervall_minuten"], uhr=c["archiv_uhrzeit"],
+                     ordner=html.escape(c["archiv_ordner"]), arbeit=tage(c["arbeitsfotos_tage"]),
+                     tages=tage(c["tagesfotos_tage"]))
+                 + "</p>")
     if form:
         c = form_werte(c, form)
     return seite(titel, f"""<div class="karte"><h2 style="margin-top:0">{titel}</h2>{intro}
 {f'<p class="minus"><b>{html.escape(meldung)}</b></p>' if meldung else ""}
 <form method="post" action="/einrichten">{formular(c, abschnitte, anzahl_waehlbar=True, schritte=True)}
-<p><button>Weiter: Kamera ausrichten und Pflanzen markieren</button></p></form></div>""", hinweise=False)
+<p><button>{T("einrichten.weiter")}</button></p></form></div>""", hinweise=False)
 
 
 def seite_ausrichten(meldung=""):
@@ -2464,58 +2549,58 @@ def seite_ausrichten(meldung=""):
     elif c["grow_laeuft"]:
         modus, alt = "korrigieren", punkte_fuer() or []
     else:
-        return seite("Pflanzen markieren", '<div class="karte"><p>Es läuft kein Grow. '
-                     '<a href="/einrichten">Neuen Grow einrichten</a></p></div>', hinweise=False)
+        return seite(T("seite.markieren"), f'<div class="karte"><p>{T("ausrichten.kein_grow")} '
+                     f'<a href="/einrichten">{T("hinweis.kein_grow.knopf")}</a></p></div>', hinweise=False)
     kurl = html.escape(c["kamera_url"])
-    titel = {"start": "Letzter Schritt: Kamera ausrichten und Pflanzen markieren",
-             "umhaengen": "Kamera umgehängt: Pflanzen neu markieren",
-             "korrigieren": "Pflanzen neu markieren"}[modus]
-    knopf = {"start": "Fertig – Messung starten", "umhaengen": "Fertig – Kamera umgehängt",
-             "korrigieren": "Markierungen speichern"}[modus]
-    erklaerung = (f"Klicke im Foto nacheinander auf die <b>Mitte jeder Pflanze</b> (dort, wo der Stängel ist). "
-                  f"Daran erkennt Planty, welche grüne Fläche zu welcher Pflanze gehört." if n > 1 else
-                  "Bei einer Pflanze ist die Markierung freiwillig: Ohne Markierung misst Planty die größte grüne "
-                  "Fläche. Mit Markierung die Fläche unter dem Punkt – praktisch, wenn Nachbarpflanzen ins Bild ragen.")
+    titel = {"start": T("ausrichten.titel_start"), "umhaengen": T("ausrichten.titel_umhaengen"),
+             "korrigieren": T("ausrichten.titel_korrigieren")}[modus]
+    knopf = {"start": T("ausrichten.knopf_start"), "umhaengen": T("ausrichten.knopf_umhaengen"),
+             "korrigieren": T("ausrichten.knopf_korrigieren")}[modus]
+    erklaerung = T("ausrichten.erklaerung_mehrere") if n > 1 else T("ausrichten.erklaerung_eine")
     zusatz = ""
     if modus == "umhaengen":
         roi_gesetzt = c["roi"] != [0.0, 0.0, 1.0, 1.0]
-        zusatz = (f'<label>Notiz (optional), z. B. „20 cm höher gehängt“</label><input type="text" name="notiz" maxlength="200">'
+        zusatz = (f'<label>{T("ausrichten.notiz")}</label><input type="text" name="notiz" maxlength="200">'
                   f'<label><input type="checkbox" name="roi_zuruecksetzen" {"checked" if roi_gesetzt else ""}>'
-                  f' Messbereich auf ganzes Bild zurücksetzen{" (aktuell gesetzt)" if roi_gesetzt else ""}</label>')
+                  f' {T("ausrichten.roi_zurueck")}{" " + T("ausrichten.roi_gesetzt") if roi_gesetzt else ""}</label>')
     # „</“ maskieren: Ein Pflanzenname wie „</script>“ darf das Skript nicht beenden
-    namen = json.dumps([p["name"] for p in c["pflanzen"]]).replace("</", "<\\/")
-    return seite("Pflanzen markieren", f"""<div class="karte"><h2 style="margin-top:0">{titel}</h2>
+    js = lambda v: json.dumps(v).replace("</", "<\\/")
+    namen = js([p["name"] for p in c["pflanzen"]])
+    texte = js({"klick": T("ausrichten.js_klick"), "alle": T("ausrichten.js_alle"),
+                "eine": T("ausrichten.js_eine"), "fehlt": T("ausrichten.js_fehlt"),
+                "holen": T("ausrichten.foto_holen"), "weg": T("ausrichten.kamera_weg")})
+    return seite(T("seite.markieren"), f"""<div class="karte"><h2 style="margin-top:0">{titel}</h2>
 {f'<p class="minus"><b>{html.escape(meldung)}</b></p>' if meldung else ""}
-<p>Häng die Kamera <b>gerade von oben</b> über die Pflanzen, sodass alle mit etwas Rand im Bild sind
-(Livebild zum Ausrichten: <a href="{kurl}" target="_blank">{kurl}</a>, dort „Start Stream“). Dann hier
-„Neues Foto“ drücken. {erklaerung}</p>
-<p><button type="button" onclick="neuesFoto()">📷 Neues Foto</button>
-<button type="button" class="gefahr" onclick="pts=[];zeichnen()">Markierungen löschen</button>
+<p>{T("ausrichten.anleitung", link=f'<a href="{kurl}" target="_blank">{kurl}</a>')} {erklaerung}</p>
+<p><button type="button" onclick="neuesFoto()">{T("ausrichten.neues_foto")}</button>
+<button type="button" class="gefahr" onclick="pts=[];zeichnen()">{T("ausrichten.loeschen")}</button>
 <b id="ansage" style="margin-left:10px"></b></p>
 <div style="position:relative;max-width:800px">
 <img id="bild" src="/vorschau.jpg" style="width:100%;border-radius:8px;cursor:crosshair;display:block;min-height:120px;background:var(--bg)"
- alt="Foto wird geholt …" onerror="this.alt='Kamera antwortet nicht – Strom und WLAN prüfen, dann „Neues Foto“.'">
+ alt="" onerror="this.alt=texte.weg">
 <div id="marken" style="position:absolute;inset:0;pointer-events:none"></div></div>
 <form method="post" action="/ausrichten" onsubmit="return pruefen()">
 <input type="hidden" name="punkte" id="punkte">{zusatz}
-<p><button>{knopf}</button> <a href="/">Abbrechen</a></p></form></div>
+<p><button>{knopf}</button> <a href="/">{T("knopf.abbrechen")}</a></p></form></div>
 <script>
-const n={n}, namen={namen}, farben={json.dumps(FARBEN_CSS)};
+const n={n}, namen={namen}, farben={json.dumps(FARBEN_CSS)}, texte={texte};
 let pts={json.dumps([p for p in alt if p])};
 const bild=document.getElementById('bild');
-function neuesFoto(){{bild.alt='Foto wird geholt …';bild.src=bild.src.split('?')[0]+'?t='+Date.now()}}
+bild.alt=texte.holen;
+function neuesFoto(){{bild.alt=texte.holen;bild.src=bild.src.split('?')[0]+'?t='+Date.now()}}
 function zeichnen(){{
  document.getElementById('marken').innerHTML=pts.map((p,i)=>`<div style="position:absolute;left:${{p[0]*100}}%;top:${{p[1]*100}}%;
  transform:translate(-50%,-50%);width:28px;height:28px;border-radius:50%;background:${{farben[i]}};border:2px solid #fff;
  color:#fff;font-weight:700;text-align:center;line-height:28px;box-shadow:0 0 4px #000">${{i+1}}</div>`).join('');
  document.getElementById('punkte').value=pts.map(p=>p[0].toFixed(4)+','+p[1].toFixed(4)).join(';');
- document.getElementById('ansage').textContent=pts.length<n?`Klicke auf: ${{namen[pts.length]}} (${{pts.length+1}} von ${{n}})`:
-  (n>1?'Alle Pflanzen markiert ✓ (Klick verschiebt die nächstgelegene Markierung)':'Pflanze markiert ✓');
+ document.getElementById('ansage').textContent=pts.length<n?
+  texte.klick.replace('{{name}}',namen[pts.length]).replace('{{nr}}',pts.length+1).replace('{{n}}',n):
+  (n>1?texte.alle:texte.eine);
 }}
 bild.addEventListener('click',e=>{{const r=bild.getBoundingClientRect(),p=[(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height];
  if(pts.length<n)pts.push(p);else{{let j=0,d=9;pts.forEach((q,i)=>{{const dd=(q[0]-p[0])**2+(q[1]-p[1])**2;if(dd<d){{d=dd;j=i}}}});pts[j]=p}}
  zeichnen()}});
-function pruefen(){{if(n>1&&pts.length<n){{alert(`Bitte alle ${{n}} Pflanzen markieren.`);return false}}return true}}
+function pruefen(){{if(n>1&&pts.length<n){{alert(texte.fehlt.replace('{{n}}',n));return false}}return true}}
 zeichnen();
 </script>""", hinweise=False)
 
@@ -2527,12 +2612,12 @@ def punkte_lesen(text, n):
         try:
             x, y = (float(v) for v in teil.split(","))
         except ValueError:
-            raise ValueError("Markierungen unlesbar – bitte neu markieren") from None
+            raise ValueError(T("fehler.markierung_unlesbar")) from None
         if not (0 <= x <= 1 and 0 <= y <= 1):
-            raise ValueError("Markierung außerhalb des Bildes")
+            raise ValueError(T("fehler.markierung_aussen"))
         pts.append([round(x, 4), round(y, 4)])
     if len(pts) > n or (n > 1 and len(pts) != n):
-        raise ValueError(f"Bitte alle {n} Pflanzen markieren (jede genau einmal)")
+        raise ValueError(T("fehler.markierung_anzahl", n=n))
     return pts or None
 
 
@@ -2547,7 +2632,7 @@ def ausrichten_speichern(form):
     elif c["grow_laeuft"]:
         punkte_korrigieren(punkte)
     else:
-        raise ValueError("Es läuft kein Grow – bitte zuerst einrichten")
+        raise ValueError(T("fehler.kein_grow"))
 
 
 def kamera_anlegen(form):
@@ -2579,15 +2664,11 @@ def grow_einrichten(form):
     """Neuer Grow an einer eingerichteten Kamera: Pflanzen und Lichtplan, dann markieren."""
     c = lade_config()
     if c["grow_laeuft"]:
-        raise ValueError("Es läuft schon ein Grow")
+        raise ValueError(T("fehler.grow_laeuft"))
     c.update(formular_lesen(form, c, ("pflanzen", "licht"), anzahl_waehlbar=True))
     c["einrichtung"] = "ausrichten"
     speichere_config(c)
     melde(startprotokoll(c))
-
-
-FORTSETZEN_HILFE = """<p class="klein"><b>Aus Versehen abgeschlossen?</b> „Fortsetzen“ holt den Grow mit allen
-Messwerten und Fotos zurück und lässt ihn weiterlaufen. Was seit dem Abschluss gemessen wurde, wird angehängt.</p>"""
 
 
 def telegram_karte(meldung="", fehler=False):
@@ -2595,40 +2676,35 @@ def telegram_karte(meldung="", fehler=False):
     tg = lade_telegram()
     e = html.escape
     bot = tg["bot_name"]
-    bot_link = (f'<a href="https://t.me/{e(bot)}" target="_blank"><b>@{e(bot)}</b></a>' if bot else "deinen Bot")
+    bot_link = (f'<a href="https://t.me/{e(bot)}" target="_blank"><b>@{e(bot)}</b></a>' if bot
+                else T("telegram.dein_bot"))
     if tg["token"] and tg["chat_id"]:
-        stand = (f'✅ Eingerichtet – {bot_link} schickt Warnungen an {e(tg["chat_name"] or "Chat " + tg["chat_id"])}.'
-                 + ("" if tg["an"] else " Der Versand ist gerade <b>ausgeschaltet</b>."))
+        stand = T("telegram.stand_fertig", bot=bot_link, chat=e(tg["chat_name"] or tg["chat_id"]))
+        if not tg["an"]:
+            stand += " " + T("telegram.stand_aus")
     elif tg["token"]:
-        stand = (f"Fast fertig: Öffne {bot_link} in Telegram und tippe auf <b>Start</b> (oder schreib ihm „hallo“). "
-                 "Dann hier auf <b>Testnachricht senden</b> – Planty findet deinen Chat dabei selbst.")
+        stand = T("telegram.stand_fast", bot=bot_link)
     else:
-        stand = "Noch nicht eingerichtet."
+        stand = T("telegram.stand_nichts")
     if meldung:
         farbe = "var(--gefahr)" if fehler else "var(--plus)"
         meldung = (f'<p style="border-left:4px solid {farbe};padding:6px 10px;background:var(--bg)">'
                    f'<b>{e(meldung)}</b></p>')
-    platzhalter = "gespeichert – leer lassen, um ihn zu behalten" if tg["token"] else "z. B. 123456789:AAH…"
-    return f"""<div class="karte" id="telegram"><h3 style="margin-top:0">📱 Warnungen aufs Handy (Telegram)</h3>
+    platzhalter = T("telegram.token_gespeichert") if tg["token"] else T("telegram.token_bsp")
+    return f"""<div class="karte" id="telegram"><h3 style="margin-top:0">{T("telegram.titel")}</h3>
 {meldung}<p>{stand}</p>
-<p class="klein">Planty schickt jede Warnung (Gelb, Sprung, Licht, Kamera nicht erreichbar …) mit dem aktuellen Foto
-an deinen eigenen Telegram-Bot. Das läuft nur <b>nach außen</b>: Planty bleibt von außen unerreichbar, es muss kein
-Port im Router geöffnet werden. Gilt für alle Kameras.</p>
-<ol class="klein"><li>In Telegram <b>@BotFather</b> öffnen, <code>/newbot</code> schicken, einen Namen und einen
-Benutzernamen (endet auf „bot“) wählen. BotFather antwortet mit einem <b>Token</b> – hier eintragen, Speichern.</li>
-<li>Deinen Bot in Telegram öffnen (Link erscheint nach dem Speichern hier oben) und auf <b>Start</b> tippen.</li>
-<li><b>Testnachricht senden</b> – Planty sucht dabei deinen Chat und schickt das letzte Foto dieser Kamera.</li></ol>
+<p class="klein">{T("telegram.erklaerung")}</p>
+<ol class="klein">{T("telegram.schritte")}</ol>
 <form method="post" action="/telegram#telegram">
-<label>Bot-Token (von BotFather)</label><input type="password" name="token" autocomplete="off" placeholder="{platzhalter}"
+<label>{T("telegram.token")}</label><input type="password" name="token" autocomplete="off" placeholder="{e(platzhalter)}"
  style="width:100%;padding:6px;box-sizing:border-box;background:var(--feld);color:var(--text);border:1px solid var(--linie);border-radius:4px">
-<label>Chat-ID – wird automatisch eingetragen, nicht von Hand nötig</label>
-<input type="text" name="chat_id" value="{e(tg["chat_id"])}" placeholder="leer lassen – Planty findet sie selbst">
-<div class="klein">Eine Zahl, kein Name und kein @Name. Nur zum Ändern, z. B. für eine Gruppe (beginnt mit Minus).</div>
-<label><input type="checkbox" name="an" {"checked" if tg["an"] or not tg["token"] else ""}> Warnungen über Telegram schicken</label>
-<p style="display:flex;gap:8px;flex-wrap:wrap"><button name="aktion" value="speichern">Speichern</button>
-<button name="aktion" value="test">Testnachricht senden</button></p></form>
-<p class="klein">Token und Chat-ID stehen nur in <code>config.json</code> auf diesem Rechner (nicht im Repository).
-Wer den Token kennt, kann über deinen Bot Nachrichten schicken – also nicht weitergeben.</p></div>"""
+<label>{T("telegram.chat_id")}</label>
+<input type="text" name="chat_id" value="{e(tg["chat_id"])}" placeholder="{e(T("telegram.chat_id_leer"))}">
+<div class="klein">{T("telegram.chat_id_hilfe")}</div>
+<label><input type="checkbox" name="an" {"checked" if tg["an"] or not tg["token"] else ""}> {T("telegram.an")}</label>
+<p style="display:flex;gap:8px;flex-wrap:wrap"><button name="aktion" value="speichern">{T("knopf.speichern")}</button>
+<button name="aktion" value="test">{T("telegram.test")}</button></p></form>
+<p class="klein">{T("telegram.geheim")}</p></div>"""
 
 
 def telegram_formular(form):
@@ -2639,16 +2715,14 @@ def telegram_formular(form):
     neuer_token = wert("token")
     if neuer_token:
         if not TELEGRAM_TOKEN_MUSTER.match(neuer_token):
-            raise ValueError("Das sieht nicht wie ein Bot-Token aus (Form 123456789:AAH…) – bitte komplett aus "
-                             "der Nachricht von BotFather kopieren")
+            raise ValueError(T("telegram.fehler_token_form"))
         if neuer_token != tg["token"]:
             tg.update(token=neuer_token, chat_id="", chat_name="", bot_name="")
     if not tg["token"]:
-        raise ValueError("Bitte zuerst den Bot-Token von BotFather eintragen")
+        raise ValueError(T("telegram.fehler_kein_token"))
     chat_id = wert("chat_id")
     if chat_id and not re.fullmatch(r"-?\d{1,20}", chat_id):
-        raise ValueError(f"„{chat_id}“ ist keine Chat-ID – die ist eine Zahl. Feld einfach leer lassen, "
-                         "Planty findet sie selbst.")
+        raise ValueError(T("telegram.fehler_chat_id", wert=chat_id))
     if chat_id != tg["chat_id"]:
         tg.update(chat_id=chat_id, chat_name="")
     tg["an"] = "an" in form
@@ -2662,24 +2736,21 @@ def telegram_formular(form):
             tg["chat_id"], tg["chat_name"] = telegram_chat_suchen(tg["token"])
         except ValueError:
             if wert("aktion") == "test":
-                raise ValueError(f"Token stimmt, aber {bot} hat noch keine Nachricht von dir bekommen. Öffne {bot} "
-                                 "in Telegram (Link oben), tippe auf „Start“ und drück dann nochmal "
-                                 "„Testnachricht senden“.") from None
+                raise ValueError(T("telegram.fehler_kein_start", bot=bot)) from None
             melde(f"Telegram: Token gespeichert ({bot}), Chat noch nicht gefunden")
-            return f"Token gespeichert – dein Bot ist {bot}. Jetzt in Telegram öffnen, „Start“ tippen, dann „Testnachricht senden“."
+            return T("telegram.ok_token", bot=bot)
         speichere_telegram(tg)
         melde(f"Telegram: Chat gefunden ({tg['chat_name'] or tg['chat_id']})")
     if wert("aktion") != "test":
         melde("Telegram: Einstellungen gespeichert" + ("" if tg["an"] else " (Versand ausgeschaltet)"))
-        return "Gespeichert." + ("" if tg["an"] else " Der Versand ist ausgeschaltet.")
+        return T("telegram.ok_gespeichert") + ("" if tg["an"] else " " + T("telegram.ok_aus"))
     cfg = lade_config()
     letzte = next((m for m in reversed(lese_messungen()) if m.get("datei")), None)
     foto = P().fotos / letzte["datei"] if letzte else None
-    telegram_senden(tg, telegram_text(cfg["name"], "Testnachricht",
-                                      "Wenn du das liest, kommen Planty-Warnungen bei dir an. 🎉 "
-                                      "So sieht es gerade bei dieser Kamera aus.", nachsehen=False), foto)
+    telegram_senden(tg, telegram_text(cfg["name"], T("telegram.test_titel"), T("telegram.test_text"),
+                                      nachsehen=False), foto)
     melde("Telegram: Testnachricht verschickt")
-    return f"Testnachricht an {tg['chat_name'] or tg['chat_id']} verschickt – schau aufs Handy."
+    return T("telegram.ok_test", chat=tg["chat_name"] or tg["chat_id"])
 
 
 def seite_einstellungen(meldung="", form=None, telegram=("", False)):
@@ -2688,43 +2759,44 @@ def seite_einstellungen(meldung="", form=None, telegram=("", False)):
         c = form_werte(c, form)
     e = html.escape
     anzahl_jetzt = len(lese_messungen())
+    frage = T("grows.fortsetzen_frage") + (" " + T("grows.fortsetzen_anhaengen", n=anzahl_jetzt) if anzahl_jetzt else "")
     grows = "".join(
         f'<tr><td>{e(g["name"])}</td><td>{g["tage"]}</td><td>{g["messungen"]}</td>'
         f'<td><a href="/grow.csv?name={urllib.parse.quote(g["name"])}" download="{e(g["name"])}.csv">CSV</a></td>'
         f'<td><form method="post" action="/fortsetzen" style="margin:0" '
-        f'onsubmit="return confirm(\'Diesen Grow wieder aufnehmen und weiterlaufen lassen?'
-        f'{f" Die {anzahl_jetzt} Messungen der aktuellen Messreihe werden angehängt." if anzahl_jetzt else ""}\')">'
-        f'<input type="hidden" name="name" value="{e(g["name"])}"><button>Fortsetzen</button></form></td></tr>'
+        f'onsubmit="return confirm({e(json.dumps(frage))})">'
+        f'<input type="hidden" name="name" value="{e(g["name"])}"><button>{T("grows.fortsetzen")}</button></form></td></tr>'
         for g in fruehere_grows())
     abschluss = ""
     if c["grow_laeuft"] or c["einrichtung"]:
-        abschluss = f"""<p>Beendet die Messreihe. <b>Es wird nichts gelöscht:</b> alle Messwerte und Fotos werden in
-<code>daten/kameras/{P().id}/grows/&lt;Name&gt;</code> gesichert, die Tagesfotos kommen in einen Unterordner
-<code>&lt;Name&gt;</code> im Tagesfoto-Ordner. Danach richtest du den nächsten Grow ein (Pflanzen, Lichtplan).</p>
-<form method="post" action="/abschliessen" onsubmit="return confirm('Grow abschließen und sichern? Bis zum nächsten Grow macht die Kamera keine Fotos.')">
-<label>Name für den Grow – der Zeitraum wird automatisch angehängt,
-z. B. „Sämlinge – 2026-12-03 bis 2027-02-15“</label>
-<input type="text" name="name" value="{e(c["grow_name"])}" placeholder="z. B. Sämlinge Dezember">
-<p><button class="gefahr">Grow abschließen</button></p></form>"""
+        abschluss = f"""<p>{T("abschluss.text", pfad=f"daten/kameras/{P().id}/grows/&lt;Name&gt;")}</p>
+<form method="post" action="/abschliessen" onsubmit="return confirm({e(json.dumps(T("abschluss.frage")))})">
+<label>{T("abschluss.name")}</label>
+<input type="text" name="name" value="{e(c["grow_name"])}" placeholder="{e(T("form.grow_name_bsp"))}">
+<p><button class="gefahr">{T("abschluss.knopf")}</button></p></form>"""
     markieren = ""
     if c["grow_laeuft"]:
-        markieren = ('<p><a href="/ausrichten"><button type="button">Pflanzen neu markieren</button></a> '
-                     '<span class="klein">falls eine Markierung daneben liegt („nicht gefunden“)</span></p>')
-    return seite("Einstellungen", f"""<div class="karte">{f'<p><b>{e(meldung)}</b></p>' if meldung else ""}
+        markieren = (f'<p><a href="/ausrichten"><button type="button">{T("einstellungen.markieren")}</button></a> '
+                     f'<span class="klein">{T("einstellungen.markieren_hilfe")}</span></p>')
+    kein_grow = f"<p>{T('abschluss.kein_grow')} <a href='/einrichten'>{T('hinweis.kein_grow.knopf')}</a></p>"
+    tabelle = ""
+    if grows:
+        tabelle = (f"<h4>{T('grows.titel')}</h4><table><tr><th>{T('grows.name')}</th><th>{T('grows.tage')}</th>"
+                   f"<th>{T('grows.messungen')}</th><th></th><th></th></tr>{grows}</table>"
+                   f"<p class=\"klein\">{T('grows.hilfe')}</p>")
+    return seite(T("seite.einstellungen"), f"""<div class="karte">{f'<p><b>{e(meldung)}</b></p>' if meldung else ""}
 <form method="post" action="/einstellungen">
 {formular(c, EINSTELLUNGEN)}
-<p><input type="submit" value="Speichern"></p></form>
+<p><input type="submit" value="{T("knopf.speichern")}"></p></form>
 {markieren}
-<form method="post" action="/neuberechnen"><button>Alle Fotos mit diesen Einstellungen neu messen</button></form>
-<p class="klein">Nach Änderungen an Messbereich, Schwelle oder Markierungen neu messen, sonst passen alte und neue
-Werte nicht zusammen. Das Ergebnis siehst du im Overlay auf der Übersicht.</p></div>
+<form method="post" action="/neuberechnen"><button>{T("einstellungen.neu_messen")}</button></form>
+<p class="klein">{T("einstellungen.neu_messen_hilfe")}</p></div>
 {telegram_karte(*telegram)}
-<div class="karte"><h3 style="margin-top:0">Grow abschließen</h3>
-{abschluss or "<p>Es läuft gerade kein Grow. <a href='/einrichten'>Neuen Grow einrichten</a></p>"}
-{"<h4>Frühere Grows</h4><table><tr><th>Name</th><th>Tage</th><th>Messungen</th><th></th><th></th></tr>" + grows + "</table>" if grows else ""}
-{FORTSETZEN_HILFE if grows else ""}
+<div class="karte"><h3 style="margin-top:0">{T("abschluss.titel")}</h3>
+{abschluss or kein_grow}
+{tabelle}
 </div>
-""")
+""", aktiv="einstellungen")
 
 
 def kamera_kurz(kam):
@@ -2738,16 +2810,17 @@ def kamera_kurz(kam):
         hinweis = ""
         pause = pause_info()
         if not cfg["grow_laeuft"]:
-            hinweis = "🆕 Pflanzen markieren – dann startet die Messung" if cfg["einrichtung"] else "Kein Grow läuft"
+            hinweis = T("alle.markieren") if cfg["einrichtung"] else T("alle.kein_grow")
         elif pause:
-            hinweis = "📷 Kamera wird gerade umgehängt"
+            hinweis = T("alle.umhaengen")
         elif kamera_ausfall():
-            hinweis = "⚠ Kamera nicht erreichbar"
+            hinweis = T("alle.ausfall")
         elif offene_warnungen():
-            hinweis = "⚠ " + offene_warnungen()[-1]["titel"]
+            hinweis = "⚠ " + warnung_texte(offene_warnungen()[-1])[0]
         return {"chips": pflanzen_chips(cfg, messungen, tage, mini=True), "tag": grow_tag(cfg, messungen)[0],
                 "kam": kam, "cfg": cfg, "letzte": messungen[-1] if messungen else None,
-                "heute": tage[-1] if tage else None, "hinweis": hinweis, "tage": len(tage)}
+                "heute": tage[-1] if tage else None, "hinweis": hinweis, "tage": len(tage),
+                "licht": licht_text(cfg)}
     finally:
         _aktuell.reset(token)
 
@@ -2764,24 +2837,26 @@ def seite_alle(meldung=""):
         w = k["heute"]["wachstum"] if k["heute"] else None
         flaeche = f'{k["heute"]["flaeche"]:.2f} %' if k["heute"] else "–"
         n = len(c["pflanzen"])
-        grow = html.escape(c["grow_name"]) or ("Grow läuft" if c["grow_laeuft"] else "kein Grow")
-        tag = f' · Tag {k["tag"]}' if k["tag"] and c["grow_laeuft"] else ""
+        zus = " " + T("alle.zusammen") if n > 1 else ""
+        grow = html.escape(c["grow_name"]) or (T("alle.grow_laeuft") if c["grow_laeuft"] else T("alle.kein_grow_kurz"))
+        tag = " · " + T("alle.tag", n=k["tag"]) if k["tag"] and c["grow_laeuft"] else ""
+        gemessen = T("alle.tage_gemessen_1") if k["tage"] == 1 else T("alle.tage_gemessen", n=k["tage"])
         karten.append(f"""<a href="{kam.basis}/" style="text-decoration:none;color:inherit">
 <div class="karte kamkarte"><div class="oben">📷 {html.escape(c["name"])}</div>
 <h3 style="margin:2px 0 10px">🌿 {grow}<span class="klein" style="font-weight:400">{tag}</span></h3>{bild}
 <div style="margin-top:10px">{k["chips"]}</div>
 {f'<p style="color:var(--minus)"><b>{html.escape(k["hinweis"])}</b></p>' if k["hinweis"] else ""}
-<div style="margin-top:10px;display:grid;grid-template-columns:1fr 1fr;gap:14px"><div><div class="klein">{wachstum_titel(k["heute"])}{" (zusammen)" if n > 1 else ""}</div><div class="zahl" style="font-size:26px">{pct(w)}</div></div>
-<div><div class="klein">Blattfläche{" (zusammen)" if n > 1 else ""}</div><div class="zahl" style="font-size:26px">{flaeche}</div></div></div>
-<p class="klein">{html.escape(c["kamera_url"])} · Licht {html.escape(licht_text(c))} · {k["tage"]} {"Tag" if k["tage"] == 1 else "Tage"} gemessen</p></div></a>""")
-    return seite("Alle Kameras", f"""
+<div style="margin-top:10px;display:grid;grid-template-columns:1fr 1fr;gap:14px"><div><div class="klein">{wachstum_titel(k["heute"])}{zus}</div><div class="zahl" style="font-size:26px">{pct(w)}</div></div>
+<div><div class="klein">{T("start.blattflaeche")}{zus}</div><div class="zahl" style="font-size:26px">{flaeche}</div></div></div>
+<p class="klein">{html.escape(c["kamera_url"])} · {T("alle.licht", plan=html.escape(k["licht"]))} · {gemessen}</p></div></a>""")
+    return seite(T("seite.alle"), f"""
 <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:20px">{"".join(karten)}</div>
-<div class="karte"><h3 style="margin-top:0">Kamera hinzufügen</h3>
+<div class="karte"><h3 style="margin-top:0">{T("alle.hinzufuegen")}</h3>
 {f'<p><b>{html.escape(meldung)}</b></p>' if meldung else ""}
-<p>Jede Kamera sieht 1–4 Pflanzen. Fotos, Messwerte, Grows und Tagesfotos werden je Kamera getrennt gespeichert.</p>
-<p><a href="/einrichten"><button type="button">＋ Kamera einrichten</button></a></p></div>
-<div class="karte"><h3 style="margin-top:0">Protokoll (allgemein)</h3><pre>{html.escape(chr(10).join(reversed(global_log)))}</pre></div>
-""", nachladen=True)
+<p>{T("alle.hinzufuegen_text")}</p>
+<p><a href="/einrichten"><button type="button">{T("alle.hinzufuegen_knopf")}</button></a></p></div>
+<div class="karte"><h3 style="margin-top:0">{T("alle.protokoll")}</h3><pre>{html.escape(chr(10).join(reversed(global_log)))}</pre></div>
+""", nachladen=True, aktiv="alle")
 
 
 def kamera_starten(pid):
@@ -2850,12 +2925,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if not self.erlaubt():
-            return self.senden("verboten", "text/plain", 403)
+            return self.senden(T("http.verboten"), "text/plain; charset=utf-8", 403)
         u = urllib.parse.urlparse(self.path)
         try:
             pfad = self.kamera_waehlen()
             if pfad is False:
-                return self.senden("Diese Kamera gibt es nicht.", "text/plain; charset=utf-8", 404)
+                return self.senden(T("http.kamera_unbekannt"), "text/plain; charset=utf-8", 404)
             if pfad is None:
                 if u.path == "/":
                     return self.senden(seite_alle()) if KAMERAS else self.weiter("/einrichten")
@@ -2863,7 +2938,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.senden(seite_einrichten())
                 if u.path.startswith("/p/"):        # Adressen von vor Dezember 2026
                     return self.weiter("/")
-                return self.senden("nicht gefunden", "text/plain", 404)
+                return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
             seiten = {"/": seite_start, "/einstellungen": seite_einstellungen, "/umhaengen": seite_umhaengen,
                       "/einrichten": seite_einrichten, "/ausrichten": seite_ausrichten}
             if pfad in seiten:
@@ -2871,7 +2946,7 @@ class Handler(BaseHTTPRequestHandler):
             if pfad in ("/foto", "/overlay"):
                 datei = self.foto_pfad(u.query)
                 if not datei:
-                    return self.senden("nicht gefunden", "text/plain", 404)
+                    return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
                 if pfad == "/foto":
                     return self.senden(datei.read_bytes(), "image/jpeg")
                 try:
@@ -2884,7 +2959,7 @@ class Handler(BaseHTTPRequestHandler):
                     with P().foto_sperre:
                         daten = foto_machen(lade_config(), 1)[0][1]
                 except Exception as e:
-                    return self.senden(f"Kamera nicht erreichbar: {e}", "text/plain; charset=utf-8", 502)
+                    return self.senden(T("http.kamera_weg", fehler=e), "text/plain; charset=utf-8", 502)
                 puffer = io.BytesIO()
                 Image.open(io.BytesIO(daten)).convert("RGB").resize(ANALYSE_GROESSE, Image.LANCZOS).save(
                     puffer, "JPEG", quality=85)
@@ -2893,23 +2968,23 @@ class Handler(BaseHTTPRequestHandler):
                 name = urllib.parse.parse_qs(u.query).get("name", [""])[0]
                 datei = (P().grows / name / "messungen.csv").resolve()
                 if P().grows.resolve() not in datei.parents or not datei.is_file():
-                    return self.senden("nicht gefunden", "text/plain", 404)
+                    return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
                 return self.senden(csv_export(datei.parent), "text/csv; charset=utf-8")
             if pfad == "/daten.csv":
                 return self.senden(csv_export(P().ordner), "text/csv; charset=utf-8")
-            self.senden("nicht gefunden", "text/plain", 404)
+            self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
         except Exception as e:
-            self.senden(f"Fehler: {html.escape(str(e))}", code=500)
+            self.senden(T("http.fehler", fehler=html.escape(str(e))), code=500)
 
     def do_POST(self):
         if not self.erlaubt():
-            return self.senden("verboten", "text/plain", 403)
+            return self.senden(T("http.verboten"), "text/plain; charset=utf-8", 403)
         try:
             self.post()
         except Exception as e:
             try:
                 melde(f"Fehler bei {self.path}: {e}")
-                self.senden(f"Fehler: {html.escape(str(e))}", "text/plain; charset=utf-8", 500)
+                self.senden(T("http.fehler", fehler=e), "text/plain; charset=utf-8", 500)
             except Exception:
                 pass
 
@@ -2919,15 +2994,22 @@ class Handler(BaseHTTPRequestHandler):
         wert = lambda k: form.get(k, [""])[0].strip()
         pfad = self.kamera_waehlen()
         if pfad is False:
-            return self.senden("Diese Kamera gibt es nicht.", "text/plain; charset=utf-8", 404)
+            return self.senden(T("http.kamera_unbekannt"), "text/plain; charset=utf-8", 404)
         if pfad is None:
+            if self.path == "/sprache":
+                try:
+                    sprache_setzen(wert("sprache"))
+                    melde(f"Sprache: {wert('sprache')}")
+                except ValueError:
+                    return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
+                return self.senden("ok", "text/plain")
             if self.path == "/einrichten":
                 try:
                     kam = kamera_anlegen(form)
                     return self.weiter(kam.basis + "/ausrichten")
                 except ValueError as e:
-                    return self.senden(seite_einrichten(f"Bitte korrigieren: {e}", form))
-            return self.senden("nicht gefunden", "text/plain", 404)
+                    return self.senden(seite_einrichten(T("meldung.korrigieren", fehler=e), form))
+            return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
         cfg = lade_config()
         if pfad == "/jetzt":
             if cfg["grow_laeuft"] and not pause_info():
@@ -2955,7 +3037,7 @@ class Handler(BaseHTTPRequestHandler):
                 grow_einrichten(form)
                 return self.weiter("/ausrichten")
             except ValueError as e:
-                return self.senden(seite_einrichten(f"Bitte korrigieren: {e}", form))
+                return self.senden(seite_einrichten(T("meldung.korrigieren", fehler=e), form))
         if pfad == "/ausrichten":
             try:
                 ausrichten_speichern(form)
@@ -2966,9 +3048,9 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 grow_fortsetzen(wert("name"))
                 P().jetzt_foto.set()
-                return self.senden(seite_einstellungen(f"„{wert('name')}“ läuft wieder weiter."))
+                return self.senden(seite_einstellungen(T("meldung.fortgesetzt", name=wert("name"))))
             except Exception as e:
-                return self.senden(seite_einstellungen(f"Nicht ausgeführt: {e}"))
+                return self.senden(seite_einstellungen(T("meldung.nicht_ausgefuehrt", fehler=e)))
         if pfad == "/abschliessen":
             grow_abschliessen(wert("name"))
             return self.weiter("/einrichten")
@@ -2980,23 +3062,21 @@ class Handler(BaseHTTPRequestHandler):
             return self.senden(seite_einstellungen(telegram=antwort))
         if pfad == "/neuberechnen":
             if P().rechnet.locked():
-                return self.senden(seite_einstellungen("Neu messen läuft schon – Fortschritt im Protokoll."))
+                return self.senden(seite_einstellungen(T("meldung.neu_messen_laeuft")))
             kontext = contextvars.copy_context()
             threading.Thread(target=kontext.run, args=(neu_berechnen,), daemon=True).start()
-            return self.senden(seite_einstellungen(
-                "Neu messen läuft im Hintergrund – bei vielen Fotos kann das dauern. "
-                "Fortschritt und Ende stehen im Protokoll auf der Übersicht."))
+            return self.senden(seite_einstellungen(T("meldung.neu_messen_gestartet")))
         if pfad == "/einstellungen":
             try:
                 cfg.update(formular_lesen(form, cfg, EINSTELLUNGEN, kamera_id=P().id))
             except ValueError as e:
-                return self.senden(seite_einstellungen(f"Nicht gespeichert: {e}", form))
+                return self.senden(seite_einstellungen(T("meldung.nicht_gespeichert", fehler=e), form))
             speichere_config(cfg)
             P().nur_planen = True   # Aufnahmeplan sofort neu berechnen, ohne Foto
             P().jetzt_foto.set()
             melde("Einstellungen gespeichert")
-            return self.senden(seite_einstellungen("Gespeichert."))
-        self.senden("nicht gefunden", "text/plain", 404)
+            return self.senden(seite_einstellungen(T("meldung.gespeichert")))
+        self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
 
 
 def alte_daten_umziehen():
@@ -3103,7 +3183,11 @@ def main():
         except (AttributeError, ValueError):
             pass
     DATEN.mkdir(exist_ok=True)
+    if "--sprachen-pruefen" in sys.argv:
+        sys.exit(0 if sprachen_pruefen() else 1)
+    sprachen_laden()
     cfg = web_config()
+    SPRACHE["code"] = cfg["sprache"] if cfg["sprache"] in _pakete else ("de" if "de" in _pakete else "en")
     if "--oeffnen" in sys.argv:
         oeffnen(cfg)
         return

@@ -129,6 +129,11 @@ STANDARD = {
     "phase": "",                    # Cannabis: "wachstum", "fruehe_bluete", "bluete", "endbluete" ("" = keine Angabe)
     "klima_vergleich": True,        # Klimawerte mit den Richtwerten der Phase vergleichen
     "blatt_abweichung": 2.0,        # VPD: Blatt so viel °C kühler als die Luft
+    "anzeige_an": False,            # Hygrometer-Anzeige im Bild bei jedem Foto ablesen
+    "anzeige_temp": [],             # Rechteck x1,y1,x2,y2 (Anteil des Bildes) um die Temperatur-Ziffern
+    "anzeige_rlf": [],              # … um die Luftfeuchte-Ziffern
+    "anzeige_drehung": 0,           # Drehung der Anzeige im Bild (0/90/180/270°, beim Speichern erkannt)
+    "anzeige_fuer": 0,              # Werte gelten für: 0 = ganzer Grow, sonst Pflanze Nr.
 }
 FREI_INTERVALLE = (0, 1, 2, 5, 10, 15, 30, 60, 120, 180, 240, 360, 480, 720, 1440)
 FREI_DATEI = re.compile(r"\d{2}-\d{2}-\d{2}(?: \(\d+\))?\.jpg")     # von der Freecam gemachte Fotos
@@ -245,6 +250,7 @@ class Kamera:
         self.tagebuch_sperre = threading.Lock()
         self.klima = self.ordner / "klima.json"         # Temperatur/Luftfeuchte des laufenden Grows
         self.klima_sperre = threading.Lock()
+        self.anzeige_bild = None                        # Foto zum Einrichten der Anzeige (volle Auflösung)
         self.basis = f"/k/{pid}"                      # Adresse in der Weboberfläche
         self.sperre = threading.Lock()
         self.rechnet = threading.Lock()               # „Alle Fotos neu messen“ läuft
@@ -380,7 +386,7 @@ def sprachen_pruefen():
         benutzt |= {f"hilfe.{k}.titel", f"hilfe.{k}.text"}
     # zusammengesetzte Schlüssel (T("kachel." + b) usw.)
     benutzt |= {f"kachel.{k}{x}" for k in KACHEL_IDS for x in ("", "_text")}
-    benutzt |= {f"klima.phase_{p}" for p in PHASEN} | {f"klima.quelle_{q}" for q in ("manuell", "kamera")}
+    benutzt |= {f"klima.phase_{p}" for p in PHASEN} | {f"klima.quelle_{q}" for q in KLIMA_QUELLEN}
     benutzt |= {f"klima.stufe_{x}" for x in ("ok", "niedrig", "hoch")}
     benutzt |= {f"profil.{p}{x}" for p in PROFILE for x in ("", "_text")} | {f"profil.grenzen_{p}" for p in PROFILE}
     benutzt = {k for k in benutzt if not k.endswith((".", "_"))}
@@ -1523,6 +1529,11 @@ def auswerten(cfg, zeit, daten):
             wr.writerow(zeile)
         if gemessen:
             archiv_pruefen(cfg, lade_status(), zeit, daten)
+    if gemessen:
+        try:
+            anzeige_auswerten(cfg, zeit, daten)
+        except Exception as e:
+            melde(f"Anzeige ablesen fehlgeschlagen: {e}")
     if gemessen:
         einzeln = ""
         if len(cfg["pflanzen"]) > 1:
@@ -5288,7 +5299,7 @@ def marke_html():
 HILFE_THEMEN = ["uebersicht", "werte", "protokoll", "warnung", "kamera_weg", "tagebuch", "grows", "alle",
                 "einstellungen", "kamera", "pflanzen", "licht", "fotos", "bild", "belichtung", "bildwerte", "farbe",
                 "experte", "aufbewahrung", "warnungen", "erkennung", "neu_messen", "telegram", "speicher", "zugang",
-                "netz", "konten", "abschliessen", "umhaengen", "ausrichten", "livebild", "einrichten", "login", "flashen", "wlan", "werksreset", "update", "klima",
+                "netz", "konten", "abschliessen", "umhaengen", "ausrichten", "livebild", "einrichten", "login", "flashen", "wlan", "werksreset", "update", "klima", "anzeige",
                 "freecam", "hintergrund"]
 
 
@@ -5886,6 +5897,7 @@ PHASEN_ZIEL = {
     "endbluete": {"vpd": (1.4, 1.6), "temp": (18, 24), "rlf": (35, 45)},
 }
 KLIMA_SENSOR_MIN = 30
+KLIMA_QUELLEN = ("manuell", "kamera", "anzeige")
 KLIMA_MAX_EINTRAEGE = 20000
 SENSOR_FELDER = {"temp": ("temperatur", "temperature", "temp_c"), "rlf": ("luftfeuchte", "humidity", "rh")}
 
@@ -5937,7 +5949,7 @@ def klima_eintragen(temp, rlf, pflanze=0, zeit=None, quelle="manuell"):
     zeit = (zeit or datetime.now().replace(microsecond=0)).isoformat()
     e = {"id": secrets.token_hex(4), "zeit": zeit, "temp": temp, "rlf": rlf, "pflanze": pflanze, "quelle": quelle}
     k = _konto.get()
-    if k:
+    if k and quelle == "manuell":                   # Sensor/Anzeige: kein Konto, auch wenn jemand das Foto auslöste
         e["konto"] = k["id"]
     with P().klima_sperre:
         liste = lade_klima()
@@ -5982,7 +5994,7 @@ def klima_aus_status(status):
     if temp is None or rlf is None:
         return
     letzte = next((x for x in reversed(lade_klima()) if x.get("quelle") == "kamera"), None)
-    if letzte and datetime.now() - datetime.fromisoformat(letzte["zeit"]) < timedelta(minutes=KLIMA_SENSOR_MIN):
+    if letzte and datetime.now() - datetime.fromisoformat(letzte["zeit"]) < timedelta(minutes=KLIMA_SENSOR_MIN - 5):
         return
     try:
         klima_eintragen(temp, rlf, 0, quelle="kamera")
@@ -6134,7 +6146,7 @@ def seite_klima(meldung="", fehler=False):
         f'<tr><td class="klein">{e(datum_zeit_kurz(x["zeit"]))}</td><td style="text-align:left">{e(klima_fuer_text(c, x.get("pflanze", 0)))}</td>'
         f'<td>{klima_wert_html(x["temp"], "°C")}</td><td>{klima_wert_html(x["rlf"], "%", nachkomma=0)}</td>'
         f'<td>{klima_wert_html(vpd_berechnen(x["temp"], x["rlf"], abw), "kPa", nachkomma=2)}</td>'
-        f'<td class="klein" style="text-align:left">{T("klima.quelle_" + x.get("quelle", "manuell")) if x.get("quelle") in ("manuell", "kamera") else e(str(x.get("quelle")))}'
+        f'<td class="klein" style="text-align:left">{T("klima.quelle_" + x.get("quelle", "manuell")) if x.get("quelle") in KLIMA_QUELLEN else e(str(x.get("quelle")))}'
         f'{" · " + e(namen.get(x.get("konto"), "")) if x.get("konto") in namen else ""}</td>'
         f'<td><form method="post" action="/klima/loeschen" style="margin:0" onsubmit="return confirm({e(json.dumps(T("klima.loeschen_frage")))})">'
         f'<input type="hidden" name="id" value="{e(x.get("id", ""))}"><button class="gefahr" title="{T("klima.loeschen")}">🗑</button></form></td></tr>'
@@ -6143,7 +6155,8 @@ def seite_klima(meldung="", fehler=False):
                f'<div style="overflow-x:auto"><table><tr><th>{T("klima.zeit")}</th><th style="text-align:left">{T("klima.fuer")}</th>'
                f'<th>{T("klima.temp_kurz")}</th><th>{T("klima.rlf_kurz")}</th><th>VPD</th><th style="text-align:left">{T("klima.quelle")}</th><th></th></tr>'
                f'{zeilen}</table></div></div>') if liste else ""
-    return seite(T("klima.titel"), eintragen + uebersicht + einstellung + verlauf, aktiv="klima")
+    return seite(T("klima.titel"), eintragen + uebersicht + (anzeige_karte() if ist_admin() else "") + einstellung + verlauf,
+                 aktiv="klima")
 
 
 def klima_einstellung_speichern(form):
@@ -6162,6 +6175,409 @@ def klima_einstellung_speichern(form):
         raise ValueError(T("klima.fehler_blatt"))
     cfg["blatt_abweichung"] = abw
     speichere_config(cfg)
+
+
+# ---------------------------------------------------------------- Anzeige ablesen (Hygrometer im Bild)
+# Liegt ein Thermo-/Hygrometer mit LCD (7-Segment-Ziffern) im Bild, liest Planty Temperatur und Luftfeuchte bei
+# jedem Foto ab. Der Admin zieht einmal je Wert ein Rechteck um die Ziffern; die Drehung der Anzeige (0/90/180/270°)
+# erkennt Planty beim Speichern selbst. Nur Pillow, keine Texterkennung von außen.
+SEGMENTE = {  # a b c d e f g → Ziffer
+    (1, 1, 1, 1, 1, 1, 0): "0", (0, 1, 1, 0, 0, 0, 0): "1", (1, 1, 0, 1, 1, 0, 1): "2", (1, 1, 1, 1, 0, 0, 1): "3",
+    (0, 1, 1, 0, 0, 1, 1): "4", (1, 0, 1, 1, 0, 1, 1): "5", (1, 0, 1, 1, 1, 1, 1): "6", (0, 0, 1, 1, 1, 1, 1): "6",
+    (1, 1, 1, 0, 0, 0, 0): "7", (1, 1, 1, 0, 0, 1, 0): "7", (1, 1, 1, 1, 1, 1, 1): "8", (1, 1, 1, 1, 0, 1, 1): "9",
+    (1, 1, 1, 0, 0, 1, 1): "9",
+}
+SEGMENT_ZONEN = (  # Anteil der Ziffernbox x1, y1, x2, y2 für a … g
+    (0.25, 0.0, 0.75, 0.2), (0.65, 0.12, 1.0, 0.45), (0.65, 0.55, 1.0, 0.88), (0.25, 0.8, 0.75, 1.0),
+    (0.0, 0.55, 0.35, 0.88), (0.0, 0.12, 0.35, 0.45), (0.25, 0.4, 0.75, 0.6))
+ANZEIGE_GRENZEN = {"temp": (-20, 60), "rlf": (1, 100)}
+ANZEIGE_SPRUNG = {"temp": 8, "rlf": 25}      # größere Sprünge erst glauben, wenn das nächste Foto sie bestätigt
+
+
+def _otsu(hist):
+    gesamt = sum(hist)
+    summe = sum(i * h for i, h in enumerate(hist))
+    sb = wb = 0
+    best = (0, 0)
+    for t in range(256):
+        wb += hist[t]
+        if not wb or wb == gesamt:
+            continue
+        sb += t * hist[t]
+        v = wb * (gesamt - wb) * (sb / wb - (summe - sb) / (gesamt - wb)) ** 2
+        if v > best[0]:
+            best = (v, t)
+    return best[1]
+
+
+def segmente_binaer(grau):
+    """Dunkle Segmente auf hellem LCD → 255. Verglichen wird mit der hellen Umgebung, damit ungleichmäßiges
+    Licht und Spiegelungen nicht stören."""
+    from PIL import ImageChops, ImageFilter
+    g = grau.filter(ImageFilter.GaussianBlur(1))
+    n = max(3, g.height // 5) | 1
+    hell = g.filter(ImageFilter.MaxFilter(n)).filter(ImageFilter.BoxBlur(max(1, g.height // 6)))
+    diff = ImageChops.subtract(hell, g)
+    t = max(_otsu(diff.histogram()), 12)
+    return diff.point(lambda v: 255 if v > t else 0)
+
+
+def _spalten(b):
+    w, h = b.size
+    px = b.load()
+    return [sum(1 for y in range(h) if px[x, y]) for x in range(w)]
+
+
+def _laeufe(werte, mindest, luecke_max=1):
+    erg, start, luecke, ende = [], None, 0, 0
+    for i, v in enumerate(list(werte) + [0] * (luecke_max + 1)):
+        if v >= mindest:
+            start = i if start is None else start
+            luecke, ende = 0, i
+        elif start is not None:
+            luecke += 1
+            if luecke > luecke_max:
+                erg.append((start, ende))
+                start = None
+    return erg
+
+
+def _ziffer(b, box):
+    """Segmente a … g in der Ziffernbox prüfen → Ziffer oder None."""
+    x0, y0, x1, y1 = box
+    w, h = x1 - x0 + 1, y1 - y0 + 1
+    px = b.load()
+    bits = []
+    for zx0, zy0, zx1, zy1 in SEGMENT_ZONEN:
+        xs = range(max(0, x0 + int(zx0 * w)), x0 + max(int(zx1 * w), int(zx0 * w) + 1))
+        ys = range(y0 + int(zy0 * h), y0 + max(int(zy1 * h), int(zy0 * h) + 1))
+        if not len(xs) or not len(ys):
+            return None
+        bits.append(int(sum(1 for x in xs for y in ys if px[x, y]) / (len(xs) * len(ys)) > 0.25))
+    bits = tuple(bits)
+    if bits in SEGMENTE:
+        return SEGMENTE[bits]
+    nah = {z for m, z in SEGMENTE.items() if sum(a != c for a, c in zip(m, bits)) == 1}
+    return nah.pop() if len(nah) == 1 else None
+
+
+def ziffern_lesen(bild):
+    """7-Segment-Zahl in einem (schon gedrehten) Ausschnitt → (Zahl oder None, Binärbild, Zeichenboxen).
+    Lieber gar kein Wert als ein falscher: Ist eine große Ziffer unlesbar, gibt es None."""
+    g = bild.convert("L")
+    if g.height < 90:
+        g = g.resize((max(1, int(g.width * 90 / g.height)), 90), Image.BICUBIC)
+    b = segmente_binaer(g)
+    best = None
+    for s in (0, -0.1, -0.2, -0.3, 0.1):                # kursive Ziffern (oben nach rechts) gerade rücken
+        w, h = b.size
+        bs = b.transform((w + int(abs(s) * h), h), Image.AFFINE, (1, s, -abs(s) * h if s > 0 else 0, 0, 1, 0),
+                         fill=0)
+        tinte = sum(1 for v in _spalten(bs) if v >= 2)  # gerade Ziffern belegen die wenigsten Spalten
+        if best is None or tinte < best[0]:
+            best = (tinte, bs)
+    b = best[1]
+    w, h = b.size
+    px = b.load()
+    zeichen = []
+    for x0, x1 in _laeufe(_spalten(b), max(2, h * 0.03)):
+        zeilen = [sum(1 for x in range(x0, x1 + 1) if px[x, y]) for y in range(h)]
+        r = _laeufe(zeilen, 1, max(2, int(h * 0.08)))
+        if r:
+            y0, y1 = max(r, key=lambda t: t[1] - t[0])
+            zeichen.append((x0, y0, x1, y1))
+    if not zeichen:
+        return None, b, []
+    gross = max(z[3] - z[1] for z in zeichen)
+    grosse = [z for z in zeichen if z[3] - z[1] >= 0.6 * gross]
+    # gemeinsame Ziffernhöhe/-breite: „7“, „4“ oder „1“ haben keine Segmente ganz oben/unten bzw. links
+    oben, unten = min(z[1] for z in grosse), max(z[3] for z in grosse)
+    hoehe = unten - oben + 1
+    breiten = [z[2] - z[0] + 1 for z in grosse if z[2] - z[0] + 1 >= 0.35 * hoehe]
+    breite = max(breiten) if breiten else int(hoehe * 0.5)
+    text, nachkomma = "", False
+    for z in zeichen:
+        hz, wz = z[3] - z[1] + 1, z[2] - z[0] + 1
+        if hz < 0.25 * gross and wz < 0.25 * gross:     # Dezimalpunkt (unten) oder Störfleck
+            if z[3] > h * 0.5 and text and not nachkomma:
+                text, nachkomma = text + ".", True
+            continue
+        if hz < 0.3 * gross:
+            if text:
+                break
+            continue
+        schmal = wz < 0.3 * max(hz, hoehe if z in grosse else hz)
+        if z in grosse:
+            if nachkomma and text.endswith(".") is False and len(text.split(".")[1]):
+                break                                   # große Ziffer nach Nachkommastellen: gehört nicht dazu
+            if schmal:
+                d = "1" if hz > 0.7 * hoehe else None
+            else:
+                d = _ziffer(b, (max(0, z[2] - breite + 1), oben, z[2], unten))
+            if d is None:
+                return None, b, zeichen
+            text += d
+        else:                                           # kleine Ziffern hinter großen: Nachkommastellen
+            if not text:
+                continue
+            d = "1" if schmal else _ziffer(b, z)
+            if d is None:
+                break
+            if not nachkomma:
+                text, nachkomma = text + ".", True
+            text += d
+    text = text.rstrip(".")
+    if not text or (len(text.split(".")[0]) > 1 and text.startswith("0")):
+        return None, b, zeichen
+    return float(text), b, zeichen
+
+
+def anzeige_ausschnitt(bild, rechteck, drehung):
+    w, h = bild.size
+    x1, y1, x2, y2 = rechteck
+    return bild.crop((int(x1 * w), int(y1 * h), int(x2 * w), int(y2 * h))).rotate(drehung, expand=True)
+
+
+def anzeige_lesen(bild, cfg, drehung=None):
+    """Liest Temperatur und Luftfeuchte aus dem Bild. drehung None = alle vier probieren, die glaubwürdigste nehmen.
+    → {"drehung", "temp", "rlf", "bilder": {art: Binärbild}}"""
+    felder = {art: cfg.get(f"anzeige_{art}") for art in ("temp", "rlf")}
+    felder = {k: v for k, v in felder.items() if v and len(v) == 4}
+    ergebnisse = []
+    for d in ((drehung,) if drehung in (0, 90, 180, 270) else (0, 90, 180, 270)):
+        erg = {"drehung": d, "bilder": {}}
+        punkte = 0
+        for art, r in felder.items():
+            wert, binaer, _ = ziffern_lesen(anzeige_ausschnitt(bild, r, d))
+            erg["bilder"][art] = binaer
+            unten, oben = ANZEIGE_GRENZEN[art]
+            if wert is not None and unten <= wert <= oben:
+                erg[art] = wert
+                punkte += len(str(wert).replace(".0", "").replace(".", "")) + 2
+        ergebnisse.append((punkte, erg))
+    if not ergebnisse:
+        return {"drehung": drehung or 0, "bilder": {}}
+    beste = max(p for p, _ in ergebnisse)
+    erg = next(e for p, e in ergebnisse if p == beste)
+    # Um 180° gedreht ergeben 7-Segment-Ziffern oft wieder eine Zahl (52 ↔ 25) – dann nicht raten, sondern fragen
+    alle_felder = [e for p, e in ergebnisse if p == beste and all(a in e for a in felder)]
+    if len(alle_felder) > 1:
+        erg = dict(erg, unsicher=[(e["drehung"], e.get("temp"), e.get("rlf")) for e in alle_felder])
+    return erg
+
+
+def anzeige_zustand():
+    return json_lesen(P().ordner / "anzeige.json", {})
+
+
+def anzeige_auswerten(cfg, zeit, daten):
+    """Nach jedem Foto (Licht an, Grow läuft): Anzeige ablesen und als Klimawert merken."""
+    if not cfg.get("anzeige_an") or not (cfg.get("anzeige_temp") or cfg.get("anzeige_rlf")):
+        return
+    zustand = anzeige_zustand()
+    try:
+        erg = anzeige_lesen(Image.open(io.BytesIO(daten)).convert("RGB"), cfg, cfg.get("anzeige_drehung", 0))
+    except Exception as e:
+        erg = {}
+        melde(f"Anzeige ablesen: {e}")
+    werte = {k: erg[k] for k in ("temp", "rlf") if k in erg}
+    zustand["zuletzt"] = {"zeit": zeit.isoformat(), **werte}
+    noetig = [k for k in ("temp", "rlf") if cfg.get(f"anzeige_{k}")]
+    if len(werte) < len(noetig):
+        zustand.setdefault("fehler_seit", zeit.isoformat())
+        json_schreiben(P().ordner / "anzeige.json", zustand)
+        return
+    zustand.pop("fehler_seit", None)
+    # nur ein Feld markiert? Den anderen Wert vom letzten Eintrag übernehmen geht nicht – VPD braucht beide
+    if len(werte) < 2:
+        json_schreiben(P().ordner / "anzeige.json", zustand)
+        return
+    vorher = next((x for x in reversed(lade_klima()) if x.get("quelle") == "anzeige"), None)
+    if vorher and datetime.now() - datetime.fromisoformat(vorher["zeit"]) < timedelta(minutes=KLIMA_SENSOR_MIN - 5):
+        json_schreiben(P().ordner / "anzeige.json", zustand)
+        return
+    # unglaubwürdiger Sprung? Erst glauben, wenn das nächste Foto ungefähr dasselbe zeigt
+    if vorher and datetime.now() - datetime.fromisoformat(vorher["zeit"]) < timedelta(hours=3) and any(
+            abs(werte[k] - vorher[k]) > ANZEIGE_SPRUNG[k] for k in werte):
+        k = zustand.get("kandidat")
+        if not k or any(abs(werte[x] - k.get(x, -999)) > ANZEIGE_SPRUNG[x] / 4 for x in werte):
+            zustand["kandidat"] = werte
+            json_schreiben(P().ordner / "anzeige.json", zustand)
+            melde(f"Anzeige: {werte['temp']:g} °C / {werte['rlf']:g} % weicht stark ab – warte auf Bestätigung")
+            return
+    zustand.pop("kandidat", None)
+    json_schreiben(P().ordner / "anzeige.json", zustand)
+    try:
+        klima_eintragen(werte["temp"], werte["rlf"], cfg.get("anzeige_fuer", 0), quelle="anzeige")
+    except ValueError as e:
+        melde(f"Anzeige: Wert verworfen ({e})")
+
+
+def bild_daten_url(bild, breite=320):
+    import base64
+    b = bild.convert("RGB")
+    if b.width > breite:
+        b = b.resize((breite, max(1, int(b.height * breite / b.width))))
+    puffer = io.BytesIO()
+    b.save(puffer, "PNG")
+    return "data:image/png;base64," + base64.b64encode(puffer.getvalue()).decode()
+
+
+def anzeige_foto(neu=False):
+    """Foto (volle Auflösung) für die Einrichtung – im Speicher gehalten, damit Markieren und Testen dasselbe Bild
+    benutzen."""
+    kam = P()
+    if neu or not getattr(kam, "anzeige_bild", None):
+        with kam.foto_sperre:
+            kam.anzeige_bild = foto_machen(lade_config(), 1)[0][1]
+    return kam.anzeige_bild
+
+
+def anzeige_einstellungen_lesen(form):
+    wert = lambda k: form.get(k, [""])[0].strip()
+    neu = {}
+    for art in ("temp", "rlf"):
+        roh = wert(f"anzeige_{art}")
+        if not roh:
+            neu[f"anzeige_{art}"] = []
+            continue
+        try:
+            r = [round(float(v), 4) for v in roh.split(",")]
+        except ValueError:
+            raise ValueError(T("anzeige.fehler_feld")) from None
+        if len(r) != 4 or not (0 <= r[0] < r[2] <= 1 and 0 <= r[1] < r[3] <= 1):
+            raise ValueError(T("anzeige.fehler_feld"))
+        neu[f"anzeige_{art}"] = r
+    d = wert("drehung_wahl") or wert("anzeige_drehung")
+    neu["anzeige_drehung"] = int(d) if d in ("0", "90", "180", "270") else None
+    try:
+        neu["anzeige_fuer"] = int(wert("anzeige_fuer") or 0)
+    except ValueError:
+        neu["anzeige_fuer"] = 0
+    if not 0 <= neu["anzeige_fuer"] <= len(lade_config()["pflanzen"]):
+        neu["anzeige_fuer"] = 0
+    neu["anzeige_an"] = "anzeige_an" in form
+    return neu
+
+
+def anzeige_speichern(form, aktion):
+    """aktion "testen": nur ablesen und zeigen; "speichern": Felder, Drehung, an/aus übernehmen."""
+    neu = anzeige_einstellungen_lesen(form)
+    test = dict(lade_config(), **neu)
+    erg = None
+    if neu["anzeige_temp"] or neu["anzeige_rlf"]:
+        erg = anzeige_lesen(Image.open(io.BytesIO(anzeige_foto())).convert("RGB"), test, neu["anzeige_drehung"])
+        if erg.get("unsicher") and aktion == "speichern":
+            raise ValueError(T("anzeige.fehler_drehung"))
+        if not erg.get("unsicher"):
+            neu["anzeige_drehung"] = erg["drehung"]
+    elif neu["anzeige_an"]:
+        raise ValueError(T("anzeige.fehler_kein_feld"))
+    if aktion == "speichern":
+        if neu["anzeige_an"] and (not neu["anzeige_temp"] or not neu["anzeige_rlf"]):
+            raise ValueError(T("anzeige.fehler_beide"))
+        cfg = lade_config()
+        cfg.update(neu)
+        speichere_config(cfg)
+        json_schreiben(P().ordner / "anzeige.json", {})
+        melde(f"Anzeige ablesen {'an' if neu['anzeige_an'] else 'aus'} (Drehung {neu['anzeige_drehung']}°)")
+    return neu, erg
+
+
+def anzeige_karte():
+    """Kleine Karte auf der Klima-Seite (nur Admins): Stand des Ablesens, Link zur Einrichtung."""
+    c = lade_config()
+    z = anzeige_zustand()
+    if not c.get("anzeige_an"):
+        text = T("anzeige.aus")
+    elif z.get("fehler_seit"):
+        text = '<span class="minus">' + T("anzeige.fehler_seit", zeit=html.escape(datum_zeit_kurz(z["fehler_seit"]))) + "</span>"
+    elif z.get("zuletzt"):
+        l = z["zuletzt"]
+        text = T("anzeige.zuletzt", zeit=html.escape(datum_zeit_kurz(l["zeit"])),
+                 temp=f'{l.get("temp", 0):g}', rlf=f'{l.get("rlf", 0):g}')
+    else:
+        text = T("anzeige.wartet")
+    return (f'<div class="karte"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">'
+            f'<h3 style="margin:0">📟 {T("anzeige.titel")}{hilfe_knopf("anzeige")}</h3>'
+            f'<a href="/anzeige"><button type="button">{T("anzeige.einrichten")}</button></a></div>'
+            f'<p class="klein" style="margin-bottom:0">{text}</p></div>')
+
+
+def seite_anzeige(meldung="", fehler=False, werte=None, erg=None):
+    c = dict(lade_config(), **(werte or {}))
+    e = html.escape
+    meldung = f'<p class="{"minus" if fehler else "plus"}"><b>{e(meldung)}</b></p>' if meldung else ""
+    feld = lambda art: ",".join(f"{v:g}" for v in (c.get(f"anzeige_{art}") or []))
+    # noch nie eingerichtet: Drehung automatisch erkennen lassen
+    dreh = c.get("anzeige_drehung") if werte is not None or lade_config().get("anzeige_temp") else None
+    drehungen = (f'<option value="">{T("anzeige.drehung_auto")}</option>'
+                 + "".join(f'<option value="{d}"{" selected" if dreh == d else ""}>{d}°</option>'
+                           for d in (0, 90, 180, 270)))
+    fuer = "".join(f'<option value="{i}"{" selected" if c.get("anzeige_fuer", 0) == i else ""}>{e(klima_fuer_text(c, i))}</option>'
+                   for i in range(len(c["pflanzen"]) + 1))
+    ergebnis = ""
+    if erg is not None:
+        zeilen = ""
+        for art, einheit in (("temp", "°C"), ("rlf", "%")):
+            if not c.get(f"anzeige_{art}"):
+                continue
+            w = erg.get(art)
+            wert_text = (f'<b class="plus">{w:g} {einheit}</b>' if w is not None
+                         else f'<b class="minus">{T("anzeige.nicht_lesbar")}</b>')
+            bild = erg["bilder"].get(art)
+            zeilen += (f'<div style="display:flex;gap:12px;align-items:center;margin:6px 0;flex-wrap:wrap">'
+                       f'<span style="min-width:150px">{T("klima." + art)}: {wert_text}</span>'
+                       + (f'<img src="{bild_daten_url(bild, 220)}" alt="" style="max-height:70px;background:#000;border-radius:4px">' if bild else "")
+                       + "</div>")
+        wahl = ""
+        if erg.get("unsicher"):
+            knoepfe = "".join(
+                f'<button form="anzeige-form" name="drehung_wahl" value="{d}" style="margin:4px 6px 0 0">{d}°: '
+                f'{"–" if t is None else f"{t:g} °C"} · {"–" if r is None else f"{r:g} %"}</button>'
+                for d, t, r in erg["unsicher"])
+            wahl = f'<p class="minus"><b>{T("anzeige.unsicher")}</b></p><p>{knoepfe}</p>'
+        ergebnis = (f'<div class="karte"><h3 style="margin-top:0">🔎 {T("anzeige.ergebnis", drehung=erg["drehung"])}</h3>{wahl}{zeilen}'
+                    f'<p class="klein">{T("anzeige.ergebnis_text")}</p></div>')
+    js = """<script>
+(function(){
+ var bild=document.getElementById("anz-bild"),rahmen=document.getElementById("anz-rahmen"),start=null;
+ function feld(){return document.querySelector('input[name="anz-feld"]:checked').value}
+ function zeigen(){["temp","rlf"].forEach(function(a){
+   var v=document.getElementById("anzeige_"+a).value.split(",").map(Number),k=document.getElementById("kasten-"+a);
+   if(v.length!=4||isNaN(v[0])){k.hidden=true;return}
+   k.hidden=false;k.style.left=v[0]*100+"%";k.style.top=v[1]*100+"%";k.style.width=(v[2]-v[0])*100+"%";k.style.height=(v[3]-v[1])*100+"%";});}
+ function pos(ev){var r=bild.getBoundingClientRect();return[Math.min(1,Math.max(0,(ev.clientX-r.left)/r.width)),Math.min(1,Math.max(0,(ev.clientY-r.top)/r.height))]}
+ rahmen.addEventListener("pointerdown",function(ev){ev.preventDefault();start=pos(ev);rahmen.setPointerCapture(ev.pointerId)});
+ rahmen.addEventListener("pointermove",function(ev){if(!start)return;var p=pos(ev);
+   document.getElementById("anzeige_"+feld()).value=[Math.min(start[0],p[0]),Math.min(start[1],p[1]),Math.max(start[0],p[0]),Math.max(start[1],p[1])].map(function(x){return x.toFixed(4)}).join(",");zeigen()});
+ rahmen.addEventListener("pointerup",function(){start=null;var f=document.querySelectorAll('input[name="anz-feld"]');
+   if(f[0].checked&&!document.getElementById("anzeige_rlf").value){f[1].checked=true}});
+ document.getElementById("anz-loeschen").addEventListener("click",function(){document.getElementById("anzeige_"+feld()).value="";zeigen()});
+ zeigen();
+})();
+</script>"""
+    kasten = lambda art, farbe: (f'<div id="kasten-{art}" hidden style="position:absolute;border:3px solid {farbe};'
+                                 f'pointer-events:none;box-sizing:border-box"><span style="background:{farbe};color:#fff;'
+                                 f'font-size:12px;padding:0 4px;position:absolute;top:-18px;left:-3px">{T("klima." + art + "_kurz")}</span></div>')
+    inhalt = f"""{ergebnis}<div class="karte"><h3 style="margin-top:0">📟 {T("anzeige.titel")}{hilfe_knopf("anzeige")}</h3>{meldung}
+<p>{T("anzeige.text")}</p>
+<form method="post" action="/anzeige" id="anzeige-form">
+<p><label style="display:inline"><input type="radio" name="anz-feld" value="temp" checked> {T("anzeige.feld_temp")}</label> &nbsp;
+<label style="display:inline"><input type="radio" name="anz-feld" value="rlf"> {T("anzeige.feld_rlf")}</label> &nbsp;
+<button type="button" id="anz-loeschen">{T("anzeige.feld_loeschen")}</button></p>
+<div id="anz-rahmen" style="position:relative;display:inline-block;max-width:100%;touch-action:none;cursor:crosshair;user-select:none">
+<img id="anz-bild" src="/anzeige.jpg?t={int(time.time())}" alt="" draggable="false" style="display:block;max-width:100%;height:auto">
+{kasten("temp", "#d9480f")}{kasten("rlf", "#1971c2")}</div>
+<p class="klein">{T("anzeige.ziehen")} <a href="/anzeige?neu=1">📷 {T("anzeige.neues_foto")}</a></p>
+<input type="hidden" id="anzeige_temp" name="anzeige_temp" value="{feld("temp")}">
+<input type="hidden" id="anzeige_rlf" name="anzeige_rlf" value="{feld("rlf")}">
+<div class="zwei" style="gap:0 12px"><div><label>{T("anzeige.drehung")}</label><select name="anzeige_drehung">{drehungen}</select></div>
+<div><label>{T("anzeige.fuer")}</label><select name="anzeige_fuer">{fuer}</select></div></div>
+<label><input type="checkbox" name="anzeige_an"{" checked" if c.get("anzeige_an") else ""}> {T("anzeige.an")}</label>
+<p style="display:flex;gap:8px;flex-wrap:wrap"><button name="aktion" value="testen">🔎 {T("anzeige.testen")}</button>
+<button name="aktion" value="speichern">{T("knopf.speichern")}</button></p></form></div>{js}"""
+    return seite(T("anzeige.titel"), inhalt, aktiv="klima")
 
 
 def tagebuch_karte():
@@ -8809,7 +9225,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.weiter("/")
                 return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
             frei = lade_config().get("modus") == "frei"
-            if frei and pfad in ("/umhaengen", "/einrichten", "/ausrichten", "/tagebuch", "/klima", "/grows", "/foto",
+            if frei and pfad in ("/umhaengen", "/einrichten", "/ausrichten", "/tagebuch", "/klima", "/anzeige", "/anzeige.jpg", "/grows", "/foto",
                                  "/overlay", "/grow.zip", "/alle_grows.zip", "/grow.csv", "/daten.csv"):
                 return self.weiter("/")
             if pfad == "/":
@@ -8836,6 +9252,19 @@ class Handler(BaseHTTPRequestHandler):
                 return self.senden(seiten[pfad]())
             if pfad == "/klima":
                 return self.senden(seite_klima())
+            if pfad == "/anzeige":
+                if "neu" in urllib.parse.parse_qs(u.query):
+                    P().anzeige_bild = None
+                return self.senden(seite_anzeige())
+            if pfad == "/anzeige.jpg":
+                try:
+                    daten = anzeige_foto()
+                except Exception as e:
+                    return self.senden(T("http.kamera_weg", fehler=e), "text/plain; charset=utf-8", 502)
+                puffer = io.BytesIO()
+                Image.open(io.BytesIO(daten)).convert("RGB").resize(ANALYSE_GROESSE, Image.LANCZOS).save(
+                    puffer, "JPEG", quality=85)
+                return self.senden(puffer.getvalue(), "image/jpeg")
             if pfad == "/tagebuch":
                 q = urllib.parse.parse_qs(u.query)
                 return self.senden(seite_tagebuch(q.get("grow", [""])[0],
@@ -9134,6 +9563,19 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as e:
                 return self.senden(seite_klima(str(e), True))
             return self.weiter("/klima")
+        if pfad == "/anzeige":
+            aktion = wert("aktion") if wert("aktion") in ("testen", "speichern") else "testen"
+            try:
+                neu, erg = anzeige_speichern(form, aktion)
+            except KameraFehler as e:
+                return self.senden(seite_anzeige(str(e), True, anzeige_einstellungen_lesen(form)))
+            except ValueError as e:
+                return self.senden(seite_anzeige(str(e), True, anzeige_einstellungen_lesen(form)))
+            except Exception as e:
+                return self.senden(seite_anzeige(T("http.kamera_weg", fehler=e), True, anzeige_einstellungen_lesen(form)))
+            if aktion == "speichern":
+                return self.senden(seite_anzeige(T("anzeige.gespeichert"), False, None, erg))
+            return self.senden(seite_anzeige("", False, neu, erg))
         if pfad == "/klima/loeschen":
             klima_loeschen(wert("id"))
             return self.weiter("/klima")

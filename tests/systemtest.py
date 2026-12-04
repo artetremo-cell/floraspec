@@ -58,12 +58,46 @@ def freier_port():
 
 
 # ------------------------------------------------------------------ Fake-Kamera
+# Hygrometer im Bild: „63 %“ und „26 °C“ als 7-Segment-Anzeige, um 90° gedreht hingelegt
+LCD_FELDER = {}
+
+
+def lcd_anzeige():
+    from PIL import Image, ImageDraw
+    segmente = {"2": "abged", "3": "abgcd", "6": "afgedc"}
+    hoehe, breite, dicke = 80, 40, 9
+    lcd = Image.new("RGB", (330, 120), (196, 196, 186))
+    d = ImageDraw.Draw(lcd)
+
+    def ziffer(z, x, y):
+        w, h, t = breite, hoehe, dicke
+        s = {"a": (t, 0, w - t, t), "d": (t, h - t, w - t, h), "g": (t, h // 2 - t // 2, w - t, h // 2 + t // 2),
+             "f": (0, t, t, h // 2 - t // 2), "b": (w - t, t, w, h // 2 - t // 2),
+             "e": (0, h // 2 + t // 2, t, h - t), "c": (w - t, h // 2 + t // 2, w, h - t)}
+        for k in segmente[z]:
+            x0, y0, x1, y1 = s[k]
+            d.rectangle([x + x0, y + y0, x + x1, y + y1], fill=(35, 40, 35))
+    felder = {}
+    for art, text, x in (("rlf", "63", 20), ("temp", "26", 190)):
+        for i, z in enumerate(text):
+            ziffer(z, x + i * (breite + 18), 20)
+        felder[art] = (x - 8, 12, x + 2 * breite + 18 + 8, 20 + hoehe + 8)
+    d.text((140, 85), "%", fill=(35, 40, 35))
+    return lcd.rotate(90, expand=True), felder, lcd.size
+
+
 def testbild():
     from PIL import Image, ImageDraw
     b = Image.new("RGB", (1600, 1200), (120, 85, 60))            # Erde
     d = ImageDraw.Draw(b)
     d.ellipse([600, 400, 1000, 800], fill=(40, 170, 50))        # eine Pflanze
     d.ellipse([900, 350, 1100, 550], fill=(60, 190, 70))
+    lcd, felder, (w, h) = lcd_anzeige()
+    x0, y0 = 150, 700
+    b.paste(lcd, (x0, y0))
+    for art, (a, o, z, u) in felder.items():   # Rechteck nach der Drehung um 90° (gegen den Uhrzeigersinn)
+        LCD_FELDER[art] = ",".join(f"{v:.4f}" for v in ((x0 + o) / 1600, (y0 + w - z) / 1200,
+                                                         (x0 + u) / 1600, (y0 + w - a) / 1200))
     puffer = io.BytesIO()
     b.save(puffer, "JPEG", quality=85)
     return puffer.getvalue()
@@ -427,6 +461,19 @@ def main():
            "Klima: unsinnige Werte abgelehnt")
         ok(w.get("/k/kamera-1/klima")[0] == 200 and 'action="/k/kamera-1/klima"' not in w.get("/k/kamera-1/klima")[2].decode("utf-8", "replace"),
            "Klima: Wächter sieht Werte, kann nichts eintragen")
+
+        # Anzeige im Bild ablesen (Hygrometer der Fake-Kamera, um 90° gedreht)
+        felder = {"anzeige_temp": LCD_FELDER["temp"], "anzeige_rlf": LCD_FELDER["rlf"], "anzeige_drehung": ""}
+        t = b.post("/k/kamera-1/anzeige", dict(felder, aktion="testen"))[2].decode("utf-8", "replace")
+        ok("26 °C" in t and "63 %" in t, "Anzeige ablesen: Test liest 26 °C und 63 %")
+        ok(b.get("/k/kamera-1/anzeige.jpg")[1].endswith("anzeige.jpg"), "Anzeige: Foto zum Markieren")
+        b.post("/k/kamera-1/anzeige", dict(felder, aktion="speichern", anzeige_an="on"))
+        b.post("/k/kamera-1/jetzt", {})
+        t = b.get("/k/kamera-1/klima")[2].decode("utf-8", "replace")
+        ok(("Anzeige (Kamera)" in t or "display (camera)" in t) and ("26,0 °C" in t or "26.0 °C" in t),
+           "Anzeige: bei jedem Foto abgelesen und unter Klima eingetragen")
+        ok(w.get("/k/kamera-1/anzeige")[0] != 200 or "anzeige_temp" not in w.get("/k/kamera-1/anzeige")[2].decode("utf-8", "replace"),
+           "Anzeige: Einrichtung nicht für Wächter")
 
         # Sicherheit: Kopfzeilen gegen Einbetten/fremde Skripte, fremde Seiten und fremde Namen werden abgewiesen
         kontext = kontext_ohne_pruefung()

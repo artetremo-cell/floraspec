@@ -15,7 +15,7 @@ Planty takes a top-down photo every 30 minutes, measures the visible leaf area a
 - **Setup wizard** on first start and for every new grow: step by step through camera, plants, light schedule, photos, retention, warnings and detection. Finally click the plants in the picture and measuring starts. Everything is written to the log as a **start record**
 - **Up to 4 plants per camera**: each plant is marked with a click in the picture and measured on its own while it stands apart. Once plants grow together, Planty measures only their **combined leaf area (total mass)** and tells you once. If they separate again, individual values come back automatically
 - **Location and origin**: per camera indoor/outdoor, artificial light, daylight or both (e.g. greenhouse) and the lamp used, per plant species (empty = Cannabis, then also photoperiod or autoflower), strain (e.g. “AK-48 Auto (Zamnesia)”) and seed or cutting – shown on the overview. For seeds you can enter the planting date: the grow then counts from that day, and the days until the first camera photo show up as germination. With daylight there is no light schedule and no light warnings (it is simply dark outside at night), dark photos are just not measured. With a place (e.g. “Manchester”, looked up once at OpenStreetMap, or latitude, longitude directly) Planty calculates sunrise and sunset itself – no internet needed – and takes no photos at night at all
-- **🌡 Climate & VPD**: enter temperature and humidity by hand – for the whole grow or single plants. Planty calculates the **VPD** (leaf vapour pressure deficit, leaf 2 °C cooler than the air by default) and shows the last 14 days. For cannabis you can choose the **phase** (vegetative, early flower, flower, late flower); Planty then compares every value with common guide values (✓ / ↓ / ↑, can be switched off). Prepared for a sensor on the camera (see [Climate sensor](#climate-sensor-prepared))
+- **🌡 Climate & VPD**: enter temperature and humidity by hand – for the whole grow or single plants. Planty calculates the **VPD** (leaf vapour pressure deficit, leaf 2 °C cooler than the air by default) and shows the last 14 days. For cannabis you can choose the **phase** (vegetative, early flower, flower, late flower); Planty then compares every value with common guide values (✓ / ↓ / ↑, can be switched off). Prepared for a sensor on the camera – or reads a hygrometer in the camera picture itself (see [Reading a hygrometer in the picture](#reading-a-hygrometer-in-the-picture))
 - **Diary** per grow: thoughts, observations, care and problems with date, affected plants and photos (upload from your phone or attach the camera's current photo). Searchable, filterable by type, sorted by grow day. Notes pinned with 📌 show up again for the next grow; when the grow is finished, the diary moves into the archive
 - **Several cameras**: an overview of all cameras, and for each its own settings, measurements, grows, log and daily photo folder
 - Automatic photos at a fixed interval (default every 30 min, at :00 and :30)
@@ -380,6 +380,14 @@ Click your name (👤) at the top right → **Account** page. There you change y
 - **Browser protection:** Planty cannot be embedded in other sites (clickjacking), loads scripts and sends forms only to itself (Content-Security-Policy), rejects requests from other websites (Origin/Sec-Fetch-Site) and foreign names (DNS rebinding) and reveals no version numbers. One device may keep at most 48 connections open at once; the login lockout counts per IPv6 network (/64), so changing addresses cannot bypass it.
 - **Nothing in plain text:** passwords are stored only as hashes (scrypt), usernames encrypted, one-time codes only as hashes. Camera passwords, the remembered Wi-Fi password and the Telegram token and chats are encrypted in `config.json`, the key is kept separately in `daten/geheim.key` (both readable only by your user). The log contains no usernames, and grow downloads (ZIP) contain no camera passwords.
 
+### Reading a hygrometer in the picture
+
+If a thermo-/hygrometer with a digital display (LCD, 7-segment) is in the camera picture, Planty reads it with every photo: **🌡 Climate → 📟 Read display in the picture → Set up**. Drag one rectangle around just the digits of the temperature and one around the humidity (without % and °C), **Test reading** – Planty shows what it recognises and finds the rotation (0/90/180/270°) itself; if several rotations give valid numbers (e.g. 52 and upside down 25), Planty asks. Then tick “Read with every photo” and save.
+
+- Reading happens only with light on, at most every 25 minutes, source “display (camera)”. Impossible values are dropped, big jumps (more than 8 °C or 25 %) are only taken once the next photo confirms them. If the display is no longer readable (covered, moved, camera rehung), the Climate page says so.
+- Readable: display facing the camera, no reflections, digits at least about 30 pixels high. Very small decimal digits of some devices are usually not readable in the camera picture – then whole numbers are read.
+- Everything with Pillow, no extra programs – works on Windows and on the Raspberry Pi too.
+
 ### Climate sensor (prepared)
 
 You enter values by hand under **🌡 Climate**. If a camera later reports temperature and humidity itself (e.g. an SHT31 or BME280 on the ESP32), the firmware only has to include them in `/status`:
@@ -456,6 +464,7 @@ Paths are relative to the Planty folder. With the Windows installer, `config.jso
 | `daten/kameras/<id>/planty.log` | Permanent log: every photo with leaf area, skipped dark photos, errors, settings changes |
 | `daten/kameras/<id>/klima.json` | Temperature and humidity (by hand or sensor) of the running grow; moves into the archive when the grow is finished |
 | `daten/aenderungen.jsonl` | Change log of the settings (from 3 MB on rotated to `aenderungen.1.jsonl`) |
+| `daten/kameras/<id>/anzeige.json` | Last reading of the hygrometer display (for the status line) |
 | `daten/sitzungen.json` | Logged-in devices (only hashes of the login tokens) |
 | `daten/tls/` | Certificate and key for HTTPS |
 | `firmware/bin/` | Ready-made camera firmware (without secrets) that Planty flashes when connecting a camera |

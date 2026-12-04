@@ -14,7 +14,7 @@ Planty macht alle 30 Minuten ein Foto von oben, misst die sichtbare Blattfläche
 - **Bis zu 4 Pflanzen pro Kamera**: Jede Pflanze wird per Klick im Bild markiert und einzeln gemessen, solange sie getrennt steht. Wachsen Pflanzen zusammen, misst Planty für sie nur noch die **gemeinsame Blattfläche (Gesamtmasse)** und sagt einmal Bescheid. Trennen sie sich wieder, gibt es automatisch wieder Einzelwerte
 - **Standort und Herkunft**: je Kamera innen/außen, Kunstlicht, Tageslicht oder beides (z. B. Gewächshaus) und die verwendete Lampe, je Pflanze Art (leer = Cannabis, dann auch Photoperiodisch oder Autoflower), Sorte (z. B. „AK-48 Auto (Zamnesia)“) und Samen oder Steckling – steht in der Übersicht. Bei Samen lässt sich das Saatdatum eintragen: Der Grow zählt dann ab diesem Tag, die Tage bis zum ersten Kamerafoto erscheinen als Keimphase. Bei Tageslicht gibt es keinen Lichtplan und keine Lichtwarnungen (draußen ist es nachts eben dunkel), dunkle Fotos werden einfach nicht gemessen. Mit eingetragenem Ort (z. B. „Hamburg“, einmalig über OpenStreetMap gesucht, oder direkt Breite, Länge) berechnet Planty Sonnenauf- und -untergang selbst – ohne Internet – und macht nachts gar keine Fotos
 - **Tagebuch** je Grow: Gedanken, Beobachtungen, Pflege und Probleme mit Datum, betroffenen Pflanzen und Fotos (vom Handy hochladen oder das aktuelle Kamerafoto anhängen). Durchsuchbar und nach Art filterbar, nach Grow-Tagen sortiert. Mit 📌 gemerkte Notizen erscheinen beim nächsten Grow wieder; beim Abschließen wandert das Tagebuch mit ins Archiv
-- **🌡 Klima & VPD**: Temperatur und Luftfeuchte von Hand eintragen – für den ganzen Grow oder einzelne Pflanzen. Planty berechnet das **VPD** (Dampfdruckdefizit am Blatt, Blatt standardmäßig 2 °C kühler als die Luft) und zeigt den Verlauf der letzten 14 Tage. Bei Cannabis lässt sich die **Phase** wählen (Wachstum, Frühe Blüte, Blüte, Endblüte); dann vergleicht Planty jeden Wert mit üblichen Richtwerten (✓ / ↓ / ↑, abschaltbar). Vorbereitet für einen Sensor an der Kamera (siehe [Klima-Sensor](#klima-sensor-vorbereitet))
+- **🌡 Klima & VPD**: Temperatur und Luftfeuchte von Hand eintragen – für den ganzen Grow oder einzelne Pflanzen. Planty berechnet das **VPD** (Dampfdruckdefizit am Blatt, Blatt standardmäßig 2 °C kühler als die Luft) und zeigt den Verlauf der letzten 14 Tage. Bei Cannabis lässt sich die **Phase** wählen (Wachstum, Frühe Blüte, Blüte, Endblüte); dann vergleicht Planty jeden Wert mit üblichen Richtwerten (✓ / ↓ / ↑, abschaltbar). Vorbereitet für einen Sensor an der Kamera – oder liest ein Hygrometer im Kamerabild selbst ab (siehe [Hygrometer im Bild ablesen](#hygrometer-im-bild-ablesen))
 - **Mehrere Kameras**: Übersicht aller Kameras, für jede eigene Einstellungen, Messwerte, Grows, Protokoll und Tagesfoto-Ordner
 - Automatische Fotos in festem Abstand (Standard alle 30 Min., jeweils zur vollen und halben Stunde)
 - Erkennung der Blattfläche (grüne Pixel) mit Vorschau, was gemessen wird
@@ -378,6 +378,14 @@ Oben rechts auf deinen Namen (👤) klicken → Seite **Konto**. Dort änderst d
 - **Browser-Schutz:** Planty lässt sich nicht in fremde Seiten einbetten (Clickjacking), lädt Skripte und schickt Formulare nur an sich selbst (Content-Security-Policy), weist Anfragen fremder Webseiten (Origin/Sec-Fetch-Site) und fremder Namen (DNS-Rebinding) ab und verrät keine Versionsnummern. Ein Gerät darf höchstens 48 Verbindungen gleichzeitig offen halten; die Anmeldesperre zählt bei IPv6 je Netz (/64), damit wechselnde Adressen sie nicht umgehen.
 - **Nichts im Klartext:** Passwörter sind nur als Hash (scrypt) gespeichert, Benutzernamen verschlüsselt, Einmal-Codes nur als Hash. Kamera-Passwörter, das gemerkte WLAN-Passwort und der Telegram-Token samt Chats stehen verschlüsselt in `config.json`, der Schlüssel getrennt in `daten/geheim.key` (beide nur für deinen Benutzer lesbar). Im Protokoll stehen keine Benutzernamen, und in Grow-Downloads (ZIP) keine Kamera-Passwörter.
 
+### Hygrometer im Bild ablesen
+
+Liegt ein Thermo-/Hygrometer mit Ziffernanzeige (LCD, 7-Segment) im Kamerabild, liest Planty es bei jedem Foto ab: **🌡 Klima → 📟 Anzeige im Bild ablesen → Einrichten**. Dort je ein Rechteck nur um die Ziffern der Temperatur und der Luftfeuchte ziehen (ohne % und °C), **Ablesen testen** – Planty zeigt, was es erkennt, und findet die Drehung (0/90/180/270°) selbst; ergeben mehrere Drehungen gültige Zahlen (z. B. 52 und auf dem Kopf 25), fragt Planty nach. Dann „Bei jedem Foto ablesen“ anhaken und speichern.
+
+- Abgelesen wird nur bei Licht, höchstens alle 25 Minuten, Quelle „Anzeige (Kamera)“. Unmögliche Werte werden verworfen, große Sprünge (über 8 °C oder 25 %) erst übernommen, wenn das nächste Foto sie bestätigt. Ist die Anzeige nicht mehr lesbar (verdeckt, verschoben, Kamera umgehängt), sagt es die Klima-Seite.
+- Gut lesbar: Display zur Kamera, keine Spiegelung, Ziffern mindestens etwa 30 Pixel hoch. Sehr kleine Nachkommastellen mancher Geräte sind im Kamerabild meist nicht lesbar – dann wird ganzzahlig abgelesen.
+- Alles mit Pillow, ohne zusätzliche Programme – läuft auch unter Windows und auf dem Raspberry Pi.
+
 ### Klima-Sensor (vorbereitet)
 
 Werte von Hand trägst du unter **🌡 Klima** ein. Liefert eine Kamera später selbst Temperatur und Luftfeuchte (z. B. ein SHT31 oder BME280 am ESP32), muss die Firmware sie nur in `/status` mitschicken:
@@ -454,6 +462,7 @@ Die Pfade gelten ab dem Planty-Ordner. Mit dem Windows-Installer liegen `config.
 | `daten/kameras/<id>/planty.log` | Dauerhaftes Protokoll: jedes Foto mit Blattfläche, übersprungene dunkle Fotos, Fehler, geänderte Einstellungen |
 | `daten/kameras/<id>/klima.json` | Temperatur, Luftfeuchte (von Hand oder Sensor) des laufenden Grows; wandert beim Abschließen mit ins Archiv |
 | `daten/aenderungen.jsonl` | Änderungsprotokoll der Einstellungen (ab 3 MB nach `aenderungen.1.jsonl`) |
+| `daten/kameras/<id>/anzeige.json` | Letztes Ablesen der Hygrometer-Anzeige (für die Statuszeile) |
 | `daten/sitzungen.json` | Angemeldete Geräte (nur Hashes der Anmelde-Tokens) |
 | `daten/tls/` | Zertifikat und Schlüssel für HTTPS |
 | `firmware/bin/` | Fertige Kamera-Firmware (ohne Geheimnisse), die Planty beim Einbinden aufspielt |

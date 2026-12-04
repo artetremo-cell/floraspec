@@ -750,5 +750,17 @@
   "zugang.fehler_erstpasswort": "„admin“ ist das öffentlich bekannte Erstpasswort – bitte ein eigenes wählen.",
   "zugang.einrichten_frist": "Du bist mit der Erstanmeldung angemeldet. Bis du eigene Zugangsdaten speicherst, geht nichts anderes; nach {min} Minuten verfällt diese Anmeldung.",
   "zugang.eingerichtet_titel": "Planty: Zugang eingerichtet",
-  "zugang.eingerichtet_meldung": "Eigene Zugangsdaten wurden festgelegt (von {ip}). admin/admin gilt nicht mehr."
+  "zugang.eingerichtet_meldung": "Eigene Zugangsdaten wurden festgelegt (von {ip}). admin/admin gilt nicht mehr.",
+  "reset.titel": "Werksreset",
+  "reset.text": "Setzt Planty auf den Auslieferungszustand zurück. <b>Alles wird gelöscht:</b> Einstellungen aller Kameras, Zugangsdaten, gespeichertes WLAN, Messwerte, Arbeitsfotos, Grows mit Tagebuch, Protokolle, Schlüssel und Zertifikate. Erhalten bleiben nur die Sprache und ob Planty im WLAN erreichbar ist (damit z. B. ein Raspberry Pi danach erreichbar bleibt). <b>Das lässt sich nicht rückgängig machen.</b> Danach startet Planty neu mit der Erstanmeldung admin/admin, und jede Kamera muss neu per USB eingebunden werden. Wichtige Grows vorher herunterladen.",
+  "reset.nur_am_geraet": "Aus Sicherheitsgründen nur am Gerät selbst möglich: im Browser auf dem Rechner, auf dem Planty läuft (https://127.0.0.1:{port}). Raspberry Pi ohne Bildschirm: per SSH Planty beenden und <code>python3 planty.py --werksreset</code> ausführen.",
+  "reset.tagesfotos": "Auch die Tagesfotos löschen (nur die von Planty angelegten Dateien in diesen Ordnern):",
+  "reset.verstanden": "Ich habe verstanden: Wenn ich fortfahre, sind alle Daten unwiderruflich weg.",
+  "reset.verstanden_fehlt": "Bitte bestätigen, dass dann alle Daten weg sind.",
+  "reset.knopf": "Alles löschen und neu starten",
+  "reset.frage": "Letzte Warnung: Wirklich ALLE Daten von Planty unwiderruflich löschen?",
+  "reset.laeuft": "Planty wird zurückgesetzt",
+  "reset.laeuft_text": "Alle Daten werden gelöscht, Planty startet neu. Gleich geht es weiter zur Anmeldung – dort mit admin / admin anmelden und eigene Zugangsdaten festlegen. Der Browser warnt eventuell neu vor dem Zertifikat, weil Planty ein neues erzeugt.",
+  "hilfe.werksreset.titel": "Werksreset",
+  "hilfe.werksreset.text": "<p><b>Was:</b> löscht alle Daten von Planty und startet neu wie frisch installiert: Einstellungen, Zugang, WLAN, Messwerte, Fotos, Grows, Protokolle, Schlüssel, Zertifikate. Nur Sprache und Erreichbarkeit im WLAN bleiben. Auf Wunsch auch die Tagesfotos – dort nur Dateien, die Planty selbst angelegt hat (Datum.jpg); andere Dateien im Ordner bleiben.</p><p><b>Wann:</b> bevor du den Rechner oder Pi weitergibst, wenn du ganz neu anfangen willst, oder wenn du glaubst, dass jemand Fremdes Zugriff hatte.</p><p><b>Sicherheit:</b> Nur am Gerät selbst (Browser auf dem Rechner mit Planty), nur angemeldet und nur mit Benutzername <i>und</i> Passwort. Falsche Eingaben zählen als Fehlversuch. Der Schlüssel für die verschlüsselten Daten wird vor dem Löschen überschrieben.</p><p><b>Raspberry Pi ohne Bildschirm:</b> per SSH Planty beenden (<code>systemctl --user stop planty-healthcare</code>), <code>python3 planty.py --werksreset</code> ausführen, Planty wieder starten.</p><p><b>Danach:</b> [[login|Erstanmeldung]] mit admin/admin, eigene Zugangsdaten, [[wlan|WLAN]] und Kameras neu [[flashen|per USB einbinden]]. Die Kameras selbst merken davon nichts, bis sie neu eingebunden werden.</p>"
 }

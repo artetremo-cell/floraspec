@@ -750,5 +750,17 @@
   "zugang.fehler_erstpasswort": "“admin” is the publicly known first-login password – please choose your own.",
   "zugang.einrichten_frist": "You are logged in with the first login. Until you save your own login nothing else works; this login expires after {min} minutes.",
   "zugang.eingerichtet_titel": "Planty: login set up",
-  "zugang.eingerichtet_meldung": "Your own login was set (from {ip}). admin/admin no longer works."
+  "zugang.eingerichtet_meldung": "Your own login was set (from {ip}). admin/admin no longer works.",
+  "reset.titel": "Factory reset",
+  "reset.text": "Resets Planty to its delivery state. <b>Everything is deleted:</b> settings of all cameras, login, saved Wi-Fi, measurements, working photos, grows with diary, logs, keys and certificates. Only the language and whether Planty is reachable on the Wi-Fi are kept (so that e.g. a Raspberry Pi stays reachable). <b>This cannot be undone.</b> Afterwards Planty restarts with the first login admin/admin, and every camera has to be connected again via USB. Download important grows first.",
+  "reset.nur_am_geraet": "For security reasons only possible on the device itself: in the browser on the computer running Planty (https://127.0.0.1:{port}). Raspberry Pi without a screen: stop Planty via SSH and run <code>python3 planty.py --werksreset</code>.",
+  "reset.tagesfotos": "Also delete the daily photos (only the files Planty created in these folders):",
+  "reset.verstanden": "I understand: if I continue, all data is gone for good.",
+  "reset.verstanden_fehlt": "Please confirm that all data will then be gone.",
+  "reset.knopf": "Delete everything and restart",
+  "reset.frage": "Last warning: really delete ALL of Planty's data for good?",
+  "reset.laeuft": "Planty is being reset",
+  "reset.laeuft_text": "All data is being deleted, Planty restarts. You'll be taken to the login shortly – log in with admin / admin there and set your own login. The browser may warn about the certificate again because Planty creates a new one.",
+  "hilfe.werksreset.titel": "Factory reset",
+  "hilfe.werksreset.text": "<p><b>What:</b> deletes all of Planty's data and restarts as if freshly installed: settings, login, Wi-Fi, measurements, photos, grows, logs, keys, certificates. Only the language and Wi-Fi reachability are kept. Optionally the daily photos too – there only files Planty created itself (date.jpg); other files in the folder stay.</p><p><b>When:</b> before you pass the computer or Pi on, if you want to start completely fresh, or if you think someone else had access.</p><p><b>Security:</b> only on the device itself (browser on the computer running Planty), only logged in and only with username <i>and</i> password. Wrong entries count as failed attempts. The key for the encrypted data is overwritten before deleting.</p><p><b>Raspberry Pi without a screen:</b> stop Planty via SSH (<code>systemctl --user stop planty-healthcare</code>), run <code>python3 planty.py --werksreset</code>, start Planty again.</p><p><b>Afterwards:</b> [[login|first login]] with admin/admin, your own login, [[wlan|Wi-Fi]] and [[flashen|connect]] the cameras again via USB. The cameras themselves don't notice anything until they are connected again.</p>"
 }

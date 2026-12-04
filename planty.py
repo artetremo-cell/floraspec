@@ -208,6 +208,7 @@ class Kamera:
 
 KAMERAS = {}                                   # id → Kamera
 _aktuell = contextvars.ContextVar("kamera", default=None)
+_client_ip = contextvars.ContextVar("client_ip", default="")    # IP der laufenden Anfrage (für „nur am Gerät“)
 config_sperre = threading.Lock()
 global_log = deque(maxlen=200)
 GLOBAL_LOGDATEI = DATEN / "planty.log"
@@ -3359,6 +3360,103 @@ def zugang_cli():
     print("Gespeichert. Anmelden im Browser mit den neuen Daten.")
 
 
+# ---------------------------------------------------------------- Werksreset
+def am_geraet(ip):
+    """Kommt die Anfrage vom Rechner, auf dem Planty läuft? (localhost oder eine eigene Adresse dieses Rechners)"""
+    try:
+        a = ipaddress.ip_address(ip)
+    except ValueError:
+        return False
+    if getattr(a, "ipv4_mapped", None):
+        a = a.ipv4_mapped
+    if a.is_loopback:
+        return True
+    try:                                    # nur eigene Adressen lassen sich binden
+        with socket.socket(socket.AF_INET6 if a.version == 6 else socket.AF_INET, socket.SOCK_DGRAM) as so:
+            so.bind((str(a), 0))
+        return True
+    except OSError:
+        return False
+
+
+def tagesfoto_ordner_alle():
+    ordner = []
+    for e in lade_gesamt().get("kameras", []):
+        o = Path(os.path.expanduser(e.get("archiv_ordner") or str(standard_archiv(e.get("name", e["id"])))))
+        if o not in ordner:
+            ordner.append(o)
+    return ordner
+
+
+def werksreset_ausfuehren(tagesfotos):
+    """Löscht alle Daten von Planty: Einstellungen, Zugang, Sitzungen, Schlüssel, Messungen, Fotos, Grows,
+    Protokolle, Zertifikate – auf Wunsch auch die Tagesfotos (nur Planty-eigene Dateien). Gibt eine Zusammenfassung."""
+    geloescht_tage = 0
+    ordner = tagesfoto_ordner_alle() if tagesfotos else []
+    alt = web_config()
+    # bleibt: Erreichbarkeit im Netz und Sprache – sonst wäre z. B. ein Raspberry Pi ohne Bildschirm danach
+    # nicht mehr erreichbar. Keine persönlichen Daten.
+    bleibt = {k: alt[k] for k in ("web_adresse", "web_port", "sprache") if k in alt}
+    with config_sperre:
+        for datei in (GEHEIM_SCHLUESSEL, CONFIG):        # Schlüssel und Konfiguration erst überschreiben
+            try:
+                n = datei.stat().st_size
+                with open(datei, "r+b") as f:
+                    f.write(secrets.token_bytes(max(n, 64)))
+                    f.flush()
+                    os.fsync(f.fileno())
+            except OSError:
+                pass
+        if DATEN.exists():
+            shutil.rmtree(DATEN, ignore_errors=True)
+        CONFIG.unlink(missing_ok=True)
+        json_schreiben(CONFIG, dict(bleibt, kameras=[]), geheim=True)
+        for o in ordner:
+            if o.is_dir():
+                for f in list(o.glob(TAGESFOTO_MUSTER)) + list(o.glob(".????-??-??.tmp")):
+                    f.unlink(missing_ok=True)
+                    geloescht_tage += 1
+                for leer in (o, o.parent):
+                    try:
+                        leer.rmdir()                    # nur, wenn nichts anderes drin ist
+                    except OSError:
+                        break
+    return geloescht_tage
+
+
+def werksreset_karte(ip, meldung=""):
+    e = html.escape
+    meldung = f'<p class="minus"><b>{e(meldung)}</b></p>' if meldung else ""
+    kopf = (f'<div class="karte" id="werksreset" style="border:2px solid var(--gefahr)">'
+            f'<h3 style="margin-top:0">🧨 {T("reset.titel")}{hilfe_knopf("werksreset")}</h3>{meldung}<p>{T("reset.text")}</p>')
+    if not am_geraet(ip):
+        return kopf + f'<p class="klein">🔒 {T("reset.nur_am_geraet", port=web_config()["web_port"])}</p></div>'
+    ordner = "".join(f"<li><code>{e(str(o))}</code></li>" for o in tagesfoto_ordner_alle())
+    return kopf + f"""<form method="post" action="/werksreset" autocomplete="off"
+ onsubmit="return confirm({e(json.dumps(T("reset.frage")))})">
+<label><input type="checkbox" name="tagesfotos"> {T("reset.tagesfotos")}</label><ul class="klein">{ordner}</ul>
+<label>{T("zugang.benutzer")}</label><input type="text" name="benutzer" autocomplete="off" required>
+<label>{T("zugang.passwort")}</label><input type="password" name="passwort" autocomplete="current-password" required>
+<label style="margin-top:10px"><input type="checkbox" name="verstanden" required> <b>{T("reset.verstanden")}</b></label>
+<p><button class="gefahr">🧨 {T("reset.knopf")}</button></p></form></div>"""
+
+
+def werksreset_cli():
+    """planty.py --werksreset: am Rechner selbst (z. B. Raspberry Pi ohne Bildschirm, per SSH)."""
+    if laeuft_schon(web_config()):
+        sys.exit("Planty läuft gerade. Erst beenden (z. B. systemctl --user stop planty-healthcare), dann noch einmal.")
+    print("WERKSRESET: Alle Daten von Planty werden gelöscht – Einstellungen, Zugang, Messungen, Fotos, Grows,")
+    print("Protokolle, Schlüssel. Kameras müssen danach neu per USB eingebunden werden. Das lässt sich nicht rückgängig machen.")
+    ordner = tagesfoto_ordner_alle()
+    if ordner:
+        print("Tagesfotos liegen in: " + ", ".join(str(o) for o in ordner))
+    mit = input("Tagesfotos auch löschen? (j/N): ").strip().lower() in ("j", "ja", "y", "yes")
+    if input("Zum Bestätigen ALLES LÖSCHEN eintippen: ").strip() != "ALLES LÖSCHEN":
+        sys.exit("Abgebrochen – nichts gelöscht.")
+    n = werksreset_ausfuehren(mit)
+    print(f"Erledigt{f' ({n} Tagesfotos gelöscht)' if mit else ''}. Beim nächsten Start: Erstanmeldung mit admin / admin.")
+
+
 # ---------------------------------------------------------------- Kamera per USB einbinden (flashen)
 # Planty spielt die fertige PlantyCam-Firmware (firmware/bin/) über USB auf und erzeugt dabei für jede Kamera
 # neue Geheimnisse: Schlüssel + Zertifikat (der Schlüssel existiert danach nur in der Kamera), ein zufälliges
@@ -3851,7 +3949,7 @@ def seite_usb(meldung="", fehler=False, kamera_id=None, wlan=("", False)):
 HILFE_THEMEN = ["uebersicht", "werte", "protokoll", "warnung", "kamera_weg", "tagebuch", "grows", "alle",
                 "einstellungen", "kamera", "pflanzen", "licht", "fotos", "bild", "belichtung", "bildwerte", "farbe",
                 "experte", "aufbewahrung", "warnungen", "erkennung", "neu_messen", "telegram", "speicher", "zugang",
-                "netz", "abschliessen", "umhaengen", "ausrichten", "livebild", "einrichten", "login", "flashen", "wlan"]
+                "netz", "abschliessen", "umhaengen", "ausrichten", "livebild", "einrichten", "login", "flashen", "wlan", "werksreset"]
 
 
 def hilfe_knopf(thema):
@@ -5558,7 +5656,7 @@ def netz_karte(meldung=""):
 
 
 def seite_einstellungen(meldung="", form=None, telegram=("", False), speicher=("", False), netz="",
-                        zugang=("", False), wlan=("", False)):
+                        zugang=("", False), wlan=("", False), reset=""):
     c = lade_config()
     if form:
         c = form_werte(c, form)
@@ -5596,6 +5694,7 @@ def seite_einstellungen(meldung="", form=None, telegram=("", False), speicher=("
 {abschluss or kein_grow}
 {tabelle}
 </div>
+{werksreset_karte(_client_ip.get(), reset)}
 """, aktiv="einstellungen")
 
 
@@ -5876,6 +5975,7 @@ class Handler(BaseHTTPRequestHandler):
         return True
 
     def do_GET(self):
+        _client_ip.set(self.client_address[0])
         if not self.erlaubt():
             return self.senden(T("http.verboten"), "text/plain; charset=utf-8", 403)
         u = urllib.parse.urlparse(self.path)
@@ -5971,6 +6071,7 @@ class Handler(BaseHTTPRequestHandler):
             self.senden(T("http.fehler", fehler=html.escape(str(e))), code=500)
 
     def do_POST(self):
+        _client_ip.set(self.client_address[0])
         if not self.erlaubt():
             return self.senden(T("http.verboten"), "text/plain; charset=utf-8", 403)
         try:
@@ -6044,6 +6145,47 @@ class Handler(BaseHTTPRequestHandler):
                     return self.weiter("/usb")
                 except ValueError as e:
                     return self.senden(seite_usb(str(e), fehler=True))
+            if roh_pfad == "/werksreset":
+                ip = self.client_address[0]
+                zurueck = urllib.parse.urlparse(self.headers.get("Referer") or "").path
+                m = re.fullmatch(r"/k/([^/]+)/einstellungen", zurueck)
+                if m and m.group(1) in KAMERAS:
+                    _aktuell.set(KAMERAS[m.group(1)])
+                elif KAMERAS:
+                    _aktuell.set(next(iter(KAMERAS.values())))
+                try:
+                    if not am_geraet(ip):
+                        raise ValueError(T("reset.nur_am_geraet", port=web_config()["web_port"]))
+                    if "verstanden" not in form:
+                        raise ValueError(T("reset.verstanden_fehlt"))
+                    z = lade_zugang()
+                    if login_wartezeit(ip):
+                        raise ValueError(T("zugang.gesperrt", s=login_wartezeit(ip)))
+                    if not (passwort_pruefen(form.get("benutzer", [""])[0].strip(), z["benutzer_hash"])
+                            and passwort_pruefen(form.get("passwort", [""])[0], z["hash"])):
+                        login_fehlschlag(ip)
+                        raise ValueError(T("zugang.falsch"))
+                except ValueError as e:
+                    if not KAMERAS:
+                        return self.senden(T("http.verboten") + " " + str(e), "text/plain; charset=utf-8", 403)
+                    return self.senden(seite_einstellungen(reset=str(e)))
+                mit = "tagesfotos" in form
+                melde(f"WERKSRESET von {ip} gestartet{' (mit Tagesfotos)' if mit else ''}")
+
+                def ausfuehren():
+                    time.sleep(1.5)                 # Antwort erst noch ausliefern
+                    for k in KAMERAS.values():      # laufende Fotos abwarten, danach schreibt keine Kamera mehr
+                        k.foto_sperre.acquire(timeout=60)
+                    werksreset_ausfuehren(mit)
+                    # direkt neu starten – ohne melde(), das würde daten/ sofort wieder anlegen
+                    os.execv(sys.executable, [sys.executable, str(Path(__file__).resolve())]
+                             + [a for a in sys.argv[1:] if a != "--oeffnen"])
+                threading.Thread(target=ausfuehren, daemon=True, name="werksreset").start()
+                self.senden(seite(T("reset.titel"), f'<div class="karte" style="max-width:520px;margin:30px auto">'
+                                  f'<h2 style="margin-top:0">🧨 {T("reset.laeuft")}</h2><p>{T("reset.laeuft_text")}</p></div>'
+                                  '<script>setTimeout(function(){location.href="/login"},8000)</script>',
+                                  hinweise=False, oeffentlich=True), kopf=[("Set-Cookie", cookie_text(""))])
+                return
             if roh_pfad == "/wlan":
                 zurueck = form.get("zurueck", [""])[0]
                 try:
@@ -6339,6 +6481,9 @@ def main():
         return
     if "--zugang-zuruecksetzen" in sys.argv:
         zugang_cli()
+        return
+    if "--werksreset" in sys.argv:
+        werksreset_cli()
         return
     if laeuft_schon(cfg):
         print(f"Planty healthcare läuft schon auf Port {cfg['web_port']}.")

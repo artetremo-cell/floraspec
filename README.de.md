@@ -35,6 +35,7 @@ Planty macht alle 30 Minuten ein Foto von oben, misst die sichtbare Blattfläche
 - **Dieses Foto nicht werten**: z. B. wenn eine Hand im Bild ist oder die Kamera nicht auf die Pflanze zeigt. Foto und Rohwert bleiben erhalten, fließen aber nicht in Kurve und Wachstum ein (rückgängig machbar)
 - Messwerte als CSV (Download-Link auf der Seite) und ein dauerhaftes Protokoll
 - Knopf **Kamera umhängen**: Hängst du die Kamera höher, weil die Pflanze wächst, misst Planty neu ein und die Wachstumskurve läuft ohne Sprung weiter. Jedes Umhängen wird im Protokoll vermerkt und im Diagramm mit 📷 markiert
+- **Grows herunterladen und löschen**: Liste aller Grows (sortierbar), jeder Grow oder alles auf einmal als ZIP – auf Wunsch auch auf Handy oder Laptop im WLAN – und alte Grows endgültig löschen
 - Knopf **Grow abschließen**: sichert den laufenden Grow komplett in eigene Ordner (nichts wird gelöscht), danach richtest du den nächsten Grow ein
 - Helles, dunkles oder automatisches Design (richtet sich nach der Systemeinstellung), wählbar oben rechts
 - **Sprache wählbar** (Deutsch, Englisch) oben rechts – gilt auch für Warnungen und Telegram. Alle Texte stehen in Sprachdateien, eigene Sprachen lassen sich einfach dazupacken (siehe [Eigene Sprache](#eigene-sprache))
@@ -130,7 +131,7 @@ cd planty-healthcare
 echo '{"web_adresse": "0.0.0.0", "kameras": []}' > config.json
 ```
 
-Läuft Planty schon, stattdessen in `config.json` `"web_adresse": "127.0.0.1"` in `"web_adresse": "0.0.0.0"` ändern und Planty neu starten. Die Seite gibt es dann unter **http://raspberrypi.local:8090** (bzw. `http://<Name-des-Pi>.local:8090` oder `http://<IP-Adresse>:8090`). Es gibt **kein Passwort**, also nur im eigenen Heimnetz verwenden und im Router **keinen** Port freigeben. Telegram funktioniert trotzdem, das läuft nur nach außen.
+Läuft Planty schon, geht das einfacher auf der Webseite unter **Einstellungen → 📶 Zugriff im WLAN** (oder in `config.json` `"web_adresse"` auf `"0.0.0.0"` setzen und Planty neu starten). Die Seite gibt es dann unter **http://raspberrypi.local:8090** (bzw. `http://<Name-des-Pi>.local:8090` oder `http://<IP-Adresse>:8090`). Es gibt **kein Passwort**, also nur im eigenen Heimnetz verwenden und im Router **keinen** Port freigeben. Telegram funktioniert trotzdem, das läuft nur nach außen.
 
 **3. Automatisch starten.**
 
@@ -215,11 +216,23 @@ Unter **Einstellungen → Grow abschließen** kannst du dem fertigen Grow einen 
 - verschiebt die Tagesfotos in deinem Tagesfoto-Ordner in einen Unterordner `<Name>/`,
 - hält die Kamera an, bis du den **neuen Grow eingerichtet** hast. Der Assistent fragt dann nur noch Pflanzen und Lichtplan ab, die übrigen Einstellungen der Kamera bleiben.
 
-Gelöscht wird nichts. Frühere Grows stehen auf der Einstellungsseite, jeweils mit CSV-Download.
+Gelöscht wird nichts. Frühere Grows stehen unter **📦 Grows** (siehe [Grows herunterladen und löschen](#grows-herunterladen-und-löschen)).
 
 ### Aus Versehen abgeschlossen?
 
-In der Liste neben dem Grow auf **Fortsetzen** drücken. Planty holt Messwerte, Arbeitsfotos, Tagesfotos, Warnungen, Pflanzen und Lichtplan zurück und misst weiter. Was seit dem Abschluss gemessen wurde, wird angehängt. Gibt es für einen Tag zwei Tagesfotos, bleibt das näher an der Tagesfoto-Uhrzeit, das andere heißt danach `JJJJ-MM-TT (ersetzt).jpg`.
+Unter **📦 Grows** neben dem Grow auf **Fortsetzen** drücken. Planty holt Messwerte, Arbeitsfotos, Tagesfotos, Warnungen, Pflanzen und Lichtplan zurück und misst weiter. Was seit dem Abschluss gemessen wurde, wird angehängt. Gibt es für einen Tag zwei Tagesfotos, bleibt das näher an der Tagesfoto-Uhrzeit, das andere heißt danach `JJJJ-MM-TT (ersetzt).jpg`.
+
+### Grows herunterladen und löschen
+
+Unter **📦 Grows** (oben im Menü jeder Kamera) stehen alle Grows dieser Kamera: der laufende und die abgeschlossenen, mit Name, Zeitraum, Anzahl Tage und Messungen und dem Platz, den sie belegen. Sortieren lässt sich die Liste nach neuesten oder ältesten zuerst, nach Name oder nach Größe (die Wahl merkt sich der Browser).
+
+- **⬇ ZIP** lädt einen Grow komplett herunter: Messwerte (roh als `messungen.csv` und mit Kamera-Umrechnung als `messwerte_umgerechnet.csv`), Messbilder (`fotos/`), Tagesfotos (`tagesfotos/`), Tagebuch mit Fotos, Warnungen und Einstellungen (`grow.json`). Das ZIP wird beim Herunterladen gepackt, es braucht also keinen zusätzlichen Platz auf der Platte (auch auf dem Raspberry Pi kein Problem). Bei vielen Fotos dauert es eine Weile.
+- **Alles herunterladen** packt alle Grows der Kamera in ein ZIP, jeden in einen eigenen Ordner.
+- **CSV** lädt nur die Messwerte.
+- **Fortsetzen** holt einen abgeschlossenen Grow zurück (siehe oben).
+- **🗑 Löschen** entfernt einen abgeschlossenen Grow **endgültig**: Messwerte, Messbilder, Tagebuch und seine Tagesfotos. Vorher kommt eine Warnung, denn weg ist weg. Am besten vorher als ZIP herunterladen. Den laufenden Grow kann man hier nicht löschen.
+
+**Herunterladen auf Handy oder Laptop über das WLAN:** Unter **Einstellungen → 📶 Zugriff im WLAN** den Haken setzen und speichern. Planty startet kurz neu und ist dann im ganzen Heimnetz erreichbar, z. B. unter `http://<Rechnername>.local:8090` oder `http://<IP-Adresse>:8090` (beides steht auf der Seite). Es gibt **kein Passwort**: Jeder in deinem WLAN kann Planty öffnen. Deshalb nur im eigenen Heimnetz verwenden und im Router keinen Port freigeben. Wer das nicht dauerhaft will, schaltet den Zugriff nach dem Herunterladen wieder aus. Läuft auf dem Rechner eine Firewall (z. B. `ufw`), muss Port 8090 im Heimnetz erlaubt sein.
 
 ### Warnungen aufs Handy (Telegram)
 
@@ -287,7 +300,7 @@ Alle Einstellungen gibt es auf der Webseite. Sie werden in `config.json` gespeic
 | `gelb_ausblenden` | `true` | Gelbes (Gelbtafeln, Etiketten) nicht mitzählen: Grün muss Rot um 10 % übertreffen. Stark vergilbte Blätter zählen dann auch weniger |
 | `datumsformat` | `iso` | Datumsformat im Ordnernamen eines abgeschlossenen Grows: `iso` = 2026-12-03, `de` = 03.12.2026 |
 | `foto_aufloesung` | `15` | *framesize* der Kamera für die Fotos. 15 = UXGA 1600×1200 beim aktuellen esp32-camera-Treiber; ältere Treiber zählen anders (auf der Webseite der Kamera nachsehen). Nur in `config.json` |
-| `web_adresse` | `127.0.0.1` | `0.0.0.0` macht die Seite für andere Geräte im Netzwerk erreichbar (es gibt **kein Passwort**). Nur in `config.json` |
+| `web_adresse` | `127.0.0.1` | `0.0.0.0` macht die Seite für andere Geräte im Netzwerk erreichbar (es gibt **kein Passwort**). Schalter unter Einstellungen → Zugriff im WLAN |
 | `web_port` | `8090` | Port der Webseite. Nur in `config.json` |
 | `sprache` | nach Systemsprache | `de`, `en` oder ein eigenes Sprachpaket (Auswahl oben rechts auf der Seite) |
 | `telegram` | aus | Bot-Token, Chat-ID und an/aus für Warnungen aufs Handy (für alle Kameras) |

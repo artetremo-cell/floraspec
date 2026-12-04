@@ -29,6 +29,7 @@ import subprocess
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
 from collections import deque
 from datetime import date, datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -2239,6 +2240,144 @@ def fruehere_grows():
     return erg
 
 
+# ---------------------------------------------------------------- Grows: Liste, Download (ZIP), Löschen
+def datei_groesse(dateien):
+    n = 0
+    for f in dateien:
+        try:
+            if f.is_file():
+                n += f.stat().st_size
+        except OSError:
+            pass
+    return n
+
+
+def ordner_groesse(*ordner):
+    return sum(datei_groesse(o.rglob("*")) for o in ordner if o and o.is_dir())
+
+
+def archiv_von(cfg):
+    return Path(os.path.expanduser(cfg["archiv_ordner"]))
+
+
+def grow_pfad(name):
+    """Ordner eines abgeschlossenen Grows – nur echte Unterordner von grows/ (Schutz vor „../“)."""
+    d = (P().grows / name).resolve() if name else None
+    if not d or d.parent != P().grows.resolve() or not d.is_dir():
+        raise ValueError(T("fehler.grow_unbekannt"))
+    return d
+
+
+def grows_liste():
+    """Alle Grows dieser Kamera: der laufende (falls es Messungen gibt) und die abgeschlossenen,
+    je mit Name, Zeitraum, Tagen, Messungen und Größe auf der Platte (inkl. Tagesfotos)."""
+    cfg = lade_config()
+    archiv = archiv_von(cfg)
+
+    def eintrag(name, zeilen, groesse, laufend):
+        zeiten = sorted(z["zeit"] for z in zeilen if z.get("zeit"))
+        return {"name": name, "laufend": laufend, "von": zeiten[0][:10] if zeiten else "",
+                "bis": zeiten[-1][:10] if zeiten else "", "tage": len({z[:10] for z in zeiten}),
+                "messungen": len(zeilen), "groesse": groesse}
+    erg = []
+    jetzt = lese_messungen()
+    if jetzt or cfg["grow_laeuft"]:
+        tagesfotos = archiv.glob(TAGESFOTO_MUSTER) if archiv.is_dir() else []
+        erg.append(eintrag(cfg["grow_name"] or T("grows.laufend_name"), jetzt,
+                           ordner_groesse(P().fotos, P().tagebuch_fotos) + datei_groesse(tagesfotos), True))
+    if P().grows.is_dir():
+        for d in sorted(P().grows.iterdir()):
+            if not d.is_dir():
+                continue
+            zeilen = []
+            if (d / "messungen.csv").is_file():
+                with (d / "messungen.csv").open(newline="", encoding="utf-8") as f:
+                    zeilen = list(csv.DictReader(f))
+            erg.append(eintrag(d.name, zeilen, ordner_groesse(d, archiv / d.name), False))
+    return erg
+
+
+def zip_teile(name=""):
+    """[(Pfad im ZIP, Datei oder bytes)] eines Grows – name="" ist der laufende Grow.
+    Enthält Messwerte (roh und umgerechnet), Messbilder, Tagesfotos, Tagebuch, Warnungen und Einstellungen."""
+    cfg = lade_config()
+    archiv = archiv_von(cfg)
+    teile = []
+
+    def ordner_dazu(ordner, ziel, muster="*"):
+        if ordner.is_dir():
+            for f in sorted(ordner.rglob(muster)):
+                if f.is_file():
+                    teile.append((f"{ziel}/{f.relative_to(ordner).as_posix()}".lstrip("/"), f))
+    if not name:
+        quelle = P().ordner
+        for n in ("messungen.csv", "kamera.json", "ausgeschlossen.json", "warnungen.json", "tagebuch.json",
+                  "status.json"):
+            if (quelle / n).is_file():
+                teile.append((n, quelle / n))
+        ordner_dazu(P().fotos, "fotos")
+        ordner_dazu(P().tagebuch_fotos, "tagebuch")
+        if archiv.is_dir():
+            teile += [(f"tagesfotos/{f.name}", f) for f in sorted(archiv.glob(TAGESFOTO_MUSTER))]
+        schnappschuss = {k: v for k, v in cfg.items() if k not in STANDARD_GLOBAL}
+        teile.append(("grow.json", (json.dumps(schnappschuss, indent=2, ensure_ascii=False) + "\n").encode()))
+    else:
+        quelle = grow_pfad(name)
+        ordner_dazu(quelle, "")
+        ordner_dazu(archiv / quelle.name, "tagesfotos")
+    teile.append(("messwerte_umgerechnet.csv", csv_export(quelle)))
+    return teile
+
+
+def grow_loeschen(name):
+    """Löscht einen abgeschlossenen Grow endgültig: seinen Ordner (Messwerte, Messbilder, Tagebuch …) und
+    seine Tagesfotos im Unterordner des Tagesfoto-Ordners. Gibt die frei gewordenen Bytes zurück."""
+    d = grow_pfad(name)
+    archiv = archiv_von(lade_config())
+    unter = archiv / d.name
+    groesse = ordner_groesse(d, unter)
+    with P().sperre, P().tagebuch_sperre:
+        shutil.rmtree(d)
+        if unter.is_dir() and unter.resolve().parent == archiv.resolve():
+            for f in unter.glob(TAGESFOTO_MUSTER):    # nur Planty-Tagesfotos, Eigenes bleibt liegen
+                f.unlink()
+            try:
+                unter.rmdir()
+            except OSError:
+                melde(f"Ordner „{unter}“ enthält noch andere Dateien – bleibt erhalten")
+    melde(f"Grow „{d.name}“ endgültig gelöscht ({platz_text(groesse)} frei geworden)")
+    SPEICHER_WECKEN.set()
+    return groesse
+
+
+def netz_adressen():
+    """Adressen, unter denen Handy oder Laptop im WLAN Planty erreichen (wenn freigegeben)."""
+    port = web_config()["web_port"]
+    erg = [f"http://{socket.gethostname()}.local:{port}"]
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("10.254.254.254", 1))          # UDP: es wird nichts gesendet, nur die eigene IP ermittelt
+            ip = s.getsockname()[0]
+        if not ip.startswith("127."):
+            erg.append(f"http://{ip}:{port}")
+    except OSError:
+        pass
+    return erg
+
+
+def im_wlan():
+    return web_config()["web_adresse"] not in ("127.0.0.1", "localhost", "::1")
+
+
+def neu_starten():
+    """Startet Planty neu (nach Änderung der Netzwerk-Einstellung). Wartet laufende Fotos ab."""
+    melde("Neustart, damit die Netzwerk-Einstellung gilt")
+    for k in KAMERAS.values():
+        k.foto_sperre.acquire(timeout=60)
+    os.execv(sys.executable, [sys.executable, str(Path(__file__).resolve())]
+             + [a for a in sys.argv[1:] if a != "--oeffnen"])
+
+
 def aufnahme_schleife(kam):
     """Läuft für immer: Ein unerwarteter Fehler (volle Festplatte, kaputte Datei …) darf die Fotos
     nicht still und dauerhaft beenden – die Weboberfläche liefe sonst weiter, als wäre alles gut."""
@@ -2395,8 +2534,9 @@ svg .leise{{fill:var(--leise)}} svg .text{{fill:var(--text)}}
 
 SPRACH_JS = """<script>function spracheWechseln(c){fetch('/sprache',{method:'POST',
 headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'sprache='+encodeURIComponent(c)}).then(function(){
-var p=location.pathname,e=p.split('/').pop();
-if(['telegram','fortsetzen','neuberechnen','speicher','messbilder_loeschen'].indexOf(e)>=0)p=p.slice(0,-e.length)+'einstellungen';location.href=p})}</script>"""
+var p=location.pathname,e=p.split('/').pop(),z={telegram:'einstellungen',neuberechnen:'einstellungen',
+speicher:'einstellungen',messbilder_loeschen:'einstellungen',netzwerk:'einstellungen',fortsetzen:'grows',grow_loeschen:'grows'}[e];
+if(z)p=p.slice(0,-e.length)+z;location.href=p})}</script>"""
 
 
 def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv=""):
@@ -2415,6 +2555,7 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv=""):
         name = html.escape(lade_config()["name"])
         menue = (f'<nav><a href="{kam.basis}/"{akt("start")}>{T("nav.uebersicht")}</a>'
                  f'<a href="{kam.basis}/tagebuch"{akt("tagebuch")}>{T("nav.tagebuch")}</a>'
+                 f'<a href="{kam.basis}/grows"{akt("grows")}>{T("nav.grows")}</a>'
                  f'<a href="/">{T("nav.alle")}</a><i></i><span>📷 {name}</span>'
                  f'<a href="{kam.basis}/einstellungen"{akt("einstellungen")}>{T("nav.einstellungen")}</a></nav>'
                  f'<script>localStorage.setItem("planty-kamera","{kam.basis}")</script>')
@@ -3752,20 +3893,90 @@ def telegram_formular(form):
     return T("telegram.ok_test", chat=tg["chat_name"] or tg["chat_id"])
 
 
-def seite_einstellungen(meldung="", form=None, telegram=("", False), speicher=("", False)):
+def seite_grows(meldung="", fehler=False):
+    """Alle Grows der Kamera: sortierbar, als ZIP herunterladen, fortsetzen oder endgültig löschen."""
+    cfg = lade_config()
+    e = html.escape
+    liste = grows_liste()
+    datum = lambda iso: datum_text(iso, cfg["datumsformat"]) if iso else "–"
+    anzahl_jetzt = len(lese_messungen())
+    frage_f = T("grows.fortsetzen_frage") + (" " + T("grows.fortsetzen_anhaengen", n=anzahl_jetzt) if anzahl_jetzt else "")
+    zeilen = []
+    for g in liste:
+        q = "" if g["laufend"] else urllib.parse.quote(g["name"])
+        knoepfe = (f'<a href="/grow.zip?name={q}"><button type="button">⬇ {T("grows.zip")}</button></a> '
+                   + (f'<a href="/daten.csv" download="{e(g["name"])}.csv">CSV</a>' if g["laufend"] else
+                      f'<a href="/grow.csv?name={q}" download="{e(g["name"])}.csv">CSV</a>'))
+        if not g["laufend"]:
+            knoepfe += (f' <form method="post" action="/fortsetzen" style="margin:0;display:inline" '
+                        f'onsubmit="return confirm({e(json.dumps(frage_f))})"><input type="hidden" name="name" '
+                        f'value="{e(g["name"])}"><button>{T("grows.fortsetzen")}</button></form>'
+                        f' <form method="post" action="/grow_loeschen" style="margin:0;display:inline" '
+                        f'onsubmit="return confirm({e(json.dumps(T("grows.loeschen_frage", name=g["name"], groesse=platz_text(g["groesse"]))))})">'
+                        f'<input type="hidden" name="name" value="{e(g["name"])}">'
+                        f'<button class="gefahr">🗑 {T("grows.loeschen")}</button></form>')
+        marke = f' <span class="info">{T("grows.laeuft")}</span>' if g["laufend"] else ""
+        zeilen.append(f'<tr data-name="{e(g["name"].lower())}" data-start="{g["von"]}" data-groesse="{g["groesse"]}">'
+                      f'<td><b>{e(g["name"])}</b>{marke}</td><td>{datum(g["von"])}</td><td>{datum(g["bis"])}</td>'
+                      f'<td>{g["tage"]}</td><td>{g["messungen"]}</td><td>{platz_text(g["groesse"])}</td>'
+                      f'<td style="white-space:nowrap;text-align:left">{knoepfe}</td></tr>')
+    if meldung:
+        farbe = "var(--gefahr)" if fehler else "var(--plus)"
+        meldung = (f'<p style="border-left:4px solid {farbe};padding:6px 10px;background:var(--bg)">'
+                   f'<b>{e(meldung)}</b></p>')
+    if im_wlan():
+        wlan = T("grows.wlan_an", adressen=" · ".join(f'<a href="{a}">{a}</a>' for a in netz_adressen()))
+    else:
+        wlan = T("grows.wlan_aus", link='<a href="/einstellungen#netzwerk">' + T("netz.titel") + "</a>")
+    if not liste:
+        inhalt = f"<p>{T('grows.keine')}</p>"
+    else:
+        gesamt = sum(g["groesse"] for g in liste)
+        optionen = "".join(f'<option value="{k}">{t}</option>' for k, t in (
+            ("neu", T("grows.sort_neu")), ("alt", T("grows.sort_alt")), ("name", T("grows.sort_name")),
+            ("groesse", T("grows.sort_groesse"))))
+        inhalt = f"""<p style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">
+<a href="/alle_grows.zip"><button type="button">⬇ {T("grows.alles", n=len(liste), groesse=platz_text(gesamt))}</button></a>
+<label style="margin:0">{T("grows.sortieren")} <select id="sortierung" onchange="growsSortieren(this.value)">{optionen}</select></label></p>
+<div style="overflow-x:auto"><table id="grows"><tr><th>{T("grows.name")}</th><th>{T("grows.von")}</th><th>{T("grows.bis")}</th>
+<th>{T("grows.tage")}</th><th>{T("grows.messungen")}</th><th>{T("grows.groesse")}</th><th></th></tr>{"".join(zeilen)}</table></div>
+<script>function growsSortieren(art){{var z=[].slice.call(document.querySelectorAll('#grows tr[data-name]'));if(!z.length)return;
+var t=z[0].parentNode;z.sort(function(a,b){{var A=a.dataset,B=b.dataset;
+if(art=='alt')return A.start<B.start?-1:A.start>B.start?1:0;
+if(art=='name')return A.name.localeCompare(B.name);
+if(art=='groesse')return B.groesse-A.groesse;
+return A.start<B.start?1:A.start>B.start?-1:0}});
+z.forEach(function(r){{t.appendChild(r)}});localStorage.setItem('planty-grows-sortierung',art)}}
+(function(){{var a=localStorage.getItem('planty-grows-sortierung')||'neu';document.getElementById('sortierung').value=a;growsSortieren(a)}})()</script>"""
+    return seite(T("seite.grows"), f"""<div class="karte"><h3 style="margin-top:0">{T("grows.ueberschrift")}</h3>
+{meldung}{inhalt}
+<p class="klein">{T("grows.zip_hilfe")}</p>
+<p class="klein">📶 {wlan}</p>
+<p class="klein">{T("grows.hilfe")} {T("grows.loeschen_hilfe")}</p></div>""", aktiv="grows")
+
+
+def netz_karte(meldung=""):
+    """Schalter: Planty auch von anderen Geräten im WLAN erreichbar (gilt für alle Kameras)."""
+    an = im_wlan()
+    adressen = " · ".join(f'<a href="{a}">{a}</a>' for a in netz_adressen())
+    stand = T("netz.stand_an", adressen=adressen) if an else T("netz.stand_aus")
+    if meldung:
+        meldung = (f'<p style="border-left:4px solid var(--plus);padding:6px 10px;background:var(--bg)">'
+                   f'<b>{html.escape(meldung)}</b></p>')
+    return f"""<div class="karte" id="netzwerk"><h3 style="margin-top:0">{T("netz.titel")}</h3>
+{meldung}<p>{stand}</p>
+<form method="post" action="/netzwerk#netzwerk"
+ onsubmit="return confirm({html.escape(json.dumps(T("netz.frage")))})">
+<label><input type="checkbox" name="wlan" {"checked" if an else ""}> {T("netz.schalter")}</label>
+<p class="klein">{T("netz.hilfe")}</p>
+<p><button>{T("knopf.speichern")}</button></p></form></div>"""
+
+
+def seite_einstellungen(meldung="", form=None, telegram=("", False), speicher=("", False), netz=""):
     c = lade_config()
     if form:
         c = form_werte(c, form)
     e = html.escape
-    anzahl_jetzt = len(lese_messungen())
-    frage = T("grows.fortsetzen_frage") + (" " + T("grows.fortsetzen_anhaengen", n=anzahl_jetzt) if anzahl_jetzt else "")
-    grows = "".join(
-        f'<tr><td>{e(g["name"])}</td><td>{g["tage"]}</td><td>{g["messungen"]}</td>'
-        f'<td><a href="/grow.csv?name={urllib.parse.quote(g["name"])}" download="{e(g["name"])}.csv">CSV</a></td>'
-        f'<td><form method="post" action="/fortsetzen" style="margin:0" '
-        f'onsubmit="return confirm({e(json.dumps(frage))})">'
-        f'<input type="hidden" name="name" value="{e(g["name"])}"><button>{T("grows.fortsetzen")}</button></form></td></tr>'
-        for g in fruehere_grows())
     abschluss = ""
     if c["grow_laeuft"] or c["einrichtung"]:
         abschluss = f"""<p>{T("abschluss.text", pfad=f"daten/kameras/{P().id}/grows/&lt;Name&gt;")}</p>
@@ -3778,11 +3989,9 @@ def seite_einstellungen(meldung="", form=None, telegram=("", False), speicher=("
         markieren = (f'<p><a href="/ausrichten"><button type="button">{T("einstellungen.markieren")}</button></a> '
                      f'<span class="klein">{T("einstellungen.markieren_hilfe")}</span></p>')
     kein_grow = f"<p>{T('abschluss.kein_grow')} <a href='/einrichten'>{T('hinweis.kein_grow.knopf')}</a></p>"
-    tabelle = ""
-    if grows:
-        tabelle = (f"<h4>{T('grows.titel')}</h4><table><tr><th>{T('grows.name')}</th><th>{T('grows.tage')}</th>"
-                   f"<th>{T('grows.messungen')}</th><th></th><th></th></tr>{grows}</table>"
-                   f"<p class=\"klein\">{T('grows.hilfe')}</p>")
+    alte = fruehere_grows()
+    tabelle = (f'<p><a href="/grows"><button type="button">📦 {T("grows.zur_seite", n=len(alte))}</button></a></p>'
+               if alte else "")
     return seite(T("seite.einstellungen"), f"""<div class="karte">{f'<p><b>{e(meldung)}</b></p>' if meldung else ""}
 <form method="post" action="/einstellungen">
 {formular(c, EINSTELLUNGEN, loeschen=True)}
@@ -3792,6 +4001,7 @@ def seite_einstellungen(meldung="", form=None, telegram=("", False), speicher=("
 <p class="klein">{T("einstellungen.neu_messen_hilfe")}</p></div>
 {telegram_karte(*telegram)}
 {speicher_karte(*speicher)}
+{netz_karte(netz)}
 <div class="karte"><h3 style="margin-top:0">{T("abschluss.titel")}</h3>
 {abschluss or kein_grow}
 {tabelle}
@@ -3879,6 +4089,33 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(inhalt)
 
+    def zip_senden(self, dateiname, gruppen):
+        """Schickt ein ZIP direkt beim Packen (ohne Zwischendatei): braucht kaum Arbeitsspeicher und keinen
+        Platz auf der Platte – wichtig auf dem Raspberry Pi. gruppen: [(Ordner im ZIP, [(Pfad, Datei|bytes)])]."""
+        ersatz = "".join(c if c.isascii() and c.isprintable() and c not in '"\\' else "_" for c in dateiname)
+        self.send_response(200)
+        self.send_header("Content-Type", "application/zip")
+        self.send_header("Content-Disposition",
+                         f"attachment; filename=\"{ersatz}\"; filename*=UTF-8''{urllib.parse.quote(dateiname)}")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.close_connection = True              # Ende der Datei = Verbindung zu (Größe steht vorher nicht fest)
+        try:
+            with zipfile.ZipFile(self.wfile, "w", allowZip64=True) as z:
+                for ordner, teile in gruppen:
+                    for pfad, quelle in teile:
+                        ziel = f"{ordner}/{pfad}"
+                        art = zipfile.ZIP_STORED if ziel.lower().endswith(".jpg") else zipfile.ZIP_DEFLATED
+                        if isinstance(quelle, bytes):
+                            z.writestr(ziel, quelle, compress_type=art)
+                        else:
+                            try:
+                                z.write(quelle, ziel, compress_type=art)
+                            except FileNotFoundError:
+                                pass                    # inzwischen gelöscht
+        except (BrokenPipeError, ConnectionResetError):
+            melde(f"Download „{dateiname}“ abgebrochen")
+
     def weiter(self, ziel="/"):
         kam = _aktuell.get()
         if kam and ziel.startswith("/") and not ziel.startswith("/k/"):
@@ -3911,7 +4148,9 @@ class Handler(BaseHTTPRequestHandler):
         Browser fernsteuern (Formular an 127.0.0.1 schicken) und nicht über einen auf
         127.0.0.1 umgebogenen Namen (DNS-Rebinding) lesen."""
         host = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]").lower()
-        eigene = {"localhost", socket.gethostname().lower(), socket.gethostname().lower() + ".local"}
+        rechner = socket.gethostname().lower()
+        eigene = {"localhost", rechner} | {rechner + e for e in (".local", ".lan", ".home", ".fritz.box",
+                                                                ".speedport.ip", ".localdomain", ".home.arpa")}
         try:
             ipaddress.ip_address(host)
         except ValueError:
@@ -3983,6 +4222,19 @@ class Handler(BaseHTTPRequestHandler):
                 if P().grows.resolve() not in datei.parents or not datei.is_file():
                     return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
                 return self.senden(csv_export(datei.parent), "text/csv; charset=utf-8")
+            if pfad == "/grows":
+                return self.senden(seite_grows())
+            if pfad == "/grow.zip":
+                name = urllib.parse.parse_qs(u.query).get("name", [""])[0]
+                try:
+                    teile = zip_teile(name)
+                except ValueError:
+                    return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
+                titel = name or lade_config()["grow_name"] or T("grows.laufend_name")
+                return self.zip_senden(f"Planty – {lade_config()['name']} – {titel}.zip", [(ordnername(titel), teile)])
+            if pfad == "/alle_grows.zip":
+                gruppen = [(ordnername(g["name"]), zip_teile("" if g["laufend"] else g["name"])) for g in grows_liste()]
+                return self.zip_senden(f"Planty – {lade_config()['name']} – {T('grows.alle_name')}.zip", gruppen)
             if pfad == "/daten.csv":
                 return self.senden(csv_export(P().ordner), "text/csv; charset=utf-8")
             self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
@@ -4093,9 +4345,28 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 grow_fortsetzen(wert("name"))
                 P().jetzt_foto.set()
-                return self.senden(seite_einstellungen(T("meldung.fortgesetzt", name=wert("name"))))
+                return self.senden(seite_grows(T("meldung.fortgesetzt", name=wert("name"))))
             except Exception as e:
-                return self.senden(seite_einstellungen(T("meldung.nicht_ausgefuehrt", fehler=e)))
+                return self.senden(seite_grows(T("meldung.nicht_ausgefuehrt", fehler=e), fehler=True))
+        if pfad == "/grow_loeschen":
+            try:
+                groesse = grow_loeschen(wert("name"))
+                return self.senden(seite_grows(T("grows.geloescht", name=wert("name"), groesse=platz_text(groesse))))
+            except Exception as e:
+                return self.senden(seite_grows(T("meldung.nicht_ausgefuehrt", fehler=e), fehler=True))
+        if pfad == "/netzwerk":
+            neu = "0.0.0.0" if "wlan" in form else "127.0.0.1"
+            if neu == web_config()["web_adresse"]:
+                return self.senden(seite_einstellungen(netz=T("netz.unveraendert")))
+            with config_sperre:
+                roh = lade_gesamt()
+                roh["web_adresse"] = neu
+                speichere_gesamt(roh)
+            melde(f"Zugriff im WLAN {'eingeschaltet' if neu == '0.0.0.0' else 'ausgeschaltet'} (web_adresse {neu})")
+            self.senden(seite(T("netz.titel"), f'<div class="karte"><p><b>{T("netz.neustart")}</b></p></div>'
+                              f'<script>setTimeout(function(){{location.href="{P().basis}/einstellungen#netzwerk"}},5000)</script>'))
+            threading.Timer(1.0, neu_starten).start()
+            return
         if pfad == "/abschliessen":
             grow_abschliessen(wert("name"))
             return self.weiter("/einrichten")

@@ -37,6 +37,7 @@ Planty takes a top-down photo every 30 minutes, measures the visible leaf area a
 - **Dieses Foto nicht werten** (don't count this photo): e.g. if a hand is in the picture or the camera is not pointing at the plant. The photo and its raw value are kept, it is just left out of the curve and growth figures (and can be counted again)
 - Measurements as CSV (download link on the page) and a permanent log file
 - **Kamera umhängen** (move camera) button: when you hang the camera higher as the plant grows, Planty re-calibrates and the growth curve continues without a jump. Every move is noted in the log and marked 📷 in the chart
+- **Download and delete grows**: list of all grows (sortable), each grow or everything at once as ZIP – also to your phone or laptop over Wi-Fi if you like – and delete old grows permanently
 - **Grow abschließen** (finish grow) button: saves the current grow completely in its own folders (nothing is deleted), then you set up the next grow
 - Light, dark or automatic theme (follows the system setting), chosen in the page header
 - **Choice of language** (German, English) in the page header – also used for warnings and Telegram. All texts live in language files, so adding your own language is easy (see [Your own language](#your-own-language))
@@ -132,7 +133,7 @@ cd planty-healthcare
 echo '{"web_adresse": "0.0.0.0", "kameras": []}' > config.json
 ```
 
-If Planty is already running, change `"web_adresse": "127.0.0.1"` to `"web_adresse": "0.0.0.0"` in `config.json` instead and restart Planty. The page is then at **http://raspberrypi.local:8090** (or `http://<name-of-the-pi>.local:8090` or `http://<ip-address>:8090`). There is **no password**, so only use it in your home network and do **not** forward a port in your router. Telegram still works, it only sends outwards.
+If Planty is already running, it's easier in the web page under **Settings → 📶 Wi-Fi access** (or set `"web_adresse"` to `"0.0.0.0"` in `config.json` and restart Planty). The page is then at **http://raspberrypi.local:8090** (or `http://<name-of-the-pi>.local:8090` or `http://<ip-address>:8090`). There is **no password**, so only use it in your home network and do **not** forward a port in your router. Telegram still works, it only sends outwards.
 
 **3. Start automatically.**
 
@@ -217,11 +218,23 @@ Under **Einstellungen → Grow abschließen** you can give the finished grow a n
 - moves the daily photos in your daily photo folder into a subfolder `<name>/`,
 - stops the camera until you have **set up the new grow**. The wizard then only asks for plants and light schedule; the other camera settings stay.
 
-Nothing is deleted. Earlier grows are listed on the settings page with a CSV download.
+Nothing is deleted. Earlier grows are listed under **📦 Grows** (see [Downloading and deleting grows](#downloading-and-deleting-grows)).
 
 ### Finished a grow by accident?
 
-Press **Fortsetzen** (resume) next to the grow in the list. Planty moves its measurements, working photos, daily photos, warnings, plants and light schedule back and keeps measuring. Measurements taken since the grow was finished are appended. If there are two daily photos for one day, the one closer to the daily photo time stays; the other is renamed `YYYY-MM-DD (ersetzt).jpg`.
+Under **📦 Grows**, press **Fortsetzen** (resume) next to the grow. Planty moves its measurements, working photos, daily photos, warnings, plants and light schedule back and keeps measuring. Measurements taken since the grow was finished are appended. If there are two daily photos for one day, the one closer to the daily photo time stays; the other is renamed `YYYY-MM-DD (ersetzt).jpg`.
+
+### Downloading and deleting grows
+
+**📦 Grows** (in each camera's menu) lists all grows of this camera: the running one and the finished ones, with name, time span, number of days and measurements, and the space they take up. The list can be sorted newest or oldest first, by name or by size (your browser remembers the choice).
+
+- **⬇ ZIP** downloads a grow completely: measurements (raw as `messungen.csv` and with the camera conversion as `messwerte_umgerechnet.csv`), measurement photos (`fotos/`), daily photos (`tagesfotos/`), diary with photos, warnings and settings (`grow.json`). The ZIP is packed while it downloads, so it needs no extra disk space (no problem on a Raspberry Pi either). With many photos it takes a while.
+- **Download everything** packs all grows of the camera into one ZIP, each in its own folder.
+- **CSV** downloads the measurements only.
+- **Fortsetzen** (resume) brings a finished grow back (see above).
+- **🗑 Delete** removes a finished grow **permanently**: measurements, measurement photos, diary and its daily photos. You get a warning first, because gone is gone. Best download it as ZIP before. The running grow can't be deleted here.
+
+**Downloading to your phone or laptop over Wi-Fi:** tick the box under **Settings → 📶 Wi-Fi access** and save. Planty restarts briefly and is then reachable in your whole home network, e.g. at `http://<computer-name>.local:8090` or `http://<ip-address>:8090` (both are shown on the page). There is **no password**: anyone on your Wi-Fi can open Planty. So only use it in your home network and don't forward a port in your router. If you don't want this permanently, switch it off again after downloading. If the computer runs a firewall (e.g. `ufw`), port 8090 must be allowed in the home network.
 
 ### Warnings on your phone (Telegram)
 
@@ -289,7 +302,7 @@ All settings are in the web page and are stored in `config.json` (created on fir
 | `gelb_ausblenden` | `true` | Don't count yellow things (sticky traps, labels): green must exceed red by 10 %. Very yellowed leaves then count less, too |
 | `datumsformat` | `iso` | Date format in the folder name of a finished grow: `iso` = 2026-12-03, `de` = 03.12.2026 |
 | `foto_aufloesung` | `15` | Camera *framesize* used for photos. 15 = UXGA 1600×1200 with the current esp32-camera driver; older drivers number differently (check the camera's web page). Only in `config.json` |
-| `web_adresse` | `127.0.0.1` | `0.0.0.0` makes the page reachable from other devices in your network (there is **no password**). Only in `config.json` |
+| `web_adresse` | `127.0.0.1` | `0.0.0.0` makes the page reachable from other devices in your network (there is **no password**). Switch under Settings → Wi-Fi access |
 | `web_port` | `8090` | Port of the web page. Only in `config.json` |
 | `sprache` | system language | `de`, `en` or your own language pack (selector in the page header) |
 | `telegram` | off | Bot token, chat ID and on/off for warnings on your phone (all cameras) |

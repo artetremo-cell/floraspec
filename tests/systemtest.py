@@ -377,6 +377,16 @@ def main():
             if ziel and neu:
                 code, _, _ = b.get(ziel.group(1))
                 ok(code == 200, f"Neustart-Seite leitet auf eine gültige Seite weiter ({ziel.group(1)} → {code})")
+            if neu:
+                bs = Browser(f"https://127.0.0.1:{port}")
+                bs.post("/login", {"benutzer": "tester", "passwort": pw})
+                for pfad in ("/", "/k/kamera-1/"):
+                    s = bs.get(pfad)[2].decode("utf-8", "replace")
+                    st = re.search(r'data-wlan="(an|aus)"(.*?)</div>', s, re.S)
+                    richtig = bool(st) and st.group(1) == ("an" if an else "aus") and \
+                        ((f":{port}" in st.group(2)) == an)
+                    ok(richtig, f"Übersicht {pfad} zeigt Zugriff im WLAN „{'an' if an else 'aus'}“"
+                                f"{' mit Adressen' if an else ' ohne Adresse'}")
             if an and neu:
                 for adresse in ("[::1]", eigene_ipv4()):
                     if adresse:

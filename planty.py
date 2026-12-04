@@ -3333,7 +3333,7 @@ def seite_frei(tag=""):
                    + (" " + T("frei.nur_neueste", n=len(zeigen)) if len(fotos) > len(zeigen) else "")
                    + f'<br>{T("frei.ordner", pfad=e(str(frei_ordner(cfg))))}</p>'
                    f'<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px">{bilder}</div>')
-    return seite(T("seite.uebersicht"), held + f'<div class="karte"><h3 style="margin-top:0">🖼 {T("frei.fotos")}</h3>{galerie}</div>'
+    return seite(T("seite.uebersicht"), held + netz_status() + f'<div class="karte"><h3 style="margin-top:0">🖼 {T("frei.fotos")}</h3>{galerie}</div>'
                  + f"""<div class="karte"><h3 style="margin-top:0">{T("start.protokoll")}{hilfe_knopf("protokoll")}</h3>
 <pre>{e(chr(10).join(reversed(P().log)))}</pre></div>""", nachladen=True, aktiv="start")
 
@@ -5616,7 +5616,7 @@ def seite_start(tag=""):
         grows = fruehere_grows()
         return seite(T("seite.uebersicht"), f'<div class="karte"><p>{T("start.leer")}</p>'
                      + (f'<p class="klein">{T("start.fruehere", n=len(grows))}</p>' if grows else "")
-                     + '</div>', aktiv="start")
+                     + '</div>' + netz_status(), aktiv="start")
     infos = korrigiere(messungen)
     tage = tageswerte(messungen)
     umgehaengt = {i["seit"][:10] for i in infos[1:]}
@@ -5727,6 +5727,7 @@ def seite_start(tag=""):
 <span class="klein">{T("start.foto_licht", n=cfg["intervall_minuten"], licht=html.escape(licht_text(cfg)))}</span></div>"""
     return seite(T("seite.uebersicht"), f"""
 {held}
+{netz_status()}
 <div class="kacheln">{k_html}</div>
 <div class="karte">{svg_diagramme(tage, messungen, infos)}</div>
 {pflanzen_html}
@@ -6857,6 +6858,21 @@ z.forEach(function(r){{t.appendChild(r)}});localStorage.setItem('planty-grows-so
 <p class="klein">{T("grows.hilfe")} {T("grows.loeschen_hilfe")}</p></div>""", aktiv="grows")
 
 
+def netz_status(einstellungen="/einstellungen"):
+    """Zeile für die Übersicht: Zugriff im WLAN an (mit den Adressen für Handy/Laptop) oder aus."""
+    if im_wlan():
+        adressen = " · ".join(f'<a href="{a}"><code>{a}</code></a>' for a in netz_adressen())
+        text = T("netz.status_an", adressen=adressen)
+        farbe = "var(--plus)"
+    else:
+        text = T("netz.status_aus")
+        farbe = "var(--linie)"
+    aendern = f' <a href="{einstellungen}#netzwerk" class="klein">{T("netz.status_aendern")}</a>' if einstellungen else ""
+    return (f'<div class="karte" data-wlan="{"an" if im_wlan() else "aus"}" '
+            f'style="border-left:4px solid {farbe};padding-top:10px;padding-bottom:10px">'
+            f'{text}{aendern}</div>')
+
+
 def netz_karte(meldung=""):
     """Schalter: Planty auch von anderen Geräten im WLAN erreichbar (gilt für alle Kameras)."""
     an = im_wlan()
@@ -6990,7 +7006,9 @@ def seite_alle(meldung=""):
 <div style="margin-top:10px;display:grid;grid-template-columns:1fr 1fr;gap:14px"><div><div class="klein">{wachstum_titel(k["heute"])}{zus}</div><div class="zahl" style="font-size:26px">{pct(w)}</div></div>
 <div><div class="klein">{T("start.blattflaeche")}{zus}</div><div class="zahl" style="font-size:26px">{flaeche}</div></div></div>
 <p class="klein">{html.escape(k["standort"])}<br>{html.escape(c["kamera_url"])} · {T("alle.licht", plan=html.escape(k["licht"]))} · {gemessen}</p></div></a>""")
+    erste = next(iter(KAMERAS.values()), None)
     return seite(T("seite.alle"), f"""
+{netz_status(erste.basis + "/einstellungen" if erste else "")}
 <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:20px">{"".join(karten)}</div>
 <div class="karte"><h3 style="margin-top:0">{T("alle.hinzufuegen")}{hilfe_knopf("alle")}</h3>
 {f'<p><b>{html.escape(meldung)}</b></p>' if meldung else ""}

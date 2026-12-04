@@ -329,6 +329,7 @@ def sprachen_pruefen():
     benutzt = set(re.findall(r"""\bT\(\s*["']([^"']+)["']""", quelle))
     for k in re.findall(r"""\bwarnen\(\s*["'][^"']+["']\s*,\s*["']([^"']+)["']""", quelle):
         benutzt |= {k + ".titel", k + ".text"}
+    benutzt |= {f"nachricht.{a}" for a in ALLE_NACHRICHTEN} | {f"nachricht.gruppe.{g}" for g in NACHRICHTEN}
     for k in HILFE_THEMEN:                      # Hilfethemen (Fenster hinter den ?-Knöpfen)
         benutzt |= {f"hilfe.{k}.titel", f"hilfe.{k}.text"}
     fehlende_knoepfe = [k for k in HILFE_THEMEN if f'hilfe_knopf("{k}")' not in quelle]
@@ -1399,11 +1400,12 @@ def warnen(art, schluessel, werte=None, messung=None):
         speichere_warnungen(w)
     melde(f"WARNUNG: {titel} – {text}")
     foto = P().fotos / messung["datei"] if messung and messung.get("datei") else None
-    benachrichtigen(titel, text, foto, nachsehen=art != "verbunden")
+    benachrichtigen(titel, text, foto, nachsehen=art != "verbunden", art=art)
 
 
-def benachrichtigen(titel, text, foto=None, nachsehen=True):
-    """Meldung als Desktop-Benachrichtigung (je Kamera abschaltbar) und über Telegram (falls eingerichtet)."""
+def benachrichtigen(titel, text, foto=None, nachsehen=True, art="kamera_weg"):
+    """Meldung als Desktop-Benachrichtigung (je Kamera abschaltbar) und über Telegram an alle Konten,
+    die diese Art von Nachricht für diese Kamera bekommen sollen (legt ein Admin unter Konten fest)."""
     cfg = lade_config()
     if cfg["benachrichtigen"]:
         try:
@@ -1411,12 +1413,7 @@ def benachrichtigen(titel, text, foto=None, nachsehen=True):
                             f"Planty: {cfg['name']} – {titel}", text], timeout=5, capture_output=True)
         except Exception:
             pass
-    tg = lade_telegram()
-    if tg["an"] and tg["token"] and tg["chat_id"]:
-        nachricht = telegram_text(cfg["name"], titel, text, nachsehen)
-        kontext = contextvars.copy_context()
-        threading.Thread(target=kontext.run, args=(telegram_mit_wiederholung, tg, nachricht, foto),
-                         daemon=True).start()
+    telegram_verteilen(art, P().id, telegram_text(cfg["name"], titel, text, nachsehen), foto)
 
 
 # ---------------------------------------------------------------- Telegram
@@ -1426,17 +1423,163 @@ TELEGRAM_API = "https://api.telegram.org/bot{token}/{methode}"
 TELEGRAM_TOKEN_MUSTER = re.compile(r"^\d{5,}:[A-Za-z0-9_-]{30,}$")
 
 
+# Wer welche Nachrichten bekommt, legt ein Admin je Konto fest (Seite 👤 Konto → Konten): Gruppen „Pflanzen“
+# (wer sich um die Pflanzen kümmert) und „Technik“ (wer sich um Kameras, Rechner und Zugang kümmert), darunter jede
+# Nachricht einzeln, dazu die Kameras. Jede Person verbindet ihr eigenes Telegram über einen Link mit Code.
+NACHRICHTEN = {
+    "pflanzen": ("gelb", "sprung", "verbunden", "licht_aus", "licht_morgen"),
+    "technik": ("kamera_weg", "zertifikat", "einmessen", "speicher", "anmeldung", "zugang"),
+}
+ALLE_NACHRICHTEN = [a for gruppe in NACHRICHTEN.values() for a in gruppe]
+TELEGRAM_LINK_TAGE = 7                  # so lange gilt ein Verbinden-Link
+TELEGRAM_WECKEN = threading.Event()     # sofort nach „/start <Code>“ sehen (neuer Link, „Prüfen“)
+_tg_abholen = {"offset": None, "fehler": "", "sperre": threading.Lock()}
+
+
 def lade_telegram():
+    """Der Bot (gilt für alle): Token, Name, Versand an/aus. Die Chats stehen bei den Konten."""
     t = lade_gesamt().get("telegram") or {}
-    return {"token": t.get("token", ""), "chat_id": str(t.get("chat_id", "")), "an": bool(t.get("an")),
-            "chat_name": t.get("chat_name", ""), "bot_name": t.get("bot_name", "")}
+    return {"token": t.get("token", ""), "an": bool(t.get("an")), "bot_name": t.get("bot_name", "")}
 
 
-def speichere_telegram(tg):
+def konto_telegram(k):
+    """Telegram-Einstellungen eines Kontos (lesbar): chat, chat_name, arten, kameras (None = alle), link, link_bis.
+    Ohne Festlegung: Admins bekommen alles, Wächter die Pflanzen-Nachrichten."""
+    t = k.get("telegram") if isinstance(k.get("telegram"), dict) else {}
+    arten = t.get("arten")
+    if not isinstance(arten, list):
+        arten = list(ALLE_NACHRICHTEN) if k.get("rolle") == "admin" else list(NACHRICHTEN["pflanzen"])
+    kameras = t.get("kameras")
+    return {"chat": entschluesseln(t.get("chat")) or "", "chat_name": entschluesseln(t.get("chat_name")) or "",
+            "arten": [a for a in arten if a in ALLE_NACHRICHTEN],
+            "kameras": kameras if isinstance(kameras, list) else None,
+            "link": entschluesseln(t.get("link")) or "", "link_bis": float(t.get("link_bis") or 0)}
+
+
+def telegram_konto_aendern(kid, **neu):
+    """Telegram-Teil eines Kontos ändern. chat/chat_name/link werden verschlüsselt, None löscht einen Eintrag."""
+    def aendern(e):
+        t = e.get("telegram") if isinstance(e.get("telegram"), dict) else {}
+        for k, v in neu.items():
+            if v is None:
+                t.pop(k, None)
+            elif k in ("chat", "chat_name", "link"):
+                t[k] = verschluesseln(str(v))
+            else:
+                t[k] = v
+        e["telegram"] = t
+    konto_aendern(kid, aendern)
+
+
+def telegram_empfaenger(art, kamera_id=None):
+    """Chats, die diese Nachricht bekommen sollen. kamera_id=None: betrifft keine bestimmte Kamera."""
+    chats = []
+    for k in lade_konten():
+        t = konto_telegram(k)
+        if (t["chat"] and art in t["arten"] and t["chat"] not in chats
+                and (kamera_id is None or t["kameras"] is None or kamera_id in t["kameras"])):
+            chats.append(t["chat"])
+    return chats
+
+
+def telegram_verteilen(art, kamera_id, nachricht, foto=None):
+    """Schickt die Nachricht im Hintergrund an jeden passenden Chat."""
+    tg = lade_telegram()
+    if not (tg["an"] and tg["token"]):
+        return
+    for chat in telegram_empfaenger(art, kamera_id):
+        threading.Thread(target=contextvars.copy_context().run, args=(telegram_mit_wiederholung, tg, chat, nachricht, foto),
+                         daemon=True).start()
+
+
+def telegram_link_neu(kid):
+    """Neuer Verbinden-Link für ein Konto (der Code steht verschlüsselt beim Konto, damit Admin und Person ihn
+    wieder ansehen können). Gibt den Code zurück."""
+    code = secrets.token_urlsafe(18)                 # Zeichen, die Telegram im Start-Parameter erlaubt
+    telegram_konto_aendern(kid, link=code, link_bis=time.time() + TELEGRAM_LINK_TAGE * 86400)
+    TELEGRAM_WECKEN.set()
+    return code
+
+
+def telegram_link_url(bot, code):
+    return f"https://t.me/{urllib.parse.quote(bot)}?start={code}"
+
+
+def telegram_abholen():
+    """Sieht nach, ob jemand seinen Verbinden-Link geöffnet und im Bot auf „Start“ getippt hat (Telegram schickt
+    dann „/start <Code>“). Nur ausgehend (getUpdates), Planty bleibt von außen unerreichbar.
+    Gibt die Liste der neu verbundenen Konten zurück."""
+    tg = lade_telegram()
+    offen = {}
+    for k in lade_konten():
+        t = konto_telegram(k)
+        if t["link"] and t["link_bis"] > time.time():
+            offen[t["link"]] = k
+    if not tg["token"] or not offen:
+        return []
+    with _tg_abholen["sperre"]:
+        felder = {"timeout": 0, "allowed_updates": json.dumps(["message"])}
+        if _tg_abholen["offset"] is not None:
+            felder["offset"] = _tg_abholen["offset"]
+        updates = telegram_api(tg["token"], "getUpdates", felder) or []
+        neu = []
+        for u in updates:
+            _tg_abholen["offset"] = max(_tg_abholen["offset"] or 0, int(u.get("update_id", 0)) + 1)
+            m = u.get("message") or {}
+            teile = (m.get("text") or "").strip().split(maxsplit=1)
+            chat = m.get("chat") or {}
+            if len(teile) != 2 or teile[0] not in ("/start", f"/start@{tg['bot_name']}") or "id" not in chat:
+                continue
+            k = next((k for c, k in offen.items() if hmac.compare_digest(c, teile[1].strip())), None)
+            if not k:
+                continue
+            name = chat.get("first_name") or chat.get("title") or chat.get("username") or str(chat["id"])
+            telegram_konto_aendern(k["id"], chat=str(chat["id"]), chat_name=name, link=None, link_bis=None)
+            offen = {c: x for c, x in offen.items() if x["id"] != k["id"]}
+            melde(f"Telegram mit Konto {k['id']} verbunden")
+            neu.append(k)
+            try:
+                telegram_senden(tg, str(chat["id"]), telegram_text(socket.gethostname(), T("telegram.verbunden_titel"),
+                                T("telegram.verbunden_text", name=konto_name(k)), nachsehen=False))
+            except ValueError as e:
+                melde(f"Telegram: Begrüßung nicht verschickt ({e})")
+        return neu
+
+
+def telegram_waechter():
+    """Läuft im Hintergrund: Solange ein Verbinden-Link offen ist, alle 15 Sekunden nachsehen."""
+    while True:
+        warten = 300
+        try:
+            if any(konto_telegram(k)["link_bis"] > time.time() for k in lade_konten()):
+                warten = 15
+                telegram_abholen()
+            _tg_abholen["fehler"] = ""
+        except Exception as e:
+            if str(e) != _tg_abholen["fehler"]:          # nicht alle 15 s dieselbe Zeile ins Protokoll
+                _tg_abholen["fehler"] = str(e)
+                melde(f"Telegram: Verbinden-Links nicht abrufbar ({e})")
+        TELEGRAM_WECKEN.wait(warten)
+        TELEGRAM_WECKEN.clear()
+
+
+def telegram_umstellen():
+    """Bis Dezember 2026 gab es einen Chat für alles. Er gehört jetzt zum ersten Admin-Konto (bekommt alles)."""
     with config_sperre:
         roh = lade_gesamt()
-        roh["telegram"] = tg
+        t = roh.get("telegram")
+        if not (isinstance(t, dict) and t.get("chat_id")):
+            return
+        admin = next((k for k in konten_roh(roh) if k.get("rolle") == "admin" and k.get("hash")), None)
+        if not admin:
+            return                                   # erst, wenn es ein Admin-Konto gibt
+        admin["telegram"] = {"chat": verschluesseln(str(t["chat_id"])),
+                             "chat_name": verschluesseln(t.get("chat_name") or str(t["chat_id"])),
+                             "arten": list(ALLE_NACHRICHTEN)}
+        for k in ("chat_id", "chat_name"):
+            t.pop(k, None)
         speichere_gesamt(roh)
+    melde(f"Telegram: bisheriger Chat gehört jetzt zum Konto {admin['id']} (bekommt alle Nachrichten)")
 
 
 class TelegramFehler(ValueError):
@@ -1484,9 +1627,9 @@ def telegram_text(kamera, titel, text, nachsehen=True):
             + ("\n\n" + T("telegram.nachsehen") if nachsehen else ""))
 
 
-def telegram_senden(tg, nachricht, foto=None):
-    """Schickt die Nachricht – mit Foto (Pfad), falls vorhanden. Foto-Beschriftung max. 1024 Zeichen."""
-    felder = {"chat_id": tg["chat_id"], "parse_mode": "HTML"}
+def telegram_senden(tg, chat, nachricht, foto=None):
+    """Schickt die Nachricht an einen Chat – mit Foto (Pfad), falls vorhanden. Foto-Beschriftung max. 1024 Zeichen."""
+    felder = {"chat_id": chat, "parse_mode": "HTML"}
     if foto and Path(foto).is_file() and len(nachricht) <= 1024:
         telegram_api(tg["token"], "sendPhoto", dict(felder, caption=nachricht),
                      (Path(foto).name, Path(foto).read_bytes()))
@@ -1496,30 +1639,18 @@ def telegram_senden(tg, nachricht, foto=None):
             telegram_api(tg["token"], "sendPhoto", felder, (Path(foto).name, Path(foto).read_bytes()))
 
 
-def telegram_mit_wiederholung(tg, nachricht, foto=None):
+def telegram_mit_wiederholung(tg, chat, nachricht, foto=None):
     """Im Hintergrund: bis zu 4 Versuche (Internet kurz weg), Fehler ins Protokoll."""
     for warten in (0, 30, 120, 600):
         time.sleep(warten)
         try:
-            telegram_senden(tg, nachricht, foto)
+            telegram_senden(tg, chat, nachricht, foto)
             return
         except ValueError as e:
             fehler = str(e)
             if not getattr(e, "netz", False):
                 break                   # z. B. falscher Token – Wiederholen hilft nicht
     melde(f"Telegram-Nachricht nicht verschickt: {fehler}")
-
-
-def telegram_chat_suchen(token):
-    """Chat-ID aus der letzten Nachricht an den Bot (man muss dem Bot vorher etwas schreiben)."""
-    updates = telegram_api(token, "getUpdates", {"limit": 100}) or []
-    for u in reversed(updates):
-        m = u.get("message") or u.get("channel_post") or u.get("my_chat_member") or {}
-        chat = m.get("chat")
-        if chat:
-            name = chat.get("first_name") or chat.get("title") or chat.get("username") or ""
-            return str(chat["id"]), name
-    raise ValueError("Keine Nachricht an den Bot gefunden")
 
 
 # ---------------------------------------------------------------- Speicherplatz
@@ -1599,14 +1730,15 @@ def speicher_pruefen():
         else:
             titel, text = T("speicher.knapp.titel", **werte), T("speicher.knapp.text", **werte)
         melde(f"WARNUNG: Speicherplatz {neu} – noch {platz_text(frei)} frei ({ordner})")
-        benachrichtigen_allgemein(titel, text)
+        benachrichtigen_allgemein(titel, text, "speicher")
     else:
         melde(f"Speicherplatz {'wieder ausreichend' if neu == 'ok' else 'nur noch knapp statt voll'}: "
               f"{platz_text(frei)} frei ({ordner})")
 
 
-def benachrichtigen_allgemein(titel, text):
-    """Meldung, die keine bestimmte Kamera betrifft: Desktop (wenn bei einer Kamera eingeschaltet) und Telegram."""
+def benachrichtigen_allgemein(titel, text, art):
+    """Meldung, die keine bestimmte Kamera betrifft: Desktop (wenn bei einer Kamera eingeschaltet) und Telegram
+    an alle Konten mit dieser Nachrichtenart (Speicher, Anmeldungen, Zugang)."""
     kameras = lade_gesamt().get("kameras", [])
     if not kameras or any(e.get("benachrichtigen", True) for e in kameras):
         try:
@@ -1614,11 +1746,7 @@ def benachrichtigen_allgemein(titel, text):
                             f"Planty – {titel}", text], timeout=5, capture_output=True)
         except Exception:
             pass
-    tg = lade_telegram()
-    if tg["an"] and tg["token"] and tg["chat_id"]:
-        nachricht = telegram_text(socket.gethostname(), titel, text)
-        threading.Thread(target=contextvars.copy_context().run, args=(telegram_mit_wiederholung, tg, nachricht),
-                         daemon=True).start()
+    telegram_verteilen(art, None, telegram_text(socket.gethostname(), titel, text))
 
 
 def speicher_waechter():
@@ -3338,6 +3466,7 @@ def geheimnisse_aufraeumen():
             json_schreiben(g, d)
     zugang_umstellen()
     konten_umstellen()
+    telegram_umstellen()
 
 
 def protokoll_namen_entfernen():
@@ -3538,7 +3667,7 @@ def login_fehlschlag(ip):
         fehlversuche[ip] = (n, bis)
     melde(f"Anmeldung fehlgeschlagen von {ip} ({n}. Fehlversuch)")   # eingegebene Daten nie ins Protokoll
     if n == 10:
-        benachrichtigen_allgemein(T("zugang.angriff.titel"), T("zugang.angriff.text", ip=ip, n=n))
+        benachrichtigen_allgemein(T("zugang.angriff.titel"), T("zugang.angriff.text", ip=ip, n=n), "anmeldung")
 
 
 def login_erfolg(ip):
@@ -3780,6 +3909,8 @@ def konten_karte(meldung="", fehler=False, neu=None):
                     f'<p style="font:700 26px/1.3 ui-monospace,monospace;letter-spacing:2px;margin:6px 0;user-select:all">'
                     f'{e(neu[1])}</p><p class="klein" style="margin:0">{T("konten.code_hinweis", bis=bis, std=CODE_GUELTIG_STD)}</p></div>')
     zeilen = ""
+    tg = lade_telegram()
+    bot = tg["bot_name"] if tg["token"] else ""
     for k in lade_konten():
         status = []
         ein = k.get("einladung") if isinstance(k.get("einladung"), dict) else None
@@ -3809,11 +3940,13 @@ def konten_karte(meldung="", fehler=False, neu=None):
                       f'</form></details>')
         zeilen += (f'<tr><td>{"🛡" if k.get("rolle") == "admin" else "👁"} {name}</td><td style="text-align:left">'
                    f'{e(rolle_text(k.get("rolle")))}</td><td style="text-align:left">{" · ".join(status)}</td>'
+                   f'<td style="text-align:left">{telegram_konto_html(k, bot) if bot else "–"}</td>'
                    f'<td style="text-align:left">{aktion}</td></tr>')
     return f"""<div class="karte" id="konten"><h3 style="margin-top:0">{T("konten.titel")}{hilfe_knopf("konten")}</h3>
 <p>{T("konten.text")}</p>{meldung}{code_box}
 <div style="overflow-x:auto"><table><tr><th>{T("konten.name")}</th><th style="text-align:left">{T("konten.rolle")}</th>
-<th style="text-align:left">{T("konten.status")}</th><th></th></tr>{zeilen}</table></div>
+<th style="text-align:left">{T("konten.status")}</th><th style="text-align:left">{T("telegram.spalte")}</th><th></th></tr>{zeilen}</table></div>
+{"" if bot else f'<p class="klein">{T("telegram.spalte_kein_bot")}</p>'}{TELEGRAM_JS}
 <h4>{T("konten.neu_titel")}</h4>
 <form method="post" action="/konto/neu#konten">
 <label>{T("konten.bezeichnung")}</label><input type="text" name="bezeichnung" maxlength="60" required>
@@ -3823,8 +3956,8 @@ def konten_karte(meldung="", fehler=False, neu=None):
 <p><button>➕ {T("konten.neu_knopf")}</button></p></form></div>"""
 
 
-def seite_konto(zugang=("", False), konten=("", False), neu=None):
-    inhalt = zugang_karte(*zugang) + (konten_karte(*konten, neu=neu) if ist_admin() else "")
+def seite_konto(zugang=("", False), konten=("", False), neu=None, telegram=("", False)):
+    inhalt = zugang_karte(*zugang) + telegram_eigen_karte(*telegram) + (konten_karte(*konten, neu=neu) if ist_admin() else "")
     return seite(T("seite.konto"), inhalt, aktiv="konto")
 
 
@@ -6240,18 +6373,17 @@ def grow_einrichten(form):
 
 
 def telegram_karte(meldung="", fehler=False):
-    """Einstellungen für Warnungen aufs Handy (gilt für alle Kameras). meldung erscheint direkt in der Karte."""
+    """Einstellungen: der Bot für Warnungen aufs Handy (gilt für alle Kameras). Wer was bekommt: Seite Konto."""
     tg = lade_telegram()
     e = html.escape
     bot = tg["bot_name"]
     bot_link = (f'<a href="https://t.me/{e(bot)}" target="_blank"><b>@{e(bot)}</b></a>' if bot
                 else T("telegram.dein_bot"))
-    if tg["token"] and tg["chat_id"]:
-        stand = T("telegram.stand_fertig", bot=bot_link, chat=e(tg["chat_name"] or tg["chat_id"]))
+    if tg["token"]:
+        verbunden = sum(1 for k in lade_konten() if konto_telegram(k)["chat"])
+        stand = T("telegram.stand_bot", bot=bot_link, n=verbunden)
         if not tg["an"]:
             stand += " " + T("telegram.stand_aus")
-    elif tg["token"]:
-        stand = T("telegram.stand_fast", bot=bot_link)
     else:
         stand = T("telegram.stand_nichts")
     if meldung:
@@ -6265,18 +6397,16 @@ def telegram_karte(meldung="", fehler=False):
 <ol class="klein">{T("telegram.schritte")}</ol>
 <form method="post" action="/telegram#telegram">
 <label>{T("telegram.token")}</label><input type="password" name="token" autocomplete="off" placeholder="{e(platzhalter)}">
-<label>{T("telegram.chat_id")}</label>
-<input type="text" name="chat_id" value="{e(tg["chat_id"])}" placeholder="{e(T("telegram.chat_id_leer"))}">
-<div class="klein">{T("telegram.chat_id_hilfe")}</div>
 <label><input type="checkbox" name="an" {"checked" if tg["an"] or not tg["token"] else ""}> {T("telegram.an")}</label>
 <p style="display:flex;gap:8px;flex-wrap:wrap"><button name="aktion" value="speichern">{T("knopf.speichern")}</button>
 <button name="aktion" value="test">{T("telegram.test")}</button></p></form>
+<p><a href="/konto#konten"><button type="button">👥 {T("telegram.zu_konten")}</button></a></p>
 <p class="klein">{T("telegram.geheim")}</p></div>"""
 
 
 def telegram_formular(form):
-    """POST /telegram: speichern oder Testnachricht. Prüft den Token bei Telegram (Bot-Name) und sucht
-    die Chat-ID selbst, solange keine eingetragen ist. Gibt die Meldung zurück, Fehler → ValueError."""
+    """POST /telegram: Bot speichern oder Testnachricht an den eigenen Chat. Prüft den Token bei Telegram
+    (Bot-Name). Gibt die Meldung zurück, Fehler → ValueError."""
     wert = lambda k: form.get(k, [""])[0].strip()
     tg = lade_telegram()
     neuer_token = wert("token")
@@ -6284,40 +6414,136 @@ def telegram_formular(form):
         if not TELEGRAM_TOKEN_MUSTER.match(neuer_token):
             raise ValueError(T("telegram.fehler_token_form"))
         if neuer_token != tg["token"]:
-            tg.update(token=neuer_token, chat_id="", chat_name="", bot_name="")
+            tg.update(token=neuer_token, bot_name="")
     if not tg["token"]:
         raise ValueError(T("telegram.fehler_kein_token"))
-    chat_id = wert("chat_id")
-    if chat_id and not re.fullmatch(r"-?\d{1,20}", chat_id):
-        raise ValueError(T("telegram.fehler_chat_id", wert=chat_id))
-    if chat_id != tg["chat_id"]:
-        tg.update(chat_id=chat_id, chat_name="")
     tg["an"] = "an" in form
     if not tg["bot_name"]:
         ich = telegram_api(tg["token"], "getMe", {})
         tg["bot_name"] = ich.get("username", "")
-    speichere_telegram(tg)              # Token bleibt gespeichert, auch wenn danach etwas fehlt
+    with config_sperre:
+        roh = lade_gesamt()
+        alt = roh.get("telegram") if isinstance(roh.get("telegram"), dict) else {}
+        roh["telegram"] = dict(alt, **tg)
+        speichere_gesamt(roh)
     bot = f"@{tg['bot_name']}"
-    if not tg["chat_id"]:
-        try:
-            tg["chat_id"], tg["chat_name"] = telegram_chat_suchen(tg["token"])
-        except ValueError:
-            if wert("aktion") == "test":
-                raise ValueError(T("telegram.fehler_kein_start", bot=bot)) from None
-            melde(f"Telegram: Token gespeichert ({bot}), Chat noch nicht gefunden")
-            return T("telegram.ok_token", bot=bot)
-        speichere_telegram(tg)
-        melde(f"Telegram: Chat gefunden ({tg['chat_name'] or tg['chat_id']})")
     if wert("aktion") != "test":
-        melde("Telegram: Einstellungen gespeichert" + ("" if tg["an"] else " (Versand ausgeschaltet)"))
-        return T("telegram.ok_gespeichert") + ("" if tg["an"] else " " + T("telegram.ok_aus"))
+        melde(f"Telegram: Bot gespeichert ({bot})" + ("" if tg["an"] else " – Versand ausgeschaltet"))
+        return T("telegram.ok_gespeichert_bot", bot=bot) + ("" if tg["an"] else " " + T("telegram.ok_aus"))
+    ich = konto_telegram(_konto.get() or {})
+    if not ich["chat"]:
+        raise ValueError(T("telegram.fehler_nicht_verbunden", bot=bot))
     cfg = lade_config()
     letzte = next((m for m in reversed(lese_messungen()) if m.get("datei")), None)
     foto = P().fotos / letzte["datei"] if letzte else None
-    telegram_senden(tg, telegram_text(cfg["name"], T("telegram.test_titel"), T("telegram.test_text"),
-                                      nachsehen=False), foto)
+    telegram_senden(tg, ich["chat"], telegram_text(cfg["name"], T("telegram.test_titel"), T("telegram.test_text"),
+                                                  nachsehen=False), foto)
     melde("Telegram: Testnachricht verschickt")
-    return T("telegram.ok_test", chat=tg["chat_name"] or tg["chat_id"])
+    return T("telegram.ok_test", chat=ich["chat_name"] or ich["chat"])
+
+
+def nachrichten_text(t):
+    """Kurz, was ein Konto bekommt: „Pflanzen (alle), Technik: Kamera weg … · Kameras: Zelt links“."""
+    teile = []
+    for g, arten in NACHRICHTEN.items():
+        an = [a for a in arten if a in t["arten"]]
+        if len(an) == len(arten):
+            teile.append(T("telegram.gruppe_alle", gruppe=T(f"nachricht.gruppe.{g}")))
+        elif an:
+            teile.append(T(f"nachricht.gruppe.{g}") + ": " + ", ".join(T(f"nachricht.{a}") for a in an))
+    if not teile:
+        return T("telegram.nichts_gewaehlt")
+    if t["kameras"] is not None:
+        namen = [kamera_name(KAMERAS[i]) for i in t["kameras"] if i in KAMERAS]
+        teile.append(T("telegram.nur_kameras", kameras=", ".join(namen) or "–"))
+    return " · ".join(teile)
+
+
+def telegram_link_html(t, bot):
+    """Der offene Verbinden-Link eines Kontos – zum Antippen auf dem Handy oder zum Weiterschicken."""
+    if not (t["link"] and t["link_bis"] > time.time() and bot):
+        return ""
+    url = html.escape(telegram_link_url(bot, t["link"]))
+    bis = datetime.fromtimestamp(t["link_bis"]).strftime("%d.%m. %H:%M")
+    return (f'<div style="border:2px solid var(--plus);border-radius:10px;padding:10px 14px;margin:8px 0;background:var(--bg)">'
+            f'<p style="margin:0 0 6px"><a href="{url}" target="_blank" rel="noopener"><button type="button">📱 {T("telegram.link_oeffnen")}</button></a></p>'
+            f'<p style="margin:0;font-family:ui-monospace,monospace;font-size:13px;overflow-wrap:anywhere;user-select:all">{url}</p>'
+            f'<p class="klein" style="margin:6px 0 0">{T("telegram.link_hinweis", bis=bis)}</p></div>')
+
+
+def telegram_eigen_karte(meldung="", fehler=False):
+    """Seite Konto: das eigene Telegram verbinden oder trennen; anzeigen, welche Nachrichten man bekommt."""
+    e = html.escape
+    k = _konto.get() or {}
+    k = next((x for x in lade_konten() if x["id"] == k.get("id")), k)
+    t = konto_telegram(k)
+    tg = lade_telegram()
+    if meldung:
+        farbe = "var(--gefahr)" if fehler else "var(--plus)"
+        meldung = f'<p style="border-left:4px solid {farbe};padding:6px 10px;background:var(--bg)"><b>{e(meldung)}</b></p>'
+    kopf = f'<div class="karte" id="telegram"><h3 style="margin-top:0">📱 {T("telegram.konto_titel")}{hilfe_knopf("telegram")}</h3>{meldung}'
+    if not tg["token"] or not tg["bot_name"]:
+        return kopf + f'<p>{T("telegram.konto_kein_bot")}</p></div>'
+    was = f'<p class="klein">{T("telegram.du_bekommst", was=e(nachrichten_text(t)))}'
+    was += (" " + T("telegram.aendern_admin") if ist_admin() else " " + T("telegram.aendern_waechter")) + "</p>"
+    if not tg["an"]:
+        was += f'<p class="klein minus">{T("telegram.versand_aus")}</p>'
+    if t["chat"]:
+        return kopf + f"""<p>✅ {T("telegram.verbunden_mit", chat=e(t["chat_name"] or t["chat"]), bot=e("@" + tg["bot_name"]))}</p>{was}
+<form method="post" action="/konto/telegram/trennen#telegram" style="margin:0"
+ onsubmit="return confirm({e(json.dumps(T("telegram.trennen_frage")))})"><button class="gefahr">{T("telegram.trennen")}</button></form></div>"""
+    link = telegram_link_html(t, tg["bot_name"])
+    if link:
+        knoepfe = (f'<form method="post" action="/konto/telegram/pruefen#telegram" style="margin:0;display:inline">'
+                   f'<button>🔄 {T("telegram.pruefen")}</button></form> '
+                   f'<form method="post" action="/konto/telegram/link#telegram" style="margin:0;display:inline">'
+                   f'<button type="submit" class="tb-knopf">{T("telegram.link_neu")}</button></form>')
+        return kopf + f'<p>{T("telegram.verbinden_schritte")}</p>{link}<p>{knoepfe}</p>{was}</div>'
+    return kopf + (f'<p>{T("telegram.nicht_verbunden")}</p><form method="post" action="/konto/telegram/link#telegram">'
+                   f'<button>📱 {T("telegram.verbinden")}</button></form>{was}</div>')
+
+
+def telegram_konto_html(k, bot):
+    """Kontenverwaltung (Admins): je Konto Telegram-Status, Link und welche Nachrichten von welchen Kameras."""
+    e = html.escape
+    t = konto_telegram(k)
+    kid = e(k["id"])
+    gruppen = ""
+    for g, arten in NACHRICHTEN.items():
+        alle = all(a in t["arten"] for a in arten)
+        einzeln = "".join(f'<label style="margin:2px 0 2px 22px"><input type="checkbox" name="art" value="{a}" data-g="{g}"'
+                          f'{" checked" if a in t["arten"] else ""} onchange="tgGruppe(this.form,\'{g}\')"> {T(f"nachricht.{a}")}</label>'
+                          for a in arten)
+        gruppen += (f'<label><input type="checkbox" data-gruppe="{g}"{" checked" if alle else ""} '
+                    f'onchange="tgAlle(this)"> <b>{T(f"nachricht.gruppe.{g}")}</b></label>'
+                    f'<details style="margin:0 0 6px 22px"><summary class="klein" style="cursor:pointer">{T("telegram.einzeln")}</summary>{einzeln}</details>')
+    kams = "".join(f'<label style="display:inline;margin-right:14px"><input type="checkbox" name="kamera" value="{e(kam.id)}"'
+                   f'{" checked" if t["kameras"] is None or kam.id in t["kameras"] else ""}> {e(kamera_name(kam))}</label>'
+                   for kam in KAMERAS.values())
+    if t["chat"]:
+        status = f'✅ {T("telegram.verbunden_kurz", chat=e(t["chat_name"] or t["chat"]))}'
+    elif t["link"] and t["link_bis"] > time.time():
+        status = f'⏳ {T("telegram.link_offen")}'
+    else:
+        status = f'– {T("telegram.nicht_verbunden_kurz")}'
+    link = telegram_link_html(t, bot) if not t["chat"] else ""
+    knopf_link = ("" if t["chat"] or not bot else
+                  f'<button name="aktion" value="link" formnovalidate>📱 {T("telegram.link_erzeugen")}</button>')
+    knopf_trennen = ("" if not t["chat"] else
+                     f'<button name="aktion" value="trennen" class="gefahr" formnovalidate '
+                     f'onclick="return confirm({e(json.dumps(T("telegram.trennen_frage_admin")))})">{T("telegram.trennen")}</button>')
+    return (f'<details><summary style="cursor:pointer">📱 {status}</summary>'
+            f'<form method="post" action="/konto/telegram/einstellen#konten" style="text-align:left">'
+            f'<input type="hidden" name="id" value="{kid}">{link}'
+            f'<p class="klein" style="margin:6px 0">{T("telegram.welche")}</p>{gruppen}'
+            f'<p class="klein" style="margin:6px 0 2px">{T("telegram.welche_kameras")}</p><div>{kams}</div>'
+            f'<p style="display:flex;gap:6px;flex-wrap:wrap"><button name="aktion" value="speichern">{T("knopf.speichern")}</button>'
+            f'{knopf_link}{knopf_trennen}</p></form></details>')
+
+
+TELEGRAM_JS = ("<script>function tgAlle(c){c.form.querySelectorAll('[data-g='+c.dataset.gruppe+']').forEach("
+               "function(x){x.checked=c.checked})}function tgGruppe(f,g){var l=f.querySelectorAll('[data-g='+g+']'),"
+               "a=true;l.forEach(function(x){if(!x.checked)a=false});f.querySelector('[data-gruppe='+g+']').checked=a}</script>")
 
 
 def seite_grows(meldung="", fehler=False):
@@ -6725,7 +6951,7 @@ class Handler(BaseHTTPRequestHandler):
             with sitzungs_sperre:
                 EINRICHTUNG.update(token="", bis=0.0, ip="")     # admin/admin ist ab jetzt weg
             melde(f"Zugang eingerichtet (von {ip}) – Erstanmeldung admin/admin abgeschaltet")
-            benachrichtigen_allgemein(T("zugang.eingerichtet_titel"), T("zugang.eingerichtet_meldung", ip=ip))
+            benachrichtigen_allgemein(T("zugang.eingerichtet_titel"), T("zugang.eingerichtet_meldung", ip=ip), "zugang")
             k = next(x for x in lade_konten() if x["id"] == kid)
             return self.umleiten("/", cookie_text(sitzung_neu(k, False, ip)))
         return None
@@ -6756,6 +6982,8 @@ class Handler(BaseHTTPRequestHandler):
             weg = sitzungen_beenden(ich["id"], ausser=self.token())
             melde(f"Andere Geräte von Konto {ich['id']} abgemeldet ({weg})")
             return self.senden(seite_konto(zugang=(T("zugang.alle_abgemeldet", n=weg), False)))
+        if pfad.startswith("/konto/telegram/"):
+            return self.telegram_post(pfad[len("/konto/telegram/"):], form, ich)
         if pfad not in ("/konto/zugang", "/konto/neu", "/konto/aendern"):
             return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
         bereich = "zugang" if pfad == "/konto/zugang" else "konten"
@@ -6816,6 +7044,52 @@ class Handler(BaseHTTPRequestHandler):
             melde(f"Konto {k['id']} gelöscht ({weg} Gerät(e) abgemeldet)")
             return self.senden(seite_konto(konten=(T("konten.geloescht", name=konto_name(k)), False)))
         return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
+
+    def telegram_post(self, aktion, form, ich):
+        """Eigenes Telegram verbinden/prüfen/trennen (alle Konten); für andere Konten und die Auswahl der
+        Nachrichten (aktion „einstellen“) nur Admins."""
+        wert = lambda k: form.get(k, [""])[0]
+        if aktion != "einstellen":
+            try:
+                if aktion == "link":
+                    if not lade_telegram()["bot_name"]:
+                        raise ValueError(T("telegram.konto_kein_bot"))
+                    telegram_link_neu(ich["id"])
+                    return self.senden(seite_konto(telegram=(T("telegram.link_erzeugt"), False)))
+                if aktion == "pruefen":
+                    neu = telegram_abholen()
+                    if any(k["id"] == ich["id"] for k in neu):
+                        return self.senden(seite_konto(telegram=(T("telegram.jetzt_verbunden"), False)))
+                    return self.senden(seite_konto(telegram=(T("telegram.noch_nicht"), True)))
+                if aktion == "trennen":
+                    telegram_konto_aendern(ich["id"], chat=None, chat_name=None)
+                    melde(f"Telegram von Konto {ich['id']} getrennt")
+                    return self.senden(seite_konto(telegram=(T("telegram.getrennt"), False)))
+            except ValueError as e:
+                return self.senden(seite_konto(telegram=(str(e), True)))
+            return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
+        if not ist_admin():
+            return self.senden(T("http.keine_rechte"), "text/plain; charset=utf-8", 403)
+        k = next((x for x in lade_konten() if x["id"] == wert("id")), None)
+        if not k:
+            return self.senden(seite_konto(konten=(T("konten.unbekannt"), True)))
+        unter = wert("aktion")
+        if unter == "link":
+            if not lade_telegram()["bot_name"]:
+                return self.senden(seite_konto(konten=(T("telegram.konto_kein_bot"), True)))
+            telegram_link_neu(k["id"])
+            melde(f"Telegram-Verbinden-Link für Konto {k['id']} erzeugt ({TELEGRAM_LINK_TAGE} Tage gültig)")
+            return self.senden(seite_konto(konten=(T("telegram.link_erzeugt_fuer", name=konto_name(k)), False)))
+        if unter == "trennen":
+            telegram_konto_aendern(k["id"], chat=None, chat_name=None)
+            melde(f"Telegram von Konto {k['id']} getrennt (durch Konto {ich['id']})")
+            return self.senden(seite_konto(konten=(T("telegram.getrennt_fuer", name=konto_name(k)), False)))
+        arten = [a for a in ALLE_NACHRICHTEN if a in form.get("art", [])]
+        kameras = [i for i in KAMERAS if i in form.get("kamera", [])]
+        telegram_konto_aendern(k["id"], arten=arten, kameras=None if len(kameras) == len(KAMERAS) else kameras)
+        melde(f"Telegram-Nachrichten für Konto {k['id']} geändert ({len(arten)} Arten, "
+              f"{'alle Kameras' if len(kameras) == len(KAMERAS) else f'{len(kameras)} Kamera(s)'})")
+        return self.senden(seite_konto(konten=(T("telegram.gespeichert_fuer", name=konto_name(k)), False)))
 
     def weiter(self, ziel="/"):
         kam = _aktuell.get()
@@ -7437,6 +7711,7 @@ def main():
     for e in lade_gesamt()["kameras"]:
         kamera_starten(e["id"])
     threading.Thread(target=speicher_waechter, daemon=True, name="speicher").start()
+    threading.Thread(target=telegram_waechter, daemon=True, name="telegram").start()
     srv = PlantyServer((cfg["web_adresse"], cfg["web_port"]), Handler)
     tls_starten(srv)
     melde(f"Weboberfläche: {'https' if TLS['an'] else 'http'}://{cfg['web_adresse']}:{cfg['web_port']} – "

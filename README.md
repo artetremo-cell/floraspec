@@ -276,12 +276,23 @@ Under **📦 Grows**, press **Fortsetzen** (resume) next to the grow. Planty mov
 
 Planty can send every warning to your phone through your own Telegram bot, together with the photo it is about (e.g. "12 % of the plants are yellow – please take a look"). It also reports when the camera stops responding and when it is back. This works **outbound only**: Planty sends the message to Telegram, Telegram delivers it. Planty stays unreachable from outside, nothing needs to be opened in your router.
 
-1. In Telegram, open **@BotFather**, send `/newbot`, choose a name and a username (ending in "bot"). BotFather replies with a **token**.
-2. In Planty, enter the token under **Einstellungen → Warnungen aufs Handy (Telegram)** and save.
-3. Planty now shows your bot as a link: open it in Telegram and tap **Start**. You do not need to enter the chat ID, Planty finds it itself.
-4. **Testnachricht senden** (send test message): it arrives with the camera's latest photo.
+**An admin sets up the bot once:**
 
-The setting applies to all cameras. Token and chat ID are stored only in `config.json` (under `telegram`). If the internet is briefly down, Planty retries three more times (over about 12 minutes).
+1. In Telegram, open **@BotFather**, send `/newbot`, choose a name and a username (ending in "bot"). BotFather replies with a **token**.
+2. In Planty, enter the token under **Einstellungen → Warnungen aufs Handy (Telegram)** (Settings → Warnings to your phone) and save.
+
+**Who gets what** is decided by an admin under **👤 Account → Accounts**: expand 📱 at each account.
+
+- **🌱 Plants:** leaves turning yellow, leaf area jumps, plants grown together, light off, morning light check – for everyone caring for the plants.
+- **🔧 Technical:** camera unreachable/back, unknown camera certificate, scale uncertain after moving the camera, storage, many failed logins, access set up – for everyone looking after the tech.
+- Each message can also be chosen individually, plus the **cameras** messages come from (storage and logins don't concern a camera).
+- Without a selection, admins get everything and guards get the plant messages.
+
+**Each person connects their own Telegram:** on their own account page (click the name, top right) **Connect Telegram** – or the admin creates a **connect link** in the account list and sends it to the person. Open the link on the phone, tap **Start** in the bot, done (Planty notices within a few seconds). The link is valid for 7 days and connects exactly this account.
+
+**Send test message** (settings) goes to your own connected Telegram, with the camera's latest photo.
+
+Token and chats are stored only encrypted in `config.json`. If the internet is briefly down, Planty retries three more times (over about 12 minutes). If you set up a chat before December 2026: it now belongs to the first admin account and still gets everything.
 
 ### Storage space
 
@@ -341,7 +352,7 @@ Click your name (👤) at the top right → **Account** page. There you change y
 - **Connection to the camera:** TLS 1.2 with ECDHE (forward secrecy) and AES-256-GCM, certificate pinned by fingerprint, camera password with 256 bits of randomness. Anyone listening on the Wi-Fi only sees encrypted data; a device posing as the camera is refused.
 - **Limits, honestly:** anyone who gets **hold of a camera** can read its memory via USB – it contains the Wi-Fi password and the key of that one camera (not the camera password, only its hash). So: put the cameras into their **own guest or IoT Wi-Fi** and replace a lost camera by connecting a new one (the old one becomes worthless). And: anyone with access to the user account of the computer running Planty can also get `daten/geheim.key` – so protect that computer well.
 - **Factory reset:** **Settings → 🧨 Factory reset** deletes all data (settings, login, Wi-Fi, measurements, photos, grows, logs, keys, certificates; optionally the daily photos – there only Planty's own files) and restarts with the first login. Only the language and Wi-Fi reachability are kept. Works **only on the device itself** (browser on the computer running Planty), only as an admin and only with your username and password. Raspberry Pi without a screen: stop Planty, `python3 planty.py --werksreset`.
-- **Nothing in plain text:** passwords are stored only as hashes (scrypt), usernames encrypted, one-time codes only as hashes. Camera passwords, the remembered Wi-Fi password and the Telegram token are encrypted in `config.json`, the key is kept separately in `daten/geheim.key` (both readable only by your user). The log contains no usernames, and grow downloads (ZIP) contain no camera passwords.
+- **Nothing in plain text:** passwords are stored only as hashes (scrypt), usernames encrypted, one-time codes only as hashes. Camera passwords, the remembered Wi-Fi password and the Telegram token and chats are encrypted in `config.json`, the key is kept separately in `daten/geheim.key` (both readable only by your user). The log contains no usernames, and grow downloads (ZIP) contain no camera passwords.
 
 ### Settings
 
@@ -385,7 +396,7 @@ All settings are in the web page and are stored in `config.json` (created on fir
 | `web_adresse` | `127.0.0.1` | `0.0.0.0` makes the page reachable from other devices in your network (with login). Switch under Settings → Wi-Fi access |
 | `web_port` | `8090` | Port of the web page. Only in `config.json` |
 | `sprache` | system language | `de`, `en` or your own language pack (selector in the page header) |
-| `telegram` | off | Bot token, chat ID and on/off for warnings on your phone (all cameras) |
+| `telegram` | off | Bot token, bot name and on/off for warnings on your phone (all cameras); chats and who gets what are stored with the accounts |
 | `konten` | – | Accounts (role, encrypted username, password hash). Manage on the 👤 Account page or with `--zugang-zuruecksetzen` |
 | `speicher` | on, 2 GB, on | Storage warning for all cameras: `warnen` (low), `grenze_gb`, `voll_warnen` (below 200 MB) |
 

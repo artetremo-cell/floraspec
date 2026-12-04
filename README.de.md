@@ -9,7 +9,7 @@ Planty macht alle 30 Minuten ein Foto von oben, misst die sichtbare Blattfläche
 
 - **Einrichtungsassistent** beim ersten Start und für jeden neuen Grow: Schritt für Schritt Kamera, Pflanzen, Lichtplan, Fotos, Aufbewahrung, Warnungen und Erkennung einstellen. Zum Schluss die Pflanzen im Bild anklicken, dann startet die Messung. Alles wird als **Startprotokoll** ins Protokoll geschrieben
 - **Bis zu 4 Pflanzen pro Kamera**: Jede Pflanze wird per Klick im Bild markiert und einzeln gemessen, solange sie getrennt steht. Wachsen Pflanzen zusammen, misst Planty für sie nur noch die **gemeinsame Blattfläche (Gesamtmasse)** und sagt einmal Bescheid. Trennen sie sich wieder, gibt es automatisch wieder Einzelwerte
-- **Standort und Herkunft**: je Kamera innen/außen, Kunstlicht, Tageslicht oder beides (z. B. Gewächshaus) und die verwendete Lampe, je Pflanze Samen oder Steckling – steht in der Übersicht. Bei Tageslicht gibt es keinen Lichtplan und keine Lichtwarnungen (draußen ist es nachts eben dunkel), dunkle Fotos werden einfach nicht gemessen
+- **Standort und Herkunft**: je Kamera innen/außen, Kunstlicht, Tageslicht oder beides (z. B. Gewächshaus) und die verwendete Lampe, je Pflanze Art (leer = Cannabis), Sorte (z. B. „AK-48 Auto (Zamnesia)“) und Samen oder Steckling – steht in der Übersicht. Bei Tageslicht gibt es keinen Lichtplan und keine Lichtwarnungen (draußen ist es nachts eben dunkel), dunkle Fotos werden einfach nicht gemessen
 - **Mehrere Kameras**: Übersicht aller Kameras, für jede eigene Einstellungen, Messwerte, Grows, Protokoll und Tagesfoto-Ordner
 - Automatische Fotos in festem Abstand (Standard alle 30 Min., jeweils zur vollen und halben Stunde)
 - Erkennung der Blattfläche (grüne Pixel) mit Vorschau, was gemessen wird
@@ -192,7 +192,7 @@ Alle Einstellungen gibt es auf der Webseite. Sie werden in `config.json` gespeic
 |---|---|---|
 | `name` | `Kamera 1` | Name der Kamera bzw. des Platzes |
 | `kamera_url` | `http://esp32cam.local` | Adresse der Kamera |
-| `pflanzen` | eine | Namen der 1–4 Pflanzen dieses Grows, je Pflanze `herkunft`: `samen`, `steckling` oder leer (Anzahl nur mit neuem Grow änderbar) |
+| `pflanzen` | eine | Namen der 1–4 Pflanzen dieses Grows, je Pflanze `art` (leer = `Cannabis`), `sorte` (Freitext) und `herkunft`: `samen`, `steckling` oder leer (Anzahl nur mit neuem Grow änderbar) |
 | `grow_name` | leer | Name des laufenden Grows (wird beim Abschließen zum Ordnernamen) |
 | `intervall_minuten` | `30` | Minuten zwischen zwei Fotos |
 | `archiv_ordner` | `<Bilder>/Planty healthcare/<Name>` | Ordner für die Tagesfotos (je Kamera ein eigener) |

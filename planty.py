@@ -79,6 +79,7 @@ MAX_PFLANZEN = 4
 STANDORTE = ("innen", "aussen")
 LICHTARTEN = ("kunstlicht", "tageslicht", "beides")
 HERKUNFT = ("", "samen", "steckling")   # je Pflanze: "" = keine Angabe
+ART_STANDARD = "Cannabis"               # Pflanzenart, wenn nichts eingetragen ist
 LICHT_MIN_STUNDEN = 6               # Lichtplan von 6/18 bis 24/0 (Dauerlicht)
 FARBEN = [(255, 0, 255), (0, 190, 255), (255, 60, 60), (60, 100, 255)]   # je Pflanze (Overlay)
 FARBEN_CSS = ["#d61fd6", "#0aa2dc", "#e04040", "#4064ff"]                 # je Pflanze (Diagramm)
@@ -2123,7 +2124,8 @@ def pflanzen_chips(cfg, messungen, tage, mini=False):
         hk = herkunft_text(cfg["pflanzen"][i].get("herkunft", ""))
         if hk:
             name = f"{name} · {hk}"
-        zeile = (f'{h["flaeche"]:.2f} % · {pct(h["wachstum"])}' if h else T("chip.kein_wert"))
+        zeile = html.escape(sorte_text(cfg["pflanzen"][i])) + "<br>"
+        zeile += (f'{h["flaeche"]:.2f} % · {pct(h["wachstum"])}' if h else T("chip.kein_wert"))
         if st:
             zeile += f'<br>{html.escape(st)}'
         teile.append(f'<div class="chip" style="--f:{farbe}"><b>🌱 {html.escape(name)}</b>'
@@ -2138,6 +2140,11 @@ def herkunft_text(h, leer=False):
     if h == "steckling":
         return T("herkunft.steckling")
     return T("herkunft.leer") if leer else ""
+
+
+def sorte_text(pflanze):
+    """„Cannabis · AK-48 Auto (Zamnesia)“ – ohne eingetragene Art: Cannabis."""
+    return " · ".join(filter(None, (pflanze.get("art") or ART_STANDARD, pflanze.get("sorte", ""))))
 
 
 def standort_text(cfg):
@@ -2257,7 +2264,8 @@ def seite_start():
             fl = "%.2f %%" % h["flaeche"] if h else "–"
             hk = herkunft_text(cfg["pflanzen"][i].get("herkunft", ""))
             zeilen_p += (f'<tr><td><span style="color:{farbe}">●</span> {i + 1}. {html.escape(name)}'
-                         f'{" <span class=klein>" + hk + "</span>" if hk else ""}</td>'
+                         f'{" <span class=klein>" + hk + "</span>" if hk else ""}'
+                         f'<br><span class="klein">{html.escape(sorte_text(cfg["pflanzen"][i]))}</span></td>'
                          f'<td>{fl}</td><td>{pct(h["wachstum"]) if h else "–"}</td>'
                          f'<td>{pct(s_p)}</td><td class="klein">{html.escape(st)}</td></tr>')
             punkte_p = [(datetime.fromisoformat(m["zeit"]), m["werte"][i]) for m in messungen
@@ -2367,7 +2375,16 @@ def formular(c, abschnitte, anzahl_waehlbar=False, schritte=False):
                        '<div style="display:grid;grid-template-columns:1fr auto;gap:0 10px;align-items:end"><div>'
                        + feld(f"pflanze{i}", f'<span style="color:{FARBEN_CSS[i - 1]}">●</span> '
                               + T("form.pflanze_name", nr=i), name, extra='maxlength="40"')
-                       + f'</div><div><label>{T("form.herkunft")}</label><select name="herkunft{i}">{hk}</select></div></div></div>')
+                       + f'</div><div><label>{T("form.herkunft")}</label><select name="herkunft{i}">{hk}</select></div></div>'
+                       + '<div class="zwei" style="gap:0 10px"><div>'
+                       + feld(f"art{i}", T("form.art"), c["pflanzen"][i - 1].get("art", "") if i <= n else "",
+                              extra=f'maxlength="40" list="arten" placeholder="{ART_STANDARD}"')
+                       + '</div><div>'
+                       + feld(f"sorte{i}", T("form.sorte"), c["pflanzen"][i - 1].get("sorte", "") if i <= n else "",
+                              extra=f'maxlength="80" placeholder="{html.escape(T("form.sorte_bsp"))}"')
+                       + '</div></div></div>')
+        arten = [a.strip() for a in T("form.art_vorschlaege").split(",") if a.strip()]
+        inhalt += '<datalist id="arten">' + "".join(f'<option value="{html.escape(a)}">' for a in arten) + '</datalist>'
         if anzahl_waehlbar:
             inhalt += ('<script>function pflanzenZeigen(n){document.querySelectorAll(".pfl").forEach('
                        'd=>d.style.display=+d.dataset.nr<=+n?"":"none")}</script>')
@@ -2500,7 +2517,8 @@ def formular_lesen(form, c, abschnitte, anzahl_waehlbar=False, kamera_id=None):
     if "pflanzen" in abschnitte:
         n = zahl("anzahl", int, 1, MAX_PFLANZEN, T("feld.anzahl")) if anzahl_waehlbar else len(c["pflanzen"])
         neu["pflanzen"] = [{"name": wert(f"pflanze{i}")[:40] or T("pflanze.standardname", nr=i),
-                            "herkunft": wert(f"herkunft{i}") if wert(f"herkunft{i}") in HERKUNFT else ""}
+                            "herkunft": wert(f"herkunft{i}") if wert(f"herkunft{i}") in HERKUNFT else "",
+                            "art": wert(f"art{i}")[:40] or ART_STANDARD, "sorte": wert(f"sorte{i}")[:80]}
                            for i in range(1, n + 1)]
         neu["grow_name"] = ordnername(wert("grow_name"))
     if "licht" in abschnitte:
@@ -2563,7 +2581,8 @@ def form_werte(c, form):
     except ValueError:
         n = len(c["pflanzen"])
     c["pflanzen"] = [{"name": form.get(f"pflanze{i}", [T("pflanze.standardname", nr=i)])[0],
-                      "herkunft": form.get(f"herkunft{i}", [""])[0]} for i in range(1, n + 1)]
+                      "herkunft": form.get(f"herkunft{i}", [""])[0], "art": form.get(f"art{i}", [""])[0],
+                      "sorte": form.get(f"sorte{i}", [""])[0]} for i in range(1, n + 1)]
     if "min_helligkeit" in form:
         c["nur_groesste_pflanze"] = "nur_groesste_pflanze" in form
         c["gelb_ausblenden"] = "gelb_ausblenden" in form
@@ -2578,7 +2597,8 @@ def startprotokoll(c):
     gn = f" „{c['grow_name']}“" if c["grow_name"] else ""
     herkunft = {"samen": " (Samen)", "steckling": " (Steckling)"}
     return (f"Startprotokoll Grow{gn}: {len(c['pflanzen'])} Pflanze(n) – "
-            + ", ".join(f"{i}. {p['name']}{herkunft.get(p.get('herkunft', ''), '')}" for i, p in enumerate(c["pflanzen"], 1))
+            + ", ".join(f"{i}. {p['name']} [{sorte_text(p)}]{herkunft.get(p.get('herkunft', ''), '')}"
+                        for i, p in enumerate(c["pflanzen"], 1))
             + f"; Standort {c.get('standort', 'innen')}, {c.get('licht_art', 'kunstlicht')}"
             + (f", Lampe {c['lampe']}" if c.get("lampe") else "")
             + f"; Licht {licht_text(c)}; Kamera {c['kamera_url']}, Foto alle {c['intervall_minuten']} Min.; "

@@ -344,5 +344,9 @@
   "licht.jetzt_tageslicht": "☀ Daylight – no light schedule",
   "licht.jetzt_beides": "🌤 Daylight + lamp – no light schedule",
   "licht.text_tageslicht": "daylight",
-  "licht.text_beides": "daylight + lamp (no schedule)"
+  "licht.text_beides": "daylight + lamp (no schedule)",
+  "form.art": "Species",
+  "form.sorte": "Strain / variety (optional)",
+  "form.sorte_bsp": "e.g. AK-48 Auto (Zamnesia)",
+  "form.art_vorschlaege": "Cannabis, Tomato, Cucumber, Pepper, Chili, Lettuce, Strawberry, Basil, Herbs, Houseplant"
 }

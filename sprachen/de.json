@@ -344,5 +344,9 @@
   "licht.jetzt_tageslicht": "☀ Tageslicht – kein Lichtplan",
   "licht.jetzt_beides": "🌤 Tageslicht + Lampe – kein Lichtplan",
   "licht.text_tageslicht": "Tageslicht",
-  "licht.text_beides": "Tageslicht + Lampe (ohne Lichtplan)"
+  "licht.text_beides": "Tageslicht + Lampe (ohne Lichtplan)",
+  "form.art": "Art",
+  "form.sorte": "Sorte (optional)",
+  "form.sorte_bsp": "z. B. AK-48 Auto (Zamnesia)",
+  "form.art_vorschlaege": "Cannabis, Tomate, Gurke, Paprika, Chili, Salat, Erdbeere, Basilikum, Kräuter, Zimmerpflanze"
 }

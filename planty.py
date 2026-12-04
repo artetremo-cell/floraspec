@@ -8897,6 +8897,8 @@ def brand_vergleich(m, referenz):
 
 def brand_bild_holen(cfg):
     """Ein Bild in der aktuellen Auflösung – wartet nicht, wenn gerade ein Foto läuft (dann eben beim nächsten Mal)."""
+    if not lade_config().get("brand_an"):
+        return None
     if not P().foto_sperre.acquire(timeout=5):
         return None
     try:
@@ -8923,7 +8925,9 @@ def brand_pruefen(kam, zustand):
     m = brand_merkmale(daten)
     art, k = brand_vergleich(m, zustand["referenz"])
     if art:                                         # zweites Bild: hält der Verdacht?
-        time.sleep(BRAND_BESTAETIGEN_S)
+        kam.brand_wecken.wait(BRAND_BESTAETIGEN_S)
+        if not lade_config().get("brand_an"):       # inzwischen ausgeschaltet: kein weiteres Bild
+            return
         daten2 = brand_bild_holen(cfg)
         if daten2:
             m2 = brand_merkmale(daten2)

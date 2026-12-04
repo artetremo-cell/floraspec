@@ -543,10 +543,15 @@ def main():
         FAKE["bild"] = testbild()
         ok(gemeldet, "Rauch/Flammen: Flamme im Bild wird gemeldet")
         b.post("/k/kamera-1/brand", {})
-        time.sleep(3)
-        vorher = FAKE["abrufe"]
-        time.sleep(7)
-        ok(FAKE["abrufe"] == vorher, "Rauch/Flammen: ausgeschaltet keine Prüfbilder mehr")
+        vorher, ruhig = FAKE["abrufe"], 0
+        for _ in range(30):                             # eine gerade laufende Prüfung darf noch zu Ende gehen
+            time.sleep(1)
+            ruhig = ruhig + 1 if FAKE["abrufe"] == vorher else 0
+            vorher = FAKE["abrufe"]
+            if ruhig >= 3:
+                break
+        time.sleep(8)
+        ok(ruhig >= 3 and FAKE["abrufe"] == vorher, "Rauch/Flammen: ausgeschaltet keine Prüfbilder mehr")
 
         # Sicherheit: Kopfzeilen gegen Einbetten/fremde Skripte, fremde Seiten und fremde Namen werden abgewiesen
         kontext = kontext_ohne_pruefung()

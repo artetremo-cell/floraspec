@@ -8,6 +8,9 @@
 #ifndef Version
   #define Version "0.0.0"
 #endif
+#ifndef VersionNum
+  #define VersionNum "0.0.0"
+#endif
 #ifndef Quelle
   #define Quelle "..\build\app"
 #endif
@@ -43,7 +46,7 @@ MinVersion=10.0
 CloseApplications=yes
 RestartApplications=no
 OutputBaseFilename=Planty-healthcare-Setup-{#Version}
-VersionInfoVersion={#Version}
+VersionInfoVersion={#VersionNum}
 VersionInfoProductName=Planty healthcare
 
 [Languages]

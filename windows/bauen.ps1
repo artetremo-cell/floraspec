@@ -57,6 +57,7 @@ if (-not $iscc) {
     $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
               "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 }
-& $iscc "/DVersion=$Version" "/DQuelle=$app" "/O$build" (Join-Path $PSScriptRoot "planty.iss")
+$versionNum = ($Version -replace "[^0-9.].*$", "")          # 1.0.0-test → 1.0.0 (Windows will nur Zahlen)
+& $iscc "/DVersion=$Version" "/DVersionNum=$versionNum" "/DQuelle=$app" "/O$build" (Join-Path $PSScriptRoot "planty.iss")
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup fehlgeschlagen" }
 Get-ChildItem $build -Filter *.exe | ForEach-Object { Write-Host ("Fertig: {0} ({1:N1} MB)" -f $_.FullName, ($_.Length / 1MB)) }

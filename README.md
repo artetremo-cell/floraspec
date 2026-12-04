@@ -27,9 +27,12 @@ Planty takes a top-down photo every 30 minutes, measures the visible leaf area a
   - More than 10 % of the plant is yellow (hint of deficiency or stress; marked orange in the overlay)
   - Light is off although the schedule says it should be on (two dark photos in a row)
   - Plants have grown together (once, for information)
+  - Storage is running low (adjustable limit) or is full
 - **Light schedule** from 24/0 (always on) to 6/18: no photos while the light is off, and a light check 10 minutes after it switches on: is the light on, and is it as bright and evenly spread as the day before (e.g. one of several lamps failed)?
 - Ignores neighbouring plants and stray spots (only what belongs to a marked plant is measured), optional measuring area
-- **Photo retention**: delete working photos and daily photos separately after 1–90 days, 0 = never (default). Measurements are always kept
+- **Photo retention**: delete working photos and daily photos separately after 1–90 days, 0 = never (default). Plus buttons to delete measurement photos right away: all, all except the last 24 h, or all except the last 7 days. Measurements are always kept
+- **Storage warning**: when storage is running low (adjustable limit) and when it is full, both can be switched off
+- **Robust for 24/7 use**: files are written so that a power cut doesn't damage them, and after unexpected errors Planty carries on by itself
 - Re-measure all stored photos after changing settings
 - **Dieses Foto nicht werten** (don't count this photo): e.g. if a hand is in the picture or the camera is not pointing at the plant. The photo and its raw value are kept, it is just left out of the curve and growth figures (and can be counted again)
 - Measurements as CSV (download link on the page) and a permanent log file
@@ -47,7 +50,7 @@ Planty takes a top-down photo every 30 minutes, measures the visible leaf area a
 | **Firmware** | The Planty firmware from this repository (recommended) or Espressif's *CameraWebServer* example. Planty uses the HTTP endpoints `/capture`, `/status` and `/control`. See below. |
 | **USB power supply** for the camera | 5 V, at least 1 A recommended. Use a short, thick cable: thin or long cables can let the voltage drop during photos and Wi-Fi peaks, and the ESP32 then hangs. |
 | **Holder** | The camera must be mounted **fixed, straight above the plant**. If it moves, the measurement jumps. |
-| **Computer** in the same Wi-Fi/LAN | Runs Planty. Linux (tested on Linux Mint 22); for Windows see below, `install.sh` is Linux-specific. A Raspberry Pi works too. |
+| **Computer** in the same Wi-Fi/LAN | Runs Planty. Linux (tested on Linux Mint 22); for Windows see below, `install.sh` is Linux-specific. A Raspberry Pi works too, see [Raspberry Pi](#raspberry-pi). |
 | *Recommended:* constant light | A grow light gives far steadier measurements than changing daylight. |
 
 ### Software
@@ -105,6 +108,61 @@ Planty itself is plain Python and also runs on Windows (so far it has only been 
 3. In the Planty folder: `py planty.py --oeffnen` – starts Planty and opens the browser.
 
 To start it automatically, put a shortcut to `pythonw.exe "C:\path\to\planty.py"` into the startup folder (`Win+R`, `shell:startup`); `pythonw` runs without a console window. There are no desktop notifications on Windows; warnings show up on the web page and in the log. The camera address `http://esp32cam.local` usually works on Windows 10/11; if not, enter the camera's IP address (see your router).
+
+### Raspberry Pi
+
+Planty only needs Python and Pillow and runs well on a Raspberry Pi – e.g. as a quiet always-on box next to the tent.
+
+**Which Pi?** A Pi 4 or Pi 5 is ideal, a Pi 3B+ or Zero 2 W is enough too. 1 GB of RAM is plenty (Planty uses about 40 MB). Analysing one photo takes roughly a second on a Pi 4 (rough estimate), which doesn't matter with one photo every 30 minutes. "Re-measure all photos" takes a few minutes with several thousand photos (it runs in the background). We don't recommend the very first Pi or the first Pi Zero, they are too slow.
+
+**Operating system:** Raspberry Pi OS (with or without desktop). Python 3.11 is already included.
+
+**1. Install** (in a terminal or via SSH):
+
+```bash
+sudo apt update
+sudo apt install -y git python3-pil
+git clone https://github.com/artetremo-cell/planty-healthcare.git
+cd planty-healthcare
+```
+
+**2. Make it reachable from your PC or phone.** By default the web page can only be opened on the computer Planty runs on. For a **fresh install**, before the first start:
+
+```bash
+echo '{"web_adresse": "0.0.0.0", "kameras": []}' > config.json
+```
+
+If Planty is already running, change `"web_adresse": "127.0.0.1"` to `"web_adresse": "0.0.0.0"` in `config.json` instead and restart Planty. The page is then at **http://raspberrypi.local:8090** (or `http://<name-of-the-pi>.local:8090` or `http://<ip-address>:8090`). There is **no password**, so only use it in your home network and do **not** forward a port in your router. Telegram still works, it only sends outwards.
+
+**3. Start automatically.**
+
+```bash
+./install.sh --autostart
+sudo loginctl enable-linger $USER
+```
+
+The first command sets Planty up as a background service. The second one makes it start **right at boot**, even if nobody logs in (important when the Pi runs without a screen). Useful commands:
+
+```bash
+systemctl --user status planty-healthcare      # is it running?
+journalctl --user -u planty-healthcare -f      # watch the log live (Ctrl+C to stop)
+systemctl --user restart planty-healthcare     # restart
+```
+
+**4. Update:**
+
+```bash
+cd ~/planty-healthcare && git pull && systemctl --user restart planty-healthcare
+```
+
+**Tips for running it 24/7**
+
+- **Power supply:** Use the official power supply (or an equally strong one). Weak power supplies are the most common cause of crashes and broken SD cards.
+- **SD card:** Use a brand-name card (A1/A2), or better a USB SSD. Planty writes its files in a way that a power cut doesn't damage them. Should a state file ever be broken anyway, Planty puts it aside as `….kaputt` and carries on.
+- **Storage:** One measurement photo is about 100 KB, that's roughly 4–5 MB per day and camera (with a photo every 30 min), so about 400 MB for a 3-month grow, plus one daily photo per day. The [storage warning](#storage-space) tells you in time. Under **Settings → Keeping photos** you can delete old measurement photos automatically or with a button.
+- **Without a desktop** there are no desktop notifications: set up [Telegram](#warnings-on-your-phone-telegram) for warnings on your phone.
+- Without a desktop the daily photos go to `~/Pictures/Planty healthcare/<camera name>` (can be changed in the settings).
+- The camera address `http://esp32cam.local` works out of the box on Raspberry Pi OS.
 
 ## Usage
 
@@ -176,6 +234,17 @@ Planty can send every warning to your phone through your own Telegram bot, toget
 
 The setting applies to all cameras. Token and chat ID are stored only in `config.json` (under `telegram`). If the internet is briefly down, Planty retries three more times (over about 12 minutes).
 
+### Storage space
+
+Under **Settings → Storage space** you can see how much space is free on the drives Planty writes to (data folder and daily photo folders). Planty checks this every 5 minutes and warns at the top of every page, as a desktop notification and – if set up and the internet is available – via Telegram:
+
+- **Storage low**: less free than set (default 2 GB), can be switched off.
+- **Storage full**: less than 200 MB free – soon no more photos can be saved. A separate warning, can also be switched off.
+
+Each level warns once. The warning goes away by itself as soon as there is enough space again. The setting applies to all cameras.
+
+To make room, go to **Settings → Keeping photos**: it shows the number and size of the measurement photos of the running grow, with three buttons: delete **all except the last 24 h**, **all except the last 7 days**, or **all**. The measurements are kept. Daily photos, diary and finished grows are not touched. Deleted measurement photos can no longer be viewed or re-measured, though.
+
 ### Your own language
 
 All texts of the web page, the warnings and the Telegram messages are in `sprachen/<code>.json` (`de.json`, `en.json`). To add a language:
@@ -189,7 +258,7 @@ If a text is missing in a pack, Planty uses the English one, then the German one
 
 ### Settings
 
-All settings are in the web page and are stored in `config.json` (created on first start, not part of the repository). They apply per camera, except `web_adresse`, `web_port`, `sprache` and `telegram`.
+All settings are in the web page and are stored in `config.json` (created on first start, not part of the repository). They apply per camera, except `web_adresse`, `web_port`, `sprache`, `telegram` and `speicher`.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -224,6 +293,7 @@ All settings are in the web page and are stored in `config.json` (created on fir
 | `web_port` | `8090` | Port of the web page. Only in `config.json` |
 | `sprache` | system language | `de`, `en` or your own language pack (selector in the page header) |
 | `telegram` | off | Bot token, chat ID and on/off for warnings on your phone (all cameras) |
+| `speicher` | on, 2 GB, on | Storage warning for all cameras: `warnen` (low), `grenze_gb`, `voll_warnen` (below 200 MB) |
 
 ### Files
 
@@ -238,6 +308,8 @@ All settings are in the web page and are stored in `config.json` (created on fir
 | `daten/kameras/<id>/tagebuch.json`, `tagebuch/` | Diary of the running grow and its photos (finished grows: in their folder) |
 | `daten/kameras/<id>/warnungen.json` | All warnings, open and dismissed |
 | `daten/kameras/<id>/planty.log` | Permanent log: every photo with leaf area, skipped dark photos, errors, settings changes |
+| `daten/speicher.json` | Last level of the storage warning (ok, low, full) |
+| `….kaputt` | A broken state file Planty put aside (e.g. after a power cut). Can be deleted |
 | `sprachen/<code>.json` | Language packs (all texts of the web page, warnings and Telegram) |
 | your daily photo folder | `YYYY-MM-DD.jpg`, one full-resolution photo per day |
 

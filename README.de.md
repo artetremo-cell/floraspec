@@ -25,9 +25,12 @@ Planty macht alle 30 Minuten ein Foto von oben, misst die sichtbare Blattfläche
   - Mehr als 10 % der Pflanze sind gelb (Hinweis auf Mangel oder Stress; im Overlay orange markiert)
   - Licht ist aus, obwohl laut Lichtplan Lichtphase ist (zwei dunkle Fotos hintereinander)
   - Pflanzen sind zusammengewachsen (einmalig, nur zur Info)
+  - Speicherplatz wird knapp (Grenze einstellbar) oder ist voll
 - **Lichtplan** von 24/0 (Dauerlicht) bis 6/18: im Dunkeln keine Fotos, und 10 Minuten nach dem Einschalten eine Lichtkontrolle: Ist das Licht an, und ist es so hell und gleichmäßig verteilt wie am Vortag (z. B. eine von mehreren Lampen ausgefallen)?
 - Ignoriert Nachbarpflanzen und Störflecken (gemessen wird nur, was zu einer markierten Pflanze gehört), Messbereich einstellbar
-- **Aufbewahrung der Fotos einstellbar**: Arbeitsfotos und Tagesfotos getrennt nach 1–90 Tagen löschen, 0 = nie (Standard). Die Messwerte bleiben immer erhalten
+- **Aufbewahrung der Fotos einstellbar**: Arbeitsfotos und Tagesfotos getrennt nach 1–90 Tagen löschen, 0 = nie (Standard). Dazu Knöpfe, um die Messbilder sofort zu löschen: alle, alle außer den letzten 24 Std. oder alle außer den letzten 7 Tagen. Die Messwerte bleiben immer erhalten
+- **Speicherwarnung**: wenn der Speicherplatz knapp wird (Grenze einstellbar) und wenn er voll ist, beides abschaltbar
+- **Robust im Dauerbetrieb**: Dateien werden so geschrieben, dass ein Stromausfall sie nicht beschädigt, und nach unerwarteten Fehlern macht Planty von selbst weiter
 - Alle gespeicherten Fotos nach geänderten Einstellungen neu messen
 - **Dieses Foto nicht werten**: z. B. wenn eine Hand im Bild ist oder die Kamera nicht auf die Pflanze zeigt. Foto und Rohwert bleiben erhalten, fließen aber nicht in Kurve und Wachstum ein (rückgängig machbar)
 - Messwerte als CSV (Download-Link auf der Seite) und ein dauerhaftes Protokoll
@@ -45,7 +48,7 @@ Planty macht alle 30 Minuten ein Foto von oben, misst die sichtbare Blattfläche
 | **Firmware** | Die Planty-Firmware aus diesem Repository (empfohlen) oder das Beispiel *CameraWebServer* von Espressif. Planty nutzt die HTTP-Adressen `/capture`, `/status` und `/control`. Siehe unten. |
 | **USB-Netzteil** für die Kamera | 5 V, mindestens 1 A empfohlen. Ein kurzes, dickes Kabel nehmen: Bei dünnen oder langen Kabeln kann die Spannung bei Fotos und WLAN-Spitzen einbrechen, dann hängt sich das ESP32 auf. |
 | **Halterung** | Die Kamera muss **fest und gerade über der Pflanze** hängen. Verrutscht sie, springen die Messwerte. |
-| **Rechner** im selben WLAN/Netzwerk | Auf ihm läuft Planty. Linux (getestet mit Linux Mint 22); Windows siehe unten, `install.sh` ist Linux-spezifisch. Ein Raspberry Pi geht auch. |
+| **Rechner** im selben WLAN/Netzwerk | Auf ihm läuft Planty. Linux (getestet mit Linux Mint 22); Windows siehe unten, `install.sh` ist Linux-spezifisch. Ein Raspberry Pi geht auch, siehe [Raspberry Pi](#raspberry-pi). |
 | *Empfohlen:* gleichmäßiges Licht | Eine Pflanzenlampe liefert viel ruhigere Messwerte als wechselndes Tageslicht. |
 
 ### Software
@@ -103,6 +106,61 @@ Planty selbst ist reines Python und läuft auch unter Windows (getestet ist es b
 3. Im Planty-Ordner: `py planty.py --oeffnen` – startet Planty und öffnet den Browser.
 
 Für den Autostart eine Verknüpfung auf `pythonw.exe "C:\Pfad\zu\planty.py"` in den Autostart-Ordner legen (`Win+R`, `shell:startup`). `pythonw` läuft ohne Konsolenfenster. Desktop-Benachrichtigungen gibt es unter Windows nicht, Warnungen erscheinen auf der Webseite und im Protokoll. Die Kamera-Adresse `http://esp32cam.local` funktioniert unter Windows 10/11 meist. Wenn nicht, die IP-Adresse der Kamera eintragen (steht in der Fritzbox bzw. im Router).
+
+### Raspberry Pi
+
+Planty braucht nur Python und Pillow und läuft gut auf einem Raspberry Pi – z. B. als stiller Dauerläufer neben dem Zelt.
+
+**Welcher Pi?** Pi 4 oder Pi 5 sind ideal, ein Pi 3B+ oder Zero 2 W reicht auch. 1 GB Arbeitsspeicher genügt (Planty braucht um die 40 MB). Das Auswerten eines Fotos dauert auf einem Pi 4 grob geschätzt etwa eine Sekunde, bei einem Foto alle 30 Minuten spielt das keine Rolle. „Alle Fotos neu messen“ dauert bei mehreren Tausend Fotos ein paar Minuten (läuft im Hintergrund). Den allerersten Pi und den ersten Pi Zero empfehlen wir nicht, die sind zu langsam.
+
+**Betriebssystem:** Raspberry Pi OS (mit oder ohne Desktop). Python 3.11 ist schon dabei.
+
+**1. Installieren** (im Terminal bzw. per SSH):
+
+```bash
+sudo apt update
+sudo apt install -y git python3-pil
+git clone https://github.com/artetremo-cell/planty-healthcare.git
+cd planty-healthcare
+```
+
+**2. Vom PC oder Handy aus erreichbar machen.** Normalerweise ist die Weboberfläche nur auf dem Rechner selbst erreichbar. Bei einer **Neuinstallation** vor dem ersten Start:
+
+```bash
+echo '{"web_adresse": "0.0.0.0", "kameras": []}' > config.json
+```
+
+Läuft Planty schon, stattdessen in `config.json` `"web_adresse": "127.0.0.1"` in `"web_adresse": "0.0.0.0"` ändern und Planty neu starten. Die Seite gibt es dann unter **http://raspberrypi.local:8090** (bzw. `http://<Name-des-Pi>.local:8090` oder `http://<IP-Adresse>:8090`). Es gibt **kein Passwort**, also nur im eigenen Heimnetz verwenden und im Router **keinen** Port freigeben. Telegram funktioniert trotzdem, das läuft nur nach außen.
+
+**3. Automatisch starten.**
+
+```bash
+./install.sh --autostart
+sudo loginctl enable-linger $USER
+```
+
+Der erste Befehl richtet Planty als Hintergrunddienst ein. Der zweite sorgt dafür, dass er **gleich beim Hochfahren** startet, auch wenn sich niemand anmeldet (wichtig, wenn der Pi ohne Bildschirm läuft). Nützliche Befehle:
+
+```bash
+systemctl --user status planty-healthcare      # läuft es?
+journalctl --user -u planty-healthcare -f      # Protokoll live ansehen (Strg+C beendet)
+systemctl --user restart planty-healthcare     # neu starten
+```
+
+**4. Aktualisieren:**
+
+```bash
+cd ~/planty-healthcare && git pull && systemctl --user restart planty-healthcare
+```
+
+**Tipps für den Dauerbetrieb**
+
+- **Netzteil:** Das offizielle Netzteil (oder ein gleich starkes) verwenden. Zu schwache Netzteile sind die häufigste Ursache für Abstürze und kaputte SD-Karten.
+- **SD-Karte:** Eine Markenkarte (A1/A2) nehmen, besser noch eine USB-SSD. Planty legt seine Dateien so ab, dass ein Stromausfall sie nicht beschädigt. Sollte doch einmal eine Zustandsdatei kaputt sein, legt Planty sie als `….kaputt` beiseite und macht weiter.
+- **Speicherplatz:** Ein Messbild hat etwa 100 KB, das sind rund 4–5 MB pro Tag und Kamera (bei Fotos alle 30 Min.), also etwa 400 MB für einen Grow von 3 Monaten, dazu ein Tagesfoto pro Tag. Die [Speicherwarnung](#speicherplatz) sagt rechtzeitig Bescheid. Unter **Einstellungen → Aufbewahrung der Fotos** kannst du alte Messbilder automatisch oder per Knopf löschen.
+- **Ohne Desktop** gibt es keine Desktop-Benachrichtigungen: Für Warnungen aufs Handy [Telegram](#warnungen-aufs-handy-telegram) einrichten.
+- Die Tagesfotos landen ohne Desktop in `~/Pictures/Planty healthcare/<Name der Kamera>` (in den Einstellungen änderbar).
+- Die Kamera-Adresse `http://esp32cam.local` funktioniert auf Raspberry Pi OS ohne Weiteres.
 
 ## Bedienung
 
@@ -174,6 +232,17 @@ Planty kann jede Warnung über einen eigenen Telegram-Bot aufs Handy schicken, m
 
 Die Einstellung gilt für alle Kameras. Token und Chat-ID stehen nur in `config.json` (unter `telegram`). Ist das Internet kurz weg, versucht Planty es noch dreimal (über etwa 12 Minuten).
 
+### Speicherplatz
+
+Unter **Einstellungen → Speicherplatz** siehst du, wie viel Platz auf den Laufwerken frei ist, auf die Planty schreibt (Datenordner und Ordner der Tagesfotos). Planty prüft das alle 5 Minuten und warnt oben auf jeder Seite, als Desktop-Benachrichtigung und – falls eingerichtet und das Internet da ist – per Telegram:
+
+- **Speicher knapp**: weniger frei als eingestellt (Standard 2 GB), abschaltbar.
+- **Speicher voll**: weniger als 200 MB frei – dann können bald keine Fotos mehr gespeichert werden. Eigene Warnung, ebenfalls abschaltbar.
+
+Jede Stufe meldet sich einmal. Die Warnung verschwindet von selbst, sobald wieder genug Platz ist. Die Einstellung gilt für alle Kameras.
+
+Platz schaffen geht unter **Einstellungen → Aufbewahrung der Fotos**: Dort stehen Anzahl und Größe der Messbilder des laufenden Grows, mit drei Knöpfen: **alle außer den letzten 24 Std.**, **alle außer den letzten 7 Tagen** oder **alle** löschen. Die Messwerte bleiben erhalten. Tagesfotos, Tagebuch und abgeschlossene Grows werden nicht angefasst. Gelöschte Messbilder lassen sich aber nicht mehr ansehen oder neu messen.
+
 ### Eigene Sprache
 
 Alle Texte der Oberfläche, der Warnungen und der Telegram-Nachrichten stehen in `sprachen/<code>.json` (`de.json`, `en.json`). So kommt eine neue Sprache dazu:
@@ -187,7 +256,7 @@ Fehlt in einem Paket ein Text, nimmt Planty den englischen, dann den deutschen. 
 
 ### Einstellungen
 
-Alle Einstellungen gibt es auf der Webseite. Sie werden in `config.json` gespeichert (entsteht beim ersten Start, gehört nicht zum Repository). Sie gelten je Kamera, außer `web_adresse`, `web_port`, `sprache` und `telegram`.
+Alle Einstellungen gibt es auf der Webseite. Sie werden in `config.json` gespeichert (entsteht beim ersten Start, gehört nicht zum Repository). Sie gelten je Kamera, außer `web_adresse`, `web_port`, `sprache`, `telegram` und `speicher`.
 
 | Einstellung | Standard | Bedeutung |
 |---|---|---|
@@ -222,6 +291,7 @@ Alle Einstellungen gibt es auf der Webseite. Sie werden in `config.json` gespeic
 | `web_port` | `8090` | Port der Webseite. Nur in `config.json` |
 | `sprache` | nach Systemsprache | `de`, `en` oder ein eigenes Sprachpaket (Auswahl oben rechts auf der Seite) |
 | `telegram` | aus | Bot-Token, Chat-ID und an/aus für Warnungen aufs Handy (für alle Kameras) |
+| `speicher` | an, 2 GB, an | Speicherwarnung für alle Kameras: `warnen` (knapp), `grenze_gb`, `voll_warnen` (unter 200 MB) |
 
 ### Dateien
 
@@ -236,6 +306,8 @@ Alle Einstellungen gibt es auf der Webseite. Sie werden in `config.json` gespeic
 | `daten/kameras/<id>/tagebuch.json`, `tagebuch/` | Tagebuch des laufenden Grows und die Fotos dazu (abgeschlossene Grows: in deren Ordner) |
 | `daten/kameras/<id>/warnungen.json` | Alle Warnungen, offene und gesehene |
 | `daten/kameras/<id>/planty.log` | Dauerhaftes Protokoll: jedes Foto mit Blattfläche, übersprungene dunkle Fotos, Fehler, geänderte Einstellungen |
+| `daten/speicher.json` | Letzte Stufe der Speicherwarnung (ok, knapp, voll) |
+| `….kaputt` | Beschädigte Zustandsdatei, die Planty beiseitegelegt hat (z. B. nach einem Stromausfall). Kann gelöscht werden |
 | `sprachen/<code>.json` | Sprachpakete (alle Texte der Oberfläche, Warnungen und Telegram) |
 | dein Ordner für die Tagesfotos | `JJJJ-MM-TT.jpg`, ein Foto pro Tag in voller Auflösung |
 

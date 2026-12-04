@@ -1156,6 +1156,217 @@ def telegram_chat_suchen(token):
     raise ValueError("Keine Nachricht an den Bot gefunden")
 
 
+# ---------------------------------------------------------------- Speicherplatz
+# Gilt für alle Kameras: Planty prüft regelmäßig den freien Platz dort, wo es schreibt (daten/ und die
+# Archivordner), und warnt einmal bei „knapp“ und – falls gewünscht – noch einmal bei „voll“.
+SPEICHER_STANDARD = {"warnen": True, "grenze_gb": 2.0, "voll_warnen": True}
+SPEICHER_VOLL_MB = 200              # darunter gilt der Speicher als voll (neue Fotos schlagen bald fehl)
+SPEICHER_PRUEFEN_MIN = 5
+SPEICHER_ZUSTAND = DATEN / "speicher.json"
+SPEICHER_WECKEN = threading.Event()  # sofort neu prüfen (nach Einstellungen oder Löschen)
+STUFEN = ("ok", "knapp", "voll")
+
+
+def lade_speicher():
+    s = dict(SPEICHER_STANDARD)
+    gespeichert = lade_gesamt().get("speicher")
+    if isinstance(gespeichert, dict):
+        s.update(gespeichert)
+    return s
+
+
+def speicher_orte():
+    """[(Ordner, frei in Bytes)] – je Laufwerk einmal, auf das Planty schreibt (daten/ und Archivordner)."""
+    ordner = [DATEN]
+    for e in lade_gesamt().get("kameras", []):
+        a = e.get("archiv_ordner") or str(standard_archiv(e.get("name") or "Kamera"))
+        ordner.append(Path(os.path.expanduser(a)))
+    erg, geraete = [], set()
+    for o in ordner:
+        vorhanden = o
+        while not vorhanden.exists() and vorhanden != vorhanden.parent:
+            vorhanden = vorhanden.parent        # Archivordner noch nicht angelegt → Laufwerk darüber
+        try:
+            geraet = vorhanden.stat().st_dev
+            if geraet in geraete:
+                continue
+            geraete.add(geraet)
+            erg.append((o, shutil.disk_usage(vorhanden).free))
+        except OSError:
+            continue
+    return erg
+
+
+def platz_text(b):
+    if b >= 1e9:
+        return f"{b / 1e9:.1f} GB"
+    return f"{b / 1e6:.0f} MB" if b >= 1e6 else f"{b / 1e3:.0f} KB"
+
+
+def speicher_stufe(frei, s, alt="ok"):
+    """ok/knapp/voll. Zurück zu einer niedrigeren Stufe erst mit 10 % Luft, damit es nicht hin- und herspringt."""
+    def grenze(bytes_, stufe):
+        return bytes_ * (1.1 if STUFEN.index(alt) >= STUFEN.index(stufe) else 1)
+    if s["voll_warnen"] and frei < grenze(SPEICHER_VOLL_MB * 1e6, "voll"):
+        return "voll"
+    if s["warnen"] and frei < grenze(float(s["grenze_gb"]) * 1e9, "knapp"):
+        return "knapp"
+    return "ok"
+
+
+def speicher_pruefen():
+    orte = speicher_orte()
+    if not orte:
+        return
+    ordner, frei = min(orte, key=lambda x: x[1])
+    z = json_lesen(SPEICHER_ZUSTAND, {})
+    alt = z.get("stufe") if z.get("stufe") in STUFEN else "ok"
+    neu = speicher_stufe(frei, lade_speicher(), alt)
+    if neu == alt:
+        return
+    json_schreiben(SPEICHER_ZUSTAND, {"stufe": neu, "seit": datetime.now().replace(microsecond=0).isoformat(),
+                                      "frei": frei, "ordner": str(ordner)})
+    if STUFEN.index(neu) > STUFEN.index(alt):
+        werte = {"frei": platz_text(frei), "ordner": str(ordner)}
+        if neu == "voll":
+            titel, text = T("speicher.voll.titel", **werte), T("speicher.voll.text", **werte)
+        else:
+            titel, text = T("speicher.knapp.titel", **werte), T("speicher.knapp.text", **werte)
+        melde(f"WARNUNG: Speicherplatz {neu} – noch {platz_text(frei)} frei ({ordner})")
+        benachrichtigen_allgemein(titel, text)
+    else:
+        melde(f"Speicherplatz {'wieder ausreichend' if neu == 'ok' else 'nur noch knapp statt voll'}: "
+              f"{platz_text(frei)} frei ({ordner})")
+
+
+def benachrichtigen_allgemein(titel, text):
+    """Meldung, die keine bestimmte Kamera betrifft: Desktop (wenn bei einer Kamera eingeschaltet) und Telegram."""
+    kameras = lade_gesamt().get("kameras", [])
+    if not kameras or any(e.get("benachrichtigen", True) for e in kameras):
+        try:
+            subprocess.run(["notify-send", "-a", "Planty healthcare", "-i", str(BASIS / "icon.svg"),
+                            f"Planty – {titel}", text], timeout=5, capture_output=True)
+        except Exception:
+            pass
+    tg = lade_telegram()
+    if tg["an"] and tg["token"] and tg["chat_id"]:
+        nachricht = telegram_text(socket.gethostname(), titel, text)
+        threading.Thread(target=contextvars.copy_context().run, args=(telegram_mit_wiederholung, tg, nachricht),
+                         daemon=True).start()
+
+
+def speicher_waechter():
+    while True:
+        try:
+            speicher_pruefen()
+        except Exception as e:
+            melde(f"Fehler bei der Speicherprüfung: {e!r}")
+        SPEICHER_WECKEN.wait(SPEICHER_PRUEFEN_MIN * 60)
+        SPEICHER_WECKEN.clear()
+
+
+def speicher_formular(form):
+    """POST /speicher: Einstellungen der Speicherwarnung (gilt für alle Kameras)."""
+    try:
+        grenze = float(form.get("grenze_gb", [""])[0].strip().replace(",", "."))
+        if not 0.5 <= grenze <= 10000:
+            raise ValueError
+    except ValueError:
+        raise ValueError(T("speicher.fehler_grenze")) from None
+    s = {"warnen": "warnen" in form, "grenze_gb": grenze, "voll_warnen": "voll_warnen" in form}
+    with config_sperre:
+        roh = lade_gesamt()
+        roh["speicher"] = s
+        speichere_gesamt(roh)
+    SPEICHER_WECKEN.set()
+    melde(f"Speicherwarnung: {'an' if s['warnen'] else 'aus'} (unter {grenze:g} GB), "
+          f"bei vollem Speicher: {'an' if s['voll_warnen'] else 'aus'}")
+    return T("speicher.ok")
+
+
+def messbilder():
+    """[(Datei, Aufnahmezeit)] der Arbeitsfotos (Messbilder) des laufenden Grows; fremde Dateien zählen nicht."""
+    erg = []
+    for f in sorted(P().fotos.rglob("*.jpg")):
+        try:
+            erg.append((f, datetime.fromisoformat(datei_zeit(f.relative_to(P().fotos).as_posix()))))
+        except (ValueError, IndexError):
+            pass
+    return erg
+
+
+def messbilder_info():
+    """(Anzahl, Bytes) der Messbilder dieser Kamera."""
+    n = groesse = 0
+    for f, _ in messbilder():
+        try:
+            groesse += f.stat().st_size
+            n += 1
+        except OSError:
+            pass
+    return n, groesse
+
+
+def messbilder_loeschen(behalten_tage):
+    """Löscht Messbilder des laufenden Grows: behalten_tage=0 alle, sonst bleiben die der letzten Tage.
+    Messwerte, Tagesfotos, Tagebuch und abgeschlossene Grows bleiben unberührt. Gibt (Anzahl, Bytes) zurück."""
+    grenze = datetime.now() - timedelta(days=behalten_tage)
+    n = groesse = 0
+    for f, zeit in messbilder():                # nur Planty-Fotos, fremde Dateien bleiben
+        if behalten_tage and zeit >= grenze:
+            continue
+        try:
+            groesse += f.stat().st_size
+            f.unlink()
+            n += 1
+        except OSError:
+            pass
+    for d in P().fotos.iterdir():
+        if d.is_dir() and not any(d.iterdir()):
+            d.rmdir()
+    wie = {0: "alle", 1: "alle außer den letzten 24 Std."}.get(behalten_tage,
+                                                             f"alle außer den letzten {behalten_tage} Tage")
+    melde(f"Messbilder gelöscht ({wie}): {n} Fotos, {platz_text(groesse)} – Messwerte bleiben erhalten")
+    SPEICHER_WECKEN.set()
+    return n, groesse
+
+
+def speicher_hinweis():
+    """Hinweis oben auf jeder Seite, solange der Speicher knapp oder voll ist."""
+    z = json_lesen(SPEICHER_ZUSTAND, {})
+    if z.get("stufe") not in ("knapp", "voll"):
+        return ""
+    orte = speicher_orte()
+    ordner, frei = min(orte, key=lambda x: x[1]) if orte else (z.get("ordner", ""), z.get("frei", 0))
+    werte = {"frei": platz_text(frei), "ordner": html.escape(str(ordner))}
+    if z["stufe"] == "voll":
+        titel, text, farbe = T("speicher.voll.titel", **werte), T("speicher.voll.text", **werte), "var(--gefahr)"
+    else:
+        titel, text, farbe = T("speicher.knapp.titel", **werte), T("speicher.knapp.text", **werte), "#e69500"
+    return f"""<div class="karte" style="border:3px solid {farbe}">
+<h3 style="margin-top:0">💾 {titel}</h3><p>{text}</p></div>"""
+
+
+def speicher_karte(meldung="", fehler=False):
+    """Einstellungen der Speicherwarnung (gilt für alle Kameras) mit dem aktuellen freien Platz."""
+    s = lade_speicher()
+    e = html.escape
+    zeilen = "".join(f"<tr><td>{e(str(o))}</td><td>{platz_text(f)}</td></tr>" for o, f in speicher_orte())
+    if meldung:
+        farbe = "var(--gefahr)" if fehler else "var(--plus)"
+        meldung = (f'<p style="border-left:4px solid {farbe};padding:6px 10px;background:var(--bg)">'
+                   f'<b>{e(meldung)}</b></p>')
+    return f"""<div class="karte" id="speicher"><h3 style="margin-top:0">{T("speicher.titel")}</h3>
+{meldung}<p class="klein">{T("speicher.erklaerung", minuten=SPEICHER_PRUEFEN_MIN)}</p>
+<table><tr><th>{T("speicher.ordner")}</th><th>{T("speicher.frei")}</th></tr>{zeilen}</table>
+<form method="post" action="/speicher#speicher">
+<label><input type="checkbox" name="warnen" {"checked" if s["warnen"] else ""}> {T("speicher.warnen")}</label>
+<label>{T("speicher.grenze")}</label>
+<input type="number" name="grenze_gb" value="{s["grenze_gb"]:g}" step="0.1" min="0.5" max="10000" required>
+<label><input type="checkbox" name="voll_warnen" {"checked" if s["voll_warnen"] else ""}> {T("speicher.voll_warnen", mb=SPEICHER_VOLL_MB)}</label>
+<p><button>{T("knopf.speichern")}</button></p></form></div>"""
+
+
 def warnungen_erledigen(passt, grund, nr=None):
     """Schließt offene Warnungen, auf die passt(w) zutrifft (oder die mit Nummer nr)."""
     with P().warn_sperre:
@@ -2185,7 +2396,7 @@ svg .leise{{fill:var(--leise)}} svg .text{{fill:var(--text)}}
 SPRACH_JS = """<script>function spracheWechseln(c){fetch('/sprache',{method:'POST',
 headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'sprache='+encodeURIComponent(c)}).then(function(){
 var p=location.pathname,e=p.split('/').pop();
-if(['telegram','fortsetzen','neuberechnen'].indexOf(e)>=0)p=p.slice(0,-e.length)+'einstellungen';location.href=p})}</script>"""
+if(['telegram','fortsetzen','neuberechnen','speicher','messbilder_loeschen'].indexOf(e)>=0)p=p.slice(0,-e.length)+'einstellungen';location.href=p})}</script>"""
 
 
 def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv=""):
@@ -2198,8 +2409,9 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv=""):
     akt = lambda t: ' class="aktiv"' if aktiv == t else ""
     if kam:
         if hinweise:
-            inhalt = ausfall_hinweis() + grow_hinweis() + pause_hinweis() + warn_hinweis() + inhalt
-        inhalt = re.sub(r'(href|action|src)="/(?!/)', lambda m: f'{m.group(1)}="{kam.basis}/', inhalt)
+            inhalt = (speicher_hinweis() + ausfall_hinweis() + grow_hinweis() + pause_hinweis()
+                      + warn_hinweis() + inhalt)
+        inhalt = re.sub(r'(href|formaction|action|src)="/(?!/)', lambda m: f'{m.group(1)}="{kam.basis}/', inhalt)
         name = html.escape(lade_config()["name"])
         menue = (f'<nav><a href="{kam.basis}/"{akt("start")}>{T("nav.uebersicht")}</a>'
                  f'<a href="{kam.basis}/tagebuch"{akt("tagebuch")}>{T("nav.tagebuch")}</a>'
@@ -2209,6 +2421,8 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv=""):
         titel = f"{name} – {titel}"
     else:
         # Ohne gewählte Kamera: Übersicht führt zur zuletzt besuchten Kamera, dazu jede Kamera direkt
+        if hinweise:
+            inhalt = speicher_hinweis() + inhalt
         kams = list(KAMERAS.values())
         menue = "<nav>"
         if kams:
@@ -2920,8 +3134,9 @@ def seite_umhaengen():
 </div>""")
 
 
-def formular(c, abschnitte, anzahl_waehlbar=False, schritte=False):
-    """Eingabefelder für Einrichtung und Einstellungen – dieselben Felder an beiden Stellen."""
+def formular(c, abschnitte, anzahl_waehlbar=False, schritte=False, loeschen=False):
+    """Eingabefelder für Einrichtung und Einstellungen – dieselben Felder an beiden Stellen.
+    loeschen=True (nur Einstellungen): Knöpfe zum Löschen der Messbilder bei der Aufbewahrung."""
     e = html.escape
 
     def feld(name, titel, wert, typ="text", extra="", hilfe=""):
@@ -3077,7 +3292,8 @@ lichtInfo()</script>""")
                            'required min="0" max="90"')
                       + feld("tagesfotos_tage", T("form.tagesfotos_tage"), c["tagesfotos_tage"], "number",
                              'required min="0" max="90"')
-                      + f'<div class="klein">{T("form.aufbewahrung_hilfe")}</div>'))
+                      + f'<div class="klein">{T("form.aufbewahrung_hilfe")}</div>'
+                      + (messbilder_knoepfe() if loeschen else "")))
     if "warnungen" in abschnitte:
         teile.append((T("form.warnungen"),
                       feld("kamera_warnung_minuten", T("form.kamera_warnung"), c["kamera_warnung_minuten"], "number",
@@ -3100,6 +3316,25 @@ lichtInfo()</script>""")
                       + haken("gelb_ausblenden", T("form.gelb_ausblenden"), c["gelb_ausblenden"])))
     return "".join(f'<fieldset><legend>{T("form.schritt", i=i, n=len(teile)) + " " if schritte else ""}{titel}</legend>'
                    f'{inhalt}</fieldset>' for i, (titel, inhalt) in enumerate(teile, 1))
+
+
+def messbilder_knoepfe():
+    """Löschknöpfe für die Messbilder. Sie stecken im Einstellungsformular und schicken es per formaction
+    woandershin (formnovalidate: Pflichtfelder egal). formaction="/…" bekommt wie action="/…" in seite()
+    die Adresse der Kamera vorangestellt."""
+    n, groesse = messbilder_info()
+    if not n:
+        return f'<p class="klein">{T("messbilder.keine")}</p>'
+    e = html.escape
+    knoepfe = "".join(
+        f'<button type="submit" class="gefahr" formaction="/messbilder_loeschen" formnovalidate name="behalten" '
+        f'value="{wert}" onclick="return confirm({e(json.dumps(frage))})">{text}</button> '
+        for wert, text, frage in (("1", T("messbilder.ausser_24h"), T("messbilder.frage_24h")),
+                                  ("7", T("messbilder.ausser_7t"), T("messbilder.frage_7t")),
+                                  ("0", T("messbilder.alle"), T("messbilder.frage_alle"))))
+    return (f'<p style="margin-bottom:4px"><b>{T("messbilder.stand", n=n, groesse=platz_text(groesse))}</b><br>'
+            f'<span class="klein">{T("messbilder.jetzt")}</span></p>'
+            f'<p style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px">{knoepfe}</p>')
 
 
 def formular_lesen(form, c, abschnitte, anzahl_waehlbar=False, kamera_id=None):
@@ -3517,7 +3752,7 @@ def telegram_formular(form):
     return T("telegram.ok_test", chat=tg["chat_name"] or tg["chat_id"])
 
 
-def seite_einstellungen(meldung="", form=None, telegram=("", False)):
+def seite_einstellungen(meldung="", form=None, telegram=("", False), speicher=("", False)):
     c = lade_config()
     if form:
         c = form_werte(c, form)
@@ -3550,12 +3785,13 @@ def seite_einstellungen(meldung="", form=None, telegram=("", False)):
                    f"<p class=\"klein\">{T('grows.hilfe')}</p>")
     return seite(T("seite.einstellungen"), f"""<div class="karte">{f'<p><b>{e(meldung)}</b></p>' if meldung else ""}
 <form method="post" action="/einstellungen">
-{formular(c, EINSTELLUNGEN)}
+{formular(c, EINSTELLUNGEN, loeschen=True)}
 <p><input type="submit" value="{T("knopf.speichern")}"></p></form>
 {markieren}
 <form method="post" action="/neuberechnen"><button>{T("einstellungen.neu_messen")}</button></form>
 <p class="klein">{T("einstellungen.neu_messen_hilfe")}</p></div>
 {telegram_karte(*telegram)}
+{speicher_karte(*speicher)}
 <div class="karte"><h3 style="margin-top:0">{T("abschluss.titel")}</h3>
 {abschluss or kein_grow}
 {tabelle}
@@ -3869,6 +4105,18 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as e:
                 antwort = (str(e), True)
             return self.senden(seite_einstellungen(telegram=antwort))
+        if pfad == "/speicher":
+            try:
+                antwort = (speicher_formular(form), False)
+            except ValueError as e:
+                antwort = (str(e), True)
+            return self.senden(seite_einstellungen(speicher=antwort))
+        if pfad == "/messbilder_loeschen":
+            tage = {"0": 0, "1": 1, "7": 7}.get(wert("behalten"))
+            if tage is None:
+                return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
+            n, groesse = messbilder_loeschen(tage)
+            return self.senden(seite_einstellungen(T("messbilder.geloescht", n=n, groesse=platz_text(groesse))))
         if pfad == "/neuberechnen":
             if P().rechnet.locked():
                 return self.senden(seite_einstellungen(T("meldung.neu_messen_laeuft")))
@@ -4014,6 +4262,7 @@ def main():
         return
     for e in lade_gesamt()["kameras"]:
         kamera_starten(e["id"])
+    threading.Thread(target=speicher_waechter, daemon=True, name="speicher").start()
     srv = ThreadingHTTPServer((cfg["web_adresse"], cfg["web_port"]), Handler)
     melde(f"Weboberfläche: http://{cfg['web_adresse']}:{cfg['web_port']} – "
           f"{len(KAMERAS)} Kamera(s): {', '.join(KAMERAS) or 'noch keine – Einrichtung im Browser'}")

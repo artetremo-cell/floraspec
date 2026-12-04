@@ -24,10 +24,13 @@ DESK
     chmod +x "$1"
     gio set "$1" metadata::trusted true 2>/dev/null || true
 }
-eintrag "$DESKTOP/Planty healthcare.desktop"
+if [ -d "$DESKTOP" ]; then      # ohne Desktop (z. B. Raspberry Pi OS Lite) gibt es keinen Schreibtisch
+    eintrag "$DESKTOP/Planty healthcare.desktop"
+    echo "→ Desktop-Verknüpfung angelegt."
+fi
 mkdir -p "$HOME/.local/share/applications"
 eintrag "$HOME/.local/share/applications/planty-healthcare.desktop"
-echo "→ Desktop-Verknüpfung und Menüeintrag angelegt."
+echo "→ Menüeintrag angelegt."
 
 if [ "$1" = "--autostart" ]; then
     mkdir -p "$HOME/.config/systemd/user"

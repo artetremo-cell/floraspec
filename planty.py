@@ -1530,7 +1530,9 @@ def telegram_abholen():
             chat = m.get("chat") or {}
             if len(teile) != 2 or teile[0] not in ("/start", f"/start@{tg['bot_name']}") or "id" not in chat:
                 continue
-            k = next((k for c, k in offen.items() if hmac.compare_digest(c, teile[1].strip())), None)
+            # als Bytes vergleichen: compare_digest wirft bei Text mit Umlauten (jeder kann dem Bot so etwas schicken)
+            eingabe = teile[1].strip().encode()
+            k = next((k for c, k in offen.items() if hmac.compare_digest(c.encode(), eingabe)), None)
             if not k:
                 continue
             name = chat.get("first_name") or chat.get("title") or chat.get("username") or str(chat["id"])
@@ -2297,8 +2299,13 @@ def neu_berechnen():
         start = time.time()
         neu = {}
         alle = lese_messungen()
+        grow = (cfg["grow_laeuft"], cfg["grow_start"])   # wird der Grow inzwischen abgeschlossen: Ergebnis verwerfen
         melde(f"Neu messen gestartet: {len(alle)} Fotos")
         for i, z in enumerate(alle, 1):
+            if i % 50 == 0:
+                c = lade_config()
+                if (c["grow_laeuft"], c["grow_start"]) != grow:
+                    break
             pfad = P().fotos / z["datei"]
             if pfad.exists():
                 bild = Image.open(pfad).convert("RGB")
@@ -2315,6 +2322,10 @@ def neu_berechnen():
             if i % 500 == 0:
                 melde(f"Neu messen: {i} von {len(alle)} Fotos")
         with P().sperre:
+            c = lade_config()
+            if (c["grow_laeuft"], c["grow_start"]) != grow:
+                melde("Neu messen abgebrochen – der Grow wurde inzwischen abgeschlossen oder gewechselt")
+                return
             zeilen = lese_messungen()
             for z in zeilen:
                 z.update(neu.get(z["zeit"], {}))
@@ -6960,7 +6971,8 @@ class Handler(BaseHTTPRequestHandler):
         """Anmeldung mit admin/admin, solange kein eigener Zugang existiert."""
         if time.time() > erst_fenster_bis():
             return self.senden(seite_login(T("zugang.erst_abgelaufen", min=ERST_FENSTER_MIN)))
-        if not (hmac.compare_digest(benutzer.lower(), ERST_BENUTZER) and hmac.compare_digest(pw, ERST_PASSWORT)):
+        if not (hmac.compare_digest(benutzer.lower().encode(), ERST_BENUTZER.encode())    # Bytes: Umlaute erlaubt
+                and hmac.compare_digest(pw.encode(), ERST_PASSWORT.encode())):
             login_fehlschlag(ip)
             return self.senden(seite_login(T("zugang.falsch"), "/", benutzer))
         if einrichtung_aktiv():
@@ -7057,8 +7069,10 @@ class Handler(BaseHTTPRequestHandler):
                     telegram_link_neu(ich["id"])
                     return self.senden(seite_konto(telegram=(T("telegram.link_erzeugt"), False)))
                 if aktion == "pruefen":
-                    neu = telegram_abholen()
-                    if any(k["id"] == ich["id"] for k in neu):
+                    telegram_abholen()
+                    # nach dem Stand fragen, nicht nach der Rückgabe: der Hintergrund-Thread kann schneller gewesen sein
+                    jetzt = next((x for x in lade_konten() if x["id"] == ich["id"]), ich)
+                    if konto_telegram(jetzt)["chat"]:
                         return self.senden(seite_konto(telegram=(T("telegram.jetzt_verbunden"), False)))
                     return self.senden(seite_konto(telegram=(T("telegram.noch_nicht"), True)))
                 if aktion == "trennen":

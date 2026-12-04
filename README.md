@@ -419,6 +419,9 @@ All settings are in the web page and are stored in `config.json` (created on fir
 | `daten/geheim.key` | Key used to encrypt camera passwords and the Telegram token in `config.json` |
 | `daten/kameras/<id>/kamera_info.json` | Which camera answered last (name, sensor, chip, Wi-Fi, firmware) |
 | `daten/speicher.json` | Last level of the storage warning (ok, low, full) |
+| `daten/kameras/<id>/status.json` | Which daily photo was archived for which day |
+| `daten/kameras/<id>/pause.json` | Exists only while the camera is being moved, swapped or set up (recording paused) |
+| `daten/hintergrund/` | Your own background image (if chosen in the settings) |
 | `….kaputt` | A broken state file Planty put aside (e.g. after a power cut). Can be deleted |
 | `sprachen/<code>.json` | Language packs (all texts of the web page, warnings and Telegram) |
 | your daily photo folder | `YYYY-MM-DD.jpg`, one full-resolution photo per day |

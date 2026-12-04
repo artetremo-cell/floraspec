@@ -417,6 +417,9 @@ Alle Einstellungen gibt es auf der Webseite. Sie werden in `config.json` gespeic
 | `daten/geheim.key` | Schlüssel, mit dem Kamera-Passwörter und Telegram-Token in `config.json` verschlüsselt sind |
 | `daten/kameras/<id>/kamera_info.json` | Was für eine Kamera zuletzt geantwortet hat (Name, Sensor, Chip, WLAN, Firmware) |
 | `daten/speicher.json` | Letzte Stufe der Speicherwarnung (ok, knapp, voll) |
+| `daten/kameras/<id>/status.json` | Welches Tagesfoto für welchen Tag archiviert wurde |
+| `daten/kameras/<id>/pause.json` | Gibt es nur, solange die Kamera umgehängt, getauscht oder eingerichtet wird (Aufnahme pausiert) |
+| `daten/hintergrund/` | Eigenes Hintergrundbild (falls in den Einstellungen gewählt) |
 | `….kaputt` | Beschädigte Zustandsdatei, die Planty beiseitegelegt hat (z. B. nach einem Stromausfall). Kann gelöscht werden |
 | `sprachen/<code>.json` | Sprachpakete (alle Texte der Oberfläche, Warnungen und Telegram) |
 | dein Ordner für die Tagesfotos | `JJJJ-MM-TT.jpg`, ein Foto pro Tag in voller Auflösung |

@@ -12,6 +12,7 @@ Planty takes a top-down photo every 30 minutes, measures the visible leaf area a
 - **Setup wizard** on first start and for every new grow: step by step through camera, plants, light schedule, photos, retention, warnings and detection. Finally click the plants in the picture and measuring starts. Everything is written to the log as a **start record**
 - **Up to 4 plants per camera**: each plant is marked with a click in the picture and measured on its own while it stands apart. Once plants grow together, Planty measures only their **combined leaf area (total mass)** and tells you once. If they separate again, individual values come back automatically
 - **Location and origin**: per camera indoor/outdoor, artificial light, daylight or both (e.g. greenhouse) and the lamp used, per plant species (empty = Cannabis), strain (e.g. “AK-48 Auto (Zamnesia)”) and seed or cutting – shown on the overview. With daylight there is no light schedule and no light warnings (it is simply dark outside at night), dark photos are just not measured. With a place (e.g. “Manchester”, looked up once at OpenStreetMap, or latitude, longitude directly) Planty calculates sunrise and sunset itself – no internet needed – and takes no photos at night at all
+- **Diary** per grow: thoughts, observations, care and problems with date, affected plants and photos (upload from your phone or attach the camera's current photo). Searchable, filterable by type, sorted by grow day. Notes pinned with 📌 show up again for the next grow; when the grow is finished, the diary moves into the archive
 - **Several cameras**: an overview of all cameras, and for each its own settings, measurements, grows, log and daily photo folder
 - Automatic photos at a fixed interval (default every 30 min, at :00 and :30)
 - Leaf area detection (green pixels) with a live preview of what is measured
@@ -233,7 +234,8 @@ All settings are in the web page and are stored in `config.json` (created on fir
 | `daten/kameras/<id>/erreichbar.json`, `kamera_laufzeit.json` | Camera availability and last seen uptime (for the warning and restart detection) |
 | `daten/kameras/<id>/ausgeschlossen.json` | Photos that are not counted |
 | `daten/kameras/<id>/kamera.json` | Plant marks and times the camera was moved (with notes and new marks) |
-| `daten/kameras/<id>/grows/<name>/` | Finished grows: their `messungen.csv`, `fotos/`, `kamera.json`, `warnungen.json` and settings (`grow.json`) |
+| `daten/kameras/<id>/grows/<name>/` | Finished grows: their `messungen.csv`, `fotos/`, `kamera.json`, `warnungen.json`, diary and settings (`grow.json`) |
+| `daten/kameras/<id>/tagebuch.json`, `tagebuch/` | Diary of the running grow and its photos (finished grows: in their folder) |
 | `daten/kameras/<id>/warnungen.json` | All warnings, open and dismissed |
 | `daten/kameras/<id>/planty.log` | Permanent log: every photo with leaf area, skipped dark photos, errors, settings changes |
 | `sprachen/<code>.json` | Language packs (all texts of the web page, warnings and Telegram) |

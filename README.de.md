@@ -10,6 +10,7 @@ Planty macht alle 30 Minuten ein Foto von oben, misst die sichtbare Blattfläche
 - **Einrichtungsassistent** beim ersten Start und für jeden neuen Grow: Schritt für Schritt Kamera, Pflanzen, Lichtplan, Fotos, Aufbewahrung, Warnungen und Erkennung einstellen. Zum Schluss die Pflanzen im Bild anklicken, dann startet die Messung. Alles wird als **Startprotokoll** ins Protokoll geschrieben
 - **Bis zu 4 Pflanzen pro Kamera**: Jede Pflanze wird per Klick im Bild markiert und einzeln gemessen, solange sie getrennt steht. Wachsen Pflanzen zusammen, misst Planty für sie nur noch die **gemeinsame Blattfläche (Gesamtmasse)** und sagt einmal Bescheid. Trennen sie sich wieder, gibt es automatisch wieder Einzelwerte
 - **Standort und Herkunft**: je Kamera innen/außen, Kunstlicht, Tageslicht oder beides (z. B. Gewächshaus) und die verwendete Lampe, je Pflanze Art (leer = Cannabis), Sorte (z. B. „AK-48 Auto (Zamnesia)“) und Samen oder Steckling – steht in der Übersicht. Bei Tageslicht gibt es keinen Lichtplan und keine Lichtwarnungen (draußen ist es nachts eben dunkel), dunkle Fotos werden einfach nicht gemessen. Mit eingetragenem Ort (z. B. „Hamburg“, einmalig über OpenStreetMap gesucht, oder direkt Breite, Länge) berechnet Planty Sonnenauf- und -untergang selbst – ohne Internet – und macht nachts gar keine Fotos
+- **Tagebuch** je Grow: Gedanken, Beobachtungen, Pflege und Probleme mit Datum, betroffenen Pflanzen und Fotos (vom Handy hochladen oder das aktuelle Kamerafoto anhängen). Durchsuchbar und nach Art filterbar, nach Grow-Tagen sortiert. Mit 📌 gemerkte Notizen erscheinen beim nächsten Grow wieder; beim Abschließen wandert das Tagebuch mit ins Archiv
 - **Mehrere Kameras**: Übersicht aller Kameras, für jede eigene Einstellungen, Messwerte, Grows, Protokoll und Tagesfoto-Ordner
 - Automatische Fotos in festem Abstand (Standard alle 30 Min., jeweils zur vollen und halben Stunde)
 - Erkennung der Blattfläche (grüne Pixel) mit Vorschau, was gemessen wird
@@ -231,7 +232,8 @@ Alle Einstellungen gibt es auf der Webseite. Sie werden in `config.json` gespeic
 | `daten/kameras/<id>/erreichbar.json`, `kamera_laufzeit.json` | Erreichbarkeit der Kamera und zuletzt gesehene Laufzeit (für Warnung und Neustart-Erkennung) |
 | `daten/kameras/<id>/ausgeschlossen.json` | Fotos, die nicht gewertet werden |
 | `daten/kameras/<id>/kamera.json` | Markierungen der Pflanzen und Zeitpunkte, an denen die Kamera umgehängt wurde (mit Notiz und neuen Markierungen) |
-| `daten/kameras/<id>/grows/<Name>/` | Abgeschlossene Grows: deren `messungen.csv`, `fotos/`, `kamera.json`, `warnungen.json` und Einstellungen (`grow.json`) |
+| `daten/kameras/<id>/grows/<Name>/` | Abgeschlossene Grows: deren `messungen.csv`, `fotos/`, `kamera.json`, `warnungen.json`, Tagebuch und Einstellungen (`grow.json`) |
+| `daten/kameras/<id>/tagebuch.json`, `tagebuch/` | Tagebuch des laufenden Grows und die Fotos dazu (abgeschlossene Grows: in deren Ordner) |
 | `daten/kameras/<id>/warnungen.json` | Alle Warnungen, offene und gesehene |
 | `daten/kameras/<id>/planty.log` | Dauerhaftes Protokoll: jedes Foto mit Blattfläche, übersprungene dunkle Fotos, Fehler, geänderte Einstellungen |
 | `sprachen/<code>.json` | Sprachpakete (alle Texte der Oberfläche, Warnungen und Telegram) |

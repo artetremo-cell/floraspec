@@ -50,7 +50,7 @@ jobs:
         shell: pwsh
         run: |
           $exe = (Get-ChildItem build -Filter *.exe | Select-Object -First 1).FullName
-          Start-Process $exe -Wait -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LANG=en','/TASKS=desktop,autostart','/DIR=C:\Test Pfad\Planty healthcare','/LOG=install.log'
+          Start-Process $exe -Wait -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LANG=en','/TASKS=desktop,autostart','/DIR="C:\Test Pfad\Planty healthcare"','/LOG=install.log'
           Get-Content install.log -Tail 15
           $ziel = 'C:\Test Pfad\Planty healthcare'
           foreach ($d in "planty.py", "python\pythonw.exe", "python\python.exe", "installiert.json", "unins000.exe", "firmware\bin\esp32s3-cam\firmware.bin") {
@@ -89,7 +89,7 @@ jobs:
           Start-Process "C:\Test Pfad\Planty healthcare\python\pythonw.exe" -ArgumentList '"C:\Test Pfad\Planty healthcare\planty.py"'
           Start-Sleep 8
           $exe = (Get-ChildItem build -Filter *.exe | Select-Object -First 1).FullName
-          Start-Process $exe -Wait -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LANG=de','/DIR=C:\Test Pfad\Planty healthcare','/LOG=update.log'
+          Start-Process $exe -Wait -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LANG=de','/DIR="C:\Test Pfad\Planty healthcare"','/LOG=update.log'
           Get-Content update.log -Tail 10
           if ((Get-Content "C:\Test Pfad\Planty healthcare\installiert.json" -Raw) -notmatch '"sprache": "de"') { throw "Sprache nicht übernommen" }
           if (-not (Test-Path (Join-Path $env:LOCALAPPDATA "Planty healthcare\daten\kameras\kamera-1"))) { throw "Daten nach dem Update weg" }

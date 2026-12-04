@@ -12,6 +12,7 @@ Braucht nur Pillow (für das Testbild). Exit-Code 0 = alles in Ordnung.
 """
 import argparse
 import html
+import http.client
 import http.cookiejar
 import http.server
 import io
@@ -364,6 +365,25 @@ def main():
         fb = fb.decode("utf-8", "replace")
         ok(code == 200 and "fbSenden" in fb and "bug.yml" in fb and "kamera-2" in fb and "===== planty.log" in fb,
            "Fehlerbericht-Seite (System, Kameras, Protokoll)")
+
+        # Sicherheit: Kopfzeilen gegen Einbetten/fremde Skripte, fremde Seiten und fremde Namen werden abgewiesen
+        kontext = ssl.create_default_context()
+        kontext.check_hostname, kontext.verify_mode = False, ssl.CERT_NONE
+
+        def roh(methode, pfad, kopf):
+            v = http.client.HTTPSConnection("127.0.0.1", port, context=kontext, timeout=30)
+            v.request(methode, pfad, body=b"" if methode == "POST" else None, headers=kopf)
+            r = v.getresponse()
+            r.read()
+            v.close()
+            return r
+        r = roh("GET", "/login", {"Host": f"localhost:{port}"})
+        ok(r.getheader("X-Frame-Options") == "DENY" and "frame-ancestors 'none'" in (r.getheader("Content-Security-Policy") or "")
+           and r.getheader("X-Content-Type-Options") == "nosniff" and "Python" not in (r.getheader("Server") or ""),
+           "Sicherheits-Kopfzeilen (CSP, X-Frame-Options, nosniff, keine Versionsangabe)")
+        ok(roh("GET", "/login", {"Host": "angreifer.example"}).status == 403, "fremder Host-Name abgewiesen (DNS-Rebinding)")
+        for kopf in ({"Origin": "https://angreifer.example"}, {"Origin": "null"}, {"Sec-Fetch-Site": "cross-site"}):
+            ok(roh("POST", "/login", dict(kopf, Host=f"localhost:{port}")).status == 403, f"POST von fremder Seite abgewiesen ({kopf})")
 
         # Formulare
         code, url, text = abschicken(b, "/k/kamera-1/einstellungen", "/einstellungen")

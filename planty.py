@@ -3847,24 +3847,39 @@ def cookie_text(token, merken=False):
     return "; ".join(teile)
 
 
+def sperr_schluessel(ip):
+    """Fehlversuche zählen je Gerät – bei IPv6 je /64-Netz: ein Gerät hat dort beliebig viele Adressen und
+    könnte die Sperre sonst durch Adresswechsel umgehen."""
+    try:
+        a = ipaddress.ip_address(ip)
+    except ValueError:
+        return ip
+    if a.version == 6 and not a.ipv4_mapped and not a.is_loopback:
+        return str(ipaddress.ip_network(f"{a}/64", strict=False))
+    return str(getattr(a, "ipv4_mapped", None) or a)
+
+
 def login_wartezeit(ip):
+    ip = sperr_schluessel(ip)
     with fehl_sperre:
         n, bis = fehlversuche.get(ip, (0, 0))
     return max(0, int(bis - time.time() + 0.999))
 
 
 def login_fehlschlag(ip):
+    roh_ip, ip = ip, sperr_schluessel(ip)
     with fehl_sperre:
         n, _ = fehlversuche.get(ip, (0, 0))
         n += 1
         bis = time.time() + min(900, 30 * 2 ** (n - LOGIN_FREI_VERSUCHE)) if n >= LOGIN_FREI_VERSUCHE else 0
         fehlversuche[ip] = (n, bis)
-    melde(f"Anmeldung fehlgeschlagen von {ip} ({n}. Fehlversuch)")   # eingegebene Daten nie ins Protokoll
+    melde(f"Anmeldung fehlgeschlagen von {roh_ip} ({n}. Fehlversuch)")   # eingegebene Daten nie ins Protokoll
     if n == 10:
-        benachrichtigen_allgemein(T("zugang.angriff.titel"), T("zugang.angriff.text", ip=ip, n=n), "anmeldung")
+        benachrichtigen_allgemein(T("zugang.angriff.titel"), T("zugang.angriff.text", ip=roh_ip, n=n), "anmeldung")
 
 
 def login_erfolg(ip):
+    ip = sperr_schluessel(ip)
     with fehl_sperre:
         fehlversuche.pop(ip, None)
 
@@ -4054,6 +4069,40 @@ class PlantyServer(ThreadingHTTPServer):
         if os.name == "nt" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
         super().server_bind()
+
+    # Ein Gerät im WLAN darf nicht mit Tausenden offener Verbindungen Speicher und Threads aufbrauchen
+    # (wichtig auf dem Raspberry Pi). Browser brauchen höchstens ~6–10 gleichzeitig.
+    MAX_VERBINDUNGEN_JE_GERAET = 48
+    _verbindungen = {}
+    _verbindungen_sperre = threading.Lock()
+
+    def process_request(self, request, client_address):
+        schluessel = sperr_schluessel(client_address[0])
+        with self._verbindungen_sperre:
+            n = self._verbindungen.get(schluessel, 0)
+            if n >= self.MAX_VERBINDUNGEN_JE_GERAET:
+                self.shutdown_request(request)
+                return
+            self._verbindungen[schluessel] = n + 1
+        try:
+            super().process_request(request, client_address)
+        except Exception:
+            self._verbindung_weg(schluessel)
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._verbindung_weg(sperr_schluessel(client_address[0]))
+
+    def _verbindung_weg(self, schluessel):
+        with self._verbindungen_sperre:
+            n = self._verbindungen.get(schluessel, 1) - 1
+            if n > 0:
+                self._verbindungen[schluessel] = n
+            else:
+                self._verbindungen.pop(schluessel, None)
 
     def finish_request(self, request, client_address):
         if self.tls_kontext is None:
@@ -6560,7 +6609,7 @@ def seite_ausrichten(meldung=""):
                   f'<label><input type="checkbox" name="roi_zuruecksetzen" {"checked" if roi_gesetzt else ""}>'
                   f' {T("ausrichten.roi_zurueck")}{" " + T("ausrichten.roi_gesetzt") if roi_gesetzt else ""}</label>')
     # „</“ maskieren: Ein Pflanzenname wie „</script>“ darf das Skript nicht beenden
-    js = lambda v: json.dumps(v).replace("</", "<\\/")
+    js = lambda v: json.dumps(v).replace("<", "\\u003c")
     namen = js([p["name"] for p in c["pflanzen"]])
     texte = js({"klick": T("ausrichten.js_klick"), "alle": T("ausrichten.js_alle"),
                 "eine": T("ausrichten.js_eine"), "fehlt": T("ausrichten.js_fehlt"),
@@ -7189,7 +7238,7 @@ def seite_fehlerbericht():
                  "md_bereich": T("fb.md_bereich"), "f_was": T("fb.f_was"), "f_erwartet": T("fb.f_erwartet"),
                  "f_schritte": T("fb.f_schritte"), "nicht_kopiert": T("fb.nicht_kopiert")},
              "kopiert": T("fb.kopiert"), "zu_lang": T("fb.zu_lang")}
-    js_daten = json.dumps(daten, ensure_ascii=False).replace("</", "<\\/")
+    js_daten = json.dumps(daten, ensure_ascii=False).replace("<", "\\u003c")
     bereiche = "".join(f"<option>{e(b)}</option>" for b in FB_BEREICHE)
     ziele = "".join(
         f'<div style="margin:10px 0"><button type="button" onclick="fbSenden({i})">{e(w["symbol"])} '
@@ -7702,9 +7751,32 @@ def kamera_starten(pid):
     return kam
 
 
+# Für jede Antwort: Planty darf nicht in fremde Seiten eingebettet werden (Clickjacking), Formulare und Skripte nur
+# von Planty selbst, keine Adressen an fremde Seiten weitergeben (Referer), Dateitypen nicht erraten.
+SICHERHEITS_KOPF = (
+    ("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' "
+     "'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; "
+     "form-action 'self'; frame-ancestors 'none'"),
+    ("X-Frame-Options", "DENY"),
+    ("X-Content-Type-Options", "nosniff"),
+    ("Referrer-Policy", "same-origin"),      # nicht no-referrer: dann schickt Firefox „Origin: null“ (CSRF-Schutz lehnt ab)
+    ("Cross-Origin-Opener-Policy", "same-origin"),
+    ("Cross-Origin-Resource-Policy", "same-origin"),
+    ("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()"),
+)
+
+
 class Handler(BaseHTTPRequestHandler):
+    server_version = "Planty"                      # verrät weder Python- noch Planty-Version
+    sys_version = ""
+
     def log_message(self, *a):
         pass
+
+    def end_headers(self):
+        for k, v in SICHERHEITS_KOPF:
+            self.send_header(k, v)
+        super().end_headers()
 
     timeout = 60                                   # hängende Verbindungen nicht ewig offen halten
 
@@ -8088,6 +8160,8 @@ class Handler(BaseHTTPRequestHandler):
             herkunft = self.headers.get("Origin")
             if herkunft and urllib.parse.urlparse(herkunft).netloc != self.headers.get("Host"):
                 return False
+            if (self.headers.get("Sec-Fetch-Site") or "").lower() in ("cross-site", "same-site"):
+                return False                       # Formular von einer anderen Seite (auch ohne Origin-Kopf)
         return True
 
     def do_GET(self):
@@ -8697,6 +8771,11 @@ def main():
         except (AttributeError, ValueError):
             pass
     DATEN.mkdir(exist_ok=True)
+    if os.name != "nt":
+        try:                     # Fotos, Protokolle, Sitzungen: andere Benutzer des Rechners (z. B. Pi) haben dort nichts zu suchen
+            os.chmod(DATEN, 0o700)
+        except OSError:
+            pass
     if "--sprachen-pruefen" in sys.argv:
         sys.exit(0 if sprachen_pruefen() else 1)
     sprachen_laden()

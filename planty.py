@@ -576,7 +576,9 @@ def einzelwerte(m):
     """Rohwerte je Pflanze einer Messung (None = zusammengewachsen bzw. nicht gefunden)."""
     w = [m.get(f"pflanze{i}_prozent") or "" for i in range(1, MAX_PFLANZEN + 1)]
     if not any(w) and not m.get("verbunden"):
-        return [float(m["flaeche_prozent"])]       # ältere Zeilen / eine Pflanze
+        # ältere Zeilen / eine Pflanze; 0 = Markierung hat nichts gefunden → kein Einzelwert
+        f = float(m["flaeche_prozent"])
+        return [f if f > 0 else None]
     return [float(v) if v else None for v in w]
 
 
@@ -1392,8 +1394,15 @@ def grow_fortsetzen(name):
             w_alt_pfad.unlink()
         # Kamera-Umhängungen und Markierungen zusammenführen
         kj_alt = lade_kamera_json(quelle / "kamera.json")
-        if kj_alt:
-            kj = lade_kamera_json()
+        kj = lade_kamera_json()
+        if cfg["grow_laeuft"]:
+            # Es läuft schon ein neuer Grow: Ab seinem Beginn gelten seine eigenen Markierungen, und
+            # der Maßstab wird wie nach einem Umhängen eingemessen (falls die Kamera anders hing).
+            beginn = cfg["grow_start"] or (neu[0]["zeit"] if neu else datetime.now().replace(microsecond=0).isoformat())
+            grenze = {"seit": beginn, "notiz": "neuer Grow, alter fortgesetzt", "punkte": kj.get("start_punkte")}
+            pos = {p["seit"]: p for p in kj_alt.get("positionen", []) + [grenze] + kj.get("positionen", [])}
+            speichere_positionen(list(pos.values()), start_punkte=kj_alt.get("start_punkte"))
+        elif kj_alt:
             pos = {p["seit"]: p for p in kj_alt.get("positionen", []) + kj.get("positionen", [])}
             speichere_positionen(list(pos.values()),
                                  start_punkte=kj_alt.get("start_punkte", kj.get("start_punkte")))
@@ -1422,6 +1431,12 @@ def grow_fortsetzen(name):
                 cfg[k] = schnappschuss[k]
         cfg.update(grow_laeuft=True, einrichtung="")
         speichere_config(cfg)
+    else:
+        # Lief schon ein neuer Grow: der Grow beginnt jetzt wieder mit dem alten Start („Tag X“)
+        alt_start = schnappschuss.get("grow_start") or (alt[0]["zeit"] if alt else "")
+        if alt_start and (not cfg["grow_start"] or alt_start < cfg["grow_start"]):
+            cfg["grow_start"] = alt_start
+            speichere_config(cfg)
     melde(f"Grow „{name}“ fortgesetzt: {len(alt)} alte + {len(neu)} neue Messungen, "
           f"{zurueck} Tagesfotos zurückgeholt")
 
@@ -1758,7 +1773,8 @@ def svg_flaeche(serien, infos, titel):
             teile.append(f'<line x1="{x:.1f}" x2="{x:.1f}" y1="{O}" y2="{O+ph}" style="stroke:var(--leise)" '
                          f'stroke-dasharray="4 4"><title>Kamera umgehängt {info["seit"].replace("T", " ")}'
                          f'{" – " + html.escape(info["notiz"]) if info["notiz"] else ""}</title></line>'
-                         f'<text x="{x+4:.1f}" y="{O+12}" class="leise">📷 {info["nr"]}</text>')
+                         + (f'<text x="{x+4:.1f}" y="{O+12}" class="leise">📷 {info["nr"]}</text>' if x < W - R - 40 else
+                            f'<text x="{x-4:.1f}" y="{O+12}" text-anchor="end" class="leise">📷 {info["nr"]}</text>'))
     for s in serien:
         for t, v in s["punkte"]:
             teile.append(f'<circle cx="{X(t):.1f}" cy="{Y(v):.1f}" r="2" style="fill:{s["punkt"]}"/>')
@@ -1849,7 +1865,7 @@ def pflanzen_chips(cfg, messungen, tage, mini=False):
     """Namensschilder der Pflanzen in ihrer Farbe, mit Blattfläche und Wachstum von heute."""
     n = len(cfg["pflanzen"])
     if n == 1:
-        h = tage[-1] if tage else None
+        h = tage[-1] if tage and tage[-1]["laeuft"] else None
         werte = [(cfg["pflanzen"][0]["name"], FARBEN_CSS[0], h, "")]
     else:
         werte = []

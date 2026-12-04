@@ -1,0 +1,28 @@
+{
+  "version": "planty-4",
+  "chip": "esp32s3",
+  "flash_groesse": "16MB",
+  "flash_modus": "dio",
+  "flash_takt": "80m",
+  "teile": [
+    {
+      "adresse": "0x0",
+      "datei": "bootloader.bin"
+    },
+    {
+      "adresse": "0x8000",
+      "datei": "partitionen.bin"
+    },
+    {
+      "adresse": "0xe000",
+      "datei": "boot_app0.bin"
+    },
+    {
+      "adresse": "0x10000",
+      "datei": "firmware.bin"
+    }
+  ],
+  "konfig_adresse": "0x3d0000",
+  "konfig_groesse": 131072,
+  "board": "ESP32-S3 CAM (N16R8, OV3660/OV2640/OV5640, Pinbelegung ESP32-S3-EYE)"
+}

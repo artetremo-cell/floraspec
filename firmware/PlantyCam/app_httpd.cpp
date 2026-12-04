@@ -14,7 +14,7 @@
 //
 // Geändert für Planty healthcare (2026): Aus dem Webserver des Beispiels „CameraWebServer“
 // ist eine schlanke, abgesicherte Schnittstelle nur für Planty geworden:
-//   - nur HTTPS (Port 443, eigenes Zertifikat je Kamera aus kamera_geheim.h), kein HTTP mehr
+//   - nur HTTPS (Port 443, eigenes Zertifikat je Kamera aus der Planty-Konfiguration), kein HTTP mehr
 //   - jede Anfrage braucht das Kamera-Passwort (Header „Authorization: Bearer …“); in der Firmware
 //     steht nur sein SHA-256-Hash, nicht das Passwort selbst
 //   - keine Webseite, kein Livestream: nur /capture (Foto), /status und /control
@@ -29,12 +29,9 @@
 #include "sdkconfig.h"
 #include "board_config.h"
 #include "SHA2Builder.h"
-#include "kamera_geheim.h"   // KAMERA_PASSWORT_HASH, KAMERA_ZERTIFIKAT, KAMERA_SCHLUESSEL – von kamera.py erzeugt
+#include "konfig.h"          // Name, Zertifikat, Schlüssel, Passwort-Hash – von Planty beim Einbinden geschrieben
 
-#define PLANTY_FIRMWARE "planty-3"
-#ifndef CAM_NAME
-#define CAM_NAME "planty-cam1"
-#endif
+#define PLANTY_FIRMWARE "planty-4"
 
 extern int letzterResetGrund;
 static httpd_handle_t planty_httpd = NULL;
@@ -48,7 +45,7 @@ static bool passwortRichtig(const char *pw) {
   sha.calculate();
   sha.getBytes(h);
   unsigned char unterschied = 0;
-  for (int i = 0; i < 32; i++) unterschied |= h[i] ^ KAMERA_PASSWORT_HASH[i];
+  for (int i = 0; i < 32; i++) unterschied |= h[i] ^ konfig.passwortHash[i];
   return !unterschied;
 }
 
@@ -133,7 +130,7 @@ static esp_err_t status_handler(httpd_req_t *req) {
            "\"awb\":%u,\"awb_gain\":%u,\"aec\":%u,\"aec2\":%u,\"ae_level\":%d,\"aec_value\":%u,"
            "\"agc\":%u,\"agc_gain\":%u,\"gainceiling\":%u,\"bpc\":%u,\"wpc\":%u,\"raw_gma\":%u,"
            "\"lenc\":%u,\"dcw\":%u,\"hmirror\":%u,\"vflip\":%u,\"uptime_s\":%lu,\"reset_grund\":%d}",
-           CAM_NAME, info ? info->name : "?", (unsigned)s->id.PID, ESP.getChipModel(),
+           konfig.name, info ? info->name : "?", (unsigned)s->id.PID, ESP.getChipModel(),
            (unsigned)(ESP.getPsramSize() / (1024 * 1024)), (int)WiFi.RSSI(),
            PLANTY_FIRMWARE, s->status.framesize, s->status.quality, s->status.brightness, s->status.contrast,
            s->status.saturation, s->status.sharpness, s->status.denoise, s->status.special_effect,
@@ -147,10 +144,10 @@ static esp_err_t status_handler(httpd_req_t *req) {
 
 void startCameraServer() {
   httpd_ssl_config_t conf = HTTPD_SSL_CONFIG_DEFAULT();
-  conf.servercert = (const uint8_t *)KAMERA_ZERTIFIKAT;
-  conf.servercert_len = sizeof(KAMERA_ZERTIFIKAT);
-  conf.prvtkey_pem = (const uint8_t *)KAMERA_SCHLUESSEL;
-  conf.prvtkey_len = sizeof(KAMERA_SCHLUESSEL);
+  conf.servercert = (const uint8_t *)konfig.zertifikat;
+  conf.servercert_len = strlen(konfig.zertifikat) + 1;
+  conf.prvtkey_pem = (const uint8_t *)konfig.schluessel;
+  conf.prvtkey_len = strlen(konfig.schluessel) + 1;
   conf.httpd.stack_size = 12288;          // TLS braucht mehr Stapel als einfaches HTTP
   conf.httpd.max_open_sockets = 3;
   conf.httpd.lru_purge_enable = true;     // hängende Verbindungen machen Platz für neue

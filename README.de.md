@@ -40,6 +40,7 @@ Planty macht alle 30 Minuten ein Foto von oben, misst die sichtbare Blattfläche
 - Helles, dunkles oder automatisches Design (richtet sich nach der Systemeinstellung), wählbar oben rechts
 - **Sprache wählbar** (Deutsch, Englisch) oben rechts – gilt auch für Warnungen und Telegram. Alle Texte stehen in Sprachdateien, eigene Sprachen lassen sich einfach dazupacken (siehe [Eigene Sprache](#eigene-sprache))
 - **Geschützt**: Anmeldung mit eigenem Benutzernamen und Passwort (frei wählbar, bei unsicheren Daten warnt Planty), Weboberfläche über HTTPS, Sperre nach Fehlversuchen. Die Verbindung zur Kamera ist ebenfalls verschlüsselt und mit Kamera-Passwort gesichert (siehe [Sicherheit](#sicherheit))
+- **Kamera per USB einbinden**: Planty spielt die Firmware selbst auf (auch vom Raspberry Pi) und gibt jeder Kamera eigene Schlüssel und ein eigenes Passwort, das niemand zu sehen bekommt;
 - **Alle Bildregler** je Kamera (Belichtung, Nachtmodus, Helligkeit, Kontrast, Farbe, Weißabgleich …), passend zum Sensor, mit Testfoto; Anzeige, welche Kamera angeschlossen ist; **Livebild** zum Ausrichten der Kamera direkt in Planty
 - Keine Cloud, kein Konto bei irgendwem, alles bleibt auf deinem Rechner
 
@@ -58,35 +59,42 @@ Planty macht alle 30 Minuten ein Foto von oben, misst die sichtbare Blattfläche
 
 - Python 3.8 oder neuer
 - openssl (unter Linux fast immer schon da; für HTTPS und die Kamera-Zertifikate)
+- esptool, zum Einbinden der Kameras per USB: `sudo apt install esptool` (Windows: `py -m pip install esptool`)
 - Pillow: `sudo apt install python3-pil` (Windows: `py -m pip install pillow`)
 - Sonst nichts: kein OpenCV, kein numpy, kein Web-Framework.
 
 ### Kamera einrichten
 
-**Empfohlen: die Planty-Firmware** in [`firmware/PlantyCam`](firmware/PlantyCam). Sie basiert auf dem Beispiel *CameraWebServer* von Espressif und ist auf Planty zugeschnitten:
+**Die Kamera wird in Planty eingebunden – per USB, mit einem Klick.** Planty bringt die fertige Firmware ([`firmware/PlantyCam`](firmware/PlantyCam)) mit und spielt sie selbst auf. Arduino, Programmieren oder Kommandozeile sind nicht nötig, das geht auch auf dem Raspberry Pi.
 
-- **verschlüsselt**: Die Kamera spricht nur HTTPS, jede Kamera bekommt beim Bauen ein eigenes Zertifikat. Planty merkt sich beim ersten Kontakt dessen Fingerabdruck und lehnt später jedes andere Gerät unter der Adresse ab
-- **Kamera-Passwort**: Ohne das (zufällig erzeugte) Passwort liefert die Kamera weder Fotos noch Einstellungen. Es gibt **keine eigene Webseite und keinen Livestream** mehr auf der Kamera – Livebild und Helligkeit gibt es in Planty
-- fester Name im Netzwerk, die Kamera ist unter `https://planty-cam1.local` erreichbar
+1. Die Kamera mit einem **Datenkabel** (reine Ladekabel gehen nicht) an den Rechner stecken, auf dem Planty läuft.
+2. In Planty **🏠 Alle Kameras → 🔌 Kamera per USB einbinden**. Die Seite zeigt angesteckte Geräte, die eine ESP32-Kamera sein können.
+3. **🔍 Prüfen**: Planty liest Chip, Speicher und MAC-Adresse aus – geschrieben wird dabei nichts.
+4. Auswählen, ob es eine **neue Kamera** ist oder eine bestehende **ersetzt/erneuert** wird, Netzwerkname (`planty-cam1`, `planty-cam2` …) und WLAN angeben, bestätigen und **⚡ Löschen und einbinden**.
+5. Nach 1–2 Minuten steht da „Fertig“ und welcher Sensor sich gemeldet hat. Kamera abziehen, ans Netzteil hängen, mit **📹 Livebild** ausrichten.
+
+**Sicherheit beim Einbinden:**
+
+- **Für jede Kamera neue Geheimnisse:** Planty erzeugt beim Einbinden einen eigenen Schlüssel, ein Zertifikat und ein zufälliges Kamera-Passwort. Der Schlüssel existiert danach **nur in der Kamera**, die Kamera kennt vom Passwort **nur den Hash**, Planty speichert das Passwort verschlüsselt und kennt den Fingerabdruck der Kamera von Anfang an. Kein Mensch sieht oder tippt das Passwort, und in der Firmware-Datei selbst steht nichts Geheimes.
+- **Nichts passiert von selbst:** Angesteckte USB-Geräte werden nur angezeigt. Gelöscht und bespielt wird nur das Gerät, das geprüft und ausdrücklich bestätigt wurde – und nur, wenn am Anschluss noch dieselbe MAC-Adresse steckt. Nur angemeldete Benutzer können das.
+- **Verloren oder geklaut?** Einfach neu einbinden: Die alte Kamera bzw. ihr Passwort ist danach wertlos.
+
+Unter Linux und auf dem Raspberry Pi einmalig nötig: `sudo apt install esptool` und den Benutzer in die Gruppe `dialout` aufnehmen (`sudo usermod -aG dialout $USER`, neu anmelden). Unter Windows: `py -m pip install esptool`.
+
+Die Firmware kann:
+
+- **verschlüsselt**: Die Kamera spricht nur HTTPS mit ihrem eigenen Zertifikat. Planty lehnt jedes andere Gerät unter der Adresse ab
+- **Kamera-Passwort**: Ohne das Passwort liefert die Kamera weder Fotos noch Einstellungen. Es gibt **keine eigene Webseite und keinen Livestream** auf der Kamera – Livebild und alle Bildregler gibt es in Planty
+- fester Name im Netzwerk, z. B. `https://planty-cam1.local`
 - **Selbstheilung**: Ein Wachhund startet die Kamera neu, wenn sie hängt, und nach 60 s ohne WLAN startet sie ebenfalls neu (statt hängen zu bleiben, bis man sie absteckt)
 - **Neustart-Diagnose**: `/status` meldet zusätzlich Laufzeit und Grund des letzten Neustarts. Planty schreibt jeden Neustart ins Protokoll, z. B. „Grund: Spannungseinbruch“ (Netzteil oder Kabel zu schwach)
-- die LEDs lassen sich abschalten (`--leds-aus`)
+- die LEDs lassen sich abschalten
 
-1. `arduino-cli` (oder die Arduino IDE) mit dem Boardpaket **esp32** von Espressif installieren (getestet mit 4.0.0).
-2. `firmware/PlantyCam/wlan_daten.beispiel.h` im selben Ordner nach `wlan_daten.h` kopieren und WLAN-Name und Passwort eintragen. Diese Datei wird von git ignoriert.
-3. In `board_config.h` das Kameramodell wählen (für die ESP32-S3 CAM: `CAMERA_MODEL_ESP32S3_EYE`, ist schon eingestellt).
-4. Die Kamera mit einem **Datenkabel** anschließen (reine Ladekabel gehen nicht) und bauen und aufspielen:
-   ```bash
-   python3 firmware/kamera.py bauen planty-cam1 --hochladen /dev/ttyACM0
-   ```
-   Beim ersten Mal entstehen in `firmware/geheim/planty-cam1/` Schlüssel und Zertifikat (von git ignoriert, **nicht weitergeben**) und ein zufälliges Kamera-Passwort. Das Passwort wird **nur dieses eine Mal angezeigt** – gleich in Planty eintragen. Gespeichert ist es nirgends im Klartext: `firmware/geheim/` und die Firmware kennen nur seinen Hash, Planty speichert es verschlüsselt. Spätere Builds nehmen dieselben Daten, die Kamera behält also Passwort und Fingerabdruck. Passwort vergessen: `python3 firmware/kamera.py neues-passwort planty-cam1` und neu flashen.
-   Namen: `planty-cam1`, `planty-cam2` … (Adresse dann `https://planty-cam2.local`).
-   Weitere Kamera: anderen Namen nehmen, z. B. `bauen planty-cam2`. LEDs aus: `--leds-aus` anhängen. Startet das Aufspielen nicht: **BOOT** gedrückt halten, **RST** drücken, BOOT loslassen und noch einmal versuchen. Fehlt die Berechtigung für `/dev/ttyACM0`: `sudo usermod -aG dialout $USER` und neu anmelden.
-5. In Planty bei der Kamera Adresse (`https://planty-cam1.local`) und **Kamera-Passwort** eintragen. Mit **📹 Livebild** (beim Einrichten und Umhängen) prüfen, ob die Kamera die Pflanze sieht.
+Passende Kameras: ESP32-S3 mit 16 MB Flash und 8 MB PSRAM (z. B. „ESP32-S3 CAM“ N16R8, Pinbelegung wie ESP32-S3-EYE, Sensor OV3660/OV2640/OV5640). **Für Entwickler:** Die fertige Firmware in `firmware/bin/` entsteht mit `python3 firmware/kamera.py bauen` (braucht `arduino-cli` mit dem Boardpaket esp32 4.0.0). Name, WLAN, Zertifikat, Schlüssel und Passwort-Hash stehen nicht in der Firmware, sondern in einer eigenen Flash-Partition („planty“), die Planty beim Einbinden schreibt (Aufbau in `konfig.cpp`).
 
 Die Firmware basiert auf dem Beispiel von Espressif und steht unter der **Apache License 2.0** ([`firmware/LICENSE-APACHE-2.0.txt`](firmware/LICENSE-APACHE-2.0.txt)), nicht unter der Lizenz des restlichen Planty. Die Änderungen stehen oben in `PlantyCam.ino` und `app_httpd.cpp`.
 
-**Alte Firmware oder Espressif-Beispiel:** Kameras mit Adresse `http://…` funktionieren weiter, aber unverschlüsselt und ohne Passwort – die Einstellungen zeigen dann eine Warnung. Zum Umstellen die Kamera wie oben neu flashen und in Planty die Adresse auf `https://…` ändern und das Kamera-Passwort eintragen.
+**Alte Firmware oder Espressif-Beispiel:** Kameras mit Adresse `http://…` funktionieren weiter, aber unverschlüsselt und ohne Passwort – die Einstellungen zeigen dann eine Warnung. Zum Umstellen die Kamera per USB neu einbinden (als „ersetzt“ für ihren Platz).
 
 ## Installation
 
@@ -129,7 +137,8 @@ Planty braucht nur Python und Pillow und läuft gut auf einem Raspberry Pi – z
 
 ```bash
 sudo apt update
-sudo apt install -y git python3-pil
+sudo apt install -y git python3-pil esptool
+sudo usermod -aG dialout $USER     # Kameras per USB einbinden; danach neu anmelden
 git clone https://github.com/artetremo-cell/planty-healthcare.git
 cd planty-healthcare
 ```
@@ -203,7 +212,7 @@ Wachsen zwei Pflanzen so weit zusammen, dass sich ihre Blätter im Bild berühre
 
 ### Mehrere Kameras
 
-Die Startseite zeigt alle Kameras. **＋ Kamera einrichten** startet den Assistenten für eine weitere Kamera (mit der Planty-Firmware jeder Kamera einen eigenen Namen geben: `python3 firmware/kamera.py bauen planty-cam2`, siehe oben). Jede Kamera hat eigene Einstellungen, Grows, ein eigenes Protokoll und einen eigenen Tagesfoto-Ordner. Die Daten von `kamera-2` liegen in `daten/kameras/kamera-2/`.
+Die Startseite zeigt alle Kameras. Neue Kameras kommen über **🔌 Kamera per USB einbinden** dazu (siehe [Kamera einrichten](#kamera-einrichten)), jede mit eigenem Namen (`planty-cam2`, `planty-cam3` …). Jede Kamera hat eigene Einstellungen, Grows, ein eigenes Protokoll und einen eigenen Tagesfoto-Ordner. Die Daten von `kamera-2` liegen in `daten/kameras/kamera-2/`.
 
 ### Kamera umhängen
 
@@ -298,8 +307,8 @@ Neben den Menüpunkten und an fast jedem Abschnitt steht ein kleines **?**. Es �
 - **Fehlversuche:** Nach 5 falschen Anmeldungen wartet Planty 30 s, danach immer länger (bis 15 Min.). Nach 10 Fehlversuchen kommt eine Benachrichtigung (Desktop und Telegram). Jeder Fehlversuch steht mit IP-Adresse im Protokoll.
 - **Passwort vergessen:** Am Rechner, auf dem Planty läuft, `python3 planty.py --zugang-zuruecksetzen` ausführen und neue Daten eingeben (meldet alle Geräte ab).
 - **HTTPS:** Die Weboberfläche ist verschlüsselt (Zertifikat in `daten/tls/`, beim ersten Start erzeugt). Wer `http://` aufruft, wird umgeleitet.
-- **Kamera:** Mit der Planty-Firmware ist auch die Verbindung zur Kamera verschlüsselt und durch das Kamera-Passwort geschützt. Meldet sich unter der Kamera-Adresse ein Gerät mit anderem Zertifikat, macht Planty keine Fotos mehr und warnt. Hast du die Kamera selbst neu geflasht oder ausgetauscht (mit neuem Zertifikat), in den Einstellungen bei der Kamera **Neuem Zertifikat vertrauen** drücken.
-- **Nichts im Klartext:** Benutzername und Passwort der Anmeldung sind nur als Hash (scrypt) gespeichert. Kamera-Passwörter und Telegram-Token stehen verschlüsselt in `config.json`, der Schlüssel getrennt in `daten/geheim.key` (beide nur für deinen Benutzer lesbar). Im Protokoll stehen keine Benutzernamen, und in Grow-Downloads (ZIP) keine Kamera-Passwörter.
+- **Kamera:** Mit der Planty-Firmware ist auch die Verbindung zur Kamera verschlüsselt und durch das Kamera-Passwort geschützt. Meldet sich unter der Kamera-Adresse ein Gerät mit anderem Zertifikat, macht Planty keine Fotos mehr und warnt. Beim Einbinden per USB trägt Planty den neuen Fingerabdruck selbst ein. Nur wenn die Kamera außerhalb von Planty neu bespielt wurde: in den Einstellungen bei der Kamera **Neuem Zertifikat vertrauen** drücken.
+- **Nichts im Klartext:** Benutzername und Passwort der Anmeldung sind nur als Hash (scrypt) gespeichert. Kamera-Passwörter, das gemerkte WLAN-Passwort und der Telegram-Token stehen verschlüsselt in `config.json`, der Schlüssel getrennt in `daten/geheim.key` (beide nur für deinen Benutzer lesbar). Im Protokoll stehen keine Benutzernamen, und in Grow-Downloads (ZIP) keine Kamera-Passwörter.
 
 ### Einstellungen
 
@@ -309,7 +318,7 @@ Alle Einstellungen gibt es auf der Webseite. Sie werden in `config.json` gespeic
 |---|---|---|
 | `name` | `Kamera 1` | Name der Kamera bzw. des Platzes |
 | `kamera_url` | `https://planty-cam1.local` | Adresse der Kamera (`http://` nur für alte Firmware, unverschlüsselt) |
-| `kamera_passwort` | leer | Kamera-Passwort (von `firmware/kamera.py`) |
+| `kamera_passwort` | leer | Kamera-Passwort (trägt Planty beim Einbinden per USB ein, verschlüsselt) |
 | `kamera_zertifikat` | leer | Fingerabdruck des Kamera-Zertifikats, beim ersten Kontakt gemerkt |
 | `belichtung` | `auto` | `auto` oder `manuell` |
 | `helligkeit_korrektur` | `0` | Bei Automatik: dunkler (−) bis heller (+), Bereich je nach Sensor |
@@ -362,7 +371,7 @@ Alle Einstellungen gibt es auf der Webseite. Sie werden in `config.json` gespeic
 | `daten/kameras/<id>/planty.log` | Dauerhaftes Protokoll: jedes Foto mit Blattfläche, übersprungene dunkle Fotos, Fehler, geänderte Einstellungen |
 | `daten/sitzungen.json` | Angemeldete Geräte (nur Hashes der Anmelde-Tokens) |
 | `daten/tls/` | Zertifikat und Schlüssel für HTTPS |
-| `firmware/geheim/<name>/` | Zertifikat, Schlüssel und Passwort-Hash jeder Kamera (nicht weitergeben, nicht im Repository) |
+| `firmware/bin/` | Fertige Kamera-Firmware (ohne Geheimnisse), die Planty beim Einbinden aufspielt |
 | `daten/geheim.key` | Schlüssel, mit dem Kamera-Passwörter und Telegram-Token in `config.json` verschlüsselt sind |
 | `daten/kameras/<id>/kamera_info.json` | Was für eine Kamera zuletzt geantwortet hat (Name, Sensor, Chip, WLAN, Firmware) |
 | `daten/speicher.json` | Letzte Stufe der Speicherwarnung (ok, knapp, voll) |

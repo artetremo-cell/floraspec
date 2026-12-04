@@ -2,13 +2,14 @@
 // Basiert auf dem Beispiel "CameraWebServer" aus arduino-esp32 von Espressif Systems,
 // Lizenz: Apache License 2.0 (siehe ../LICENSE-APACHE-2.0.txt).
 // Geändert für Planty healthcare (2026, yingasamo, mit Claude):
-//   - WLAN-Daten in wlan_daten.h ausgelagert, fester Netzwerkname per mDNS (CAM_NAME)
-//   - LEDs abschaltbar (LEDS_AUS)
+//   - keine Zugangsdaten in der Firmware: Name, WLAN, Zertifikat, Schlüssel und Passwort-Hash
+//     schreibt Planty beim Einbinden in die Partition „planty“ (konfig.cpp), je Kamera neu erzeugt
+//   - fester Netzwerkname per mDNS, LEDs abschaltbar (beides aus der Konfiguration)
 //   - Selbstheilung: Wachhund (enableLoopWDT), Neustart nach 60 s ohne WLAN,
 //     höchstens 30 s Warten aufs WLAN beim Start
 //   - Grund des letzten Neustarts für /status (letzterResetGrund)
 //   - Sicherheit: nur noch HTTPS mit Kamera-Passwort, keine Kamera-Webseite und kein Livestream
-//     (siehe app_httpd.cpp); Zertifikat und Passwort erzeugt kamera.py in kamera_geheim.h
+//     (siehe app_httpd.cpp); Zertifikat, Schlüssel und Passwort-Hash schreibt Planty beim Einbinden
 
 #include <Arduino.h>
 #include "esp_camera.h"
@@ -19,10 +20,9 @@
 // ===========================
 #include "board_config.h"
 
-// ===========================
-// Enter your WiFi credentials
-// ===========================
-#include "wlan_daten.h"
+// Name, WLAN, Zertifikat, Schlüssel und Passwort-Hash schreibt Planty beim Einbinden in die
+// Partition „planty“ – siehe konfig.cpp. In der Firmware selbst steht nichts davon.
+#include "konfig.h"
 #include <ESPmDNS.h>
 #include "esp_system.h"
 
@@ -32,12 +32,6 @@ int letzterResetGrund = 0;
 // Selbstheilung: so lange ohne WLAN → Neustart
 #define WLAN_NEUSTART_MS 60000
 #define WLAN_START_MAX_MS 30000
-#ifndef CAM_NAME
-#define CAM_NAME "planty-cam1"
-#endif
-#ifndef LEDS_AUS
-#define LEDS_AUS 0
-#endif
 
 // diymore/Freenove ESP32-S3 CAM: RGB-LED (WS2812) an GPIO48, blaue LED an GPIO2.
 // Die rote Power-LED ist fest verdrahtet und per Software nicht abschaltbar.
@@ -46,19 +40,23 @@ void ledsAus() {
   pinMode(2, OUTPUT);
   digitalWrite(2, LOW);
 }
-const char *ssid = WLAN_NAME;
-const char *password = WLAN_PASSWORT;
 
 void startCameraServer();
 void setupLedFlash();
 
 void setup() {
-  if (LEDS_AUS) ledsAus();
   Serial.begin(115200);
-  Serial.setDebugOutput(true);
   Serial.println();
   letzterResetGrund = (int)esp_reset_reason();
   Serial.printf("Neustart-Grund: %d\n", letzterResetGrund);
+  if (!konfigLaden()) {
+    // Noch nicht über Planty eingebunden: nichts starten (kein WLAN, kein Server)
+    while (true) {
+      Serial.println("PlantyCam: keine Konfiguration – Kamera in Planty über „Kamera per USB einbinden“ einrichten.");
+      delay(5000);
+    }
+  }
+  if (konfig.ledsAus) ledsAus();
 
   camera_config_t config;
   config.ledc_channel = LEDC_CHANNEL_0;
@@ -147,9 +145,9 @@ void setup() {
   setupLedFlash();
 #endif
 
-  WiFi.setHostname(CAM_NAME);
+  WiFi.setHostname(konfig.name);
   WiFi.setAutoReconnect(true);
-  WiFi.begin(ssid, password);
+  WiFi.begin(konfig.ssid, konfig.wlanPasswort);
   WiFi.setSleep(false);
 
   Serial.print("WiFi connecting");
@@ -165,9 +163,9 @@ void setup() {
   Serial.println("");
   Serial.println("WiFi connected");
 
-  if (MDNS.begin(CAM_NAME)) MDNS.addService("https", "tcp", 443);
+  if (MDNS.begin(konfig.name)) MDNS.addService("https", "tcp", 443);
   startCameraServer();
-  if (LEDS_AUS) ledsAus();
+  if (konfig.ledsAus) ledsAus();
 
   Serial.print("Kamera bereit: https://");
   Serial.print(WiFi.localIP());

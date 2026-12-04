@@ -42,6 +42,7 @@ Planty takes a top-down photo every 30 minutes, measures the visible leaf area a
 - Light, dark or automatic theme (follows the system setting), chosen in the page header
 - **Choice of language** (German, English) in the page header – also used for warnings and Telegram. All texts live in language files, so adding your own language is easy (see [Your own language](#your-own-language))
 - **Protected**: login with your own username and password (freely chosen, Planty warns about insecure ones), web interface over HTTPS, lockout after failed attempts. The connection to the camera is encrypted too and secured with a camera password (see [Security](#security))
+- **Connect cameras via USB**: Planty flashes the firmware itself (from a Raspberry Pi too) and gives every camera its own keys and its own password that nobody ever sees;
 - **All image sliders** per camera (exposure, night mode, brightness, contrast, colour, white balance …), matching the sensor, with a test photo; shows which camera is connected; **live view** for aligning the camera right inside Planty
 - No cloud, no account with anyone, everything stays on your computer
 
@@ -60,35 +61,42 @@ Planty takes a top-down photo every 30 minutes, measures the visible leaf area a
 
 - Python 3.8 or newer
 - openssl (almost always already there on Linux; for HTTPS and the camera certificates)
+- esptool, to connect cameras via USB: `sudo apt install esptool` (Windows: `py -m pip install esptool`)
 - Pillow: `sudo apt install python3-pil` (Windows: `py -m pip install pillow`)
 - Nothing else: no OpenCV, no numpy, no web framework.
 
 ### Setting up the camera
 
-**Recommended: the Planty firmware** in [`firmware/PlantyCam`](firmware/PlantyCam). It is based on Espressif's *CameraWebServer* example and tailored to Planty:
+**The camera is connected in Planty – via USB, with one click.** Planty ships the ready-made firmware ([`firmware/PlantyCam`](firmware/PlantyCam)) and flashes it itself. No Arduino, programming or command line needed, and it works on a Raspberry Pi too.
 
-- **encrypted**: the camera only speaks HTTPS, every camera gets its own certificate when it is built. Planty remembers its fingerprint on first contact and later refuses any other device at that address
-- **camera password**: without the (randomly generated) password the camera delivers neither photos nor settings. There is **no web page and no live stream on the camera** any more – live view and brightness are in Planty
-- fixed network name, so the camera is reachable as `https://planty-cam1.local`
+1. Plug the camera into the computer running Planty with a **data cable** (pure charging cables don't work).
+2. In Planty, **🏠 All cameras → 🔌 Connect camera via USB**. The page lists plugged-in devices that can be an ESP32 camera.
+3. **🔍 Check**: Planty reads chip, memory and MAC address – nothing is written.
+4. Choose whether it is a **new camera** or **replaces/renews** an existing one, enter the network name (`planty-cam1`, `planty-cam2` …) and Wi-Fi, confirm and **⚡ Erase and connect**.
+5. After 1–2 minutes it says “Done” and which sensor answered. Unplug the camera, connect it to its power supply and align it with **📹 Live view**.
+
+**Security when connecting:**
+
+- **New secrets for every camera:** Planty creates its own key, a certificate and a random camera password. Afterwards the key exists **only in the camera**, the camera only knows the password's **hash**, Planty stores the password encrypted and knows the camera's fingerprint from the start. No human sees or types the password, and the firmware file itself contains nothing secret.
+- **Nothing happens on its own:** plugged-in USB devices are only listed. Only the device that was checked and explicitly confirmed is erased and flashed – and only if the same MAC address is still on the port. Only logged-in users can do this.
+- **Lost or stolen?** Just connect a camera again: the old camera and its password are worthless afterwards.
+
+Needed once on Linux and the Raspberry Pi: `sudo apt install esptool` and add the user to the `dialout` group (`sudo usermod -aG dialout $USER`, log in again). On Windows: `py -m pip install esptool`.
+
+The firmware offers:
+
+- **encryption**: the camera only speaks HTTPS with its own certificate. Planty refuses any other device at that address
+- **camera password**: without the password the camera delivers neither photos nor settings. There is **no web page and no live stream on the camera** – live view and all image sliders are in Planty
+- fixed network name, e.g. `https://planty-cam1.local`
 - **self-healing**: a watchdog restarts the camera if it hangs, and it restarts after 60 s without Wi-Fi (instead of hanging until you unplug it)
 - **restart diagnosis**: `/status` also reports uptime and the reason of the last restart. Planty writes every restart to its log, e.g. "Grund: Spannungseinbruch" (brownout = power supply or cable too weak)
-- the LEDs can be switched off (`--leds-aus`)
+- the LEDs can be switched off
 
-1. Install `arduino-cli` (or the Arduino IDE) with the **esp32** board package from Espressif (tested with 4.0.0).
-2. Copy `firmware/PlantyCam/wlan_daten.beispiel.h` to `wlan_daten.h` in the same folder and enter your Wi-Fi name and password. This file is ignored by git.
-3. In `board_config.h` select your camera model (for the ESP32-S3 CAM: `CAMERA_MODEL_ESP32S3_EYE`, already set).
-4. Connect the camera with a **data cable** (pure charging cables don't work), then build and upload:
-   ```bash
-   python3 firmware/kamera.py bauen planty-cam1 --hochladen /dev/ttyACM0
-   ```
-   The first time, a key and a certificate are created in `firmware/geheim/planty-cam1/` (ignored by git, **do not share**), plus a random camera password. The password is **shown only this once** – enter it in Planty right away. It is stored nowhere in plain text: `firmware/geheim/` and the firmware only know its hash, Planty stores it encrypted. Later builds reuse the same data, so the camera keeps its password and fingerprint. Forgot the password: `python3 firmware/kamera.py neues-passwort planty-cam1` and flash again.
-   Names: `planty-cam1`, `planty-cam2` … (address then `https://planty-cam2.local`).
-   Another camera: use another name, e.g. `bauen planty-cam2`. LEDs off: add `--leds-aus`. If the upload doesn't start, hold **BOOT**, press **RST**, release BOOT and try again. No permission for `/dev/ttyACM0`: `sudo usermod -aG dialout $USER` and log in again.
-5. In Planty, enter the camera's address (`https://planty-cam1.local`) and the **camera password**. Use **📹 Live view** (during setup and when moving the camera) to check that the camera sees the plant.
+Suitable cameras: ESP32-S3 with 16 MB flash and 8 MB PSRAM (e.g. “ESP32-S3 CAM” N16R8, pinout like ESP32-S3-EYE, sensor OV3660/OV2640/OV5640). **For developers:** the ready-made firmware in `firmware/bin/` is created with `python3 firmware/kamera.py bauen` (needs `arduino-cli` with the esp32 board package 4.0.0). Name, Wi-Fi, certificate, key and password hash are not in the firmware but in a separate flash partition (“planty”) that Planty writes when connecting (layout in `konfig.cpp`).
 
 The firmware is based on Espressif's example and is licensed under the **Apache License 2.0** ([`firmware/LICENSE-APACHE-2.0.txt`](firmware/LICENSE-APACHE-2.0.txt)), not under the license of the rest of Planty. The changes are listed at the top of `PlantyCam.ino` and `app_httpd.cpp`.
 
-**Old firmware or Espressif's example:** cameras with an `http://…` address keep working, but unencrypted and without a password – the settings then show a warning. To switch, reflash the camera as above, change the address in Planty to `https://…` and enter the camera password.
+**Old firmware or Espressif's example:** cameras with an `http://…` address keep working, but unencrypted and without a password – the settings then show a warning. To switch, connect the camera again via USB (as “replaces” for its spot).
 
 ## Installation
 
@@ -131,7 +139,8 @@ Planty only needs Python and Pillow and runs well on a Raspberry Pi – e.g. as 
 
 ```bash
 sudo apt update
-sudo apt install -y git python3-pil
+sudo apt install -y git python3-pil esptool
+sudo usermod -aG dialout $USER     # connect cameras via USB; log in again afterwards
 git clone https://github.com/artetremo-cell/planty-healthcare.git
 cd planty-healthcare
 ```
@@ -205,7 +214,7 @@ Once two plants have grown so far that their leaves touch in the picture, Planty
 
 ### Several cameras
 
-The start page shows all cameras. **＋ Kamera einrichten** starts the wizard for another camera (with the Planty firmware give every camera its own name: `python3 firmware/kamera.py bauen planty-cam2`, see above). Every camera has its own settings, grows, log and daily photo folder. Data of `kamera-2` lives in `daten/kameras/kamera-2/`.
+The start page shows all cameras. New cameras are added via **🔌 Connect camera via USB** (see [Setting up the camera](#setting-up-the-camera)), each with its own name (`planty-cam2`, `planty-cam3` …). Every camera has its own settings, grows, log and daily photo folder. Data of `kamera-2` lives in `daten/kameras/kamera-2/`.
 
 ### Moving the camera
 
@@ -300,8 +309,8 @@ Next to the menu items and at almost every section there is a small **?**. It op
 - **Failed attempts:** after 5 wrong logins Planty waits 30 s, then longer and longer (up to 15 min). After 10 failed attempts you get a notification (desktop and Telegram). Every failed attempt is logged with its IP address.
 - **Forgot the password:** on the computer running Planty, run `python3 planty.py --zugang-zuruecksetzen` and enter new details (logs out all devices).
 - **HTTPS:** the web interface is encrypted (certificate in `daten/tls/`, created on first start). Anyone opening `http://` is redirected.
-- **Camera:** with the Planty firmware the connection to the camera is encrypted too and protected by the camera password. If a device with a different certificate answers at the camera address, Planty stops taking photos and warns. If you reflashed or replaced the camera yourself (with a new certificate), press **Trust new certificate** at the camera in the settings.
-- **Nothing in plain text:** the login username and password are stored only as hashes (scrypt). Camera passwords and the Telegram token are encrypted in `config.json`, the key is kept separately in `daten/geheim.key` (both readable only by your user). The log contains no usernames, and grow downloads (ZIP) contain no camera passwords.
+- **Camera:** with the Planty firmware the connection to the camera is encrypted too and protected by the camera password. If a device with a different certificate answers at the camera address, Planty stops taking photos and warns. When connecting via USB, Planty records the new fingerprint itself. Only if the camera was flashed outside Planty: press **Trust new certificate** at the camera in the settings.
+- **Nothing in plain text:** the login username and password are stored only as hashes (scrypt). Camera passwords, the remembered Wi-Fi password and the Telegram token are encrypted in `config.json`, the key is kept separately in `daten/geheim.key` (both readable only by your user). The log contains no usernames, and grow downloads (ZIP) contain no camera passwords.
 
 ### Settings
 
@@ -311,7 +320,7 @@ All settings are in the web page and are stored in `config.json` (created on fir
 |---|---|---|
 | `name` | `Kamera 1` | Name of the camera or place |
 | `kamera_url` | `https://planty-cam1.local` | Address of the camera (`http://` only for old firmware, unencrypted) |
-| `kamera_passwort` | empty | Camera password (from `firmware/kamera.py`) |
+| `kamera_passwort` | empty | Camera password (filled in by Planty when connecting via USB, encrypted) |
 | `kamera_zertifikat` | empty | Fingerprint of the camera certificate, remembered on first contact |
 | `belichtung` | `auto` | `auto` or `manuell` (manual) |
 | `helligkeit_korrektur` | `0` | Automatic: darker (−) to brighter (+), range depends on the sensor |
@@ -364,7 +373,7 @@ All settings are in the web page and are stored in `config.json` (created on fir
 | `daten/kameras/<id>/planty.log` | Permanent log: every photo with leaf area, skipped dark photos, errors, settings changes |
 | `daten/sitzungen.json` | Logged-in devices (only hashes of the login tokens) |
 | `daten/tls/` | Certificate and key for HTTPS |
-| `firmware/geheim/<name>/` | Certificate, key and password hash of every camera (do not share, not in the repository) |
+| `firmware/bin/` | Ready-made camera firmware (without secrets) that Planty flashes when connecting a camera |
 | `daten/geheim.key` | Key used to encrypt camera passwords and the Telegram token in `config.json` |
 | `daten/kameras/<id>/kamera_info.json` | Which camera answered last (name, sensor, chip, Wi-Fi, firmware) |
 | `daten/speicher.json` | Last level of the storage warning (ok, low, full) |

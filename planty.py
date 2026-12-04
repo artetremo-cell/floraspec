@@ -63,6 +63,9 @@ STANDARD = {
     "tagesfotos_tage": 0,           # Tagesfotos im Archivordner nach so vielen Tagen löschen (0 = nie)
     "kamera_warnung_minuten": 60,   # so lange ohne Foto → Warnung oben auf der Seite
     "datumsformat": "iso",          # Ordnername beim Abschluss: "iso" = 2026-12-03, "de" = 03.12.2026
+    "standort": "innen",            # "innen" (Zelt, Raum) oder "aussen" (Garten, Balkon)
+    "licht_art": "kunstlicht",      # "kunstlicht", "tageslicht" (kein Lichtplan) oder "beides" (Lichtplan freiwillig)
+    "lampe": "",                    # verwendete Lampe, Freitext (nur zur Info)
     "licht_an": "",                 # Lampe an um "HH:MM" (leer = unbekannt)
     "licht_stunden": None,          # Stunden Licht pro Tag, 6–24 (24 = Dauerlicht)
     "licht_aus": "",                # ergibt sich aus an + Stunden (ältere Einstellungen: von Hand)
@@ -73,6 +76,9 @@ STANDARD = {
     "benachrichtigen": True,        # Warnungen auch als Desktop-Benachrichtigung
 }
 MAX_PFLANZEN = 4
+STANDORTE = ("innen", "aussen")
+LICHTARTEN = ("kunstlicht", "tageslicht", "beides")
+HERKUNFT = ("", "samen", "steckling")   # je Pflanze: "" = keine Angabe
 LICHT_MIN_STUNDEN = 6               # Lichtplan von 6/18 bis 24/0 (Dauerlicht)
 FARBEN = [(255, 0, 255), (0, 190, 255), (255, 60, 60), (60, 100, 255)]   # je Pflanze (Overlay)
 FARBEN_CSS = ["#d61fd6", "#0aa2dc", "#e04040", "#4064ff"]                 # je Pflanze (Diagramm)
@@ -1173,7 +1179,9 @@ def pruefen(cfg):
             warnen("licht_aus", "warn.licht_phase", {"zeit1": f"{datetime.fromisoformat(vorher['zeit']):%H:%M}",
                                                       "zeit2": f"{jetzt:%H:%M}", "plan": licht_text(cfg)}, neu)
         return
-    # Ohne Lichtplan: Licht länger aus als erlaubt
+    # Ohne Lichtplan: Licht länger aus als erlaubt – nur bei Kunstlicht (draußen ist es nachts eben dunkel)
+    if cfg.get("licht_art", "kunstlicht") != "kunstlicht":
+        return
     stunden = cfg["licht_warnung_stunden"]
     hell = [m for m in messungen if m["gemessen"] == "1"]
     seit = datetime.fromisoformat(hell[-1]["zeit"]) if hell else None
@@ -1187,7 +1195,9 @@ def pruefen(cfg):
 
 def licht_plan(cfg):
     """(an, aus) in Minuten seit Mitternacht; an == aus heißt Dauerlicht (24 Stunden).
-    None, wenn kein Lichtplan eingetragen ist."""
+    None, wenn kein Lichtplan eingetragen ist (bei Tageslicht gibt es nie einen)."""
+    if cfg.get("licht_art") == "tageslicht":
+        return None
     try:
         h, m = (int(v) for v in cfg["licht_an"].split(":"))
         an = h * 60 + m
@@ -1209,7 +1219,8 @@ def licht_stunden(cfg):
 def licht_text(cfg):
     plan = licht_plan(cfg)
     if not plan:
-        return T("licht.unbekannt")
+        art = cfg.get("licht_art", "kunstlicht")
+        return {"tageslicht": T("licht.text_tageslicht"), "beides": T("licht.text_beides")}.get(art, T("licht.unbekannt"))
     st = licht_stunden(cfg)
     if st == 24:
         return T("licht.text_dauer")
@@ -1637,7 +1648,8 @@ def grow_fortsetzen(name):
                     melde(f"Ordner „{ordner.name}“ war nicht leer – umbenannt in „{rest.name}“")
     if not cfg["grow_laeuft"]:
         # Es lief kein Grow: Pflanzen, Lichtplan und Name des alten Grows wieder übernehmen
-        for k in ("pflanzen", "grow_name", "grow_start", "licht_an", "licht_aus", "licht_stunden"):
+        for k in ("pflanzen", "grow_name", "grow_start", "licht_an", "licht_aus", "licht_stunden",
+                  "standort", "licht_art", "lampe"):
             if k in schnappschuss:
                 cfg[k] = schnappschuss[k]
         cfg.update(grow_laeuft=True, einrichtung="")
@@ -1899,7 +1911,7 @@ def grow_hinweis():
     """Hinweis oben: kein Grow, Einrichtung fast fertig oder Lichtplan fehlt."""
     c = lade_config()
     if c["grow_laeuft"]:
-        if licht_plan(c):
+        if licht_plan(c) or c.get("licht_art", "kunstlicht") != "kunstlicht":
             return ""
         return f"""<div class="karte" style="border:3px solid #e69500">
 <h3 style="margin-top:0">{T("hinweis.lichtplan.titel")}</h3>
@@ -2073,7 +2085,8 @@ def licht_jetzt(cfg, jetzt=None):
     """Kurzer Text, ob gerade Licht ist – nach dem Lichtplan."""
     plan = licht_plan(cfg)
     if not plan:
-        return T("licht.fehlt")
+        art = cfg.get("licht_art", "kunstlicht")
+        return {"tageslicht": T("licht.jetzt_tageslicht"), "beides": T("licht.jetzt_beides")}.get(art, T("licht.fehlt"))
     an, aus = plan
     if an == aus:
         return T("licht.dauer")
@@ -2106,13 +2119,39 @@ def pflanzen_chips(cfg, messungen, tage, mini=False):
             h = t[-1] if t and t[-1]["laeuft"] else None
             werte.append((name, farbe, h, "" if art == "einzeln" else st))
     teile = []
-    for name, farbe, h, st in werte:
+    for i, (name, farbe, h, st) in enumerate(werte):
+        hk = herkunft_text(cfg["pflanzen"][i].get("herkunft", ""))
+        if hk:
+            name = f"{name} · {hk}"
         zeile = (f'{h["flaeche"]:.2f} % · {pct(h["wachstum"])}' if h else T("chip.kein_wert"))
         if st:
             zeile += f'<br>{html.escape(st)}'
         teile.append(f'<div class="chip" style="--f:{farbe}"><b>🌱 {html.escape(name)}</b>'
                      f'<span class="klein">{zeile}</span></div>')
     return f'<div class="chips{" mini" if mini else ""}">{"".join(teile)}</div>'
+
+
+def herkunft_text(h, leer=False):
+    """„🌰 Samen“, „✂️ Steckling“ – keine Angabe: "" (bzw. „–“ in der Auswahl)."""
+    if h == "samen":
+        return T("herkunft.samen")
+    if h == "steckling":
+        return T("herkunft.steckling")
+    return T("herkunft.leer") if leer else ""
+
+
+def standort_text(cfg):
+    """z. B. „🏠 Innen · 💡 Kunstlicht“."""
+    s = T("anzeige.aussen") if cfg.get("standort") == "aussen" else T("anzeige.innen")
+    art = cfg.get("licht_art") or "kunstlicht"
+    a = {"tageslicht": T("anzeige.tageslicht"), "beides": T("anzeige.beides")}.get(art, T("anzeige.kunstlicht"))
+    return f"{s} · {a}"
+
+
+def lampe_text(cfg):
+    if cfg.get("lampe") and cfg.get("licht_art") != "tageslicht":
+        return T("anzeige.lampe", lampe=cfg["lampe"])
+    return ""
 
 
 def wachstum_titel(tag):
@@ -2189,7 +2228,13 @@ def seite_start():
     infos_k = []
     if tag:
         infos_k.append(T("start.tag", tag=tag, seit=f"{seit:%d.%m.%Y}"))
-    infos_k.append(licht_jetzt(cfg) if cfg["grow_laeuft"] else T("start.kein_grow_aktiv"))
+    infos_k.append(standort_text(cfg))
+    if lampe_text(cfg):
+        infos_k.append(lampe_text(cfg))
+    if not cfg["grow_laeuft"]:
+        infos_k.append(T("start.kein_grow_aktiv"))
+    elif licht_plan(cfg) or cfg.get("licht_art", "kunstlicht") == "kunstlicht":
+        infos_k.append(licht_jetzt(cfg))      # Tageslicht ohne Lichtplan steht schon beim Standort
     infos_k.append(T("start.intervall", n=cfg["intervall_minuten"]))
     if letzte:
         infos_k.append(T("start.letztes_foto_um", zeit=letzte["zeit"][11:16]))
@@ -2210,7 +2255,9 @@ def seite_start():
             h = tage_p[-1] if tage_p and tage_p[-1]["laeuft"] else None
             s_p, _ = durchschnitt(tage_p)
             fl = "%.2f %%" % h["flaeche"] if h else "–"
-            zeilen_p += (f'<tr><td><span style="color:{farbe}">●</span> {i + 1}. {html.escape(name)}</td>'
+            hk = herkunft_text(cfg["pflanzen"][i].get("herkunft", ""))
+            zeilen_p += (f'<tr><td><span style="color:{farbe}">●</span> {i + 1}. {html.escape(name)}'
+                         f'{" <span class=klein>" + hk + "</span>" if hk else ""}</td>'
                          f'<td>{fl}</td><td>{pct(h["wachstum"]) if h else "–"}</td>'
                          f'<td>{pct(s_p)}</td><td class="klein">{html.escape(st)}</td></tr>')
             punkte_p = [(datetime.fromisoformat(m["zeit"]), m["werte"][i]) for m in messungen
@@ -2313,9 +2360,14 @@ def formular(c, abschnitte, anzahl_waehlbar=False, schritte=False):
             if i > n and not anzahl_waehlbar:
                 break
             name = c["pflanzen"][i - 1]["name"] if i <= n else T("pflanze.standardname", nr=i)
+            herkunft = c["pflanzen"][i - 1].get("herkunft", "") if i <= n else ""
+            hk = "".join(f'<option value="{h}"{" selected" if h == herkunft else ""}>{herkunft_text(h, leer=True)}</option>'
+                         for h in HERKUNFT)
             inhalt += (f'<div class="pfl" data-nr="{i}"{"" if i <= n else " style=display:none"}>'
+                       '<div style="display:grid;grid-template-columns:1fr auto;gap:0 10px;align-items:end"><div>'
                        + feld(f"pflanze{i}", f'<span style="color:{FARBEN_CSS[i - 1]}">●</span> '
-                              + T("form.pflanze_name", nr=i), name, extra='maxlength="40"') + '</div>')
+                              + T("form.pflanze_name", nr=i), name, extra='maxlength="40"')
+                       + f'</div><div><label>{T("form.herkunft")}</label><select name="herkunft{i}">{hk}</select></div></div></div>')
         if anzahl_waehlbar:
             inhalt += ('<script>function pflanzenZeigen(n){document.querySelectorAll(".pfl").forEach('
                        'd=>d.style.display=+d.dataset.nr<=+n?"":"none")}</script>')
@@ -2328,15 +2380,40 @@ def formular(c, abschnitte, anzahl_waehlbar=False, schritte=False):
         presets = "".join(f'<button type="button" onclick="lichtSetzen({h})">{h}/{24 - h}</button> '
                           for h in (24, 20, 18, 16, 12, 6))
         js_texte = json.dumps({"dauer": T("form.licht_js_dauer"), "aus": T("form.licht_js_aus")}).replace("</", "<\\/")
+        art = c.get("licht_art") or "kunstlicht"
+        texte = {"innen": T("form.standort.innen"), "aussen": T("form.standort.aussen"),
+                 "kunstlicht": T("form.licht_art.kunstlicht"), "tageslicht": T("form.licht_art.tageslicht"),
+                 "beides": T("form.licht_art.beides")}
+        auswahl = lambda name, werte, jetzt, js: (
+            f'<select name="{name}" onchange="{js}">'
+            + "".join(f'<option value="{w}"{" selected" if w == jetzt else ""}>{texte[w]}</option>'
+                      for w in werte) + '</select>')
         inhalt = ('<div class="zwei"><div>'
+                  + f'<label>{T("form.standort")}</label>'
+                  + auswahl("standort", STANDORTE, c.get("standort") or "innen", "standortGewaehlt(this.value)")
+                  + f'</div><div><label>{T("form.licht_art")}</label>'
+                  + auswahl("licht_art", LICHTARTEN, art, "lichtartGewaehlt()")
+                  + '</div></div><div id="lampe_feld">'
+                  + feld("lampe", T("form.lampe"), c.get("lampe", ""), extra=f'maxlength="80" placeholder="{T("form.lampe_bsp")}"')
+                  + f'</div><div class="klein" id="licht_tag" style="margin-top:10px">{T("form.lichtplan_tageslicht")}</div>'
+                  + f'<div id="lichtplan"><div class="klein" id="licht_frei" style="margin-top:10px">{T("form.lichtplan_beides")}</div>'
+                  + '<div class="zwei"><div>'
                   + feld("licht_an", T("form.licht_an"), an, "time", 'oninput="lichtInfo()"')
                   + '</div><div>'
                   + feld("licht_stunden", T("form.licht_stunden", min=LICHT_MIN_STUNDEN),
                          "" if st is None else f"{st:g}", "number",
-                         f'required min="{LICHT_MIN_STUNDEN}" max="24" step="0.25" oninput="lichtInfo()"')
+                         f'min="{LICHT_MIN_STUNDEN}" max="24" step="0.25" oninput="lichtInfo()"')
                   + f'</div></div><p>{presets}</p><div class="klein" id="licht_info"></div>'
-                  + f'<div class="klein">{T("form.licht_hilfe", min=LICHT_KONTROLLE)}</div>'
+                  + f'<div class="klein">{T("form.licht_hilfe", min=LICHT_KONTROLLE)}</div></div>'
                   + "<script>const lichtTexte=" + js_texte + """;
+function lichtartGewaehlt(){const a=document.querySelector('[name=licht_art]').value;
+document.getElementById('lichtplan').style.display=a=='tageslicht'?'none':'';
+document.getElementById('lampe_feld').style.display=a=='tageslicht'?'none':'';
+document.getElementById('licht_tag').style.display=a=='tageslicht'?'':'none';
+document.getElementById('licht_frei').style.display=a=='beides'?'':'none'}
+function standortGewaehlt(s){const l=document.querySelector('[name=licht_art]');
+if(s=='aussen'&&l.value=='kunstlicht')l.value='tageslicht';if(s=='innen'&&l.value=='tageslicht')l.value='kunstlicht';lichtartGewaehlt()}
+lichtartGewaehlt();
 function lichtSetzen(h){document.querySelector('[name=licht_stunden]').value=h;lichtInfo()}
 function lichtInfo(){const a=document.querySelector('[name=licht_an]').value,
 h=parseFloat(document.querySelector('[name=licht_stunden]').value),o=document.getElementById('licht_info');
@@ -2422,14 +2499,21 @@ def formular_lesen(form, c, abschnitte, anzahl_waehlbar=False, kamera_id=None):
         neu["kamera_url"] = url
     if "pflanzen" in abschnitte:
         n = zahl("anzahl", int, 1, MAX_PFLANZEN, T("feld.anzahl")) if anzahl_waehlbar else len(c["pflanzen"])
-        neu["pflanzen"] = [{"name": wert(f"pflanze{i}")[:40] or T("pflanze.standardname", nr=i)}
+        neu["pflanzen"] = [{"name": wert(f"pflanze{i}")[:40] or T("pflanze.standardname", nr=i),
+                            "herkunft": wert(f"herkunft{i}") if wert(f"herkunft{i}") in HERKUNFT else ""}
                            for i in range(1, n + 1)]
         neu["grow_name"] = ordnername(wert("grow_name"))
     if "licht" in abschnitte:
-        st = zahl("licht_stunden", float, LICHT_MIN_STUNDEN, 24, T("feld.licht_stunden"))
-        an = uhrzeit("licht_an", T("feld.licht_an")) if (wert("licht_an") or st < 24) else "00:00"
-        aus = (int(an[:2]) * 60 + int(an[3:]) + round(st * 60)) % 1440
-        neu.update(licht_an=an, licht_stunden=st, licht_aus=f"{aus // 60:02d}:{aus % 60:02d}")
+        art = wert("licht_art") if wert("licht_art") in LICHTARTEN else "kunstlicht"
+        neu.update(standort=wert("standort") if wert("standort") in STANDORTE else "innen",
+                   licht_art=art, lampe=wert("lampe")[:80])
+        if art == "tageslicht" or (art == "beides" and not wert("licht_stunden")):
+            neu.update(licht_an="", licht_stunden=None, licht_aus="")      # kein Lichtplan
+        else:
+            st = zahl("licht_stunden", float, LICHT_MIN_STUNDEN, 24, T("feld.licht_stunden"))
+            an = uhrzeit("licht_an", T("feld.licht_an")) if (wert("licht_an") or st < 24) else "00:00"
+            aus = (int(an[:2]) * 60 + int(an[3:]) + round(st * 60)) % 1440
+            neu.update(licht_an=an, licht_stunden=st, licht_aus=f"{aus // 60:02d}:{aus % 60:02d}")
     if "fotos" in abschnitte:
         neu["intervall_minuten"] = zahl("intervall_minuten", int, 5, 1440, T("feld.intervall"))
         neu["archiv_uhrzeit"] = uhrzeit("archiv_uhrzeit", T("feld.archiv_uhrzeit"))
@@ -2478,7 +2562,8 @@ def form_werte(c, form):
         n = int(form.get("anzahl", [len(c["pflanzen"])])[0])
     except ValueError:
         n = len(c["pflanzen"])
-    c["pflanzen"] = [{"name": form.get(f"pflanze{i}", [T("pflanze.standardname", nr=i)])[0]} for i in range(1, n + 1)]
+    c["pflanzen"] = [{"name": form.get(f"pflanze{i}", [T("pflanze.standardname", nr=i)])[0],
+                      "herkunft": form.get(f"herkunft{i}", [""])[0]} for i in range(1, n + 1)]
     if "min_helligkeit" in form:
         c["nur_groesste_pflanze"] = "nur_groesste_pflanze" in form
         c["gelb_ausblenden"] = "gelb_ausblenden" in form
@@ -2491,8 +2576,11 @@ def form_werte(c, form):
 def startprotokoll(c):
     tage = lambda v: f"nach {v} Tagen löschen" if int(v or 0) else "nie löschen"
     gn = f" „{c['grow_name']}“" if c["grow_name"] else ""
+    herkunft = {"samen": " (Samen)", "steckling": " (Steckling)"}
     return (f"Startprotokoll Grow{gn}: {len(c['pflanzen'])} Pflanze(n) – "
-            + ", ".join(f"{i}. {p['name']}" for i, p in enumerate(c["pflanzen"], 1))
+            + ", ".join(f"{i}. {p['name']}{herkunft.get(p.get('herkunft', ''), '')}" for i, p in enumerate(c["pflanzen"], 1))
+            + f"; Standort {c.get('standort', 'innen')}, {c.get('licht_art', 'kunstlicht')}"
+            + (f", Lampe {c['lampe']}" if c.get("lampe") else "")
             + f"; Licht {licht_text(c)}; Kamera {c['kamera_url']}, Foto alle {c['intervall_minuten']} Min.; "
             f"Tagesfoto {c['archiv_uhrzeit']} → {c['archiv_ordner']}; Arbeitsfotos {tage(c['arbeitsfotos_tage'])}, "
             f"Tagesfotos {tage(c['tagesfotos_tage'])}; Warnungen: Kamera nach {c['kamera_warnung_minuten']} Min., "
@@ -2820,7 +2908,7 @@ def kamera_kurz(kam):
         return {"chips": pflanzen_chips(cfg, messungen, tage, mini=True), "tag": grow_tag(cfg, messungen)[0],
                 "kam": kam, "cfg": cfg, "letzte": messungen[-1] if messungen else None,
                 "heute": tage[-1] if tage else None, "hinweis": hinweis, "tage": len(tage),
-                "licht": licht_text(cfg)}
+                "licht": licht_text(cfg), "standort": " · ".join(filter(None, (standort_text(cfg), lampe_text(cfg))))}
     finally:
         _aktuell.reset(token)
 
@@ -2848,7 +2936,7 @@ def seite_alle(meldung=""):
 {f'<p style="color:var(--minus)"><b>{html.escape(k["hinweis"])}</b></p>' if k["hinweis"] else ""}
 <div style="margin-top:10px;display:grid;grid-template-columns:1fr 1fr;gap:14px"><div><div class="klein">{wachstum_titel(k["heute"])}{zus}</div><div class="zahl" style="font-size:26px">{pct(w)}</div></div>
 <div><div class="klein">{T("start.blattflaeche")}{zus}</div><div class="zahl" style="font-size:26px">{flaeche}</div></div></div>
-<p class="klein">{html.escape(c["kamera_url"])} · {T("alle.licht", plan=html.escape(k["licht"]))} · {gemessen}</p></div></a>""")
+<p class="klein">{html.escape(k["standort"])}<br>{html.escape(c["kamera_url"])} · {T("alle.licht", plan=html.escape(k["licht"]))} · {gemessen}</p></div></a>""")
     return seite(T("seite.alle"), f"""
 <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:20px">{"".join(karten)}</div>
 <div class="karte"><h3 style="margin-top:0">{T("alle.hinzufuegen")}</h3>

@@ -11,6 +11,7 @@ Planty takes a top-down photo every 30 minutes, measures the visible leaf area a
 
 - **Setup wizard** on first start and for every new grow: step by step through camera, plants, light schedule, photos, retention, warnings and detection. Finally click the plants in the picture and measuring starts. Everything is written to the log as a **start record**
 - **Up to 4 plants per camera**: each plant is marked with a click in the picture and measured on its own while it stands apart. Once plants grow together, Planty measures only their **combined leaf area (total mass)** and tells you once. If they separate again, individual values come back automatically
+- **Location and origin**: per camera indoor/outdoor, artificial light, daylight or both (e.g. greenhouse) and the lamp used, per plant seed or cutting – shown on the overview. With daylight there is no light schedule and no light warnings (it is simply dark outside at night), dark photos are just not measured
 - **Several cameras**: an overview of all cameras, and for each its own settings, measurements, grows, log and daily photo folder
 - Automatic photos at a fixed interval (default every 30 min, at :00 and :30)
 - Leaf area detection (green pixels) with a live preview of what is measured
@@ -193,11 +194,14 @@ All settings are in the web page and are stored in `config.json` (created on fir
 |---|---|---|
 | `name` | `Kamera 1` | Name of the camera or place |
 | `kamera_url` | `http://esp32cam.local` | Address of the camera |
-| `pflanzen` | one | Names of the 1–4 plants of this grow (the number can only change with a new grow) |
+| `pflanzen` | one | Names of the 1–4 plants of this grow, per plant `herkunft`: `samen` (seed), `steckling` (cutting) or empty (the number can only change with a new grow) |
 | `grow_name` | empty | Name of the current grow (becomes the folder name when finished) |
 | `intervall_minuten` | `30` | Minutes between photos |
 | `archiv_ordner` | `<Pictures>/Planty healthcare/<name>` | Folder for the daily photos (one per camera) |
 | `archiv_uhrzeit` | `12:00` | The photo closest to this time is kept |
+| `standort` | `innen` | `innen` (indoor) or `aussen` (outdoor), for information only |
+| `licht_art` | `kunstlicht` | `kunstlicht` (artificial), `tageslicht` (daylight: no light schedule, no light warnings) or `beides` (both: light schedule optional) |
+| `lampe` | empty | Lamp used, free text (for information only) |
 | `licht_an`, `licht_stunden` | – | Light schedule: light on at HH:MM for this many hours (6–24, 24 = always on). `licht_aus` is calculated |
 | `licht_ueberwachen` | `true` | Light check 10 min after switching on, warning if the light is off during the light phase |
 | `gelb_warnung_prozent` | `10` | Warn if this % of the leaf area is yellow (median of the last 3 photos; 0 = never) |

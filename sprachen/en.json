@@ -1,7 +1,6 @@
 {
   "_name": "English",
   "_hinweis": "Language pack for Planty healthcare. Your own language: copy this file (e.g. to fr.json), translate _name and all texts. Keep {placeholders} unchanged. Check with: python3 planty.py --sprachen-pruefen",
-
   "nav.uebersicht": "📊 Overview",
   "nav.alle": "🏠 All cameras",
   "nav.einstellungen": "⚙ Settings",
@@ -15,19 +14,16 @@
   "wort.und": " and ",
   "zeit.minuten": "{n} min",
   "zeit.stunden": "{n} h",
-
   "seite.uebersicht": "Overview",
   "seite.alle": "All cameras",
   "seite.einstellungen": "Settings",
   "seite.umhaengen": "Move camera",
   "seite.markieren": "Mark plants",
   "seite.neuer_grow": "New grow",
-
   "ausfall.titel": "⚠ Camera not responding – since {seit} ({dauer})",
   "ausfall.text": "No new photos or measurements since then. Planty keeps trying every 5 minutes and continues automatically as soon as the camera responds again.",
   "ausfall.pruefen": "Check: Does the camera have power? Is it on the Wi-Fi (open {link})? If nothing helps, unplug the camera briefly and plug it back in.",
   "ausfall.fehler": "Last error:",
-
   "hinweis.lichtplan.titel": "💡 Light schedule missing",
   "hinweis.lichtplan.text": "Please enter in the <a href=\"/einstellungen\">settings</a> when the light turns on and for how many hours it stays on. Without a light schedule Planty also takes photos in the dark and cannot check whether the light turns on on time.",
   "hinweis.markieren.titel": "🆕 Almost done: mark the plants in the picture",
@@ -36,24 +32,20 @@
   "hinweis.kein_grow.titel": "No grow running",
   "hinweis.kein_grow.text": "This camera is not taking photos right now. Set up the next grow in a minute: how many plants, their names and when the light is on.",
   "hinweis.kein_grow.knopf": "Set up new grow",
-
   "warnung.nicht_werten": "Ignore photo",
   "warnung.ok": "OK, got it",
-
   "pause.titel": "📷 Camera is being moved – automatic photos paused since {seit}",
   "pause.text": "Move and align the camera now (live view: {link}). Once it is in place, press <b>Done</b>: you get a fresh photo, mark the plants on it, and Planty takes {n} photos from the new position and recalibrates the scale.",
   "pause.fertig": "Done – camera in place, mark plants",
   "pause.abbrechen": "Cancel – camera not moved",
   "pause.abbrechen_frage": "The camera was not moved – just continue taking photos?",
   "pause.automatisch": "If Done is not pressed by {ende}, Planty finishes the move automatically (keeping the old markers).",
-
   "diagramm.blattflaeche": "Leaf area",
   "diagramm.je_pflanze": "Leaf area per plant",
   "diagramm.legende": "{titel} (share of the picture) – dots: single photos, line: daily median",
   "diagramm.legende_umgehaengt": "{titel} (share of the picture, scaled to camera position 1) – dots: single photos, line: daily median, 📷 = camera moved",
   "diagramm.umgehaengt": "Camera moved",
   "diagramm.wachstum": "Growth per day in % (daily median vs. previous day)",
-
   "licht.fehlt": "💡 Light schedule missing",
   "licht.dauer": "☀ Always on 24/0",
   "licht.ist_an": "☀ Light on · off at {aus}",
@@ -61,7 +53,6 @@
   "licht.unbekannt": "unknown",
   "licht.text_dauer": "24/0 (always on)",
   "licht.text": "{plan} – on {an}, off {aus}",
-
   "chip.kein_wert": "no value yet today",
   "status.keine_messung": "no measurement yet",
   "status.verbunden": "grown together with {mit}",
@@ -69,7 +60,6 @@
   "status.einzeln": "measured individually",
   "pflanze.standardname": "Plant {nr}",
   "kamera.standardname": "Camera {nr}",
-
   "start.leer": "No measurements in this grow yet.",
   "start.fruehere": "You can find {n} finished grows in the <a href=\"/einstellungen\">settings</a> (CSV download, resume).",
   "start.keine_messungen": "No measurements yet.",
@@ -120,7 +110,6 @@
   "start.protokoll": "Log",
   "start.protokoll_hilfe": "Complete log in <code>{pfad}</code>, warnings in <code>warnungen.json</code> – all measurements as a table:",
   "start.csv": "download messungen.csv",
-
   "umhaengen.messbeginn": "start of measuring",
   "umhaengen.positionen": "Camera positions in this grow",
   "umhaengen.position": "Position",
@@ -131,7 +120,6 @@
   "umhaengen.titel": "📷 Move camera",
   "umhaengen.anleitung": "<p>As the plants grow, the camera has to go higher or somewhere else at some point. Afterwards the plants look smaller or bigger in the picture and the curve would jump. This way the grow simply continues:</p><ol><li><b>Before you touch the camera</b>, press <b>Start moving</b> here. Planty takes {n} photos from the old position and pauses the automatic photos.</li><li>Move and align the camera.</li><li>Press <b>Done</b> (it then appears at the top of every page) and mark the plants on the fresh photo. Planty takes {n} photos from the new position, compares before and after and from now on scales all values to the same scale.</li></ol><p class=\"klein\">The original values are kept in <code>messungen.csv</code>. The move is noted in the log and in the chart (📷). If you forget “Done”, Planty finishes automatically after {stunden} hours. If the light is off, calibration uses the next bright photos.</p>",
   "umhaengen.starten": "Start moving",
-
   "form.schritt": "Step {i} of {n}:",
   "form.kamera": "Camera",
   "form.kamera_name": "Name of the camera or the spot",
@@ -146,7 +134,7 @@
   "form.anzahl_hilfe": "Up to 4 plants per camera. As long as they stand apart, each one is measured individually. If they grow together, Planty only measures their combined leaf area (total mass).",
   "form.pflanze_name": "Name of plant {nr}",
   "form.anzahl_fest": "The number of plants can only be changed with a new grow.",
-  "form.licht": "Light",
+  "form.licht": "Location and light",
   "form.licht_an": "Light turns on at",
   "form.licht_stunden": "Hours of light per day ({min}–24)",
   "form.licht_hilfe": "From 24/0 (always on) to 6/18. In the dark Planty takes no photos, and {min} minutes after the light turns on it checks whether the light is on. With 24/0 the time does not matter.",
@@ -174,7 +162,6 @@
   "form.roi": "Measuring area x1,y1,x2,y2 (0–1, e.g. 0.1,0,1,1 cuts off 10 % on the left)",
   "form.nur_groesste": "With one unmarked plant, only measure the largest green area (ignore neighbouring plants)",
   "form.gelb_ausblenden": "Do not count yellow things as plant (sticky traps, labels)",
-
   "feld.anzahl": "Number of plants",
   "feld.licht_stunden": "Hours of light",
   "feld.licht_an": "Light on",
@@ -187,7 +174,6 @@
   "feld.sprung_warnung": "Jump warning",
   "feld.gruen_schwelle": "Green threshold",
   "feld.min_helligkeit": "Minimum brightness",
-
   "fehler.zahl": "{feld}: please enter a number",
   "fehler.bereich": "{feld}: allowed is {von} to {bis}",
   "fehler.uhrzeit": "{feld}: please enter a time as HH:MM",
@@ -203,7 +189,6 @@
   "fehler.grow_laeuft": "A grow is already running",
   "fehler.grow_unbekannt": "This grow does not exist.",
   "fehler.fortsetzen_anzahl": "The running grow has {jetzt} plant(s), this one {alt} – finish the running grow first.",
-
   "einrichten.willkommen": "Welcome to Planty healthcare",
   "einrichten.neue_kamera": "Set up new camera",
   "einrichten.intro_erst": "Great to have you here! Planty photographs your plants from above with an ESP32 camera and works out how fast they grow.",
@@ -215,7 +200,6 @@
   "einrichten.loeschen_nach": "deleted after {n} days",
   "einrichten.nie_loeschen": "never deleted",
   "einrichten.weiter": "Next: align camera and mark plants",
-
   "ausrichten.kein_grow": "No grow is running.",
   "ausrichten.titel_start": "Last step: align camera and mark plants",
   "ausrichten.titel_umhaengen": "Camera moved: mark plants again",
@@ -237,19 +221,16 @@
   "ausrichten.js_alle": "All plants marked ✓ (a click moves the nearest marker)",
   "ausrichten.js_eine": "Plant marked ✓",
   "ausrichten.js_fehlt": "Please mark all {n} plants.",
-
   "einstellungen.markieren": "Mark plants again",
   "einstellungen.markieren_hilfe": "if a marker is off target (“not found”)",
   "einstellungen.neu_messen": "Re-measure all photos with these settings",
   "einstellungen.neu_messen_hilfe": "Re-measure after changing the measuring area, threshold or markers, otherwise old and new values do not match. You can see the result in the overlay on the overview.",
-
   "abschluss.titel": "Finish grow",
   "abschluss.text": "Ends the series of measurements. <b>Nothing is deleted:</b> all measurements and photos are saved in <code>{pfad}</code>, the daily photos go into a subfolder <code>&lt;Name&gt;</code> in the daily photo folder. Then you set up the next grow (plants, light schedule).",
   "abschluss.frage": "Finish and save the grow? The camera takes no photos until the next grow.",
   "abschluss.name": "Name for the grow – the date range is added automatically, e.g. “Seedlings – 2026-12-03 bis 2027-02-15”",
   "abschluss.knopf": "Finish grow",
   "abschluss.kein_grow": "No grow is running right now.",
-
   "grows.titel": "Earlier grows",
   "grows.name": "Name",
   "grows.tage": "Days",
@@ -258,7 +239,6 @@
   "grows.fortsetzen_frage": "Pick up this grow again and keep it running?",
   "grows.fortsetzen_anhaengen": "The {n} measurements of the current series will be appended.",
   "grows.hilfe": "<b>Finished by accident?</b> “Resume” brings the grow back with all measurements and photos and keeps it running. Anything measured since it was finished is appended.",
-
   "alle.markieren": "🆕 Mark plants – then measuring starts",
   "alle.kein_grow": "No grow running",
   "alle.kein_grow_kurz": "no grow",
@@ -274,7 +254,6 @@
   "alle.hinzufuegen_text": "Each camera sees 1–4 plants. Photos, measurements, grows and daily photos are stored separately per camera.",
   "alle.hinzufuegen_knopf": "＋ Set up camera",
   "alle.protokoll": "Log (general)",
-
   "meldung.korrigieren": "Please correct: {fehler}",
   "meldung.fortgesetzt": "“{name}” is running again.",
   "meldung.nicht_ausgefuehrt": "Not done: {fehler}",
@@ -282,13 +261,11 @@
   "meldung.neu_messen_gestartet": "Re-measuring runs in the background – with many photos this can take a while. Progress and end are shown in the log on the overview.",
   "meldung.nicht_gespeichert": "Not saved: {fehler}",
   "meldung.gespeichert": "Saved.",
-
   "http.kamera_unbekannt": "This camera does not exist.",
   "http.nicht_gefunden": "not found",
   "http.verboten": "forbidden",
   "http.kamera_weg": "Camera not responding: {fehler}",
   "http.fehler": "Error: {fehler}",
-
   "warn.verbunden.titel": "{wer} have grown together",
   "warn.verbunden.text": "Their leaves touch in the picture, Planty can no longer tell them apart. From now on only their combined leaf area (total mass) is measured – the growth of all plants together continues as normal. If they separate again (e.g. after moving them apart), individual values return automatically.",
   "warn.einmessen_unsicher.titel": "Calibration uncertain – photos after moving the camera do not match",
@@ -307,12 +284,10 @@
   "warn.licht_morgen.text": "The check photo {minuten} min after switch-on is dark (brightness {hell}). Check timer, lamp and plug.",
   "warn.licht_anders.titel": "Light is on, but not as usual – maybe not all lamps are on",
   "warn.licht_anders.text": "Brightness {hell} (usually {sonst}), the distribution in the picture differs by up to {abweichung} %. Are all lamps on? Did someone move the lamp?",
-
   "kamera_weg.titel": "Camera not responding for {minuten} min",
   "kamera_weg.text": "No photos or measurements since then. Does the camera have power, is it on the Wi-Fi? If needed, unplug it briefly and plug it back in. Planty keeps trying every 5 min.",
   "kamera_zurueck.titel": "Camera is back ✅",
   "kamera_zurueck.text": "It was gone for {minuten} min. Planty is measuring normally again.",
-
   "telegram.titel": "📱 Warnings on your phone (Telegram)",
   "telegram.dein_bot": "your bot",
   "telegram.stand_fertig": "✅ Set up – {bot} sends warnings to {chat}.",
@@ -344,5 +319,30 @@
   "telegram.ok_test": "Test message sent to {chat} – check your phone.",
   "telegram.test_titel": "Test message",
   "telegram.test_text": "If you can read this, Planty warnings reach you. 🎉 This is what this camera sees right now.",
-  "telegram.nachsehen": "👀 Please take a look."
+  "telegram.nachsehen": "👀 Please take a look.",
+  "form.standort": "Location",
+  "form.standort.innen": "🏠 Indoor (tent, room)",
+  "form.standort.aussen": "🌳 Outdoor (garden, balcony)",
+  "form.licht_art": "Light",
+  "form.licht_art.kunstlicht": "💡 Artificial light (lamp)",
+  "form.licht_art.tageslicht": "☀ Daylight",
+  "form.licht_art.beides": "🌤 Daylight + lamp (e.g. greenhouse)",
+  "form.lampe": "Lamp used (optional)",
+  "form.lampe_bsp": "e.g. LED 150 W, full spectrum",
+  "form.lichtplan_tageslicht": "With daylight there is no light schedule: Planty keeps taking photos, only measures bright ones and does not warn when it is dark at night.",
+  "form.lichtplan_beides": "Light schedule of the lamp – optional. Leave empty if the lamp is only switched on now and then; there are no light warnings then.",
+  "form.herkunft": "Seed or cutting",
+  "herkunft.leer": "– not specified –",
+  "herkunft.samen": "🌰 Seed",
+  "herkunft.steckling": "✂️ Cutting",
+  "anzeige.innen": "🏠 Indoor",
+  "anzeige.aussen": "🌳 Outdoor",
+  "anzeige.kunstlicht": "💡 Artificial light",
+  "anzeige.tageslicht": "☀ Daylight",
+  "anzeige.beides": "🌤 Daylight + lamp",
+  "anzeige.lampe": "🔆 {lampe}",
+  "licht.jetzt_tageslicht": "☀ Daylight – no light schedule",
+  "licht.jetzt_beides": "🌤 Daylight + lamp – no light schedule",
+  "licht.text_tageslicht": "daylight",
+  "licht.text_beides": "daylight + lamp (no schedule)"
 }

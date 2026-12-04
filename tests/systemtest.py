@@ -330,7 +330,10 @@ def main():
             vorher = starts()
             b.post("/k/kamera-1/netzwerk", {"wlan": "on"} if an else {})
             neu = warten(lambda: starts() > vorher and erreichbar(port), 90, 1)
-            ok(neu, f"Neustart nach „Zugriff im WLAN {'an' if an else 'aus'}“")
+            if not ok(neu, f"Neustart nach „Zugriff im WLAN {'an' if an else 'aus'}“"):
+                print("---- Ende von daten/planty.log ----\n" + "\n".join(
+                    protokoll.read_text(encoding="utf-8", errors="replace").splitlines()[-15:]))
+                break
         b2 = Browser(f"https://127.0.0.1:{port}")
         code, url, _ = b2.post("/login", {"benutzer": "tester", "passwort": pw})
         ok(code == 200 and "login" not in url, "Anmeldung nach dem Neustart")

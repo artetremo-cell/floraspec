@@ -2991,8 +2991,15 @@ def neu_starten():
 def neu_ausfuehren():
     """Startet Planty im selben Prozess neu (Linux). Unter Windows ist os.execv ein neuer Prozess – der wartet
     dank --neustart, bis dieser hier den Port freigegeben hat."""
-    os.execv(sys.executable, [sys.executable, str(Path(__file__).resolve())]
-             + [a for a in sys.argv[1:] if a not in ("--oeffnen", "--neustart")] + ["--neustart"])
+    befehl = ([sys.executable, str(Path(__file__).resolve())]
+              + [a for a in sys.argv[1:] if a not in ("--oeffnen", "--neustart")] + ["--neustart"])
+    if os.name == "nt":
+        # Windows kennt kein echtes execv (es wird nur nachgeahmt, mit pythonw.exe unzuverlässig): neuen,
+        # abgekoppelten Prozess starten und diesen hier beenden – der neue wartet, bis der Port frei ist
+        subprocess.Popen(befehl, creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True)
+        os._exit(0)
+    os.execv(sys.executable, befehl)
 
 
 _uhr = {"geprueft": False, "sperre": threading.Lock()}

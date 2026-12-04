@@ -52,13 +52,13 @@ SERIE = 3                          # Fotos direkt vor und direkt nach dem Umhän
 # Einstellungen je Kamera
 STANDARD = {
     "name": "Kamera",               # Name der Kamera bzw. des Platzes, z. B. „Zelt links“
-    "kamera_url": "https://esp32cam.local",
+    "kamera_url": "https://planty-cam1.local",
     "kamera_passwort": "",          # Kamera-Passwort (PlantyCam-Firmware ab planty-2, von firmware/kamera.py)
     "kamera_zertifikat": "",        # SHA-256 des Kamera-Zertifikats, beim ersten Kontakt gemerkt
     "belichtung": "auto",           # "auto" (Kamera regelt selbst) oder "manuell" (feste Werte, gleichmäßigere Fotos)
-    "helligkeit_korrektur": 0,      # Automatik: -2 (dunkler) … +2 (heller)
-    "belichtungszeit": 300,         # manuell: 1–1200 (Belichtungszeit der Kamera)
-    "verstaerkung": 0,              # manuell: 0–30 (Verstärkung, macht heller, aber körniger)
+    "helligkeit_korrektur": 0,      # Automatik: -5 (dunkler) … +5 (heller)
+    "belichtungszeit": 300,         # manuell: 0–1536 (Belichtungszeit der Kamera)
+    "verstaerkung": 0,              # manuell: 0–64 (Verstärkung, macht heller, aber körniger)
     "pflanzen": [{"name": "Pflanze 1"}],   # 1–4 Pflanzen im Bild dieser Kamera (je Grow)
     "grow_laeuft": False,           # False = kein Grow eingerichtet → keine Fotos
     "einrichtung": "",              # "ausrichten" = Einrichtung fast fertig, Pflanzen noch markieren
@@ -108,6 +108,58 @@ GROB = (200, 150)                   # Raster für zusammenhängende Flächen
 SUCHRADIUS = 25                     # so weit (Rasterpunkte) darf eine Markierung neben der Pflanze liegen
 LICHT_KONTROLLE = 10                # Minuten nach dem Einschalten: erstes Foto des Tages
 # Einstellungen für das ganze Programm
+# Alle Bildeinstellungen der früheren Kamera-Webseite (OV3660), die Planty vor jedem Foto setzt:
+# (Schlüssel in config.json, Name bei der Kamera, Art, Bereich bzw. Auswahl, Standard der Kamera nach dem Start)
+BILD = [
+    ("bild_helligkeit", "brightness", "regler", (-3, 3), 1),
+    ("bild_kontrast", "contrast", "regler", (-3, 3), 0),
+    ("bild_saettigung", "saturation", "regler", (-4, 4), -2),
+    ("bild_schaerfe", "sharpness", "regler", (-3, 3), 1),
+    ("bild_entrauschen", "denoise", "regler", (0, 8), 0),
+    ("bild_qualitaet", "quality", "regler", (4, 63), 10),
+    ("bild_nachtmodus", "aec2", "schalter", None, 0),
+    ("bild_verstaerkung_max", "gainceiling", "zahl", (0, 511), 248),
+    ("bild_weissabgleich", "awb", "schalter", None, 1),
+    ("bild_wb_verstaerkung", "awb_gain", "schalter", None, 0),
+    ("bild_wb_modus", "wb_mode", "auswahl", (0, 1, 2, 3, 4), 0),
+    ("bild_effekt", "special_effect", "auswahl", (0, 1, 2, 3, 4, 5, 6), 0),
+    ("bild_bpc", "bpc", "schalter", None, 1),
+    ("bild_wpc", "wpc", "schalter", None, 1),
+    ("bild_gamma", "raw_gma", "schalter", None, 1),
+    ("bild_linse", "lenc", "schalter", None, 1),
+    ("bild_dcw", "dcw", "schalter", None, 1),
+    ("bild_spiegeln", "hmirror", "schalter", None, 0),
+    ("bild_kopfueber", "vflip", "schalter", None, 1),
+]
+BELICHTUNG_BEREICH = {"helligkeit_korrektur": (-5, 5), "belichtungszeit": (0, 1536), "verstaerkung": (0, 64)}
+# Was jeder Sensor kann (wie auf der früheren Kamera-Webseite): Bereich je Einstellung, None = gibt es nicht.
+# Unbekannte Sensoren werden wie der OV3660 behandelt.
+SENSOREN = {
+    "OV2640": {"brightness": (-2, 2), "contrast": (-2, 2), "saturation": (-2, 2), "sharpness": None, "denoise": None,
+               "ae_level": (-2, 2), "aec_value": (0, 1200), "agc_gain": (0, 30), "gainceiling": (0, 6)},
+    "OV3660": {"brightness": (-3, 3), "contrast": (-3, 3), "saturation": (-4, 4), "sharpness": (-3, 3), "denoise": (0, 8),
+               "ae_level": (-5, 5), "aec_value": (0, 1536), "agc_gain": (0, 64), "gainceiling": (0, 511)},
+    "OV5640": {"brightness": (-3, 3), "contrast": (-3, 3), "saturation": (-4, 4), "sharpness": (-3, 3), "denoise": (0, 8),
+               "ae_level": (-5, 5), "aec_value": (0, 1920), "agc_gain": (0, 64), "gainceiling": (0, 511)},
+}
+BELICHTUNG_VAR = {"helligkeit_korrektur": "ae_level", "belichtungszeit": "aec_value", "verstaerkung": "agc_gain"}
+
+
+def sensor_bereiche(sensor):
+    return SENSOREN.get((sensor or "").upper(), SENSOREN["OV3660"])
+
+
+def bereich(k, sensor):
+    """Bereich einer Einstellung (Schlüssel aus BILD/BELICHTUNG_BEREICH) für diesen Sensor; None = nicht vorhanden."""
+    b = sensor_bereiche(sensor)
+    if k in BELICHTUNG_VAR:
+        return b.get(BELICHTUNG_VAR[k], BELICHTUNG_BEREICH[k])
+    eintrag = next(e for e in BILD if e[0] == k)
+    return b.get(eintrag[1], eintrag[3]) if eintrag[1] in b else eintrag[3]
+FOTO_AUFLOESUNGEN = {10: "640×480", 11: "800×600", 12: "1024×768", 13: "1280×720", 14: "1280×1024",
+                     15: "1600×1200", 16: "1920×1080", 19: "2048×1536"}
+STANDARD.update({k: std for k, _, _, _, std in BILD})
+
 STANDARD_GLOBAL = {
     "web_adresse": "127.0.0.1",     # "0.0.0.0" = auch vom Handy im WLAN erreichbar
     "web_port": 8090,
@@ -267,6 +319,11 @@ def sprachen_pruefen():
     benutzt = set(re.findall(r"""\bT\(\s*["']([^"']+)["']""", quelle))
     for k in re.findall(r"""\bwarnen\(\s*["'][^"']+["']\s*,\s*["']([^"']+)["']""", quelle):
         benutzt |= {k + ".titel", k + ".text"}
+    for k in HILFE_THEMEN:                      # Hilfethemen (Fenster hinter den ?-Knöpfen)
+        benutzt |= {f"hilfe.{k}.titel", f"hilfe.{k}.text"}
+    fehlende_knoepfe = [k for k in HILFE_THEMEN if f'hilfe_knopf("{k}")' not in quelle]
+    if fehlende_knoepfe:
+        print("Hilfethemen ohne ?-Knopf:", ", ".join(fehlende_knoepfe))
     platz = lambda s: set(re.findall(r"\{(\w+)\}", s))
     de = _pakete.get("de", (0, {}))[1]
     ok = True
@@ -299,13 +356,92 @@ def bilder_ordner():
     return Path.home() / "Pictures"
 
 
+# Geheimnisse, die Planty selbst wieder braucht (Kamera-Passwort, Telegram-Token), stehen verschlüsselt in
+# config.json – der Schlüssel liegt getrennt in daten/geheim.key. So steht nichts davon im Klartext in
+# Dateien, die man mal kopiert, herumschickt oder sichert. Das Login-Passwort und der Benutzername sind
+# gar nicht gespeichert, nur ihre Hashes (siehe Zugang).
+GEHEIM_SCHLUESSEL = DATEN / "geheim.key"
+GEHEIM_PRAEFIX = "enc1:"
+GEHEIME_FELDER = ("kamera_passwort", "kamera_zertifikat")    # nie in Grow-Schnappschüsse/ZIPs
+_geheim_sperre = threading.Lock()
+
+
+def geheim_schluessel():
+    with _geheim_sperre:
+        if not GEHEIM_SCHLUESSEL.exists():
+            DATEN.mkdir(exist_ok=True)
+            tmp = GEHEIM_SCHLUESSEL.with_name(".geheim.key.tmp")
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "wb") as f:
+                f.write(secrets.token_bytes(32))
+                f.flush()
+                os.fsync(f.fileno())
+            tmp.replace(GEHEIM_SCHLUESSEL)
+        return GEHEIM_SCHLUESSEL.read_bytes()
+
+
+def _schluesselstrom(k, nonce, n):
+    strom = b""
+    zaehler = 0
+    while len(strom) < n:
+        strom += hmac.new(k, nonce + zaehler.to_bytes(4, "big"), hashlib.sha256).digest()
+        zaehler += 1
+    return strom[:n]
+
+
+def verschluesseln(text):
+    """HMAC-SHA256 im Zählermodus + HMAC-Prüfsumme (nur Standardbibliothek, kein Zusatzpaket nötig)."""
+    if not text:
+        return ""
+    import base64
+    s = geheim_schluessel()
+    k_enc = hmac.new(s, b"planty-enc", hashlib.sha256).digest()
+    k_mac = hmac.new(s, b"planty-mac", hashlib.sha256).digest()
+    nonce = secrets.token_bytes(16)
+    daten = text.encode()
+    chiffre = bytes(a ^ b for a, b in zip(daten, _schluesselstrom(k_enc, nonce, len(daten))))
+    pruef = hmac.new(k_mac, nonce + chiffre, hashlib.sha256).digest()[:16]
+    return GEHEIM_PRAEFIX + base64.urlsafe_b64encode(nonce + chiffre + pruef).decode()
+
+
+def entschluesseln(wert):
+    if not isinstance(wert, str) or not wert.startswith(GEHEIM_PRAEFIX):
+        return wert or ""                         # noch unverschlüsselt (alte config.json) – beim Speichern verschlüsselt
+    import base64
+    try:
+        roh = base64.urlsafe_b64decode(wert[len(GEHEIM_PRAEFIX):])
+        nonce, chiffre, pruef = roh[:16], roh[16:-16], roh[-16:]
+        s = geheim_schluessel()
+        k_enc = hmac.new(s, b"planty-enc", hashlib.sha256).digest()
+        k_mac = hmac.new(s, b"planty-mac", hashlib.sha256).digest()
+        if not hmac.compare_digest(hmac.new(k_mac, nonce + chiffre, hashlib.sha256).digest()[:16], pruef):
+            raise ValueError
+        return bytes(a ^ b for a, b in zip(chiffre, _schluesselstrom(k_enc, nonce, len(chiffre)))).decode()
+    except (ValueError, TypeError):
+        melde("WARNUNG: Ein gespeichertes Geheimnis lässt sich nicht entschlüsseln (daten/geheim.key fehlt oder "
+              "gehört nicht zu dieser config.json) – bitte Kamera-Passwort bzw. Telegram-Token neu eintragen")
+        return ""
+
+
 def lade_gesamt():
-    if CONFIG.exists():
-        return json.loads(CONFIG.read_text(encoding="utf-8"))
-    return {"kameras": []}
+    if not CONFIG.exists():
+        return {"kameras": []}
+    roh = json.loads(CONFIG.read_text(encoding="utf-8"))
+    for e in roh.get("kameras", []):
+        if "kamera_passwort" in e:
+            e["kamera_passwort"] = entschluesseln(e["kamera_passwort"])
+    if isinstance(roh.get("telegram"), dict) and "token" in roh["telegram"]:
+        roh["telegram"]["token"] = entschluesseln(roh["telegram"]["token"])
+    return roh
 
 
 def speichere_gesamt(roh):
+    roh = copy.deepcopy(roh)
+    for e in roh.get("kameras", []):
+        if e.get("kamera_passwort"):
+            e["kamera_passwort"] = verschluesseln(e["kamera_passwort"])
+    if isinstance(roh.get("telegram"), dict) and roh["telegram"].get("token"):
+        roh["telegram"]["token"] = verschluesseln(roh["telegram"]["token"])
     json_schreiben(CONFIG, roh, geheim=True)
 
 
@@ -442,16 +578,108 @@ def kamera_anfrage(cfg, pfad, timeout=15):
     if antwort.status == 401:
         raise KameraFehler(T("kamera.passwort_falsch"))
     if antwort.status != 200:
-        raise KameraFehler(f"HTTP {antwort.status}")
+        raise KameraHttpFehler(f"HTTP {antwort.status}")
     return daten
 
 
+class KameraHttpFehler(Exception):
+    """Kamera antwortet mit einem Fehler (z. B. eine Einstellung, die dieser Sensor nicht kennt)."""
+
+
+_regler_gemeldet = set()
+
+
+def kamera_info_merken(status):
+    """Was für eine Kamera da hängt (Name, Sensor, Chip, WLAN …) – für die Anzeige in den Einstellungen."""
+    info = {k: status[k] for k in ("name", "sensor", "chip", "psram_mb", "rssi", "firmware", "uptime_s")
+            if k in status}
+    info["zeit"] = datetime.now().replace(microsecond=0).isoformat()
+    json_schreiben(P().ordner / "kamera_info.json", info)
+
+
+def kamera_info():
+    return json_lesen(P().ordner / "kamera_info.json", {})
+
+
+def kamera_info_html(info):
+    """Eine Zeile: planty-cam1 · OV3660 · ESP32-S3 · 8 MB PSRAM · WLAN gut (−55 dBm) · Firmware planty-3."""
+    if not info:
+        return f'<p class="klein">{T("kamerainfo.unbekannt")}</p>'
+    teile = []
+    if info.get("name"):
+        teile.append(f'<b>{html.escape(str(info["name"]))}</b>')
+    if info.get("sensor"):
+        teile.append(T("kamerainfo.sensor", sensor=html.escape(str(info["sensor"]))))
+    if info.get("chip"):
+        teile.append(html.escape(str(info["chip"])) + (f' · {int(info["psram_mb"])} MB PSRAM' if info.get("psram_mb") else ""))
+    if "rssi" in info:
+        r = int(info["rssi"])
+        guete = (T("kamerainfo.wlan_sehr_gut") if r >= -55 else T("kamerainfo.wlan_gut") if r >= -67
+                 else T("kamerainfo.wlan_maessig") if r >= -75 else T("kamerainfo.wlan_schwach"))
+        teile.append(T("kamerainfo.wlan", guete=guete, rssi=r))
+    teile.append(T("kamerainfo.firmware", fw=html.escape(str(info.get("firmware") or T("kamerainfo.fremd")))))
+    return (f'<p style="background:var(--bg);border-radius:8px;padding:8px 10px">📷 {" · ".join(teile)}'
+            f'<br><span class="klein">{T("kamerainfo.stand", zeit=datum_zeit_kurz(info.get("zeit")))}</span></p>')
+
+
 def belichtung_soll(cfg):
-    """Einstellungen der Kamera für die Belichtung: Automatik (mit Korrektur heller/dunkler) oder fest."""
+    """Alle Bildeinstellungen, wie die Kamera sie haben soll: Belichtung (Automatik mit Korrektur oder fest)
+    und die Bildwerte (Helligkeit, Kontrast, Weißabgleich, Nachtmodus …)."""
+    sensor = kamera_info().get("sensor") if _aktuell.get() else None
+    soll = {}
+
+    def setzen(k, var, standard):
+        b = bereich(k, sensor)
+        if var in sensor_bereiche(sensor) and b is None:
+            return                                   # gibt es bei diesem Sensor nicht
+        v = int(cfg.get(k, standard))
+        soll[var] = min(b[1], max(b[0], v)) if b else v
+    for k, var, _, _, std in BILD:
+        setzen(k, var, std)
     if cfg.get("belichtung") == "manuell":
-        return {"aec": 0, "aec_value": int(cfg.get("belichtungszeit") or 300), "agc": 0,
-                "agc_gain": int(cfg.get("verstaerkung") or 0)}
-    return {"aec": 1, "agc": 1, "ae_level": int(cfg.get("helligkeit_korrektur") or 0)}
+        soll.update(aec=0, agc=0)
+        setzen("belichtungszeit", "aec_value", 300)
+        setzen("verstaerkung", "agc_gain", 0)
+    else:
+        soll.update(aec=1, agc=1)
+        setzen("helligkeit_korrektur", "ae_level", 0)
+    return soll
+
+
+def bild_werte_lesen(holen, streng=True, sensor=None):
+    """Bild- und Belichtungswerte aus einem Formular bzw. den Testfoto-Parametern. holen(name) → Text oder None.
+    streng: Fehler melden (Einstellungen speichern); sonst passend machen (Testfoto)."""
+    neu = {"belichtung": "manuell" if holen("belichtung") == "manuell" else "auto"}
+
+    def zahl(k, lo, hi, titel):
+        try:
+            v = int(float((holen(k) or "").replace(",", ".")))
+        except ValueError:
+            if streng:
+                raise ValueError(T("fehler.zahl", feld=titel)) from None
+            return STANDARD.get(k, 0)
+        if not lo <= v <= hi:
+            if streng:
+                raise ValueError(T("fehler.bereich", feld=titel, von=lo, bis=hi))
+            v = min(hi, max(lo, v))
+        return v
+    titel = {"helligkeit_korrektur": T("form.helligkeit_korrektur"), "belichtungszeit": T("form.belichtungszeit"),
+             "verstaerkung": T("form.verstaerkung")}
+    for k in BELICHTUNG_BEREICH:
+        lo, hi = bereich(k, sensor)
+        neu[k] = zahl(k, lo, hi, titel[k])
+    for k, _, art, auswahl, _ in BILD:
+        if art == "schalter":
+            neu[k] = 1 if holen(k) else 0
+        elif art == "auswahl":
+            v = holen(k)
+            neu[k] = int(v) if v and v.lstrip("-").isdigit() and int(v) in auswahl else STANDARD[k]
+        elif bereich(k, sensor) is not None and holen(k) is not None:
+            neu[k] = zahl(k, *bereich(k, sensor), bild_titel(k))
+    a = holen("foto_aufloesung")
+    if a and a.isdigit() and int(a) in FOTO_AUFLOESUNGEN:
+        neu["foto_aufloesung"] = int(a)
+    return neu
 
 
 def livebild(cfg):
@@ -496,6 +724,7 @@ def foto_machen(cfg, anzahl=1):
     try:
         status = json.loads(kamera_anfrage(cfg, "/status", 5))
         neustart_pruefen(status)
+        kamera_info_merken(status)
     except KameraFehler:
         raise                       # Passwort falsch / fremdes Zertifikat: gar nicht erst weiterprobieren
     except Exception:
@@ -506,8 +735,13 @@ def foto_machen(cfg, anzahl=1):
         umgestellt = False
         for var, wert in belichtung_soll(cfg).items():
             if status.get(var) != wert:
-                kamera_anfrage(cfg, f"/control?var={var}&val={wert}", 5)
-                umgestellt = True
+                try:
+                    kamera_anfrage(cfg, f"/control?var={var}&val={wert}", 5)
+                    umgestellt = True
+                except KameraHttpFehler as e:       # Sensor kennt die Einstellung nicht – Foto trotzdem machen
+                    if var not in _regler_gemeldet:
+                        _regler_gemeldet.add(var)
+                        melde(f"Kamera übernimmt die Einstellung {var}={wert} nicht ({e})")
         if alt != ziel:
             kamera_anfrage(cfg, f"/control?var=framesize&val={ziel}", 5)
             umgestellt = True
@@ -1449,7 +1683,7 @@ def speicher_karte(meldung="", fehler=False):
         farbe = "var(--gefahr)" if fehler else "var(--plus)"
         meldung = (f'<p style="border-left:4px solid {farbe};padding:6px 10px;background:var(--bg)">'
                    f'<b>{e(meldung)}</b></p>')
-    return f"""<div class="karte" id="speicher"><h3 style="margin-top:0">{T("speicher.titel")}</h3>
+    return f"""<div class="karte" id="speicher"><h3 style="margin-top:0">{T("speicher.titel")}{hilfe_knopf("speicher")}</h3>
 {meldung}<p class="klein">{T("speicher.erklaerung", minuten=SPEICHER_PRUEFEN_MIN)}</p>
 <table><tr><th>{T("speicher.ordner")}</th><th>{T("speicher.frei")}</th></tr>{zeilen}</table>
 <form method="post" action="/speicher#speicher">
@@ -1970,7 +2204,7 @@ def grow_abschliessen(name="", datumsformat=None):
                 if quelle.exists():
                     shutil.move(str(quelle), str(ziel / quelle.name))
             # Einstellungen des Grows mitsichern (Pflanzen, Lichtplan …) – für „Fortsetzen“
-            schnappschuss = {k: v for k, v in cfg.items() if k not in STANDARD_GLOBAL}
+            schnappschuss = {k: v for k, v in cfg.items() if k not in STANDARD_GLOBAL and k not in GEHEIME_FELDER}
             schnappschuss["grow_ende"] = datetime.now().replace(microsecond=0).isoformat()
             json_schreiben(ziel / "grow.json", schnappschuss)
             P().fotos.mkdir(parents=True, exist_ok=True)
@@ -2411,7 +2645,7 @@ def zip_teile(name=""):
         ordner_dazu(P().tagebuch_fotos, "tagebuch")
         if archiv.is_dir():
             teile += [(f"tagesfotos/{f.name}", f) for f in sorted(archiv.glob(TAGESFOTO_MUSTER))]
-        schnappschuss = {k: v for k, v in cfg.items() if k not in STANDARD_GLOBAL}
+        schnappschuss = {k: v for k, v in cfg.items() if k not in STANDARD_GLOBAL and k not in GEHEIME_FELDER}
         teile.append(("grow.json", (json.dumps(schnappschuss, indent=2, ensure_ascii=False) + "\n").encode()))
     else:
         quelle = grow_pfad(name)
@@ -2606,7 +2840,70 @@ def passwort_pruefen(pw, gespeichert):
 
 def lade_zugang():
     z = lade_gesamt().get("zugang")
-    return z if isinstance(z, dict) and z.get("benutzer") and z.get("hash") else None
+    if not (isinstance(z, dict) and z.get("benutzer_hash") and z.get("hash")):
+        return None
+    z = dict(z)
+    try:
+        z["schwach"] = json.loads(entschluesseln(z.get("schwach")) or "[]")
+    except (ValueError, TypeError):
+        z["schwach"] = []
+    return z
+
+
+def datum_zeit_kurz(iso):
+    return (iso or "")[:16].replace("T", " ")
+
+
+def geheimnisse_aufraeumen():
+    """Beim Start: Geheimnisse in config.json verschlüsseln (falls noch Klartext von älteren Versionen) und
+    Kamera-Passwörter aus alten Grow-Schnappschüssen entfernen."""
+    with config_sperre:
+        if CONFIG.exists():
+            speichere_gesamt(lade_gesamt())
+    for g in DATEN.glob("kameras/*/grows/*/grow.json"):
+        d = json_lesen(g, {})
+        if any(k in d for k in GEHEIME_FELDER):
+            for k in GEHEIME_FELDER:
+                d.pop(k, None)
+            json_schreiben(g, d)
+    zugang_umstellen()
+
+
+def protokoll_namen_entfernen():
+    """Ältere Versionen haben Benutzernamen ins Protokoll geschrieben – einmalig herausnehmen."""
+    if not GLOBAL_LOGDATEI.exists():
+        return
+    text = GLOBAL_LOGDATEI.read_text(encoding="utf-8", errors="replace")
+    neu = re.sub(r"Angemeldet: .*? von ", "Angemeldet von ", text)
+    neu = re.sub(r" \(Benutzername „[^\n]*?“, (\d+)\. Fehlversuch\)", r" (\1. Fehlversuch)", neu)
+    neu = re.sub(r"Zugang eingerichtet \(Benutzer „[^\n]*?“, von ", "Zugang eingerichtet (von ", neu)
+    neu = re.sub(r"Zugang geändert \(Benutzer „[^\n]*?“\)", "Zugang geändert", neu)
+    if neu != text:
+        tmp = GLOBAL_LOGDATEI.with_name(".planty.log.tmp")
+        tmp.write_text(neu, encoding="utf-8")
+        tmp.replace(GLOBAL_LOGDATEI)
+
+
+def zugang_umstellen():
+    """Ältere Version hat den Benutzernamen im Klartext gespeichert: in einen Hash umwandeln."""
+    with config_sperre:
+        roh = lade_gesamt()
+        z = roh.get("zugang")
+        if not (isinstance(z, dict) and z.get("benutzer") and z.get("hash")):
+            return
+        version = secrets.token_hex(8)
+        roh["zugang"] = {"benutzer_hash": passwort_hash(z["benutzer"]), "hash": z["hash"],
+                         "schwach": verschluesseln(json.dumps(z.get("schwach") or [])), "version": version,
+                         "geaendert": z.get("geaendert", "")}
+        speichere_gesamt(roh)
+    with sitzungs_sperre:
+        d = json_lesen(SITZUNGEN, {})
+        for e in d.values():
+            if isinstance(e, dict):
+                e.pop("benutzer", None)
+                e["version"] = version
+        json_schreiben(SITZUNGEN, d)
+    melde("Zugang umgestellt: Benutzername wird jetzt nur noch als Hash gespeichert")
 
 
 def schwaechen(benutzer, pw):
@@ -2647,12 +2944,29 @@ def zugang_eingabe(benutzer, pw, pw2):
     return benutzer
 
 
-def zugang_setzen(benutzer, pw):
+def zugang_setzen(benutzer=None, pw=None, bekanntes_pw=None):
+    """Neuer Benutzername und/oder neues Passwort. Gespeichert werden nur Hashes; die Schwächen-Liste
+    (verschlüsselt) wird mit dem berechnet, was gerade im Klartext bekannt ist. Gibt die neue Version zurück."""
     with config_sperre:
         roh = lade_gesamt()
-        roh["zugang"] = {"benutzer": benutzer, "hash": passwort_hash(pw), "schwach": schwaechen(benutzer, pw),
+        alt = roh.get("zugang") if isinstance(roh.get("zugang"), dict) else {}
+        try:
+            alte_schwach = json.loads(entschluesseln(alt.get("schwach")) or "[]")
+        except (ValueError, TypeError):
+            alte_schwach = []
+        pw_klar = pw or bekanntes_pw or ""
+        if benutzer is not None:
+            schwach = schwaechen(benutzer, pw_klar)
+        else:                       # Name unbekannt (nur als Hash gespeichert): Namens-Prüfungen übernehmen
+            schwach = [k for k in schwaechen("", pw_klar) if k != "benutzer"] + \
+                      [k for k in alte_schwach if k == "benutzer" or (k == "name" and not pw)]
+        version = secrets.token_hex(8)
+        roh["zugang"] = {"benutzer_hash": passwort_hash(benutzer) if benutzer is not None else alt["benutzer_hash"],
+                         "hash": passwort_hash(pw) if pw else alt["hash"],
+                         "schwach": verschluesseln(json.dumps(schwach)), "version": version,
                          "geaendert": datetime.now().replace(microsecond=0).isoformat()}
         speichere_gesamt(roh)
+    return version
 
 
 def token_schluessel(token):
@@ -2670,19 +2984,20 @@ def sitzung_gueltig(e, jetzt):
         return False
 
 
-def sitzung_neu(benutzer, merken, ip):
+def sitzung_neu(merken, ip):
     token = secrets.token_urlsafe(32)
     jetzt = datetime.now().replace(microsecond=0)
     with sitzungs_sperre:
         d = {k: v for k, v in json_lesen(SITZUNGEN, {}).items() if isinstance(v, dict) and sitzung_gueltig(v, jetzt)}
-        d[token_schluessel(token)] = {"benutzer": benutzer, "start": jetzt.isoformat(), "zuletzt": jetzt.isoformat(),
+        d[token_schluessel(token)] = {"version": (lade_zugang() or {}).get("version"),
+                                      "start": jetzt.isoformat(), "zuletzt": jetzt.isoformat(),
                                       "merken": bool(merken), "ip": ip}
         json_schreiben(SITZUNGEN, d)
     return token
 
 
 def sitzung_pruefen(token):
-    """Benutzername der Sitzung oder None. Die letzte Benutzung wird höchstens alle 5 Min. gespeichert."""
+    """True, wenn die Sitzung gültig ist. Die letzte Benutzung wird höchstens alle 5 Min. gespeichert."""
     z = lade_zugang()
     if not token or not z:
         return None
@@ -2693,25 +3008,25 @@ def sitzung_pruefen(token):
         e = d.get(k)
         if not isinstance(e, dict):
             return None
-        if not sitzung_gueltig(e, jetzt) or e.get("benutzer") != z["benutzer"]:
+        if not sitzung_gueltig(e, jetzt) or e.get("version") != z.get("version"):
             d.pop(k, None)
             json_schreiben(SITZUNGEN, d)
             return None
         if jetzt - datetime.fromisoformat(e["zuletzt"]) > timedelta(minutes=5):
             e["zuletzt"] = jetzt.isoformat()
             json_schreiben(SITZUNGEN, d)
-    return e["benutzer"]
+    return True
 
 
-def sitzungen_beenden(ausser=None, benutzer=None):
-    """Meldet alle Geräte ab – außer der Sitzung ausser (die bekommt ggf. den neuen Benutzernamen)."""
+def sitzungen_beenden(ausser=None, version=None):
+    """Meldet alle Geräte ab – außer der Sitzung ausser (die bekommt ggf. die neue Zugangs-Version)."""
     with sitzungs_sperre:
         d = json_lesen(SITZUNGEN, {})
         bleibt = {}
         if ausser and token_schluessel(ausser) in d:
             bleibt[token_schluessel(ausser)] = d[token_schluessel(ausser)]
-            if benutzer:
-                bleibt[token_schluessel(ausser)]["benutzer"] = benutzer
+            if version:
+                bleibt[token_schluessel(ausser)]["version"] = version
         json_schreiben(SITZUNGEN, bleibt)
         return len(d) - len(bleibt)
 
@@ -2733,13 +3048,13 @@ def login_wartezeit(ip):
     return max(0, int(bis - time.time() + 0.999))
 
 
-def login_fehlschlag(ip, benutzer):
+def login_fehlschlag(ip):
     with fehl_sperre:
         n, _ = fehlversuche.get(ip, (0, 0))
         n += 1
         bis = time.time() + min(900, 30 * 2 ** (n - LOGIN_FREI_VERSUCHE)) if n >= LOGIN_FREI_VERSUCHE else 0
         fehlversuche[ip] = (n, bis)
-    melde(f"Anmeldung fehlgeschlagen von {ip} (Benutzername „{benutzer[:40]}“, {n}. Fehlversuch)")
+    melde(f"Anmeldung fehlgeschlagen von {ip} ({n}. Fehlversuch)")   # eingegebene Daten nie ins Protokoll
     if n == 10:
         benachrichtigen_allgemein(T("zugang.angriff.titel"), T("zugang.angriff.text", ip=ip, n=n))
 
@@ -2864,7 +3179,7 @@ def seite_login(meldung="", weiter="/", benutzer=""):
     e = html.escape
     meldung = f'<p class="minus"><b>{e(meldung)}</b></p>' if meldung else ""
     return seite(T("seite.login"), f"""<div class="karte" style="max-width:420px;margin:30px auto">
-<h2 style="margin-top:0">🔐 {T("zugang.login_titel")}</h2>{meldung}
+<h2 style="margin-top:0">🔐 {T("zugang.login_titel")}{hilfe_knopf("login")}</h2>{meldung}
 <form method="post" action="/login"><input type="hidden" name="weiter" value="{e(weiter)}">
 <label>{T("zugang.benutzer")}</label><input type="text" name="benutzer" value="{e(benutzer)}" autocomplete="username" required autofocus>
 <label>{T("zugang.passwort")}</label><input type="password" name="passwort" autocomplete="current-password" required>
@@ -2892,7 +3207,7 @@ def seite_zugang_einrichten(meldung="", benutzer=""):
     e = html.escape
     meldung = f'<p class="minus"><b>{e(meldung)}</b></p>' if meldung else ""
     return seite(T("seite.zugang"), f"""<div class="karte" style="max-width:520px;margin:30px auto">
-<h2 style="margin-top:0">🔐 {T("zugang.einrichten_titel")}</h2>
+<h2 style="margin-top:0">🔐 {T("zugang.einrichten_titel")}{hilfe_knopf("zugang")}</h2>
 <p>{T("zugang.einrichten_text")}</p>{meldung}
 <form method="post" action="/zugang-einrichten">
 <label>{T("zugang.benutzer")}</label><input type="text" name="benutzer" value="{e(benutzer)}" autocomplete="username" required autofocus>
@@ -2926,12 +3241,12 @@ def zugang_karte(meldung="", fehler=False):
         tls = T("zugang.tls_an", fp=fingerabdruck_kurz(TLS["fingerabdruck"]))
     else:
         tls = f'<span class="minus">{T("zugang.tls_aus")}</span>'
-    return f"""<div class="karte" id="zugang"><h3 style="margin-top:0">{T("zugang.titel")}</h3>
-{meldung}<p>{T("zugang.angemeldet_als", name=e(z.get("benutzer", "")))}</p>{warnung}
+    return f"""<div class="karte" id="zugang"><h3 style="margin-top:0">{T("zugang.titel")}{hilfe_knopf("zugang")}</h3>
+{meldung}<p>{T("zugang.eingerichtet", datum=e(datum_zeit_kurz(z.get("geaendert", ""))))}</p>{warnung}
 <p class="klein">🔒 {tls}</p>
 <form method="post" action="/zugang#zugang">
 <label>{T("zugang.passwort_aktuell")}</label><input type="password" name="aktuell" autocomplete="current-password" required>
-<label>{T("zugang.benutzer")}</label><input type="text" name="benutzer" value="{e(z.get("benutzer", ""))}" autocomplete="username" required>
+<label>{T("zugang.benutzer_neu")}</label><input type="text" name="benutzer" autocomplete="off" placeholder="{e(T("zugang.benutzer_neu_leer"))}">
 {passwort_felder(neu=False)}
 <p><button>{T("knopf.speichern")}</button></p></form>
 <form method="post" action="/abmelden_alle" style="margin:0"
@@ -2957,6 +3272,45 @@ def zugang_cli():
     print("Gespeichert. Anmelden im Browser mit den neuen Daten.")
 
 
+# ---------------------------------------------------------------- Hilfe
+# Kleine ?-Knöpfe überall auf den Seiten öffnen ein Fenster mit der Hilfe zum Thema. Die Texte stehen in
+# den Sprachpaketen (hilfe.<thema>.titel / .text). [[thema]] im Text wird zum Link auf ein anderes Thema.
+HILFE_THEMEN = ["uebersicht", "werte", "protokoll", "warnung", "kamera_weg", "tagebuch", "grows", "alle",
+                "einstellungen", "kamera", "pflanzen", "licht", "fotos", "bild", "belichtung", "bildwerte", "farbe",
+                "experte", "aufbewahrung", "warnungen", "erkennung", "neu_messen", "telegram", "speicher", "zugang",
+                "netz", "abschliessen", "umhaengen", "ausrichten", "livebild", "einrichten", "login"]
+
+
+def hilfe_knopf(thema):
+    return (f'<button type="button" class="hilfe-knopf" onclick="hilfe(\'{thema}\')" '
+            f'title="{T("hilfe.knopf")}" aria-label="{T("hilfe.knopf")}">?</button>')
+
+
+def hilfe_json(thema):
+    def links(text):
+        return re.sub(r"\[\[(\w+)(?:\|([^\]]+))?\]\]",
+                      lambda m: (f'<a href="#" onclick="hilfe(\'{m.group(1)}\');return false">'
+                                 + (m.group(2) or T(f"hilfe.{m.group(1)}.titel")) + "</a>")
+                      if m.group(1) in HILFE_THEMEN else m.group(0), text)
+    if thema in HILFE_THEMEN:
+        return {"titel": T(f"hilfe.{thema}.titel"), "text": links(T(f"hilfe.{thema}.text"))}
+    liste = "".join(f'<li><a href="#" onclick="hilfe(\'{t}\');return false">{T(f"hilfe.{t}.titel")}</a></li>'
+                    for t in HILFE_THEMEN)
+    return {"titel": T("hilfe.verzeichnis"), "text": f"<ul>{liste}</ul>"}
+
+
+def hilfe_rahmen():
+    """Das Hilfefenster (einmal pro Seite) und das Skript dazu."""
+    return (f'<dialog id="hilfe-dlg" onclick="if(event.target==this)this.close()"><div class="hilfe-kopf">'
+            f'<b id="hilfe-titel"></b><button type="button" onclick="this.closest(\'dialog\').close()" '
+            f'title="{T("hilfe.schliessen")}">✕</button></div><div id="hilfe-text"></div>'
+            f'<p class="klein" style="margin:10px 0 0"><a href="#" onclick="hilfe(\'index\');return false">📖 '
+            f'{T("hilfe.verzeichnis")}</a></p></dialog>'
+            '<script>function hilfe(t){var d=document.getElementById("hilfe-dlg");fetch("/hilfe?t="+encodeURIComponent(t))'
+            '.then(function(r){return r.json()}).then(function(j){document.getElementById("hilfe-titel").textContent=j.titel;'
+            'var x=document.getElementById("hilfe-text");x.innerHTML=j.text;x.scrollTop=0;if(!d.open)d.showModal()})}</script>')
+
+
 # ---------------------------------------------------------------- Weboberfläche
 HELL = ("--bg:#f4f6f2;--karte:#fff;--text:#1d2a1d;--leise:#667;--linie:#e3e7e0;--kopf:#2f5d34;"
         "--kopf2:#4f8a3c;--kopf-link:#d9efd9;--held1:#e3f1dc;--held2:#f6fbf2;--chip:#eef4ea;--akzent:#2f5d34;--punkt:#9cc79f;--plus:#23802f;--minus:#b3261e;"
@@ -2974,7 +3328,7 @@ header h1{{margin:0 10px 0 0;font-size:22px;letter-spacing:.2px}}
 nav{{display:flex;gap:4px;flex-wrap:wrap;align-items:center}}
 nav a,nav span{{color:var(--kopf-link);text-decoration:none;padding:6px 12px;border-radius:999px;font-size:15px;white-space:nowrap}}
 nav a:hover{{background:#ffffff1f;color:#fff}} nav a.aktiv{{background:#ffffff2e;color:#fff;font-weight:600}}
-nav span{{color:#fff;font-weight:600;border:1px solid #ffffff40}} nav i{{width:1px;height:20px;background:#ffffff40;margin:0 4px}}
+nav span{{color:#fff;font-weight:600;border:1px solid #ffffff40}} nav em{{display:inline-flex;align-items:center;font-style:normal;white-space:nowrap}} nav i{{width:1px;height:20px;background:#ffffff40;margin:0 4px}}
 header select{{margin-left:auto;background:transparent;color:#fff;border:1px solid var(--kopf-link);border-radius:6px;padding:4px 6px}}
 header select option{{color:#000}}
 main{{max-width:1150px;margin:auto;padding:20px;display:grid;grid-template-columns:minmax(0,1fr);gap:20px}}
@@ -2999,6 +3353,13 @@ display:flex;gap:22px;align-items:center;flex-wrap:wrap}}
 .kamkarte{{transition:transform .15s,box-shadow .15s}} .kamkarte:hover{{transform:translateY(-2px);box-shadow:0 6px 20px var(--schatten)}}
 .reihe{{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px}}
 .zahl{{font-size:34px;font-weight:700}} .klein{{color:var(--leise);font-size:13px}}
+.hilfe-knopf{{display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;padding:0;margin-left:6px;border-radius:50%;background:transparent;border:1.5px solid var(--leise);color:var(--leise);font-size:12px;font-weight:700;line-height:1;cursor:pointer;vertical-align:middle;flex:none}}
+.hilfe-knopf:hover{{background:var(--akzent);border-color:var(--akzent);color:#fff}}
+nav .hilfe-knopf{{border-color:var(--kopf-link);color:var(--kopf-link);margin:0 4px 0 -8px;width:14px;height:14px;font-size:9px;border-width:1px;opacity:.75}}
+#hilfe-dlg{{max-width:640px;width:calc(100% - 40px);max-height:80vh;border:0;border-radius:12px;padding:18px 20px;background:var(--karte);color:var(--text);box-shadow:0 10px 40px var(--schatten)}}
+#hilfe-dlg::backdrop{{background:#0006}} #hilfe-text{{max-height:60vh;overflow:auto;line-height:1.5}}
+.hilfe-kopf{{display:flex;justify-content:space-between;align-items:center;font-size:18px;margin-bottom:8px}}
+.hilfe-kopf button{{background:transparent;color:var(--text);border:0;font-size:18px;cursor:pointer;padding:2px 6px}}
 .plus{{color:var(--plus)}} .minus{{color:var(--minus)}}
 a{{color:var(--plus)}}
 table{{border-collapse:collapse;width:100%}} td,th{{padding:6px 10px;border-bottom:1px solid var(--linie);text-align:right}}
@@ -3056,11 +3417,12 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
                       + warn_hinweis() + inhalt)
         inhalt = re.sub(r'(href|formaction|action|src)="/(?!/)', lambda m: f'{m.group(1)}="{kam.basis}/', inhalt)
         name = html.escape(lade_config()["name"])
-        menue = (f'<nav><a href="{kam.basis}/"{akt("start")}>{T("nav.uebersicht")}</a>'
-                 f'<a href="{kam.basis}/tagebuch"{akt("tagebuch")}>{T("nav.tagebuch")}</a>'
-                 f'<a href="{kam.basis}/grows"{akt("grows")}>{T("nav.grows")}</a>'
-                 f'<a href="/">{T("nav.alle")}</a><i></i><span>📷 {name}</span>'
-                 f'<a href="{kam.basis}/einstellungen"{akt("einstellungen")}>{T("nav.einstellungen")}</a></nav>'
+        menue = (f'<nav><em><a href="{kam.basis}/"{akt("start")}>{T("nav.uebersicht")}</a>{hilfe_knopf("uebersicht")}</em>'
+                 f'<em><a href="{kam.basis}/tagebuch"{akt("tagebuch")}>{T("nav.tagebuch")}</a>{hilfe_knopf("tagebuch")}</em>'
+                 f'<em><a href="{kam.basis}/grows"{akt("grows")}>{T("nav.grows")}</a>{hilfe_knopf("grows")}</em>'
+                 f'<em><a href="/">{T("nav.alle")}</a>{hilfe_knopf("alle")}</em><i></i><span>📷 {name}</span>'
+                 f'<em><a href="{kam.basis}/einstellungen"{akt("einstellungen")}>{T("nav.einstellungen")}</a>'
+                 f'{hilfe_knopf("einstellungen")}</em></nav>'
                  f'<script>localStorage.setItem("planty-kamera","{kam.basis}")</script>')
         titel = f"{name} – {titel}"
     else:
@@ -3074,7 +3436,7 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
             menue += (f'<a id="zur-uebersicht" href="{kams[0].basis}/">{T("nav.uebersicht")}</a>'
                       f'<script>(function(){{var b=localStorage.getItem("planty-kamera");'
                       f'if({basen}.indexOf(b)>=0)document.getElementById("zur-uebersicht").href=b+"/"}})()</script>')
-        menue += f'<a href="/"{akt("alle")}>{T("nav.alle")}</a>'
+        menue += f'<em><a href="/"{akt("alle")}>{T("nav.alle")}</a>{hilfe_knopf("alle")}</em>'
         if len(kams) > 1:
             menue += "<i></i>" + "".join(f'<a href="{k.basis}/">📷 {html.escape(kamera_name(k))}</a>' for k in kams)
         menue += "</nav>"
@@ -3092,7 +3454,7 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
 <select id="thema" title="{T("kopf.darstellung")}" {"" if wahl else 'style="margin-left:auto" '}onchange="localStorage.setItem('planty-thema',this.value);document.documentElement.dataset.thema=this.value">
 <option value="auto">{T("kopf.thema_auto")}</option><option value="hell">{T("kopf.thema_hell")}</option><option value="dunkel">{T("kopf.thema_dunkel")}</option></select>{abmelden}</header>
 <script>document.getElementById("thema").value=document.documentElement.dataset.thema</script>
-<main>{inhalt}</main>{neu}</body></html>"""
+<main>{inhalt}</main>{hilfe_rahmen()}{neu}</body></html>"""
 
 
 def kamera_name(kam):
@@ -3115,7 +3477,7 @@ def ausfall_hinweis():
     dauer = T("zeit.stunden", n=f"{minuten / 60:.1f}") if minuten >= 120 else T("zeit.minuten", n=f"{minuten:.0f}")
     kurl = html.escape(c["kamera_url"])
     return f"""<div class="karte" style="border:3px solid var(--gefahr)">
-<h3 style="margin-top:0">{T("ausfall.titel", seit=f"{seit:%d.%m. %H:%M}", dauer=dauer)}</h3>
+<h3 style="margin-top:0">{T("ausfall.titel", seit=f"{seit:%d.%m. %H:%M}", dauer=dauer)}{hilfe_knopf("kamera_weg")}</h3>
 <p>{T("ausfall.text")}</p>
 <p>{T("ausfall.pruefen", link=f'<code>{kurl}</code>')}</p>
 <p class="klein">{T("ausfall.fehler")} {html.escape(fehler)}</p></div>"""
@@ -3167,7 +3529,7 @@ def warn_hinweis():
                             f'<input type="hidden" name="werten" value="0">'
                             f'<button class="gefahr">{T("warnung.nicht_werten")}</button></form> ')
         teile.append(f"""<div class="karte" style="border:3px solid #e69500;overflow:auto">{foto}
-<h3 style="margin-top:0">⚠ {html.escape(titel)}</h3>
+<h3 style="margin-top:0">⚠ {html.escape(titel)}{hilfe_knopf("warnung")}</h3>
 <p>{html.escape(text)}</p>
 <p class="klein">{w["zeit"].replace("T", " ")[:16]}</p>
 {nicht_werten}<form method="post" action="/warnung/ok" style="margin:0;display:inline">
@@ -3183,7 +3545,7 @@ def pause_hinweis():
     seit = datetime.fromisoformat(pause["seit"])
     ende = seit + timedelta(minutes=PAUSE_MAX_MIN)
     return f"""<div class="karte" style="border:3px solid var(--gefahr)">
-<h3 style="margin-top:0">{T("pause.titel", seit=f"{seit:%H:%M}")}</h3>
+<h3 style="margin-top:0">{T("pause.titel", seit=f"{seit:%H:%M}")}{hilfe_knopf("umhaengen")}</h3>
 <p>{T("pause.text", n=SERIE)}</p>{live_html()}
 <p><a href="/ausrichten"><button type="button">{T("pause.fertig")}</button></a></p>
 <form method="post" action="/umhaengen/abbrechen" style="margin:0"
@@ -3457,7 +3819,7 @@ def tagebuch_karte():
     inhalt = "".join(f'<div class="klein" style="margin-top:8px">{datum_text(x["zeit"][:10], fmt)}</div>'
                      + tagebuch_eintrag_html(x, "", pflanzen, start, knoepfe=False) for x in eintraege[:3])
     return (f'<div class="karte"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">'
-            f'<h3 style="margin:0">{T("tagebuch.titel")}</h3><a href="/tagebuch#formular"><button type="button">'
+            f'<h3 style="margin:0">{T("tagebuch.titel")}{hilfe_knopf("tagebuch")}</h3><a href="/tagebuch#formular"><button type="button">'
             f'{T("tagebuch.neu_knopf")}</button></a></div>'
             + (inhalt + f'<p class="klein"><a href="/tagebuch">{T("tagebuch.alle_eintraege", n=len(eintraege))}</a></p>'
                if eintraege else f'<p class="klein">{T("tagebuch.leer_kurz")}</p>') + '</div>')
@@ -3519,7 +3881,7 @@ def seite_start():
     grow_name = html.escape(cfg["grow_name"]) or (T("start.mein_grow") if n == 1 else T("start.n_pflanzen", n=n))
     held = f"""<div class="held"><div class="text">
 <div class="oben">📷 {html.escape(cfg["name"])} · {T("start.grow") if cfg["grow_laeuft"] else T("start.grow_abgeschlossen")}</div>
-<h2>{grow_name}</h2>
+<h2>{grow_name}{hilfe_knopf("uebersicht")}</h2>
 <div class="infos">{"".join(f'<span class="info">{html.escape(t)}</span>' for t in infos_k)}</div>
 {pflanzen_chips(cfg, messungen, tage)}</div>{vorschau}</div>"""
 
@@ -3542,7 +3904,7 @@ def seite_start():
                         if m["zaehlt"] and i < len(m["werte"]) and m["werte"][i] is not None]
             serien.append({"name": name, "farbe": farbe, "punkt": farbe, "punkte": punkte_p, "tage": tage_p})
         verbunden = any(art == "verbunden" for *_, art in status)
-        pflanzen_html = f"""<div class="karte"><h3 style="margin-top:0">{T("start.einzeln.titel")}</h3>
+        pflanzen_html = f"""<div class="karte"><h3 style="margin-top:0">{T("start.einzeln.titel")}{hilfe_knopf("werte")}</h3>
 <table><tr><th>{T("start.einzeln.pflanze")}</th><th>{T("start.einzeln.flaeche")}</th><th>{T("start.einzeln.wachstum")}</th><th>{T("start.schnitt")}</th><th>{T("start.einzeln.status")}</th></tr>{zeilen_p}</table>
 {f'<p class="klein">{T("start.einzeln.verbunden")}</p>' if verbunden else ''}
 {svg_flaeche(serien, infos, T("diagramm.je_pflanze"))}</div>"""
@@ -3584,9 +3946,9 @@ def seite_start():
 {pflanzen_html}
 <div class="karte">{foto}{knoepfe}</div>
 {tagebuch_karte()}
-<div class="karte"><h3 style="margin-top:0">{T("start.tage")}{zusammen}</h3><table><tr><th>{T("start.tage.tag")}</th><th>{T("start.tage.flaeche")}</th>
+<div class="karte"><h3 style="margin-top:0">{T("start.tage")}{zusammen}{hilfe_knopf("werte")}</h3><table><tr><th>{T("start.tage.tag")}</th><th>{T("start.tage.flaeche")}</th>
 <th>{T("start.tage.wachstum")}</th><th>{T("start.tage.fotos")}</th></tr>{zeilen}</table></div>
-<div class="karte"><h3 style="margin-top:0">{T("start.protokoll")}</h3>
+<div class="karte"><h3 style="margin-top:0">{T("start.protokoll")}{hilfe_knopf("protokoll")}</h3>
 <p class="klein">{T("start.protokoll_hilfe", pfad=f"daten/kameras/{P().id}/planty.log")}
 <a href="/daten.csv" download="planty-messungen.csv">{T("start.csv")}</a></p><pre>{html.escape(chr(10).join(reversed(P().log)))}</pre></div>
 """, nachladen=True, aktiv="start")
@@ -3769,7 +4131,7 @@ def seite_umhaengen():
     if pause_info() or not c["grow_laeuft"]:   # Schritt 2 steht im Hinweis oben auf der Seite
         return seite(T("seite.umhaengen"), f'<div class="karte">{tabelle}</div>')
     return seite(T("seite.umhaengen"), f"""<div class="karte">
-<h3 style="margin-top:0">{T("umhaengen.titel")}</h3>
+<h3 style="margin-top:0">{T("umhaengen.titel")}{hilfe_knopf("umhaengen")}</h3>
 {T("umhaengen.anleitung", n=SERIE, stunden=PAUSE_MAX_MIN // 60)}
 <form method="post" action="/umhaengen/start" style="margin:0">
 <p><button>{T("umhaengen.starten")}</button> <a href="/">{T("knopf.abbrechen")}</a></p></form>
@@ -3791,13 +4153,113 @@ def kamera_sicherheit_html(c):
 
 def live_html():
     """Knopf „Livebild“: zeigt laufend frische Bilder der Kamera (zum Ausrichten), nur solange eingeschaltet."""
-    return (f'<p><button type="button" id="live-knopf" onclick="liveUmschalten()">📹 {T("live.an")}</button></p>'
+    return (f'<p><button type="button" id="live-knopf" onclick="liveUmschalten()">📹 {T("live.an")}</button>{hilfe_knopf("livebild")}</p>'
             '<img id="live" alt="" style="max-width:100%;border-radius:8px;display:none">'
             '<script>var liveLauf=false;function liveUmschalten(){liveLauf=!liveLauf;var b=document.getElementById("live"),'
             'k=document.getElementById("live-knopf");k.textContent=liveLauf?' + json.dumps("⏹ " + T("live.aus")) + ':'
             + json.dumps("📹 " + T("live.an")) + ';b.style.display=liveLauf?"block":"none";if(liveLauf)liveNeu()}'
             'function liveNeu(){if(!liveLauf)return;var n=new Image();n.onload=function(){document.getElementById("live").src=n.src;'
             'setTimeout(liveNeu,300)};n.onerror=function(){setTimeout(liveNeu,3000)};n.src="live.jpg?t="+Date.now()}</script>')
+
+
+def bild_titel(k):
+    return {"bild_helligkeit": T("bild.helligkeit"), "bild_kontrast": T("bild.kontrast"),
+            "bild_saettigung": T("bild.saettigung"), "bild_schaerfe": T("bild.schaerfe"),
+            "bild_entrauschen": T("bild.entrauschen"), "bild_qualitaet": T("bild.qualitaet"),
+            "bild_nachtmodus": T("bild.nachtmodus"), "bild_verstaerkung_max": T("bild.verstaerkung_max"),
+            "bild_weissabgleich": T("bild.weissabgleich"), "bild_wb_verstaerkung": T("bild.wb_verstaerkung"),
+            "bild_wb_modus": T("bild.wb_modus"), "bild_effekt": T("bild.effekt"), "bild_bpc": T("bild.bpc"),
+            "bild_wpc": T("bild.wpc"), "bild_gamma": T("bild.gamma"), "bild_linse": T("bild.linse"),
+            "bild_dcw": T("bild.dcw"), "bild_spiegeln": T("bild.spiegeln"),
+            "bild_kopfueber": T("bild.kopfueber")}[k]
+
+
+def bild_formular(c, testfoto=False):
+    """Bild und Belichtung: alle Regler der früheren Kamera-Webseite, dauerhaft gespeichert und vor jedem
+    Foto an die Kamera geschickt (auch nach einem Neustart der Kamera)."""
+    e = html.escape
+    art = {k: (a, b) for k, _, a, b, _ in BILD}
+    info = kamera_info() if _aktuell.get() else {}
+    sensor = info.get("sensor")
+
+    def regler(k, lo, hi, titel=None):
+        v = int(c.get(k, STANDARD[k]))
+        return (f'<label>{titel or bild_titel(k)}</label><div style="display:flex;gap:10px;align-items:center">'
+                f'<input type="range" name="{k}" min="{lo}" max="{hi}" value="{v}" style="flex:1" '
+                f'oninput="this.nextElementSibling.value=this.value"><output style="min-width:3em">{v}</output></div>')
+
+    def schalter(k):
+        return (f'<label><input type="checkbox" name="{k}" value="1"{" checked" if int(c.get(k, STANDARD[k])) else ""}>'
+                f' {bild_titel(k)}</label>')
+
+    def auswahl(k, namen):
+        v = int(c.get(k, STANDARD[k]))
+        return (f'<label>{bild_titel(k)}</label><select name="{k}">'
+                + "".join(f'<option value="{w}"{" selected" if w == v else ""}>{e(n)}</option>'
+                          for w, n in zip(art[k][1], namen)) + "</select>")
+
+    def regler_k(k):
+        b = bereich(k, sensor)
+        return regler(k, *b) if b else ""
+    manuell = c.get("belichtung") == "manuell"
+    aufl = int(c.get("foto_aufloesung", 15))
+    aufl_html = (f'<label>{T("bild.aufloesung")}</label><select name="foto_aufloesung">'
+                 + "".join(f'<option value="{w}"{" selected" if w == aufl else ""}>{n}</option>'
+                           for w, n in FOTO_AUFLOESUNGEN.items()) + "</select>")
+    lo, hi = bereich("bild_verstaerkung_max", sensor)
+    kopf = (kamera_info_html(info) + f'<p class="klein">{T("bild.nur_diese_kamera")}'
+            + (f' {T("bild.sensor_bereiche", sensor=e(sensor))}' if sensor else "") + "</p>") if _aktuell.get() else ""
+    teil = (kopf + f'<h4 style="margin:4px 0">{T("bild.teil_belichtung")} {hilfe_knopf("belichtung")}</h4>'
+            f'<label>{T("form.belichtung_modus")}</label><select name="belichtung" onchange="belichtungZeigen(this.value)">'
+            f'<option value="auto"{"" if manuell else " selected"}>{T("form.belichtung_auto")}</option>'
+            f'<option value="manuell"{" selected" if manuell else ""}>{T("form.belichtung_manuell")}</option></select>'
+            f'<div id="bel-auto"{" style=display:none" if manuell else ""}>'
+            + regler("helligkeit_korrektur", *bereich("helligkeit_korrektur", sensor), T("form.helligkeit_korrektur"))
+            + schalter("bild_nachtmodus")
+            + f'<label>{bild_titel("bild_verstaerkung_max")}</label><input type="number" name="bild_verstaerkung_max" '
+              f'min="{lo}" max="{hi}" value="{int(c.get("bild_verstaerkung_max", STANDARD["bild_verstaerkung_max"]))}">'
+            + f'</div><div id="bel-manuell"{"" if manuell else " style=display:none"}>'
+            + regler("belichtungszeit", *bereich("belichtungszeit", sensor), T("form.belichtungszeit"))
+            + regler("verstaerkung", *bereich("verstaerkung", sensor), T("form.verstaerkung"))
+            + '</div>'
+            + f'<h4 style="margin:14px 0 4px">{T("bild.teil_bild")} {hilfe_knopf("bildwerte")}</h4>'
+            + "".join(regler_k(k) for k in ("bild_helligkeit", "bild_kontrast", "bild_saettigung", "bild_schaerfe",
+                                            "bild_entrauschen", "bild_qualitaet"))
+            + aufl_html
+            + f'<h4 style="margin:14px 0 4px">{T("bild.teil_farbe")} {hilfe_knopf("farbe")}</h4>'
+            + schalter("bild_weissabgleich") + schalter("bild_wb_verstaerkung")
+            + auswahl("bild_wb_modus", [T("bild.wb_auto"), T("bild.wb_sonnig"), T("bild.wb_bewoelkt"),
+                                        T("bild.wb_buero"), T("bild.wb_zuhause")])
+            + auswahl("bild_effekt", [T("bild.effekt_keiner"), T("bild.effekt_negativ"), T("bild.effekt_grau"),
+                                      T("bild.effekt_rot"), T("bild.effekt_gruen"), T("bild.effekt_blau"),
+                                      T("bild.effekt_sepia")])
+            + f'<div class="klein minus">{T("bild.effekt_hinweis")}</div>'
+            + f'<details style="margin-top:10px"><summary>{T("bild.teil_experte")} {hilfe_knopf("experte")}</summary>'
+            + "".join(schalter(k) for k in ("bild_spiegeln", "bild_kopfueber", "bild_linse", "bild_gamma",
+                                             "bild_bpc", "bild_wpc", "bild_dcw"))
+            + "</details>")
+    standard = {k: STANDARD[k] for k in [b[0] for b in BILD] + list(BELICHTUNG_BEREICH) + ["foto_aufloesung"]}
+    standard["belichtung"] = "auto"
+    namen = json.dumps(["belichtung", "foto_aufloesung"] + list(BELICHTUNG_BEREICH) + [b[0] for b in BILD])
+    js = ('<script>function belichtungZeigen(m){document.getElementById("bel-auto").style.display=m=="auto"?"":"none";'
+          'document.getElementById("bel-manuell").style.display=m=="manuell"?"":"none"}'
+          'function bildStandard(k){var f=k.form,s=' + json.dumps(standard) + ';for(var n in s){var x=f.elements[n];if(!x)continue;'
+          'if(x.type=="checkbox")x.checked=!!s[n];else{x.value=s[n];if(x.nextElementSibling&&x.nextElementSibling.tagName=="OUTPUT")'
+          'x.nextElementSibling.value=s[n]}}belichtungZeigen("auto")}</script>')
+    knoepfe = f'<p><button type="button" onclick="bildStandard(this)">↺ {T("bild.standard")}</button>'
+    if testfoto:
+        knoepfe += (f' <button type="button" onclick="testfoto()">📷 {T("form.testfoto")}</button> '
+                    f'<span class="klein" id="testinfo"></span></p><img id="testbild" alt="" '
+                    f'style="max-width:100%;border-radius:8px;display:none">'
+                    '<script>function testfoto(){var f=document.querySelector("[name=belichtung]").form,q=new URLSearchParams();'
+                    + namen + '.forEach(function(n){var x=f.elements[n];if(!x)return;if(x.type=="checkbox"){if(x.checked)q.set(n,"1")}else q.set(n,x.value)});'
+                    'q.set("test","1");var b=document.getElementById("testbild"),i=document.getElementById("testinfo");i.textContent='
+                    + json.dumps(T("form.testfoto_laeuft")) + ';b.onload=function(){i.textContent="";b.style.display="block"};'
+                    'b.onerror=function(){i.textContent=' + json.dumps(T("form.testfoto_fehler")) + '};'
+                    'b.src="vorschau.jpg?"+q+"&t="+Date.now()}</script>')
+    else:
+        knoepfe += "</p>"
+    return teil + js + f'<div class="klein">{T("form.belichtung_hilfe")}</div>' + knoepfe
 
 
 def formular(c, abschnitte, anzahl_waehlbar=False, schritte=False, loeschen=False):
@@ -3819,7 +4281,7 @@ def formular(c, abschnitte, anzahl_waehlbar=False, schritte=False, loeschen=Fals
                       feld("name", T("form.kamera_name"), c["name"],
                            extra=f'required maxlength="60" placeholder="{T("form.kamera_name_bsp")}"')
                       + feld("kamera_url", T("form.kamera_url"), c["kamera_url"],
-                             extra='required placeholder="https://esp32cam.local"', hilfe=T("form.kamera_url_hilfe"))
+                             extra='required placeholder="https://planty-cam1.local"', hilfe=T("form.kamera_url_hilfe"))
                       + f'<label>{T("form.kamera_passwort")}</label><input type="password" name="kamera_passwort" '
                         f'autocomplete="new-password" placeholder="{e(T("form.kamera_passwort_gespeichert") if c.get("kamera_passwort") else "")}">'
                       + f'<div class="klein">{T("form.kamera_passwort_hilfe")}</div>'
@@ -3957,30 +4419,7 @@ lichtInfo()</script>""")
                              extra=f'placeholder="{e(T("form.archiv_ordner_leer"))}"')
                       + f'<label>{T("form.datumsformat")}</label><select name="datumsformat">{fmt}</select>'))
     if "belichtung" in abschnitte:
-        manuell = c.get("belichtung") == "manuell"
-        korr = "".join(f'<option value="{v}"{" selected" if int(c.get("helligkeit_korrektur") or 0) == v else ""}>'
-                       f'{v:+d}</option>' for v in range(-2, 3))
-        test = (f'<p><button type="button" onclick="testfoto()">📷 {T("form.testfoto")}</button> '
-                f'<span class="klein" id="testinfo"></span></p><img id="testbild" alt="" '
-                f'style="max-width:100%;border-radius:8px;display:none">'
-                '<script>function testfoto(){var f=document.querySelector("[name=belichtung]").form,q=new URLSearchParams();'
-                '["belichtung","helligkeit_korrektur","belichtungszeit","verstaerkung"].forEach(function(n){q.set(n,f.elements[n].value)});'
-                'var b=document.getElementById("testbild"),i=document.getElementById("testinfo");i.textContent=' + json.dumps(T("form.testfoto_laeuft")) + ';'
-                'b.onload=function(){i.textContent="";b.style.display="block"};b.onerror=function(){i.textContent=' + json.dumps(T("ausrichten.kamera_weg")) + '};'
-                'b.src="vorschau.jpg?"+q+"&t="+Date.now()}</script>') if loeschen else ""
-        teile.append((T("form.belichtung"),
-                      f'<label>{T("form.belichtung_modus")}</label><select name="belichtung" onchange="belichtungZeigen(this.value)">'
-                      f'<option value="auto"{"" if manuell else " selected"}>{T("form.belichtung_auto")}</option>'
-                      f'<option value="manuell"{" selected" if manuell else ""}>{T("form.belichtung_manuell")}</option></select>'
-                      f'<div id="bel-auto"{" style=display:none" if manuell else ""}><label>{T("form.helligkeit_korrektur")}</label>'
-                      f'<select name="helligkeit_korrektur">{korr}</select></div>'
-                      f'<div id="bel-manuell"{"" if manuell else " style=display:none"}>'
-                      + feld("belichtungszeit", T("form.belichtungszeit"), c.get("belichtungszeit", 300), "number",
-                             'min="1" max="1200"')
-                      + feld("verstaerkung", T("form.verstaerkung"), c.get("verstaerkung", 0), "number", 'min="0" max="30"')
-                      + '</div><script>function belichtungZeigen(m){document.getElementById("bel-auto").style.display=m=="auto"?"":"none";'
-                        'document.getElementById("bel-manuell").style.display=m=="manuell"?"":"none"}</script>'
-                      + f'<div class="klein">{T("form.belichtung_hilfe")}</div>' + test))
+        teile.append((T("form.belichtung"), bild_formular(c, testfoto=loeschen)))
     if "aufbewahrung" in abschnitte:
         teile.append((T("form.aufbewahrung"),
                       feld("arbeitsfotos_tage", T("form.arbeitsfotos_tage"), c["arbeitsfotos_tage"], "number",
@@ -4009,7 +4448,14 @@ lichtInfo()</script>""")
                       + feld("roi", T("form.roi"), roi, extra="required")
                       + haken("nur_groesste_pflanze", T("form.nur_groesste"), c["nur_groesste_pflanze"])
                       + haken("gelb_ausblenden", T("form.gelb_ausblenden"), c["gelb_ausblenden"])))
-    return "".join(f'<fieldset><legend>{T("form.schritt", i=i, n=len(teile)) + " " if schritte else ""}{titel}</legend>'
+    themen = {T("form.kamera"): "kamera", T("form.pflanzen"): "pflanzen", T("form.licht"): "licht",
+              T("form.fotos"): "fotos", T("form.belichtung"): "bild", T("form.aufbewahrung"): "aufbewahrung",
+              T("form.warnungen"): "warnungen", T("form.erkennung"): "erkennung"}
+    knopf = {"kamera": hilfe_knopf("kamera"), "pflanzen": hilfe_knopf("pflanzen"), "licht": hilfe_knopf("licht"),
+             "fotos": hilfe_knopf("fotos"), "bild": hilfe_knopf("bild"), "aufbewahrung": hilfe_knopf("aufbewahrung"),
+             "warnungen": hilfe_knopf("warnungen"), "erkennung": hilfe_knopf("erkennung")}
+    return "".join(f'<fieldset><legend>{T("form.schritt", i=i, n=len(teile)) + " " if schritte else ""}{titel}'
+                   f'{knopf.get(themen.get(titel), "")}</legend>'
                    f'{inhalt}</fieldset>' for i, (titel, inhalt) in enumerate(teile, 1))
 
 
@@ -4072,10 +4518,8 @@ def formular_lesen(form, c, abschnitte, anzahl_waehlbar=False, kamera_id=None):
         if url != c.get("kamera_url"):
             neu["kamera_zertifikat"] = ""      # neue Adresse: Zertifikat beim nächsten Kontakt neu merken
     if "belichtung" in abschnitte:
-        neu["belichtung"] = "manuell" if wert("belichtung") == "manuell" else "auto"
-        neu["helligkeit_korrektur"] = zahl("helligkeit_korrektur", int, -2, 2, T("form.helligkeit_korrektur"))
-        neu["belichtungszeit"] = zahl("belichtungszeit", int, 1, 1200, T("form.belichtungszeit"))
-        neu["verstaerkung"] = zahl("verstaerkung", int, 0, 30, T("form.verstaerkung"))
+        neu.update(bild_werte_lesen(lambda k: form[k][0].strip() if k in form else None,
+                                    sensor=kamera_info().get("sensor") if _aktuell.get() else None))
     if "pflanzen" in abschnitte:
         n = zahl("anzahl", int, 1, MAX_PFLANZEN, T("feld.anzahl")) if anzahl_waehlbar else len(c["pflanzen"])
         neu["pflanzen"] = []
@@ -4181,6 +4625,10 @@ def form_werte(c, form):
     if "min_helligkeit" in form:
         c["nur_groesste_pflanze"] = "nur_groesste_pflanze" in form
         c["gelb_ausblenden"] = "gelb_ausblenden" in form
+    if "belichtung" in form:
+        for k, _, art, _, _ in BILD:
+            if art == "schalter":
+                c[k] = 1 if k in form else 0
     if "gelb_warnung_prozent" in form:
         c["licht_ueberwachen"] = "licht_ueberwachen" in form
         c["benachrichtigen"] = "benachrichtigen" in form
@@ -4214,7 +4662,7 @@ def seite_einrichten(meldung="", form=None):
         c["pflanzen"] = [{"name": T("pflanze.standardname", nr=1)}]
         c["archiv_ordner"] = ""
         if KAMERAS:
-            c["kamera_url"] = ""
+            c["kamera_url"] = f"https://planty-cam{len(KAMERAS) + 1}.local"
         abschnitte = ABSCHNITTE
         erst = not KAMERAS
         titel = T("einrichten.willkommen") if erst else T("einrichten.neue_kamera")
@@ -4238,7 +4686,7 @@ def seite_einrichten(meldung="", form=None):
     if form:
         c = form_werte(c, form)
     gemerkt = tagebuch_gemerkt_html(mit_knopf=False) if kam else ""
-    return seite(titel, gemerkt + f"""<div class="karte"><h2 style="margin-top:0">{titel}</h2>{intro}
+    return seite(titel, gemerkt + f"""<div class="karte"><h2 style="margin-top:0">{titel}{hilfe_knopf("einrichten")}</h2>{intro}
 {f'<p class="minus"><b>{html.escape(meldung)}</b></p>' if meldung else ""}
 <form method="post" action="/einrichten">{formular(c, abschnitte, anzahl_waehlbar=True, schritte=True)}
 <p><button>{T("einrichten.weiter")}</button></p></form></div>""", hinweise=False)
@@ -4274,7 +4722,7 @@ def seite_ausrichten(meldung=""):
     texte = js({"klick": T("ausrichten.js_klick"), "alle": T("ausrichten.js_alle"),
                 "eine": T("ausrichten.js_eine"), "fehlt": T("ausrichten.js_fehlt"),
                 "holen": T("ausrichten.foto_holen"), "weg": T("ausrichten.kamera_weg")})
-    return seite(T("seite.markieren"), f"""<div class="karte"><h2 style="margin-top:0">{titel}</h2>
+    return seite(T("seite.markieren"), f"""<div class="karte"><h2 style="margin-top:0">{titel}{hilfe_knopf("ausrichten")}</h2>
 {f'<p class="minus"><b>{html.escape(meldung)}</b></p>' if meldung else ""}
 <p>{T("ausrichten.anleitung")} {erklaerung}</p>{live_html()}
 <p><button type="button" onclick="neuesFoto()">{T("ausrichten.neues_foto")}</button>
@@ -4396,7 +4844,7 @@ def telegram_karte(meldung="", fehler=False):
         meldung = (f'<p style="border-left:4px solid {farbe};padding:6px 10px;background:var(--bg)">'
                    f'<b>{e(meldung)}</b></p>')
     platzhalter = T("telegram.token_gespeichert") if tg["token"] else T("telegram.token_bsp")
-    return f"""<div class="karte" id="telegram"><h3 style="margin-top:0">{T("telegram.titel")}</h3>
+    return f"""<div class="karte" id="telegram"><h3 style="margin-top:0">{T("telegram.titel")}{hilfe_knopf("telegram")}</h3>
 {meldung}<p>{stand}</p>
 <p class="klein">{T("telegram.erklaerung")}</p>
 <ol class="klein">{T("telegram.schritte")}</ol>
@@ -4512,7 +4960,7 @@ if(art=='groesse')return B.groesse-A.groesse;
 return A.start<B.start?1:A.start>B.start?-1:0}});
 z.forEach(function(r){{t.appendChild(r)}});localStorage.setItem('planty-grows-sortierung',art)}}
 (function(){{var a=localStorage.getItem('planty-grows-sortierung')||'neu';document.getElementById('sortierung').value=a;growsSortieren(a)}})()</script>"""
-    return seite(T("seite.grows"), f"""<div class="karte"><h3 style="margin-top:0">{T("grows.ueberschrift")}</h3>
+    return seite(T("seite.grows"), f"""<div class="karte"><h3 style="margin-top:0">{T("grows.ueberschrift")}{hilfe_knopf("grows")}</h3>
 {meldung}{inhalt}
 <p class="klein">{T("grows.zip_hilfe")}</p>
 <p class="klein">📶 {wlan}</p>
@@ -4527,7 +4975,7 @@ def netz_karte(meldung=""):
     if meldung:
         meldung = (f'<p style="border-left:4px solid var(--plus);padding:6px 10px;background:var(--bg)">'
                    f'<b>{html.escape(meldung)}</b></p>')
-    return f"""<div class="karte" id="netzwerk"><h3 style="margin-top:0">{T("netz.titel")}</h3>
+    return f"""<div class="karte" id="netzwerk"><h3 style="margin-top:0">{T("netz.titel")}{hilfe_knopf("netz")}</h3>
 {meldung}<p>{stand}</p>
 <form method="post" action="/netzwerk#netzwerk"
  onsubmit="return confirm({html.escape(json.dumps(T("netz.frage")))})">
@@ -4562,13 +5010,13 @@ def seite_einstellungen(meldung="", form=None, telegram=("", False), speicher=("
 {formular(c, EINSTELLUNGEN, loeschen=True)}
 <p><input type="submit" value="{T("knopf.speichern")}"></p></form>
 {markieren}
-<form method="post" action="/neuberechnen"><button>{T("einstellungen.neu_messen")}</button></form>
+<form method="post" action="/neuberechnen"><button>{T("einstellungen.neu_messen")}</button>{hilfe_knopf("neu_messen")}</form>
 <p class="klein">{T("einstellungen.neu_messen_hilfe")}</p></div>
 {telegram_karte(*telegram)}
 {speicher_karte(*speicher)}
 {zugang_karte(*zugang)}
 {netz_karte(netz)}
-<div class="karte"><h3 style="margin-top:0">{T("abschluss.titel")}</h3>
+<div class="karte"><h3 style="margin-top:0">{T("abschluss.titel")}{hilfe_knopf("abschliessen")}</h3>
 {abschluss or kein_grow}
 {tabelle}
 </div>
@@ -4627,11 +5075,11 @@ def seite_alle(meldung=""):
 <p class="klein">{html.escape(k["standort"])}<br>{html.escape(c["kamera_url"])} · {T("alle.licht", plan=html.escape(k["licht"]))} · {gemessen}</p></div></a>""")
     return seite(T("seite.alle"), f"""
 <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:20px">{"".join(karten)}</div>
-<div class="karte"><h3 style="margin-top:0">{T("alle.hinzufuegen")}</h3>
+<div class="karte"><h3 style="margin-top:0">{T("alle.hinzufuegen")}{hilfe_knopf("alle")}</h3>
 {f'<p><b>{html.escape(meldung)}</b></p>' if meldung else ""}
 <p>{T("alle.hinzufuegen_text")}</p>
 <p><a href="/einrichten"><button type="button">{T("alle.hinzufuegen_knopf")}</button></a></p></div>
-<div class="karte"><h3 style="margin-top:0">{T("alle.protokoll")}</h3><pre>{html.escape(chr(10).join(reversed(global_log)))}</pre></div>
+<div class="karte"><h3 style="margin-top:0">{T("alle.protokoll")}{hilfe_knopf("protokoll")}</h3><pre>{html.escape(chr(10).join(reversed(global_log)))}</pre></div>
 """, nachladen=True, aktiv="alle")
 
 
@@ -4721,6 +5169,9 @@ class Handler(BaseHTTPRequestHandler):
     def oeffentlich_get(self, u):
         """Login und Ersteinrichtung des Zugangs (ohne Anmeldung erreichbar). True = beantwortet."""
         q = urllib.parse.parse_qs(u.query)
+        if u.path == "/hilfe":
+            self.senden(json.dumps(hilfe_json(q.get("t", [""])[0]), ensure_ascii=False), "application/json; charset=utf-8")
+            return True
         if u.path == "/login":
             if not lade_zugang():
                 self.umleiten("/zugang-einrichten")
@@ -4748,15 +5199,15 @@ class Handler(BaseHTTPRequestHandler):
             z = lade_zugang()
             if not z:
                 return self.umleiten("/zugang-einrichten")
-            name_ok = hmac.compare_digest(wert("benutzer").strip().encode(), z["benutzer"].encode())
+            name_ok = passwort_pruefen(wert("benutzer").strip(), z["benutzer_hash"])
             pw_ok = passwort_pruefen(wert("passwort"), z["hash"])
             if not (name_ok and pw_ok):
-                login_fehlschlag(ip, wert("benutzer"))
+                login_fehlschlag(ip)
                 return self.senden(seite_login(T("zugang.falsch"), weiter, wert("benutzer")))
             login_erfolg(ip)
             merken = "merken" in form
-            melde(f"Angemeldet: {z['benutzer']} von {ip}" + (" (angemeldet bleiben)" if merken else ""))
-            return self.umleiten(weiter, cookie_text(sitzung_neu(z["benutzer"], merken, ip), merken))
+            melde(f"Angemeldet von {ip}" + (" (angemeldet bleiben)" if merken else ""))
+            return self.umleiten(weiter, cookie_text(sitzung_neu(merken, ip), merken))
         if pfad == "/zugang-einrichten":
             if lade_zugang():
                 return self.umleiten("/")
@@ -4765,8 +5216,8 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as e:
                 return self.senden(seite_zugang_einrichten(str(e), wert("benutzer")))
             zugang_setzen(benutzer, wert("passwort"))
-            melde(f"Zugang eingerichtet (Benutzer „{benutzer}“, von {ip})")
-            cookie = cookie_text(sitzung_neu(benutzer, False, ip))
+            melde(f"Zugang eingerichtet (von {ip})")
+            cookie = cookie_text(sitzung_neu(False, ip))
             gruende = schwaechen_text(schwaechen(benutzer, wert("passwort")))
             if gruende:
                 return self.senden(seite_unsicher(gruende), kopf=[("Set-Cookie", cookie)])
@@ -4873,14 +5324,9 @@ class Handler(BaseHTTPRequestHandler):
             if pfad == "/vorschau.jpg":
                 cfg = lade_config()
                 q = urllib.parse.parse_qs(u.query)
-                if "belichtung" in q:            # Testfoto mit den Werten aus dem Formular (noch nicht gespeichert)
-                    try:
-                        zahl = lambda k, a, b: min(b, max(a, int(q.get(k, ["0"])[0])))
-                        cfg.update(belichtung="manuell" if q["belichtung"][0] == "manuell" else "auto",
-                                   helligkeit_korrektur=zahl("helligkeit_korrektur", -2, 2),
-                                   belichtungszeit=zahl("belichtungszeit", 1, 1200), verstaerkung=zahl("verstaerkung", 0, 30))
-                    except ValueError:
-                        pass
+                if "test" in q:            # Testfoto mit den Werten aus dem Formular (noch nicht gespeichert)
+                    cfg.update(bild_werte_lesen(lambda k: q[k][0] if k in q else None, streng=False,
+                                                sensor=kamera_info().get("sensor")))
                 try:
                     with P().foto_sperre:
                         daten = foto_machen(cfg, 1)[0][1]
@@ -5070,29 +5516,25 @@ class Handler(BaseHTTPRequestHandler):
             ip = self.client_address[0]
             if login_wartezeit(ip):
                 return self.senden(seite_einstellungen(zugang=(T("zugang.gesperrt", s=login_wartezeit(ip)), True)))
-            if not passwort_pruefen(form.get("aktuell", [""])[0], z["hash"]):
-                login_fehlschlag(ip, z["benutzer"])
+            aktuell = form.get("aktuell", [""])[0]
+            if not passwort_pruefen(aktuell, z["hash"]):
+                login_fehlschlag(ip)
                 return self.senden(seite_einstellungen(zugang=(T("zugang.aktuell_falsch"), True)))
             neues_pw = form.get("passwort", [""])[0]
+            neuer_name = wert("benutzer")
             try:
                 if neues_pw or form.get("passwort2", [""])[0]:
-                    benutzer = zugang_eingabe(wert("benutzer"), neues_pw, form.get("passwort2", [""])[0])
+                    zugang_eingabe(neuer_name or "x", neues_pw, form.get("passwort2", [""])[0])
+                elif neuer_name:
+                    zugang_eingabe(neuer_name, "x", "x")
                 else:
-                    benutzer = zugang_eingabe(wert("benutzer"), "x", "x")
+                    raise ValueError(T("zugang.nichts_geaendert"))
             except ValueError as e:
                 return self.senden(seite_einstellungen(zugang=(str(e), True)))
-            if neues_pw:
-                zugang_setzen(benutzer, neues_pw)
-            else:                                    # nur der Name ändert sich
-                with config_sperre:
-                    roh = lade_gesamt()
-                    roh["zugang"]["benutzer"] = benutzer
-                    roh["zugang"]["schwach"] = [k for k in (roh["zugang"].get("schwach") or [])
-                                                if k not in ("benutzer", "name")] + \
-                                               (["benutzer"] if benutzer.lower() in EINFACHE_NAMEN else [])
-                    speichere_gesamt(roh)
-            weg = sitzungen_beenden(ausser=self.token(), benutzer=benutzer)
-            melde(f"Zugang geändert (Benutzer „{benutzer}“) – {weg} andere Sitzung(en) abgemeldet")
+            version = zugang_setzen(neuer_name or None, neues_pw or None, bekanntes_pw=aktuell)
+            weg = sitzungen_beenden(ausser=self.token(), version=version)
+            melde(f"Zugang geändert ({'Benutzername' if neuer_name else ''}{' und ' if neuer_name and neues_pw else ''}"
+                  f"{'Passwort' if neues_pw else ''}) – {weg} andere Sitzung(en) abgemeldet")
             gruende = schwaechen_text(lade_zugang().get("schwach") or [])
             text = T("zugang.geaendert", n=weg) + (" " + T("zugang.unsicher_kurz") + " " + " · ".join(gruende) if gruende else "")
             return self.senden(seite_einstellungen(zugang=(text, bool(gruende))))
@@ -5258,9 +5700,11 @@ def main():
     if laeuft_schon(cfg):
         print(f"Planty healthcare läuft schon auf Port {cfg['web_port']}.")
         return
+    protokoll_namen_entfernen()
     log_laden(global_log, GLOBAL_LOGDATEI)
     alte_daten_umziehen()
     auf_kameras_umstellen()
+    geheimnisse_aufraeumen()
     if "--einmal" in sys.argv:
         for e in lade_gesamt()["kameras"]:
             _aktuell.set(Kamera(e["id"]))

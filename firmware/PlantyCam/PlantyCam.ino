@@ -33,7 +33,7 @@ int letzterResetGrund = 0;
 #define WLAN_NEUSTART_MS 60000
 #define WLAN_START_MAX_MS 30000
 #ifndef CAM_NAME
-#define CAM_NAME "esp32cam"
+#define CAM_NAME "planty-cam1"
 #endif
 #ifndef LEDS_AUS
 #define LEDS_AUS 0

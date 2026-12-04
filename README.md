@@ -42,7 +42,7 @@ Planty takes a top-down photo every 30 minutes, measures the visible leaf area a
 - Light, dark or automatic theme (follows the system setting), chosen in the page header
 - **Choice of language** (German, English) in the page header – also used for warnings and Telegram. All texts live in language files, so adding your own language is easy (see [Your own language](#your-own-language))
 - **Protected**: login with your own username and password (freely chosen, Planty warns about insecure ones), web interface over HTTPS, lockout after failed attempts. The connection to the camera is encrypted too and secured with a camera password (see [Security](#security))
-- **Exposure** automatic (with brighter/darker correction) or manual with fixed values, with a test photo; **live view** for aligning the camera right inside Planty
+- **All image sliders** per camera (exposure, night mode, brightness, contrast, colour, white balance …), matching the sensor, with a test photo; shows which camera is connected; **live view** for aligning the camera right inside Planty
 - No cloud, no account with anyone, everything stays on your computer
 
 ## Hardware requirements
@@ -69,7 +69,7 @@ Planty takes a top-down photo every 30 minutes, measures the visible leaf area a
 
 - **encrypted**: the camera only speaks HTTPS, every camera gets its own certificate when it is built. Planty remembers its fingerprint on first contact and later refuses any other device at that address
 - **camera password**: without the (randomly generated) password the camera delivers neither photos nor settings. There is **no web page and no live stream on the camera** any more – live view and brightness are in Planty
-- fixed network name, so the camera is reachable as `https://esp32cam.local`
+- fixed network name, so the camera is reachable as `https://planty-cam1.local`
 - **self-healing**: a watchdog restarts the camera if it hangs, and it restarts after 60 s without Wi-Fi (instead of hanging until you unplug it)
 - **restart diagnosis**: `/status` also reports uptime and the reason of the last restart. Planty writes every restart to its log, e.g. "Grund: Spannungseinbruch" (brownout = power supply or cable too weak)
 - the LEDs can be switched off (`--leds-aus`)
@@ -79,11 +79,12 @@ Planty takes a top-down photo every 30 minutes, measures the visible leaf area a
 3. In `board_config.h` select your camera model (for the ESP32-S3 CAM: `CAMERA_MODEL_ESP32S3_EYE`, already set).
 4. Connect the camera with a **data cable** (pure charging cables don't work), then build and upload:
    ```bash
-   python3 firmware/kamera.py bauen esp32cam --hochladen /dev/ttyACM0
+   python3 firmware/kamera.py bauen planty-cam1 --hochladen /dev/ttyACM0
    ```
-   The first time, a key, a certificate and the camera password are created in `firmware/geheim/esp32cam/` (ignored by git, **do not share**). Later builds reuse them, so the camera keeps its password and fingerprint. At the end the address and camera password are printed (again later: `python3 firmware/kamera.py zeigen esp32cam`).
-   Another camera: use another name, e.g. `bauen esp32cam2`. LEDs off: add `--leds-aus`. If the upload doesn't start, hold **BOOT**, press **RST**, release BOOT and try again. No permission for `/dev/ttyACM0`: `sudo usermod -aG dialout $USER` and log in again.
-5. In Planty, enter the camera's address (`https://esp32cam.local`) and the **camera password**. Use **📹 Live view** (during setup and when moving the camera) to check that the camera sees the plant.
+   The first time, a key and a certificate are created in `firmware/geheim/planty-cam1/` (ignored by git, **do not share**), plus a random camera password. The password is **shown only this once** – enter it in Planty right away. It is stored nowhere in plain text: `firmware/geheim/` and the firmware only know its hash, Planty stores it encrypted. Later builds reuse the same data, so the camera keeps its password and fingerprint. Forgot the password: `python3 firmware/kamera.py neues-passwort planty-cam1` and flash again.
+   Names: `planty-cam1`, `planty-cam2` … (address then `https://planty-cam2.local`).
+   Another camera: use another name, e.g. `bauen planty-cam2`. LEDs off: add `--leds-aus`. If the upload doesn't start, hold **BOOT**, press **RST**, release BOOT and try again. No permission for `/dev/ttyACM0`: `sudo usermod -aG dialout $USER` and log in again.
+5. In Planty, enter the camera's address (`https://planty-cam1.local`) and the **camera password**. Use **📹 Live view** (during setup and when moving the camera) to check that the camera sees the plant.
 
 The firmware is based on Espressif's example and is licensed under the **Apache License 2.0** ([`firmware/LICENSE-APACHE-2.0.txt`](firmware/LICENSE-APACHE-2.0.txt)), not under the license of the rest of Planty. The changes are listed at the top of `PlantyCam.ino` and `app_httpd.cpp`.
 
@@ -116,7 +117,7 @@ Planty itself is plain Python and also runs on Windows (so far it has only been 
 
 For HTTPS, Planty on Windows needs `openssl` (e.g. from Git for Windows) or the Python package `cryptography` (`py -m pip install cryptography`). Without either, the web interface runs unencrypted and Planty shows a warning.
 
-To start it automatically, put a shortcut to `pythonw.exe "C:\path\to\planty.py"` into the startup folder (`Win+R`, `shell:startup`); `pythonw` runs without a console window. There are no desktop notifications on Windows; warnings show up on the web page and in the log. The camera address `https://esp32cam.local` usually works on Windows 10/11; if not, enter the camera's IP address (see your router).
+To start it automatically, put a shortcut to `pythonw.exe "C:\path\to\planty.py"` into the startup folder (`Win+R`, `shell:startup`); `pythonw` runs without a console window. There are no desktop notifications on Windows; warnings show up on the web page and in the log. The camera address `https://planty-cam1.local` usually works on Windows 10/11; if not, enter the camera's IP address (see your router).
 
 ### Raspberry Pi
 
@@ -171,7 +172,7 @@ cd ~/planty-healthcare && git pull && systemctl --user restart planty-healthcare
 - **Storage:** One measurement photo is about 100 KB, that's roughly 4–5 MB per day and camera (with a photo every 30 min), so about 400 MB for a 3-month grow, plus one daily photo per day. The [storage warning](#storage-space) tells you in time. Under **Settings → Keeping photos** you can delete old measurement photos automatically or with a button.
 - **Without a desktop** there are no desktop notifications: set up [Telegram](#warnings-on-your-phone-telegram) for warnings on your phone.
 - Without a desktop the daily photos go to `~/Pictures/Planty healthcare/<camera name>` (can be changed in the settings).
-- The camera address `https://esp32cam.local` works out of the box on Raspberry Pi OS.
+- The camera address `https://planty-cam1.local` works out of the box on Raspberry Pi OS.
 
 ## Usage
 
@@ -204,7 +205,7 @@ Once two plants have grown so far that their leaves touch in the picture, Planty
 
 ### Several cameras
 
-The start page shows all cameras. **＋ Kamera einrichten** starts the wizard for another camera (with the Planty firmware give every camera its own name: `python3 firmware/kamera.py bauen esp32cam2`, see above). Every camera has its own settings, grows, log and daily photo folder. Data of `kamera-2` lives in `daten/kameras/kamera-2/`.
+The start page shows all cameras. **＋ Kamera einrichten** starts the wizard for another camera (with the Planty firmware give every camera its own name: `python3 firmware/kamera.py bauen planty-cam2`, see above). Every camera has its own settings, grows, log and daily photo folder. Data of `kamera-2` lives in `daten/kameras/kamera-2/`.
 
 ### Moving the camera
 
@@ -277,9 +278,20 @@ All texts of the web page, the warnings and the Telegram messages are in `sprach
 
 If a text is missing in a pack, Planty uses the English one, then the German one. The log (`planty.log`) stays German, it is meant for troubleshooting. New language packs are welcome as pull requests. Language files contain HTML, so only use packs from a trusted source.
 
-### Exposure
+### Image and exposure
 
-Under **Settings → Exposure**: **Automatic** lets the camera adjust itself, with a correction from −2 (darker) to +2 (brighter). **Manual** fixes the exposure time (1–1200) and gain (0–30) – worth it if photos under the grow light are too bright or too dark or vary from photo to photo, because fixed values make the measurements more consistent. **📷 Test photo with these values** shows the result before you save. Planty sets the camera accordingly before every photo.
+Under **Settings → Image and exposure** you find all the sliders of the camera's former web page – **separate for each camera**, saved permanently and sent to the camera before every photo (even after the camera restarts):
+
+- **Exposure:** automatic with correction (darker/brighter), night mode and maximum gain, or manual with fixed exposure time and gain – fixed values make measurements under a grow light especially consistent
+- **Image:** brightness, contrast, saturation, sharpness, noise reduction, JPEG quality, photo resolution
+- **Colour:** automatic white balance, white balance mode (helps under purple LED light), effects (not suitable for measuring)
+- **Advanced:** mirror, flip, lens and gamma correction, pixel defect correction, DCW
+
+At the top it shows which camera is connected (name, sensor, chip, Wi-Fi strength, firmware). Sliders and ranges adapt to the sensor (OV2640, OV3660, OV5640). **📷 Test photo with these values** shows the result before saving, **↺ All to default** restores the camera's start values.
+
+### Help
+
+Next to the menu items and at almost every section there is a small **?**. It opens a window with help on the topic – what it does, when you need it, what to watch out for. **📖 All help topics** at the bottom of the window leads to the index. The texts live in the language files (`hilfe.*`).
 
 ### Security
 
@@ -289,7 +301,7 @@ Under **Settings → Exposure**: **Automatic** lets the camera adjust itself, wi
 - **Forgot the password:** on the computer running Planty, run `python3 planty.py --zugang-zuruecksetzen` and enter new details (logs out all devices).
 - **HTTPS:** the web interface is encrypted (certificate in `daten/tls/`, created on first start). Anyone opening `http://` is redirected.
 - **Camera:** with the Planty firmware the connection to the camera is encrypted too and protected by the camera password. If a device with a different certificate answers at the camera address, Planty stops taking photos and warns. If you reflashed or replaced the camera yourself (with a new certificate), press **Trust new certificate** at the camera in the settings.
-- Password hash, camera passwords and Telegram token are stored in `config.json`, which only your user can read. Of the login password only a hash (scrypt) is stored, not the password itself.
+- **Nothing in plain text:** the login username and password are stored only as hashes (scrypt). Camera passwords and the Telegram token are encrypted in `config.json`, the key is kept separately in `daten/geheim.key` (both readable only by your user). The log contains no usernames, and grow downloads (ZIP) contain no camera passwords.
 
 ### Settings
 
@@ -298,12 +310,13 @@ All settings are in the web page and are stored in `config.json` (created on fir
 | Setting | Default | Meaning |
 |---|---|---|
 | `name` | `Kamera 1` | Name of the camera or place |
-| `kamera_url` | `https://esp32cam.local` | Address of the camera (`http://` only for old firmware, unencrypted) |
+| `kamera_url` | `https://planty-cam1.local` | Address of the camera (`http://` only for old firmware, unencrypted) |
 | `kamera_passwort` | empty | Camera password (from `firmware/kamera.py`) |
 | `kamera_zertifikat` | empty | Fingerprint of the camera certificate, remembered on first contact |
 | `belichtung` | `auto` | `auto` or `manuell` (manual) |
-| `helligkeit_korrektur` | `0` | Automatic: −2 (darker) to +2 (brighter) |
-| `belichtungszeit`, `verstaerkung` | `300`, `0` | Manual exposure: 1–1200 and 0–30 |
+| `helligkeit_korrektur` | `0` | Automatic: darker (−) to brighter (+), range depends on the sensor |
+| `belichtungszeit`, `verstaerkung` | `300`, `0` | Manual exposure (range depends on the sensor) |
+| `bild_…` | camera start values | Image sliders: `bild_helligkeit`, `bild_kontrast`, `bild_saettigung`, `bild_schaerfe`, `bild_entrauschen`, `bild_qualitaet`, `bild_nachtmodus`, `bild_verstaerkung_max`, `bild_weissabgleich`, `bild_wb_verstaerkung`, `bild_wb_modus`, `bild_effekt`, `bild_spiegeln`, `bild_kopfueber`, `bild_linse`, `bild_gamma`, `bild_bpc`, `bild_wpc`, `bild_dcw` |
 | `pflanzen` | one | Names of the 1–4 plants of this grow, per plant `art` (species, empty = `Cannabis`), `typ` (`photo`, `auto` or empty – cannabis only), `sorte` (strain, free text), `keimung` (seed planting date `YYYY-MM-DD`, seeds only) and `herkunft`: `samen` (seed), `steckling` (cutting) or empty (the number can only change with a new grow) |
 | `grow_name` | empty | Name of the current grow (becomes the folder name when finished) |
 | `intervall_minuten` | `30` | Minutes between photos |
@@ -351,7 +364,9 @@ All settings are in the web page and are stored in `config.json` (created on fir
 | `daten/kameras/<id>/planty.log` | Permanent log: every photo with leaf area, skipped dark photos, errors, settings changes |
 | `daten/sitzungen.json` | Logged-in devices (only hashes of the login tokens) |
 | `daten/tls/` | Certificate and key for HTTPS |
-| `firmware/geheim/<name>/` | Certificate, key and password of every camera (do not share, not in the repository) |
+| `firmware/geheim/<name>/` | Certificate, key and password hash of every camera (do not share, not in the repository) |
+| `daten/geheim.key` | Key used to encrypt camera passwords and the Telegram token in `config.json` |
+| `daten/kameras/<id>/kamera_info.json` | Which camera answered last (name, sensor, chip, Wi-Fi, firmware) |
 | `daten/speicher.json` | Last level of the storage warning (ok, low, full) |
 | `….kaputt` | A broken state file Planty put aside (e.g. after a power cut). Can be deleted |
 | `sprachen/<code>.json` | Language packs (all texts of the web page, warnings and Telegram) |

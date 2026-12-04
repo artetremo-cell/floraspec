@@ -15,36 +15,47 @@
 // Geändert für Planty healthcare (2026): Aus dem Webserver des Beispiels „CameraWebServer“
 // ist eine schlanke, abgesicherte Schnittstelle nur für Planty geworden:
 //   - nur HTTPS (Port 443, eigenes Zertifikat je Kamera aus kamera_geheim.h), kein HTTP mehr
-//   - jede Anfrage braucht das Kamera-Passwort (Header „Authorization: Bearer …“)
+//   - jede Anfrage braucht das Kamera-Passwort (Header „Authorization: Bearer …“); in der Firmware
+//     steht nur sein SHA-256-Hash, nicht das Passwort selbst
 //   - keine Webseite, kein Livestream: nur /capture (Foto), /status und /control
-//     (nur die Einstellungen, die Planty braucht)
-//   - /status meldet zusätzlich uptime_s, reset_grund und firmware
+//     (alle Bildeinstellungen der früheren Kamera-Webseite, ohne Testbild und Register-Zugriff)
+//   - /status meldet zusätzlich Name, Sensor, Chip, PSRAM, WLAN-Stärke, uptime_s, reset_grund und firmware
 
 #include "Arduino.h"
 #include "esp_https_server.h"
 #include "esp_timer.h"
+#include "WiFi.h"
 #include "esp_camera.h"
 #include "sdkconfig.h"
 #include "board_config.h"
-#include "kamera_geheim.h"   // KAMERA_PASSWORT, KAMERA_ZERTIFIKAT, KAMERA_SCHLUESSEL – von kamera.py erzeugt
+#include "SHA2Builder.h"
+#include "kamera_geheim.h"   // KAMERA_PASSWORT_HASH, KAMERA_ZERTIFIKAT, KAMERA_SCHLUESSEL – von kamera.py erzeugt
 
-#define PLANTY_FIRMWARE "planty-2"
+#define PLANTY_FIRMWARE "planty-3"
+#ifndef CAM_NAME
+#define CAM_NAME "planty-cam1"
+#endif
 
 extern int letzterResetGrund;
 static httpd_handle_t planty_httpd = NULL;
 
-// Passwort prüfen, ohne durch die Laufzeit zu verraten, ab welchem Zeichen es nicht passt
-static bool gleich(const char *a, const char *b) {
-  size_t la = strlen(a), lb = strlen(b);
-  unsigned char unterschied = la != lb;
-  for (size_t i = 0; i < la; i++) unterschied |= (unsigned char)(a[i] ^ b[i % (lb ? lb : 1)]);
+// Passwort prüfen: Hash vergleichen, ohne durch die Laufzeit zu verraten, ab welchem Byte er abweicht
+static bool passwortRichtig(const char *pw) {
+  unsigned char h[32];
+  SHA256Builder sha;
+  sha.begin();
+  sha.add((const uint8_t *)pw, strlen(pw));
+  sha.calculate();
+  sha.getBytes(h);
+  unsigned char unterschied = 0;
+  for (int i = 0; i < 32; i++) unterschied |= h[i] ^ KAMERA_PASSWORT_HASH[i];
   return !unterschied;
 }
 
 static bool erlaubt(httpd_req_t *req) {
   char kopf[160];
   if (httpd_req_get_hdr_value_str(req, "Authorization", kopf, sizeof(kopf)) == ESP_OK
-      && !strncmp(kopf, "Bearer ", 7) && gleich(kopf + 7, KAMERA_PASSWORT)) {
+      && !strncmp(kopf, "Bearer ", 7) && passwortRichtig(kopf + 7)) {
     return true;
   }
   vTaskDelay(700 / portTICK_PERIOD_MS);   // Passwörter durchprobieren wird langsam
@@ -85,6 +96,16 @@ static esp_err_t cmd_handler(httpd_req_t *req) {
   else if (!strcmp(variable, "brightness")) res = s->set_brightness(s, val);
   else if (!strcmp(variable, "contrast")) res = s->set_contrast(s, val);
   else if (!strcmp(variable, "saturation")) res = s->set_saturation(s, val);
+  else if (!strcmp(variable, "sharpness")) res = s->set_sharpness(s, val);
+  else if (!strcmp(variable, "denoise")) res = s->set_denoise(s, val);
+  else if (!strcmp(variable, "special_effect")) res = s->set_special_effect(s, val);
+  else if (!strcmp(variable, "wb_mode")) res = s->set_wb_mode(s, val);
+  else if (!strcmp(variable, "awb_gain")) res = s->set_awb_gain(s, val);
+  else if (!strcmp(variable, "bpc")) res = s->set_bpc(s, val);
+  else if (!strcmp(variable, "wpc")) res = s->set_wpc(s, val);
+  else if (!strcmp(variable, "raw_gma")) res = s->set_raw_gma(s, val);
+  else if (!strcmp(variable, "lenc")) res = s->set_lenc(s, val);
+  else if (!strcmp(variable, "dcw")) res = s->set_dcw(s, val);
   else if (!strcmp(variable, "awb")) res = s->set_whitebal(s, val);
   else if (!strcmp(variable, "aec")) res = s->set_exposure_ctrl(s, val);
   else if (!strcmp(variable, "aec2")) res = s->set_aec2(s, val);
@@ -102,16 +123,23 @@ static esp_err_t cmd_handler(httpd_req_t *req) {
 
 static esp_err_t status_handler(httpd_req_t *req) {
   if (!erlaubt(req)) return ESP_OK;
-  char json[640];
+  char json[1100];
   sensor_t *s = esp_camera_sensor_get();
+  camera_sensor_info_t *info = esp_camera_sensor_get_info(&s->id);
   snprintf(json, sizeof(json),
-           "{\"firmware\":\"%s\",\"framesize\":%u,\"quality\":%u,\"brightness\":%d,\"contrast\":%d,"
-           "\"saturation\":%d,\"awb\":%u,\"aec\":%u,\"aec2\":%u,\"ae_level\":%d,\"aec_value\":%u,"
-           "\"agc\":%u,\"agc_gain\":%u,\"gainceiling\":%u,\"hmirror\":%u,\"vflip\":%u,"
-           "\"uptime_s\":%lu,\"reset_grund\":%d}",
+           "{\"name\":\"%s\",\"sensor\":\"%s\",\"sensor_pid\":%u,\"chip\":\"%s\",\"psram_mb\":%u,\"rssi\":%d,"
+           "\"firmware\":\"%s\",\"framesize\":%u,\"quality\":%u,\"brightness\":%d,\"contrast\":%d,"
+           "\"saturation\":%d,\"sharpness\":%d,\"denoise\":%u,\"special_effect\":%u,\"wb_mode\":%u,"
+           "\"awb\":%u,\"awb_gain\":%u,\"aec\":%u,\"aec2\":%u,\"ae_level\":%d,\"aec_value\":%u,"
+           "\"agc\":%u,\"agc_gain\":%u,\"gainceiling\":%u,\"bpc\":%u,\"wpc\":%u,\"raw_gma\":%u,"
+           "\"lenc\":%u,\"dcw\":%u,\"hmirror\":%u,\"vflip\":%u,\"uptime_s\":%lu,\"reset_grund\":%d}",
+           CAM_NAME, info ? info->name : "?", (unsigned)s->id.PID, ESP.getChipModel(),
+           (unsigned)(ESP.getPsramSize() / (1024 * 1024)), (int)WiFi.RSSI(),
            PLANTY_FIRMWARE, s->status.framesize, s->status.quality, s->status.brightness, s->status.contrast,
-           s->status.saturation, s->status.awb, s->status.aec, s->status.aec2, s->status.ae_level,
-           s->status.aec_value, s->status.agc, s->status.agc_gain, s->status.gainceiling, s->status.hmirror,
+           s->status.saturation, s->status.sharpness, s->status.denoise, s->status.special_effect,
+           s->status.wb_mode, s->status.awb, s->status.awb_gain, s->status.aec, s->status.aec2,
+           s->status.ae_level, s->status.aec_value, s->status.agc, s->status.agc_gain, s->status.gainceiling,
+           s->status.bpc, s->status.wpc, s->status.raw_gma, s->status.lenc, s->status.dcw, s->status.hmirror,
            s->status.vflip, (unsigned long)(esp_timer_get_time() / 1000000ULL), letzterResetGrund);
   httpd_resp_set_type(req, "application/json");
   return httpd_resp_send(req, json, HTTPD_RESP_USE_STRLEN);

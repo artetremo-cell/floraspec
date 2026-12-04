@@ -40,7 +40,7 @@ Planty macht alle 30 Minuten ein Foto von oben, misst die sichtbare Blattfläche
 - Helles, dunkles oder automatisches Design (richtet sich nach der Systemeinstellung), wählbar oben rechts
 - **Sprache wählbar** (Deutsch, Englisch) oben rechts – gilt auch für Warnungen und Telegram. Alle Texte stehen in Sprachdateien, eigene Sprachen lassen sich einfach dazupacken (siehe [Eigene Sprache](#eigene-sprache))
 - **Geschützt**: Anmeldung mit eigenem Benutzernamen und Passwort (frei wählbar, bei unsicheren Daten warnt Planty), Weboberfläche über HTTPS, Sperre nach Fehlversuchen. Die Verbindung zur Kamera ist ebenfalls verschlüsselt und mit Kamera-Passwort gesichert (siehe [Sicherheit](#sicherheit))
-- **Belichtung** automatisch (mit Korrektur heller/dunkler) oder manuell mit festen Werten, mit Testfoto; **Livebild** zum Ausrichten der Kamera direkt in Planty
+- **Alle Bildregler** je Kamera (Belichtung, Nachtmodus, Helligkeit, Kontrast, Farbe, Weißabgleich …), passend zum Sensor, mit Testfoto; Anzeige, welche Kamera angeschlossen ist; **Livebild** zum Ausrichten der Kamera direkt in Planty
 - Keine Cloud, kein Konto bei irgendwem, alles bleibt auf deinem Rechner
 
 ## Hardware-Voraussetzungen
@@ -67,7 +67,7 @@ Planty macht alle 30 Minuten ein Foto von oben, misst die sichtbare Blattfläche
 
 - **verschlüsselt**: Die Kamera spricht nur HTTPS, jede Kamera bekommt beim Bauen ein eigenes Zertifikat. Planty merkt sich beim ersten Kontakt dessen Fingerabdruck und lehnt später jedes andere Gerät unter der Adresse ab
 - **Kamera-Passwort**: Ohne das (zufällig erzeugte) Passwort liefert die Kamera weder Fotos noch Einstellungen. Es gibt **keine eigene Webseite und keinen Livestream** mehr auf der Kamera – Livebild und Helligkeit gibt es in Planty
-- fester Name im Netzwerk, die Kamera ist unter `https://esp32cam.local` erreichbar
+- fester Name im Netzwerk, die Kamera ist unter `https://planty-cam1.local` erreichbar
 - **Selbstheilung**: Ein Wachhund startet die Kamera neu, wenn sie hängt, und nach 60 s ohne WLAN startet sie ebenfalls neu (statt hängen zu bleiben, bis man sie absteckt)
 - **Neustart-Diagnose**: `/status` meldet zusätzlich Laufzeit und Grund des letzten Neustarts. Planty schreibt jeden Neustart ins Protokoll, z. B. „Grund: Spannungseinbruch“ (Netzteil oder Kabel zu schwach)
 - die LEDs lassen sich abschalten (`--leds-aus`)
@@ -77,11 +77,12 @@ Planty macht alle 30 Minuten ein Foto von oben, misst die sichtbare Blattfläche
 3. In `board_config.h` das Kameramodell wählen (für die ESP32-S3 CAM: `CAMERA_MODEL_ESP32S3_EYE`, ist schon eingestellt).
 4. Die Kamera mit einem **Datenkabel** anschließen (reine Ladekabel gehen nicht) und bauen und aufspielen:
    ```bash
-   python3 firmware/kamera.py bauen esp32cam --hochladen /dev/ttyACM0
+   python3 firmware/kamera.py bauen planty-cam1 --hochladen /dev/ttyACM0
    ```
-   Beim ersten Mal entstehen in `firmware/geheim/esp32cam/` Schlüssel, Zertifikat und Kamera-Passwort (von git ignoriert, **nicht weitergeben**). Spätere Builds nehmen dieselben, die Kamera behält also Passwort und Fingerabdruck. Am Ende stehen Adresse und Kamera-Passwort da (später nochmal: `python3 firmware/kamera.py zeigen esp32cam`).
-   Weitere Kamera: anderen Namen nehmen, z. B. `bauen esp32cam2`. LEDs aus: `--leds-aus` anhängen. Startet das Aufspielen nicht: **BOOT** gedrückt halten, **RST** drücken, BOOT loslassen und noch einmal versuchen. Fehlt die Berechtigung für `/dev/ttyACM0`: `sudo usermod -aG dialout $USER` und neu anmelden.
-5. In Planty bei der Kamera Adresse (`https://esp32cam.local`) und **Kamera-Passwort** eintragen. Mit **📹 Livebild** (beim Einrichten und Umhängen) prüfen, ob die Kamera die Pflanze sieht.
+   Beim ersten Mal entstehen in `firmware/geheim/planty-cam1/` Schlüssel und Zertifikat (von git ignoriert, **nicht weitergeben**) und ein zufälliges Kamera-Passwort. Das Passwort wird **nur dieses eine Mal angezeigt** – gleich in Planty eintragen. Gespeichert ist es nirgends im Klartext: `firmware/geheim/` und die Firmware kennen nur seinen Hash, Planty speichert es verschlüsselt. Spätere Builds nehmen dieselben Daten, die Kamera behält also Passwort und Fingerabdruck. Passwort vergessen: `python3 firmware/kamera.py neues-passwort planty-cam1` und neu flashen.
+   Namen: `planty-cam1`, `planty-cam2` … (Adresse dann `https://planty-cam2.local`).
+   Weitere Kamera: anderen Namen nehmen, z. B. `bauen planty-cam2`. LEDs aus: `--leds-aus` anhängen. Startet das Aufspielen nicht: **BOOT** gedrückt halten, **RST** drücken, BOOT loslassen und noch einmal versuchen. Fehlt die Berechtigung für `/dev/ttyACM0`: `sudo usermod -aG dialout $USER` und neu anmelden.
+5. In Planty bei der Kamera Adresse (`https://planty-cam1.local`) und **Kamera-Passwort** eintragen. Mit **📹 Livebild** (beim Einrichten und Umhängen) prüfen, ob die Kamera die Pflanze sieht.
 
 Die Firmware basiert auf dem Beispiel von Espressif und steht unter der **Apache License 2.0** ([`firmware/LICENSE-APACHE-2.0.txt`](firmware/LICENSE-APACHE-2.0.txt)), nicht unter der Lizenz des restlichen Planty. Die Änderungen stehen oben in `PlantyCam.ino` und `app_httpd.cpp`.
 
@@ -114,7 +115,7 @@ Planty selbst ist reines Python und läuft auch unter Windows (getestet ist es b
 
 Für HTTPS braucht Planty unter Windows `openssl` (z. B. aus Git für Windows) oder das Python-Paket `cryptography` (`py -m pip install cryptography`). Fehlt beides, läuft die Weboberfläche unverschlüsselt und Planty zeigt eine Warnung.
 
-Für den Autostart eine Verknüpfung auf `pythonw.exe "C:\Pfad\zu\planty.py"` in den Autostart-Ordner legen (`Win+R`, `shell:startup`). `pythonw` läuft ohne Konsolenfenster. Desktop-Benachrichtigungen gibt es unter Windows nicht, Warnungen erscheinen auf der Webseite und im Protokoll. Die Kamera-Adresse `https://esp32cam.local` funktioniert unter Windows 10/11 meist. Wenn nicht, die IP-Adresse der Kamera eintragen (steht in der Fritzbox bzw. im Router).
+Für den Autostart eine Verknüpfung auf `pythonw.exe "C:\Pfad\zu\planty.py"` in den Autostart-Ordner legen (`Win+R`, `shell:startup`). `pythonw` läuft ohne Konsolenfenster. Desktop-Benachrichtigungen gibt es unter Windows nicht, Warnungen erscheinen auf der Webseite und im Protokoll. Die Kamera-Adresse `https://planty-cam1.local` funktioniert unter Windows 10/11 meist. Wenn nicht, die IP-Adresse der Kamera eintragen (steht in der Fritzbox bzw. im Router).
 
 ### Raspberry Pi
 
@@ -169,7 +170,7 @@ cd ~/planty-healthcare && git pull && systemctl --user restart planty-healthcare
 - **Speicherplatz:** Ein Messbild hat etwa 100 KB, das sind rund 4–5 MB pro Tag und Kamera (bei Fotos alle 30 Min.), also etwa 400 MB für einen Grow von 3 Monaten, dazu ein Tagesfoto pro Tag. Die [Speicherwarnung](#speicherplatz) sagt rechtzeitig Bescheid. Unter **Einstellungen → Aufbewahrung der Fotos** kannst du alte Messbilder automatisch oder per Knopf löschen.
 - **Ohne Desktop** gibt es keine Desktop-Benachrichtigungen: Für Warnungen aufs Handy [Telegram](#warnungen-aufs-handy-telegram) einrichten.
 - Die Tagesfotos landen ohne Desktop in `~/Pictures/Planty healthcare/<Name der Kamera>` (in den Einstellungen änderbar).
-- Die Kamera-Adresse `https://esp32cam.local` funktioniert auf Raspberry Pi OS ohne Weiteres.
+- Die Kamera-Adresse `https://planty-cam1.local` funktioniert auf Raspberry Pi OS ohne Weiteres.
 
 ## Bedienung
 
@@ -202,7 +203,7 @@ Wachsen zwei Pflanzen so weit zusammen, dass sich ihre Blätter im Bild berühre
 
 ### Mehrere Kameras
 
-Die Startseite zeigt alle Kameras. **＋ Kamera einrichten** startet den Assistenten für eine weitere Kamera (mit der Planty-Firmware jeder Kamera einen eigenen Namen geben: `python3 firmware/kamera.py bauen esp32cam2`, siehe oben). Jede Kamera hat eigene Einstellungen, Grows, ein eigenes Protokoll und einen eigenen Tagesfoto-Ordner. Die Daten von `kamera-2` liegen in `daten/kameras/kamera-2/`.
+Die Startseite zeigt alle Kameras. **＋ Kamera einrichten** startet den Assistenten für eine weitere Kamera (mit der Planty-Firmware jeder Kamera einen eigenen Namen geben: `python3 firmware/kamera.py bauen planty-cam2`, siehe oben). Jede Kamera hat eigene Einstellungen, Grows, ein eigenes Protokoll und einen eigenen Tagesfoto-Ordner. Die Daten von `kamera-2` liegen in `daten/kameras/kamera-2/`.
 
 ### Kamera umhängen
 
@@ -275,9 +276,20 @@ Alle Texte der Oberfläche, der Warnungen und der Telegram-Nachrichten stehen in
 
 Fehlt in einem Paket ein Text, nimmt Planty den englischen, dann den deutschen. Das Protokoll (`planty.log`) bleibt deutsch, es dient der Fehlersuche. Über ein neues Sprachpaket als Pull Request freuen wir uns. Sprachdateien enthalten HTML, also nur Pakete aus vertrauenswürdiger Quelle verwenden.
 
-### Belichtung
+### Bild und Belichtung
 
-Unter **Einstellungen → Belichtung**: **Automatisch** lässt die Kamera selbst regeln, mit einer Korrektur von −2 (dunkler) bis +2 (heller). **Manuell** stellt Belichtungszeit (1–1200) und Verstärkung (0–30) fest ein – lohnt sich, wenn die Fotos unter der Pflanzenlampe zu hell oder zu dunkel sind oder von Foto zu Foto schwanken, denn feste Werte machen die Messungen gleichmäßiger. **📷 Testfoto mit diesen Werten** zeigt das Ergebnis, bevor du speicherst. Planty stellt die Kamera vor jedem Foto passend ein.
+Unter **Einstellungen → Bild und Belichtung** gibt es alle Regler der früheren Kamera-Webseite – **je Kamera eigene**, dauerhaft gespeichert und vor jedem Foto an die Kamera geschickt (auch nach einem Neustart der Kamera):
+
+- **Belichtung:** automatisch mit Korrektur (dunkler/heller), Nachtmodus und Höchstverstärkung, oder manuell mit fester Belichtungszeit und Verstärkung – feste Werte machen die Messungen unter einer Pflanzenlampe besonders gleichmäßig
+- **Bild:** Helligkeit, Kontrast, Farbsättigung, Schärfe, Rauschunterdrückung, JPEG-Qualität, Auflösung der Fotos
+- **Farbe:** automatischer Weißabgleich, Weißabgleich-Modus (hilft unter lila LED-Licht), Effekte (zum Messen nicht geeignet)
+- **Für Fortgeschrittene:** Spiegeln, Drehen, Linsen- und Gamma-Korrektur, Pixelfehler-Korrektur, DCW
+
+Oben steht, welche Kamera angeschlossen ist (Name, Sensor, Chip, WLAN-Stärke, Firmware). Regler und Bereiche passen sich dem Sensor an (OV2640, OV3660, OV5640). **📷 Testfoto mit diesen Werten** zeigt das Ergebnis vor dem Speichern, **↺ Alle auf Standard** stellt die Startwerte der Kamera wieder her.
+
+### Hilfe
+
+Neben den Menüpunkten und an fast jedem Abschnitt steht ein kleines **?**. Es öffnet ein Fenster mit der Hilfe zum Thema – was es tut, wann man es braucht, worauf man achten sollte. Unten im Fenster führt **📖 Alle Hilfethemen** zum Verzeichnis. Die Texte stehen in den Sprachdateien (`hilfe.*`).
 
 ### Sicherheit
 
@@ -287,7 +299,7 @@ Unter **Einstellungen → Belichtung**: **Automatisch** lässt die Kamera selbst
 - **Passwort vergessen:** Am Rechner, auf dem Planty läuft, `python3 planty.py --zugang-zuruecksetzen` ausführen und neue Daten eingeben (meldet alle Geräte ab).
 - **HTTPS:** Die Weboberfläche ist verschlüsselt (Zertifikat in `daten/tls/`, beim ersten Start erzeugt). Wer `http://` aufruft, wird umgeleitet.
 - **Kamera:** Mit der Planty-Firmware ist auch die Verbindung zur Kamera verschlüsselt und durch das Kamera-Passwort geschützt. Meldet sich unter der Kamera-Adresse ein Gerät mit anderem Zertifikat, macht Planty keine Fotos mehr und warnt. Hast du die Kamera selbst neu geflasht oder ausgetauscht (mit neuem Zertifikat), in den Einstellungen bei der Kamera **Neuem Zertifikat vertrauen** drücken.
-- Passwort-Hash, Kamera-Passwörter und Telegram-Token stehen in `config.json`, die nur für deinen Benutzer lesbar ist. Gespeichert wird vom Anmelde-Passwort nur ein Hash (scrypt), nicht das Passwort selbst.
+- **Nichts im Klartext:** Benutzername und Passwort der Anmeldung sind nur als Hash (scrypt) gespeichert. Kamera-Passwörter und Telegram-Token stehen verschlüsselt in `config.json`, der Schlüssel getrennt in `daten/geheim.key` (beide nur für deinen Benutzer lesbar). Im Protokoll stehen keine Benutzernamen, und in Grow-Downloads (ZIP) keine Kamera-Passwörter.
 
 ### Einstellungen
 
@@ -296,12 +308,13 @@ Alle Einstellungen gibt es auf der Webseite. Sie werden in `config.json` gespeic
 | Einstellung | Standard | Bedeutung |
 |---|---|---|
 | `name` | `Kamera 1` | Name der Kamera bzw. des Platzes |
-| `kamera_url` | `https://esp32cam.local` | Adresse der Kamera (`http://` nur für alte Firmware, unverschlüsselt) |
+| `kamera_url` | `https://planty-cam1.local` | Adresse der Kamera (`http://` nur für alte Firmware, unverschlüsselt) |
 | `kamera_passwort` | leer | Kamera-Passwort (von `firmware/kamera.py`) |
 | `kamera_zertifikat` | leer | Fingerabdruck des Kamera-Zertifikats, beim ersten Kontakt gemerkt |
 | `belichtung` | `auto` | `auto` oder `manuell` |
-| `helligkeit_korrektur` | `0` | Bei Automatik: −2 (dunkler) bis +2 (heller) |
-| `belichtungszeit`, `verstaerkung` | `300`, `0` | Bei manueller Belichtung: 1–1200 und 0–30 |
+| `helligkeit_korrektur` | `0` | Bei Automatik: dunkler (−) bis heller (+), Bereich je nach Sensor |
+| `belichtungszeit`, `verstaerkung` | `300`, `0` | Bei manueller Belichtung (Bereich je nach Sensor) |
+| `bild_…` | Startwerte der Kamera | Bildregler: `bild_helligkeit`, `bild_kontrast`, `bild_saettigung`, `bild_schaerfe`, `bild_entrauschen`, `bild_qualitaet`, `bild_nachtmodus`, `bild_verstaerkung_max`, `bild_weissabgleich`, `bild_wb_verstaerkung`, `bild_wb_modus`, `bild_effekt`, `bild_spiegeln`, `bild_kopfueber`, `bild_linse`, `bild_gamma`, `bild_bpc`, `bild_wpc`, `bild_dcw` |
 | `pflanzen` | eine | Namen der 1–4 Pflanzen dieses Grows, je Pflanze `art` (leer = `Cannabis`), `typ` (`photo`, `auto` oder leer – nur bei Cannabis), `sorte` (Freitext), `herkunft`: `samen`, `steckling` oder leer, und `keimung` (Saatdatum `JJJJ-MM-TT`, nur bei Samen) (Anzahl nur mit neuem Grow änderbar) |
 | `grow_name` | leer | Name des laufenden Grows (wird beim Abschließen zum Ordnernamen) |
 | `intervall_minuten` | `30` | Minuten zwischen zwei Fotos |
@@ -349,7 +362,9 @@ Alle Einstellungen gibt es auf der Webseite. Sie werden in `config.json` gespeic
 | `daten/kameras/<id>/planty.log` | Dauerhaftes Protokoll: jedes Foto mit Blattfläche, übersprungene dunkle Fotos, Fehler, geänderte Einstellungen |
 | `daten/sitzungen.json` | Angemeldete Geräte (nur Hashes der Anmelde-Tokens) |
 | `daten/tls/` | Zertifikat und Schlüssel für HTTPS |
-| `firmware/geheim/<name>/` | Zertifikat, Schlüssel und Passwort jeder Kamera (nicht weitergeben, nicht im Repository) |
+| `firmware/geheim/<name>/` | Zertifikat, Schlüssel und Passwort-Hash jeder Kamera (nicht weitergeben, nicht im Repository) |
+| `daten/geheim.key` | Schlüssel, mit dem Kamera-Passwörter und Telegram-Token in `config.json` verschlüsselt sind |
+| `daten/kameras/<id>/kamera_info.json` | Was für eine Kamera zuletzt geantwortet hat (Name, Sensor, Chip, WLAN, Firmware) |
 | `daten/speicher.json` | Letzte Stufe der Speicherwarnung (ok, knapp, voll) |
 | `….kaputt` | Beschädigte Zustandsdatei, die Planty beiseitegelegt hat (z. B. nach einem Stromausfall). Kann gelöscht werden |
 | `sprachen/<code>.json` | Sprachpakete (alle Texte der Oberfläche, Warnungen und Telegram) |

@@ -1524,22 +1524,44 @@ def aufnahme_schleife(kam):
 
 # ---------------------------------------------------------------- Weboberfläche
 HELL = ("--bg:#f4f6f2;--karte:#fff;--text:#1d2a1d;--leise:#667;--linie:#e3e7e0;--kopf:#2f5d34;"
-        "--kopf-link:#cfe8cf;--akzent:#2f5d34;--punkt:#9cc79f;--plus:#23802f;--minus:#b3261e;"
+        "--kopf2:#4f8a3c;--kopf-link:#d9efd9;--held1:#e3f1dc;--held2:#f6fbf2;--chip:#eef4ea;--akzent:#2f5d34;--punkt:#9cc79f;--plus:#23802f;--minus:#b3261e;"
         "--balken:#3f8f47;--balken-neg:#c0504d;--achse:#999;--feld:#fff;--schatten:#0002;--gefahr:#b3261e")
 DUNKEL = ("--bg:#111611;--karte:#1b221b;--text:#e2ece2;--leise:#9aa89a;--linie:#2c372c;--kopf:#1d3a21;"
-          "--kopf-link:#a9d8ad;--akzent:#4f9a57;--punkt:#62a069;--plus:#72d27d;--minus:#ff8a80;"
+          "--kopf2:#2c5a2a;--kopf-link:#b9e2bc;--held1:#1f3320;--held2:#1a231a;--chip:#243024;--akzent:#4f9a57;--punkt:#62a069;--plus:#72d27d;--minus:#ff8a80;"
           "--balken:#58b062;--balken-neg:#e07470;--achse:#5c6b5c;--feld:#232c23;--schatten:#0008;--gefahr:#d9534f")
 CSS = f"""
 :root{{{HELL};color-scheme:light}}
 html[data-thema=dunkel]{{{DUNKEL};color-scheme:dark}}
 @media(prefers-color-scheme:dark){{html[data-thema=auto]{{{DUNKEL};color-scheme:dark}}}}
 body{{font-family:system-ui,sans-serif;margin:0;background:var(--bg);color:var(--text)}}
-header{{background:var(--kopf);color:#fff;padding:14px 24px;display:flex;align-items:baseline;gap:20px;flex-wrap:wrap}}
-header h1{{margin:0;font-size:22px}} header a{{color:var(--kopf-link)}}
+header{{background:linear-gradient(120deg,var(--kopf),var(--kopf2));color:#fff;padding:12px 24px;display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;box-shadow:0 2px 8px var(--schatten)}}
+header h1{{margin:0 10px 0 0;font-size:22px;letter-spacing:.2px}}
+nav{{display:flex;gap:4px;flex-wrap:wrap;align-items:center}}
+nav a,nav span{{color:var(--kopf-link);text-decoration:none;padding:6px 12px;border-radius:999px;font-size:15px;white-space:nowrap}}
+nav a:hover{{background:#ffffff1f;color:#fff}} nav a.aktiv{{background:#ffffff2e;color:#fff;font-weight:600}}
+nav span{{color:#fff;font-weight:600;border:1px solid #ffffff40}} nav i{{width:1px;height:20px;background:#ffffff40;margin:0 4px}}
 header select{{margin-left:auto;background:transparent;color:#fff;border:1px solid var(--kopf-link);border-radius:6px;padding:4px 6px}}
 header select option{{color:#000}}
 main{{max-width:1150px;margin:auto;padding:20px;display:grid;grid-template-columns:minmax(0,1fr);gap:20px}}
-.karte{{background:var(--karte);border-radius:10px;padding:18px;box-shadow:0 1px 3px var(--schatten)}}
+.karte{{background:var(--karte);border-radius:14px;padding:20px;box-shadow:0 1px 3px var(--schatten),0 4px 14px #0000000a}}
+.karte h3{{font-size:18px}}
+.held{{background:linear-gradient(135deg,var(--held1),var(--held2));border-radius:18px;padding:22px 24px;box-shadow:0 1px 3px var(--schatten);
+display:flex;gap:22px;align-items:center;flex-wrap:wrap}}
+.held .text{{flex:1 1 320px;min-width:0}}
+.held h2{{margin:2px 0 6px;font-size:30px;line-height:1.15}}
+.held img{{width:190px;height:142px;object-fit:cover;border-radius:14px;box-shadow:0 2px 10px var(--schatten)}}
+@media(max-width:600px){{.held img{{width:100%;height:auto}}}}
+.oben{{font-size:13px;text-transform:uppercase;letter-spacing:1px;color:var(--leise);font-weight:600}}
+.infos{{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 12px}}
+.info{{background:var(--karte);border-radius:999px;padding:4px 12px;font-size:14px;box-shadow:0 1px 2px var(--schatten)}}
+.chips{{display:flex;gap:10px;flex-wrap:wrap}}
+.chip{{background:var(--karte);border-radius:12px;padding:8px 14px 8px 10px;border-left:5px solid var(--f);box-shadow:0 1px 2px var(--schatten)}}
+.chip b{{display:block;font-size:16px}} .chip .klein{{font-size:12px}}
+.mini .chip{{padding:5px 10px 5px 8px;border-left-width:4px;background:var(--chip);box-shadow:none}} .mini .chip b{{font-size:14px}}
+.kacheln{{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}}
+.kachel{{background:var(--karte);border-radius:14px;padding:16px 18px;box-shadow:0 1px 3px var(--schatten);border-top:4px solid var(--akzent)}}
+.kachel .titel{{font-size:14px;color:var(--leise);font-weight:600}}
+.kamkarte{{transition:transform .15s,box-shadow .15s}} .kamkarte:hover{{transform:translateY(-2px);box-shadow:0 6px 20px var(--schatten)}}
 .reihe{{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px}}
 .zahl{{font-size:34px;font-weight:700}} .klein{{color:var(--leise);font-size:13px}}
 .plus{{color:var(--plus)}} .minus{{color:var(--minus)}}
@@ -1571,13 +1593,26 @@ def seite(titel, inhalt, nachladen=False, hinweise=True):
             inhalt = ausfall_hinweis() + grow_hinweis() + pause_hinweis() + warn_hinweis() + inhalt
         inhalt = re.sub(r'(href|action|src)="/(?!/)', lambda m: f'{m.group(1)}="{kam.basis}/', inhalt)
         name = html.escape(lade_config()["name"])
-        menue = (f'<a href="/">Alle Kameras</a><b>📷 {name}</b><a href="{kam.basis}/">Übersicht</a>'
-                 f'<a href="{kam.basis}/einstellungen">Einstellungen</a>')
+        akt = lambda t: ' class="aktiv"' if titel == t else ""
+        menue = (f'<nav><a href="{kam.basis}/"{akt("Übersicht")}>📊 Übersicht</a>'
+                 f'<a href="/">🏠 Alle Kameras</a><i></i><span>📷 {name}</span>'
+                 f'<a href="{kam.basis}/einstellungen"{akt("Einstellungen")}>⚙ Einstellungen</a></nav>'
+                 f'<script>localStorage.setItem("planty-kamera","{kam.basis}")</script>')
         titel = f"{name} – {titel}"
     else:
-        # Ohne gewählte Kamera: jede Kamera direkt anwählbar, damit man von hier zurückkommt
-        menue = '<b>Alle Kameras</b>' + "".join(
-            f'<a href="{k.basis}/">📷 {html.escape(kamera_name(k))}</a>' for k in list(KAMERAS.values()))
+        # Ohne gewählte Kamera: Übersicht führt zur zuletzt besuchten Kamera, dazu jede Kamera direkt
+        kams = list(KAMERAS.values())
+        aktiv = ' class="aktiv"' if titel == "Alle Kameras" else ""
+        menue = "<nav>"
+        if kams:
+            basen = json.dumps([k.basis for k in kams])
+            menue += (f'<a id="zur-uebersicht" href="{kams[0].basis}/">📊 Übersicht</a>'
+                      f'<script>(function(){{var b=localStorage.getItem("planty-kamera");'
+                      f'if({basen}.indexOf(b)>=0)document.getElementById("zur-uebersicht").href=b+"/"}})()</script>')
+        menue += f'<a href="/"{aktiv}>🏠 Alle Kameras</a>'
+        if len(kams) > 1:
+            menue += "<i></i>" + "".join(f'<a href="{k.basis}/">📷 {html.escape(kamera_name(k))}</a>' for k in kams)
+        menue += "</nav>"
     return f"""<!DOCTYPE html><html lang="de" data-thema="auto"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <script>document.documentElement.dataset.thema=localStorage.getItem("planty-thema")||"auto"</script>
@@ -1785,6 +1820,52 @@ def durchschnitt(tage):
     return (q ** (1 / n) - 1) * 100, (q - 1) * 100
 
 
+def licht_jetzt(cfg, jetzt=None):
+    """Kurzer Text, ob gerade Licht ist – nach dem Lichtplan."""
+    plan = licht_plan(cfg)
+    if not plan:
+        return "💡 Lichtplan fehlt"
+    an, aus = plan
+    if an == aus:
+        return "☀ Dauerlicht 24/0"
+    jetzt = jetzt or datetime.now()
+    m = jetzt.hour * 60 + jetzt.minute
+    z = lambda v: f"{v // 60:02d}:{v % 60:02d}"
+    hell = an <= m < aus if an < aus else (m >= an or m < aus)
+    return f"☀ Licht an · aus um {z(aus)}" if hell else f"🌙 Licht aus · an um {z(an)}"
+
+
+def grow_tag(cfg, messungen):
+    """(Tag-Nummer, Startdatum) des laufenden Grows, Tag 1 = Starttag."""
+    start = cfg.get("grow_start") or (messungen[0]["zeit"] if messungen else "")
+    try:
+        d = datetime.fromisoformat(start).date()
+    except ValueError:
+        return None, None
+    return (date.today() - d).days + 1, d
+
+
+def pflanzen_chips(cfg, messungen, tage, mini=False):
+    """Namensschilder der Pflanzen in ihrer Farbe, mit Blattfläche und Wachstum von heute."""
+    n = len(cfg["pflanzen"])
+    if n == 1:
+        h = tage[-1] if tage else None
+        werte = [(cfg["pflanzen"][0]["name"], FARBEN_CSS[0], h, "")]
+    else:
+        werte = []
+        for name, farbe, t, st in pflanzen_status(cfg, messungen):
+            h = t[-1] if t and t[-1]["laeuft"] else None
+            werte.append((name, farbe, h, "" if st == "wird einzeln gemessen" else st))
+    teile = []
+    for name, farbe, h, st in werte:
+        zeile = (f'{h["flaeche"]:.2f} % · {pct(h["wachstum"])}' if h else "noch kein Wert heute")
+        if st:
+            zeile += f'<br>{html.escape(st)}'
+        teile.append(f'<div class="chip" style="--f:{farbe}"><b>🌱 {html.escape(name)}</b>'
+                     f'<span class="klein">{zeile}</span></div>')
+    return f'<div class="chips{" mini" if mini else ""}">{"".join(teile)}</div>'
+
+
 def pct(v):
     if v is None:
         return "–"
@@ -1840,8 +1921,23 @@ def seite_start():
         ("Blattfläche" + zusammen, f"{heute['flaeche']:.2f} %" if heute else "–",
          f"umgerechnet auf Kamera-Position 1 (jetzt Position {len(infos)})" if len(infos) > 1 else "Anteil am Bild"),
     ]
-    k_html = "".join(f'<div><div class="klein">{a}</div><div class="zahl">{b}</div>'
-                     f'<div class="klein">{c}</div></div>' for a, b, c in kacheln)
+    symbole = ["📈", "📅", "🏁", "🍃"]
+    k_html = "".join(f'<div class="kachel"><div class="titel">{s} {a}</div><div class="zahl">{b}</div>'
+                     f'<div class="klein">{c}</div></div>' for s, (a, b, c) in zip(symbole, kacheln))
+    tag, seit = grow_tag(cfg, messungen)
+    infos_k = []
+    if tag:
+        infos_k.append(f"📅 Tag {tag} · seit {seit:%d.%m.%Y}")
+    infos_k.append(licht_jetzt(cfg) if cfg["grow_laeuft"] else "⏸ kein Grow aktiv")
+    infos_k.append(f"📷 alle {cfg['intervall_minuten']} Min.")
+    if letzte:
+        infos_k.append(f"🕒 letztes Foto {letzte['zeit'][11:16]}")
+    vorschau = (f'<img src="/foto?f={urllib.parse.quote(letzte["datei"])}" alt="Letztes Foto">' if letzte else "")
+    held = f"""<div class="held"><div class="text">
+<div class="oben">📷 {html.escape(cfg["name"])} · {"Grow" if cfg["grow_laeuft"] else "Grow abgeschlossen"}</div>
+<h2>{html.escape(cfg["grow_name"]) or ("Mein Grow" if n == 1 else f"{n} Pflanzen")}</h2>
+<div class="infos">{"".join(f'<span class="info">{html.escape(t)}</span>' for t in infos_k)}</div>
+{pflanzen_chips(cfg, messungen, tage)}</div>{vorschau}</div>"""
 
     pflanzen_html = ""
     if n > 1:
@@ -1892,7 +1988,8 @@ def seite_start():
 <a href="/umhaengen"><button type="button">📷 Kamera umhängen</button></a>
 <span class="klein">Foto alle {cfg["intervall_minuten"]} Min. · Licht {html.escape(licht_text(cfg))}</span></div>"""
     return seite("Übersicht", f"""
-<div class="karte reihe">{k_html}</div>
+{held}
+<div class="kacheln">{k_html}</div>
 <div class="karte">{svg_diagramme(tage, messungen, infos)}</div>
 {pflanzen_html}
 <div class="karte">{foto}{knoepfe}</div>
@@ -2401,9 +2498,9 @@ def kamera_kurz(kam):
             hinweis = "⚠ Kamera nicht erreichbar"
         elif offene_warnungen():
             hinweis = "⚠ " + offene_warnungen()[-1]["titel"]
-        pflanzen = pflanzen_status(cfg, messungen) if len(cfg["pflanzen"]) > 1 else []
-        return {"kam": kam, "cfg": cfg, "letzte": messungen[-1] if messungen else None,
-                "heute": tage[-1] if tage else None, "hinweis": hinweis, "tage": len(tage), "pflanzen": pflanzen}
+        return {"chips": pflanzen_chips(cfg, messungen, tage, mini=True), "tag": grow_tag(cfg, messungen)[0],
+                "kam": kam, "cfg": cfg, "letzte": messungen[-1] if messungen else None,
+                "heute": tage[-1] if tage else None, "hinweis": hinweis, "tage": len(tage)}
     finally:
         _aktuell.reset(token)
 
@@ -2420,22 +2517,15 @@ def seite_alle(meldung=""):
         w = k["heute"]["wachstum"] if k["heute"] else None
         flaeche = f'{k["heute"]["flaeche"]:.2f} %' if k["heute"] else "–"
         n = len(c["pflanzen"])
-        einzeln = ""
-        if k["pflanzen"]:
-            zeilen = []
-            for name, farbe, t, _ in k["pflanzen"]:
-                h = t[-1] if t and t[-1]["laeuft"] else None
-                zeilen.append(f'<tr><td><span style="color:{farbe}">●</span> {html.escape(name)}</td>'
-                              f'<td>{"%.2f %%" % h["flaeche"] if h else "–"}</td>'
-                              f'<td>{pct(h["wachstum"]) if h else "–"}</td></tr>')
-            einzeln = "<table class='klein' style='margin-top:8px'>" + "".join(zeilen) + "</table>"
-        pfl = (html.escape(c["pflanzen"][0]["name"]) if n == 1 else f"{n} Pflanzen")
+        grow = html.escape(c["grow_name"]) or ("Grow läuft" if c["grow_laeuft"] else "kein Grow")
+        tag = f' · Tag {k["tag"]}' if k["tag"] and c["grow_laeuft"] else ""
         karten.append(f"""<a href="{kam.basis}/" style="text-decoration:none;color:inherit">
-<div class="karte"><h3 style="margin-top:0">📷 {html.escape(c["name"])} <span class="klein">– {pfl}</span></h3>{bild}
+<div class="karte kamkarte"><div class="oben">📷 {html.escape(c["name"])}</div>
+<h3 style="margin:2px 0 10px">🌿 {grow}<span class="klein" style="font-weight:400">{tag}</span></h3>{bild}
+<div style="margin-top:10px">{k["chips"]}</div>
 {f'<p style="color:var(--minus)"><b>{html.escape(k["hinweis"])}</b></p>' if k["hinweis"] else ""}
-<div class="reihe" style="margin-top:10px"><div><div class="klein">Wachstum heute{" (zusammen)" if n > 1 else ""}</div><div class="zahl" style="font-size:26px">{pct(w)}</div></div>
+<div style="margin-top:10px;display:grid;grid-template-columns:1fr 1fr;gap:14px"><div><div class="klein">Wachstum heute{" (zusammen)" if n > 1 else ""}</div><div class="zahl" style="font-size:26px">{pct(w)}</div></div>
 <div><div class="klein">Blattfläche{" (zusammen)" if n > 1 else ""}</div><div class="zahl" style="font-size:26px">{flaeche}</div></div></div>
-{einzeln}
 <p class="klein">{html.escape(c["kamera_url"])} · Licht {html.escape(licht_text(c))} · {k["tage"]} {"Tag" if k["tage"] == 1 else "Tage"} gemessen</p></div></a>""")
     return seite("Alle Kameras", f"""
 <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:20px">{"".join(karten)}</div>

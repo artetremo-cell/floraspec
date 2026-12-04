@@ -67,16 +67,17 @@ Planty macht alle 30 Minuten ein Foto von oben, misst die sichtbare Blattfläche
 
 **Die Kamera wird in Planty eingebunden – per USB, mit einem Klick.** Planty bringt die fertige Firmware ([`firmware/PlantyCam`](firmware/PlantyCam)) mit und spielt sie selbst auf. Arduino, Programmieren oder Kommandozeile sind nicht nötig, das geht auch auf dem Raspberry Pi.
 
+0. Einmalig unten auf der Seite unter **📶 WLAN der Kameras** WLAN-Name und Passwort eintragen. Das Passwort wird nur verschlüsselt gespeichert und nie wieder angezeigt; ändern und löschen geht nur mit deinem Planty-Passwort.
 1. Die Kamera mit einem **Datenkabel** (reine Ladekabel gehen nicht) an den Rechner stecken, auf dem Planty läuft.
 2. In Planty **🏠 Alle Kameras → 🔌 Kamera per USB einbinden**. Die Seite zeigt angesteckte Geräte, die eine ESP32-Kamera sein können.
 3. **🔍 Prüfen**: Planty liest Chip, Speicher und MAC-Adresse aus – geschrieben wird dabei nichts.
-4. Auswählen, ob es eine **neue Kamera** ist oder eine bestehende **ersetzt/erneuert** wird, Netzwerkname (`planty-cam1`, `planty-cam2` …) und WLAN angeben, bestätigen und **⚡ Löschen und einbinden**.
+4. Auswählen, ob es eine **neue Kamera** ist oder eine bestehende **ersetzt/erneuert** wird, Netzwerkname (`planty-cam1`, `planty-cam2` …) angeben, Löschen bestätigen, dein Planty-Passwort eingeben und **⚡ Löschen und einbinden**.
 5. Nach 1–2 Minuten steht da „Fertig“ und welcher Sensor sich gemeldet hat. Kamera abziehen, ans Netzteil hängen, mit **📹 Livebild** ausrichten.
 
 **Sicherheit beim Einbinden:**
 
 - **Für jede Kamera neue Geheimnisse:** Planty erzeugt beim Einbinden einen eigenen Schlüssel, ein Zertifikat und ein zufälliges Kamera-Passwort. Der Schlüssel existiert danach **nur in der Kamera**, die Kamera kennt vom Passwort **nur den Hash**, Planty speichert das Passwort verschlüsselt und kennt den Fingerabdruck der Kamera von Anfang an. Kein Mensch sieht oder tippt das Passwort, und in der Firmware-Datei selbst steht nichts Geheimes.
-- **Nichts passiert von selbst:** Angesteckte USB-Geräte werden nur angezeigt. Gelöscht und bespielt wird nur das Gerät, das geprüft und ausdrücklich bestätigt wurde – und nur, wenn am Anschluss noch dieselbe MAC-Adresse steckt. Nur angemeldete Benutzer können das.
+- **Nichts passiert von selbst:** Angesteckte USB-Geräte werden nur angezeigt. Gelöscht und bespielt wird nur das Gerät, das geprüft und ausdrücklich bestätigt wurde – und nur, wenn am Anschluss noch dieselbe MAC-Adresse steckt. Dafür muss man angemeldet sein **und** das Planty-Passwort noch einmal eingeben – ein offen gelassenes Gerät reicht nicht. Falsche Eingaben zählen als Fehlversuch (gleiche Sperre wie bei der Anmeldung).
 - **Verloren oder geklaut?** Einfach neu einbinden: Die alte Kamera bzw. ihr Passwort ist danach wertlos.
 
 Unter Linux und auf dem Raspberry Pi einmalig nötig: `sudo apt install esptool` und den Benutzer in die Gruppe `dialout` aufnehmen (`sudo usermod -aG dialout $USER`, neu anmelden). Unter Windows: `py -m pip install esptool`.
@@ -308,6 +309,8 @@ Neben den Menüpunkten und an fast jedem Abschnitt steht ein kleines **?**. Es �
 - **Passwort vergessen:** Am Rechner, auf dem Planty läuft, `python3 planty.py --zugang-zuruecksetzen` ausführen und neue Daten eingeben (meldet alle Geräte ab).
 - **HTTPS:** Die Weboberfläche ist verschlüsselt (Zertifikat in `daten/tls/`, beim ersten Start erzeugt). Wer `http://` aufruft, wird umgeleitet.
 - **Kamera:** Mit der Planty-Firmware ist auch die Verbindung zur Kamera verschlüsselt und durch das Kamera-Passwort geschützt. Meldet sich unter der Kamera-Adresse ein Gerät mit anderem Zertifikat, macht Planty keine Fotos mehr und warnt. Beim Einbinden per USB trägt Planty den neuen Fingerabdruck selbst ein. Nur wenn die Kamera außerhalb von Planty neu bespielt wurde: in den Einstellungen bei der Kamera **Neuem Zertifikat vertrauen** drücken.
+- **Verbindung zur Kamera:** TLS 1.2 mit ECDHE (Forward Secrecy) und AES-256-GCM, Zertifikat per Fingerabdruck fest gemerkt, Kamera-Passwort mit 256 Bit Zufall. Wer im WLAN mithört, sieht nur verschlüsselte Daten; ein Gerät, das sich als Kamera ausgibt, wird abgelehnt.
+- **Grenzen, ehrlich gesagt:** Wer eine Kamera **in die Hand bekommt**, kann ihren Speicher über USB auslesen – darin stehen das WLAN-Passwort und der Schlüssel dieser einen Kamera (nicht das Kamera-Passwort, nur sein Hash). Deshalb: Kameras in ein **eigenes Gäste- oder IoT-WLAN** stecken und eine verlorene Kamera durch Neueinbinden ersetzen (die alte wird damit wertlos). Und: Wer Zugriff auf das Benutzerkonto des Rechners hat, auf dem Planty läuft, kommt auch an `daten/geheim.key` – den Rechner also selbst gut schützen.
 - **Nichts im Klartext:** Benutzername und Passwort der Anmeldung sind nur als Hash (scrypt) gespeichert. Kamera-Passwörter, das gemerkte WLAN-Passwort und der Telegram-Token stehen verschlüsselt in `config.json`, der Schlüssel getrennt in `daten/geheim.key` (beide nur für deinen Benutzer lesbar). Im Protokoll stehen keine Benutzernamen, und in Grow-Downloads (ZIP) keine Kamera-Passwörter.
 
 ### Einstellungen

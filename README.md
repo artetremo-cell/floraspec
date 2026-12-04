@@ -69,16 +69,17 @@ Planty takes a top-down photo every 30 minutes, measures the visible leaf area a
 
 **The camera is connected in Planty – via USB, with one click.** Planty ships the ready-made firmware ([`firmware/PlantyCam`](firmware/PlantyCam)) and flashes it itself. No Arduino, programming or command line needed, and it works on a Raspberry Pi too.
 
+0. Once, at the bottom of the page under **📶 Cameras' Wi-Fi**, enter Wi-Fi name and password. The password is only stored encrypted and never shown again; changing and deleting requires your Planty password.
 1. Plug the camera into the computer running Planty with a **data cable** (pure charging cables don't work).
 2. In Planty, **🏠 All cameras → 🔌 Connect camera via USB**. The page lists plugged-in devices that can be an ESP32 camera.
 3. **🔍 Check**: Planty reads chip, memory and MAC address – nothing is written.
-4. Choose whether it is a **new camera** or **replaces/renews** an existing one, enter the network name (`planty-cam1`, `planty-cam2` …) and Wi-Fi, confirm and **⚡ Erase and connect**.
+4. Choose whether it is a **new camera** or **replaces/renews** an existing one, enter the network name (`planty-cam1`, `planty-cam2` …), confirm erasing, enter your Planty password and **⚡ Erase and connect**.
 5. After 1–2 minutes it says “Done” and which sensor answered. Unplug the camera, connect it to its power supply and align it with **📹 Live view**.
 
 **Security when connecting:**
 
 - **New secrets for every camera:** Planty creates its own key, a certificate and a random camera password. Afterwards the key exists **only in the camera**, the camera only knows the password's **hash**, Planty stores the password encrypted and knows the camera's fingerprint from the start. No human sees or types the password, and the firmware file itself contains nothing secret.
-- **Nothing happens on its own:** plugged-in USB devices are only listed. Only the device that was checked and explicitly confirmed is erased and flashed – and only if the same MAC address is still on the port. Only logged-in users can do this.
+- **Nothing happens on its own:** plugged-in USB devices are only listed. Only the device that was checked and explicitly confirmed is erased and flashed – and only if the same MAC address is still on the port. This requires being logged in **and** entering the Planty password again – a device left logged in is not enough. Wrong entries count as failed attempts (same lockout as the login).
 - **Lost or stolen?** Just connect a camera again: the old camera and its password are worthless afterwards.
 
 Needed once on Linux and the Raspberry Pi: `sudo apt install esptool` and add the user to the `dialout` group (`sudo usermod -aG dialout $USER`, log in again). On Windows: `py -m pip install esptool`.
@@ -310,6 +311,8 @@ Next to the menu items and at almost every section there is a small **?**. It op
 - **Forgot the password:** on the computer running Planty, run `python3 planty.py --zugang-zuruecksetzen` and enter new details (logs out all devices).
 - **HTTPS:** the web interface is encrypted (certificate in `daten/tls/`, created on first start). Anyone opening `http://` is redirected.
 - **Camera:** with the Planty firmware the connection to the camera is encrypted too and protected by the camera password. If a device with a different certificate answers at the camera address, Planty stops taking photos and warns. When connecting via USB, Planty records the new fingerprint itself. Only if the camera was flashed outside Planty: press **Trust new certificate** at the camera in the settings.
+- **Connection to the camera:** TLS 1.2 with ECDHE (forward secrecy) and AES-256-GCM, certificate pinned by fingerprint, camera password with 256 bits of randomness. Anyone listening on the Wi-Fi only sees encrypted data; a device posing as the camera is refused.
+- **Limits, honestly:** anyone who gets **hold of a camera** can read its memory via USB – it contains the Wi-Fi password and the key of that one camera (not the camera password, only its hash). So: put the cameras into their **own guest or IoT Wi-Fi** and replace a lost camera by connecting a new one (the old one becomes worthless). And: anyone with access to the user account of the computer running Planty can also get `daten/geheim.key` – so protect that computer well.
 - **Nothing in plain text:** the login username and password are stored only as hashes (scrypt). Camera passwords, the remembered Wi-Fi password and the Telegram token are encrypted in `config.json`, the key is kept separately in `daten/geheim.key` (both readable only by your user). The log contains no usernames, and grow downloads (ZIP) contain no camera passwords.
 
 ### Settings

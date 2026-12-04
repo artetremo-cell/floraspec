@@ -562,6 +562,17 @@ def zertifikat_pruefen(cfg, fp):
     raise KameraFehler(T("kamera.zertifikat_fremd"))
 
 
+def kamera_tls():
+    """TLS zur Kamera: nur TLS 1.2 oder neuer und nur Verfahren mit Forward Secrecy und AES-GCM/ChaCha20.
+    Das Zertifikat ist selbst ausgestellt – geprüft wird stattdessen sein Fingerabdruck (zertifikat_pruefen)."""
+    k = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    k.check_hostname = False
+    k.verify_mode = ssl.CERT_NONE
+    k.minimum_version = ssl.TLSVersion.TLSv1_2
+    k.set_ciphers("ECDHE+AESGCM:ECDHE+CHACHA20")
+    return k
+
+
 def kamera_anfrage(cfg, pfad, timeout=15):
     """Holt pfad (z. B. "/capture") von der Kamera. https:// (Planty-Firmware ab planty-2): verschlüsselt, mit
     Kamera-Passwort und geprüftem Zertifikat. http://: ältere Firmware ohne Schutz (geht weiter, bis neu geflasht)."""
@@ -569,9 +580,7 @@ def kamera_anfrage(cfg, pfad, timeout=15):
     if url.scheme != "https":
         with urllib.request.urlopen(url.geturl(), timeout=timeout) as r:
             return r.read()
-    kontext = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-    kontext.check_hostname = False
-    kontext.verify_mode = ssl.CERT_NONE        # selbst ausgestellt – geprüft wird stattdessen der Fingerabdruck
+    kontext = kamera_tls()
     verbindung = http.client.HTTPSConnection(url.hostname, url.port or 443, timeout=timeout, context=kontext)
     try:
         verbindung.connect()
@@ -3071,6 +3080,17 @@ def login_erfolg(ip):
         fehlversuche.pop(ip, None)
 
 
+def login_bestaetigen(ip, passwort):
+    """Heikle Änderungen (WLAN, Kamera löschen und einbinden) nur mit dem aktuellen Planty-Passwort –
+    auch wer an einem offen gelassenen, angemeldeten Gerät sitzt, kann sie so nicht machen.
+    Falsche Eingaben zählen als Fehlversuch (gleiche Sperre wie bei der Anmeldung)."""
+    if login_wartezeit(ip):
+        raise ValueError(T("zugang.gesperrt", s=login_wartezeit(ip)))
+    if not passwort or not passwort_pruefen(passwort, lade_zugang()["hash"]):
+        login_fehlschlag(ip)
+        raise ValueError(T("zugang.aktuell_falsch"))
+
+
 def tls_dateien():
     """Selbst ausgestelltes Zertifikat für die Weboberfläche – wird beim ersten Start erzeugt (openssl oder
     das Python-Paket cryptography). None, wenn beides fehlt (dann läuft Planty ohne Verschlüsselung)."""
@@ -3436,10 +3456,7 @@ def konfig_blob(name, ssid, wlan_pw, zert, schl, pw_hash, leds_aus):
 def kamera_status_direkt(url, passwort, fingerabdruck, timeout=8):
     """/status einer frisch eingebundenen Kamera – mit Passwort und dem bekannten Fingerabdruck."""
     u = urllib.parse.urlsplit(url)
-    k = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-    k.check_hostname = False
-    k.verify_mode = ssl.CERT_NONE
-    v = http.client.HTTPSConnection(u.hostname, u.port or 443, timeout=timeout, context=k)
+    v = http.client.HTTPSConnection(u.hostname, u.port or 443, timeout=timeout, context=kamera_tls())
     try:
         v.connect()
         if not hmac.compare_digest(hashlib.sha256(v.sock.getpeercert(binary_form=True)).hexdigest(), fingerabdruck):
@@ -3585,7 +3602,7 @@ def lade_wlan():
     return w if isinstance(w, dict) else {}
 
 
-def usb_einbinden(form, kamera_id=None):
+def usb_einbinden(form, ip):
     """Prüft die Eingaben und startet das Einbinden im Hintergrund."""
     wert = lambda k: form.get(k, [""])[0]
     with flash_sperre:
@@ -3598,6 +3615,7 @@ def usb_einbinden(form, kamera_id=None):
         raise ValueError(T("usb.passt_nicht", chip=g["chip"], flash=g["flash"]))
     if "bestaetigt" not in form:
         raise ValueError(T("usb.bestaetigen_fehlt"))
+    login_bestaetigen(ip, wert("login_passwort"))
     if not firmware_info().get("teile"):
         raise ValueError(T("usb.keine_firmware"))
     ziel = wert("ziel")
@@ -3612,17 +3630,9 @@ def usb_einbinden(form, kamera_id=None):
             raise ValueError(T("usb.name_belegt", name=name))
     platz = wert("platz").strip()[:60]
     gespeichert = lade_wlan()
-    ssid = wert("ssid").strip() or gespeichert.get("ssid", "")
-    wlan_pw = wert("wlan_passwort") or (gespeichert.get("passwort", "") if ssid == gespeichert.get("ssid") else "")
-    if not 1 <= len(ssid.encode()) <= 32:
-        raise ValueError(T("usb.ssid_fehlt"))
-    if wlan_pw and not 8 <= len(wlan_pw) <= 63:
-        raise ValueError(T("usb.wlan_passwort_laenge"))
-    if "wlan_merken" in form:
-        with config_sperre:
-            roh = lade_gesamt()
-            roh["wlan"] = {"ssid": ssid, "passwort": wlan_pw}
-            speichere_gesamt(roh)
+    ssid, wlan_pw = gespeichert.get("ssid", ""), gespeichert.get("passwort", "")
+    if not ssid:
+        raise ValueError(T("wlan.fehlt"))
     with flash_sperre:
         FLASH.update(laeuft=True, schritt=T("usb.schritt_start"), prozent=0, log=[], ergebnis=None, fehler="")
     threading.Thread(target=flash_job, args=(g["port"], g["mac"], ziel, name, platz, ssid, wlan_pw,
@@ -3645,7 +3655,57 @@ def usb_geraete_html():
             f'{zeilen}</table>')
 
 
-def seite_usb(meldung="", fehler=False, kamera_id=None):
+def wlan_karte(meldung="", fehler=False, zurueck="/usb"):
+    """Einrichtungsmaske fürs WLAN der Kameras. Das Passwort wird nie angezeigt und nur verschlüsselt gespeichert;
+    ändern oder löschen nur mit dem aktuellen Planty-Passwort."""
+    e = html.escape
+    w = lade_wlan()
+    if meldung:
+        farbe = "var(--gefahr)" if fehler else "var(--plus)"
+        meldung = f'<p style="border-left:4px solid {farbe};padding:6px 10px;background:var(--bg)"><b>{e(meldung)}</b></p>'
+    stand = (T("wlan.stand", ssid=e(w["ssid"]), datum=e(datum_zeit_kurz(w["geaendert"])) if w.get("geaendert") else "–")
+             if w.get("ssid") else T("wlan.stand_leer"))
+    loeschen = (f'<button class="gefahr" name="aktion" value="loeschen" formnovalidate '
+                f'onclick="return confirm({e(json.dumps(T("wlan.loeschen_frage")))})">{T("wlan.loeschen")}</button>'
+                if w.get("ssid") else "")
+    return f"""<div class="karte" id="wlan"><h3 style="margin-top:0">📶 {T("wlan.titel")}{hilfe_knopf("wlan")}</h3>{meldung}
+<p>{stand}</p>
+<form method="post" action="/wlan" autocomplete="off"><input type="hidden" name="zurueck" value="{e(zurueck)}">
+<label>{T("usb.ssid")}</label><input type="text" name="ssid" value="{e(w.get("ssid", ""))}" maxlength="32" required>
+<label>{T("usb.wlan_passwort")}</label><input type="password" name="wlan_passwort" maxlength="63" autocomplete="new-password"
+ placeholder="{e(T("usb.wlan_gespeichert") if w.get("passwort") else "")}">
+<label>{T("usb.login_passwort")}</label><input type="password" name="login_passwort" autocomplete="current-password" required>
+<p class="klein">{T("wlan.hilfe")}</p>
+<p><button name="aktion" value="speichern">{T("knopf.speichern")}</button> {loeschen}</p></form></div>"""
+
+
+def wlan_speichern(form, ip):
+    wert = lambda k: form.get(k, [""])[0]
+    login_bestaetigen(ip, wert("login_passwort"))
+    if wert("aktion") == "loeschen":
+        with config_sperre:
+            roh = lade_gesamt()
+            roh.pop("wlan", None)
+            speichere_gesamt(roh)
+        melde("WLAN der Kameras gelöscht")
+        return T("wlan.geloescht")
+    ssid, pw = wert("ssid").strip(), wert("wlan_passwort")
+    alt = lade_wlan()
+    if not 1 <= len(ssid.encode()) <= 32:
+        raise ValueError(T("usb.ssid_fehlt"))
+    if not pw and ssid == alt.get("ssid"):
+        pw = alt.get("passwort", "")          # leer = gespeichertes Passwort behalten
+    if pw and not 8 <= len(pw) <= 63:
+        raise ValueError(T("usb.wlan_passwort_laenge"))
+    with config_sperre:
+        roh = lade_gesamt()
+        roh["wlan"] = {"ssid": ssid, "passwort": pw, "geaendert": datetime.now().replace(microsecond=0).isoformat()}
+        speichere_gesamt(roh)
+    melde("WLAN der Kameras geändert")                # Name und Passwort nie ins Protokoll
+    return T("wlan.gespeichert")
+
+
+def seite_usb(meldung="", fehler=False, kamera_id=None, wlan=("", False)):
     e = html.escape
     fw = firmware_info()
     werkzeug = esptool_befehl()
@@ -3699,7 +3759,12 @@ def seite_usb(meldung="", fehler=False, kamera_id=None):
                 if k["id"] == vorwahl and re.fullmatch(r"planty-cam\d+\.local", h):
                     name = h[:-6]
             w = lade_wlan()
-            form = f"""<div class="karte"><h3 style="margin-top:0">{T("usb.geprueft_titel")}</h3>
+            if not w.get("ssid"):
+                form = (f'<div class="karte"><h3 style="margin-top:0">{T("usb.geprueft_titel")}</h3>'
+                        f'<p>✅ <b>{e(g["chip"])}</b> · MAC <code>{e(g["mac"])}</code></p>'
+                        f'<p class="minus">⚠ {T("wlan.fehlt")}</p></div>')
+            else:
+                form = f"""<div class="karte"><h3 style="margin-top:0">{T("usb.geprueft_titel")}</h3>
 <p>✅ <b>{e(g["chip"])}</b> · {e(g["flash"])} Flash{" · PSRAM " + e(g["psram"]) if g["psram"] else ""} · MAC <code>{e(g["mac"])}</code> · <code>{e(g["port"])}</code></p>
 <form method="post" action="/usb/einbinden"><input type="hidden" name="port" value="{e(g["port"])}"><input type="hidden" name="mac" value="{e(g["mac"])}">
 <label>{T("usb.ziel")}</label><select name="ziel">{optionen}</select>
@@ -3707,19 +3772,17 @@ def seite_usb(meldung="", fehler=False, kamera_id=None):
 <div class="klein">{T("usb.platz_hilfe")}</div>
 <label>{T("usb.name")}</label><input type="text" name="name" value="{e(name)}" required pattern="[a-z0-9][a-z0-9\\-]{{0,30}}">
 <div class="klein">{T("usb.name_hilfe")}</div>
-<label>{T("usb.ssid")}</label><input type="text" name="ssid" value="{e(w.get("ssid", ""))}" required maxlength="32">
-<label>{T("usb.wlan_passwort")}</label><input type="password" name="wlan_passwort" autocomplete="off" maxlength="63"
- placeholder="{e(T("usb.wlan_gespeichert") if w.get("passwort") else "")}">
-<label><input type="checkbox" name="wlan_merken" checked> {T("usb.wlan_merken")}</label>
+<p>📶 {T("usb.wlan_nutzt", ssid=e(w.get("ssid", "")))} <a href="#wlan">{T("usb.wlan_aendern")}</a></p>
 <label><input type="checkbox" name="leds_aus" checked> {T("usb.leds_aus")}</label>
 <label style="margin-top:12px"><input type="checkbox" name="bestaetigt" required> <b>{T("usb.bestaetigen")}</b></label>
+<label>{T("usb.login_passwort")}</label><input type="password" name="login_passwort" autocomplete="current-password" required>
 <p><button class="gefahr">⚡ {T("usb.einbinden")}</button></p></form>
 <p class="klein">{T("usb.sicherheit")}</p></div>"""
     liste = (f'<div class="karte"><h3 style="margin-top:0">{T("usb.geraete_titel")}</h3><div id="usb-liste">{usb_geraete_html()}</div>'
              f'<p class="klein">{T("usb.geraete_hilfe")}</p></div>'
              '<script>setInterval(function(){fetch("/usb/geraete").then(function(r){return r.text()}).then(function(t){'
              'var l=document.getElementById("usb-liste");if(l.innerHTML!==t)l.innerHTML=t})},3000)</script>')
-    return seite(T("seite.usb"), kopf + form + liste, hinweise=False)
+    return seite(T("seite.usb"), kopf + form + liste + wlan_karte(*wlan, zurueck="/usb"), hinweise=False)
 
 
 # ---------------------------------------------------------------- Hilfe
@@ -3728,7 +3791,7 @@ def seite_usb(meldung="", fehler=False, kamera_id=None):
 HILFE_THEMEN = ["uebersicht", "werte", "protokoll", "warnung", "kamera_weg", "tagebuch", "grows", "alle",
                 "einstellungen", "kamera", "pflanzen", "licht", "fotos", "bild", "belichtung", "bildwerte", "farbe",
                 "experte", "aufbewahrung", "warnungen", "erkennung", "neu_messen", "telegram", "speicher", "zugang",
-                "netz", "abschliessen", "umhaengen", "ausrichten", "livebild", "einrichten", "login", "flashen"]
+                "netz", "abschliessen", "umhaengen", "ausrichten", "livebild", "einrichten", "login", "flashen", "wlan"]
 
 
 def hilfe_knopf(thema):
@@ -5435,7 +5498,7 @@ def netz_karte(meldung=""):
 
 
 def seite_einstellungen(meldung="", form=None, telegram=("", False), speicher=("", False), netz="",
-                        zugang=("", False)):
+                        zugang=("", False), wlan=("", False)):
     c = lade_config()
     if form:
         c = form_werte(c, form)
@@ -5464,6 +5527,7 @@ def seite_einstellungen(meldung="", form=None, telegram=("", False), speicher=("
 <p class="klein">{T("einstellungen.neu_messen_hilfe")}</p></div>
 <div class="karte"><h3 style="margin-top:0">🔌 {T("usb.neu_titel")}{hilfe_knopf("flashen")}</h3>
 <p>{T("usb.neu_text")}</p><p><a href="/usb?kamera={e(P().id)}"><button type="button">🔌 {T("usb.knopf")}</button></a></p></div>
+{wlan_karte(*wlan, zurueck=P().basis + "/einstellungen")}
 {telegram_karte(*telegram)}
 {speicher_karte(*speicher)}
 {zugang_karte(*zugang)}
@@ -5885,10 +5949,21 @@ class Handler(BaseHTTPRequestHandler):
                     return self.senden(seite_usb(str(e), fehler=True))
             if roh_pfad == "/usb/einbinden":
                 try:
-                    usb_einbinden(form)
+                    usb_einbinden(form, self.client_address[0])
                     return self.weiter("/usb")
                 except ValueError as e:
                     return self.senden(seite_usb(str(e), fehler=True))
+            if roh_pfad == "/wlan":
+                zurueck = form.get("zurueck", [""])[0]
+                try:
+                    ergebnis = (wlan_speichern(form, self.client_address[0]), False)
+                except ValueError as e:
+                    ergebnis = (str(e), True)
+                m = re.fullmatch(r"/k/([^/]+)/einstellungen", zurueck)
+                if m and m.group(1) in KAMERAS:
+                    _aktuell.set(KAMERAS[m.group(1)])
+                    return self.senden(seite_einstellungen(wlan=ergebnis))
+                return self.senden(seite_usb(wlan=ergebnis))
             if roh_pfad == "/usb/fertig":
                 with flash_sperre:
                     if not FLASH["laeuft"]:

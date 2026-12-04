@@ -778,8 +778,11 @@ def auswerten(cfg, zeit, daten):
     if gemessen:
         einzeln = ""
         if len(cfg["pflanzen"]) > 1:
-            einzeln = " – " + ", ".join(f"{p['name']}: " + ("zusammen" if v is None else f"{v:.2f} %")
-                                        for p, v in zip(cfg["pflanzen"], erg["einzeln"]))
+            verbunden = {nr for g in erg["verbunden"].split(",") for nr in g.split("+") if nr}
+            einzeln = " – " + ", ".join(
+                f"{p['name']}: " + (f"{v:.2f} %" if v is not None else
+                                    "zusammen" if str(i) in verbunden else "nicht gefunden")
+                for i, (p, v) in enumerate(zip(cfg["pflanzen"], erg["einzeln"]), 1))
         melde(f"Foto: Blattfläche {flaeche:.2f} % (Helligkeit {helligkeit:.0f})" + einzeln
               + (f", davon gelb {gelb:.1f} %" if gelb >= 1 else ""))
         einmessen_melden()
@@ -1123,8 +1126,13 @@ def umhaengen_fertig(notiz="", roi_zuruecksetzen=False, punkte="alt", automatisc
         if punkte == "alt":
             punkte = punkte_fuer()
         pos = lade_positionen()
-        pos.append({"seit": datetime.now().replace(microsecond=0).isoformat(), "notiz": notiz[:200],
-                    "punkte": punkte})
+        # Die neue Position beginnt nach dem letzten Foto der alten (gleiche Sekunde → +1 s),
+        # sonst zählt das letzte „vorher“-Foto schon zur neuen Position
+        seit = datetime.now().replace(microsecond=0)
+        alle = lese_messungen()
+        if alle:
+            seit = max(seit, datetime.fromisoformat(alle[-1]["zeit"]) + timedelta(seconds=1))
+        pos.append({"seit": seit.isoformat(), "notiz": notiz[:200], "punkte": punkte})
         speichere_positionen(pos)
     nr = len(pos) + 1
     extra = ""
@@ -1496,6 +1504,9 @@ def aufnahme_schleife(kam):
                     umhaengen_fertig(automatisch=True)
                 except Exception as e:
                     melde(f"Fehler beim automatischen Abschließen: {e}")
+                # Die Fotos nach dem Umhängen sind gemacht; das nächste planmäßige Foto
+                # soll aber stattfinden (sonst fiele es wegen nach_pause aus)
+                nach_pause = False
             else:
                 P().jetzt_foto.wait(30)
                 P().jetzt_foto.clear()
@@ -1519,8 +1530,11 @@ def aufnahme_schleife(kam):
         iv = max(1, int(cfg["intervall_minuten"])) * 60
         if erreichbarkeit().get("fehler_seit"):
             iv = min(iv, 300)
-        jetzt = time.time()
-        ziel = jetzt + iv - (jetzt % iv)
+        # Raster ab Mitternacht Ortszeit (nicht UTC), z. B. alle 2 Std. → 00:00, 02:00 … auch nach der Zeitumstellung
+        jetzt = datetime.now()
+        mitternacht = jetzt.replace(hour=0, minute=0, second=0, microsecond=0)
+        s = (jetzt - mitternacht).total_seconds()
+        ziel = (mitternacht + timedelta(seconds=s + iv - s % iv)).timestamp()
         for _ in range(2000):
             if not im_dunkeln(cfg, datetime.fromtimestamp(ziel)):
                 break
@@ -1882,6 +1896,13 @@ def pflanzen_chips(cfg, messungen, tage, mini=False):
     return f'<div class="chips{" mini" if mini else ""}">{"".join(teile)}</div>'
 
 
+def wachstum_titel(tag):
+    """„Wachstum heute“ – oder das Datum, wenn heute noch kein Wert da ist (z. B. Kamera aus)."""
+    if not tag or tag["laeuft"]:
+        return "Wachstum heute"
+    return f"Wachstum am {tag['tag'][8:10]}.{tag['tag'][5:7]}."
+
+
 def pct(v):
     if v is None:
         return "–"
@@ -1928,7 +1949,7 @@ def seite_start():
     zusammen = " – alle Pflanzen zusammen" if n > 1 else ""
 
     kacheln = [
-        ("Wachstum heute" + zusammen, pct(heute["wachstum"]) if heute else "–",
+        (wachstum_titel(heute) + zusammen, pct(heute["wachstum"]) if heute else "–",
          ("erster Messtag – Wachstum ab morgen" if heute and len(tage) == 1
           else "vorläufig – bis jetzt vs. gestern bis zur gleichen Uhrzeit" if heute and heute["laeuft"]
           else "Tagesmedian vs. Vortag") + (f" ({heute['anzahl']} Fotos)" if heute else "")),
@@ -2345,7 +2366,8 @@ def seite_ausrichten(meldung=""):
         zusatz = (f'<label>Notiz (optional), z. B. „20 cm höher gehängt“</label><input type="text" name="notiz" maxlength="200">'
                   f'<label><input type="checkbox" name="roi_zuruecksetzen" {"checked" if roi_gesetzt else ""}>'
                   f' Messbereich auf ganzes Bild zurücksetzen{" (aktuell gesetzt)" if roi_gesetzt else ""}</label>')
-    namen = json.dumps([p["name"] for p in c["pflanzen"]])
+    # „</“ maskieren: Ein Pflanzenname wie „</script>“ darf das Skript nicht beenden
+    namen = json.dumps([p["name"] for p in c["pflanzen"]]).replace("</", "<\\/")
     return seite("Pflanzen markieren", f"""<div class="karte"><h2 style="margin-top:0">{titel}</h2>
 {f'<p class="minus"><b>{html.escape(meldung)}</b></p>' if meldung else ""}
 <p>Häng die Kamera <b>gerade von oben</b> über die Pflanzen, sodass alle mit etwas Rand im Bild sind
@@ -2365,7 +2387,7 @@ def seite_ausrichten(meldung=""):
 const n={n}, namen={namen}, farben={json.dumps(FARBEN_CSS)};
 let pts={json.dumps([p for p in alt if p])};
 const bild=document.getElementById('bild');
-function neuesFoto(){{bild.alt='Foto wird geholt …';bild.src='/vorschau.jpg?t='+Date.now()}}
+function neuesFoto(){{bild.alt='Foto wird geholt …';bild.src=bild.src.split('?')[0]+'?t='+Date.now()}}
 function zeichnen(){{
  document.getElementById('marken').innerHTML=pts.map((p,i)=>`<div style="position:absolute;left:${{p[0]*100}}%;top:${{p[1]*100}}%;
  transform:translate(-50%,-50%);width:28px;height:28px;border-radius:50%;background:${{farben[i]}};border:2px solid #fff;
@@ -2540,7 +2562,7 @@ def seite_alle(meldung=""):
 <h3 style="margin:2px 0 10px">🌿 {grow}<span class="klein" style="font-weight:400">{tag}</span></h3>{bild}
 <div style="margin-top:10px">{k["chips"]}</div>
 {f'<p style="color:var(--minus)"><b>{html.escape(k["hinweis"])}</b></p>' if k["hinweis"] else ""}
-<div style="margin-top:10px;display:grid;grid-template-columns:1fr 1fr;gap:14px"><div><div class="klein">Wachstum heute{" (zusammen)" if n > 1 else ""}</div><div class="zahl" style="font-size:26px">{pct(w)}</div></div>
+<div style="margin-top:10px;display:grid;grid-template-columns:1fr 1fr;gap:14px"><div><div class="klein">{wachstum_titel(k["heute"])}{" (zusammen)" if n > 1 else ""}</div><div class="zahl" style="font-size:26px">{pct(w)}</div></div>
 <div><div class="klein">Blattfläche{" (zusammen)" if n > 1 else ""}</div><div class="zahl" style="font-size:26px">{flaeche}</div></div></div>
 <p class="klein">{html.escape(c["kamera_url"])} · Licht {html.escape(licht_text(c))} · {k["tage"]} {"Tag" if k["tage"] == 1 else "Tage"} gemessen</p></div></a>""")
     return seite("Alle Kameras", f"""

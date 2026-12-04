@@ -39,6 +39,7 @@ Planty takes a top-down photo every 30 minutes, measures the visible leaf area a
 - Re-measure all stored photos after changing settings
 - **Dieses Foto nicht werten** (don't count this photo): e.g. if a hand is in the picture or the camera is not pointing at the plant. The photo and its raw value are kept, it is just left out of the curve and growth figures (and can be counted again)
 - Measurements as CSV (download link on the page) and a permanent log file
+- **🐞 Report a bug** button (next to the log): Planty fills in system, version and cameras and adds the log with personal details (IP/MAC addresses, computer and user names …) replaced by placeholders. You choose where it goes: the prefilled GitHub bug form or the #bug-reports forum on the Planty Discord. Planty itself sends nothing
 - **Kamera umhängen** (move camera) button: when you hang the camera higher as the plant grows, Planty re-calibrates and the growth curve continues without a jump. Every move is noted in the log and marked 📷 in the chart
 - **Download and delete grows**: list of all grows (sortable), each grow or everything at once as ZIP – also to your phone or laptop over Wi-Fi if you like – and delete old grows permanently
 - **Grow abschließen** (finish grow) button: saves the current grow completely in its own folders (nothing is deleted), then you set up the next grow

@@ -37,6 +37,7 @@ Planty macht alle 30 Minuten ein Foto von oben, misst die sichtbare Blattfläche
 - Alle gespeicherten Fotos nach geänderten Einstellungen neu messen
 - **Dieses Foto nicht werten**: z. B. wenn eine Hand im Bild ist oder die Kamera nicht auf die Pflanze zeigt. Foto und Rohwert bleiben erhalten, fließen aber nicht in Kurve und Wachstum ein (rückgängig machbar)
 - Messwerte als CSV (Download-Link auf der Seite) und ein dauerhaftes Protokoll
+- Knopf **🐞 Fehler melden** (beim Protokoll): Planty trägt System, Version und Kameras ein und hängt das Protokoll an – Persönliches (IP-/MAC-Adressen, Rechner- und Benutzernamen …) ist durch Platzhalter ersetzt. Du wählst, wohin der Bericht geht: das vorausgefüllte GitHub-Fehlerformular oder das Forum #bug-reports im Planty-Discord. Planty selbst verschickt nichts
 - Knopf **Kamera umhängen**: Hängst du die Kamera höher, weil die Pflanze wächst, misst Planty neu ein und die Wachstumskurve läuft ohne Sprung weiter. Jedes Umhängen wird im Protokoll vermerkt und im Diagramm mit 📷 markiert
 - **Grows herunterladen und löschen**: Liste aller Grows (sortierbar), jeder Grow oder alles auf einmal als ZIP – auf Wunsch auch auf Handy oder Laptop im WLAN – und alte Grows endgültig löschen
 - Knopf **Grow abschließen**: sichert den laufenden Grow komplett in eigene Ordner (nichts wird gelöscht), danach richtest du den nächsten Grow ein

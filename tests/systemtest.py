@@ -358,6 +358,10 @@ def main():
                      "/usb", "/hilfe?t=login"):
             code, _, _ = b.get(pfad)
             ok(code == 200, f"GET {pfad}")
+        code, _, fb = b.get("/fehlerbericht")
+        fb = fb.decode("utf-8", "replace")
+        ok(code == 200 and "fbSenden" in fb and "bug.yml" in fb and "kamera-2" in fb and "===== planty.log" in fb,
+           "Fehlerbericht-Seite (System, Kameras, Protokoll)")
 
         # Formulare
         code, url, text = abschicken(b, "/k/kamera-1/einstellungen", "/einstellungen")

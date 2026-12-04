@@ -83,6 +83,9 @@ STANDORTE = ("innen", "aussen")
 LICHTARTEN = ("kunstlicht", "tageslicht", "beides")
 HERKUNFT = ("", "samen", "steckling")   # je Pflanze: "" = keine Angabe
 ART_STANDARD = "Cannabis"               # Pflanzenart, wenn nichts eingetragen ist
+CANNABIS_NAMEN = ("cannabis", "hanf", "hemp", "marihuana", "marijuana")   # dann: Photo oder Auto wählbar
+CANNABIS_TYPEN = ("", "photo", "auto")
+KEIMUNG_MAX_TAGE = 365                  # Saatdatum höchstens so lange zurück
 LICHT_MIN_STUNDEN = 6               # Lichtplan von 6/18 bis 24/0 (Dauerlicht)
 FARBEN = [(255, 0, 255), (0, 190, 255), (255, 60, 60), (60, 100, 255)]   # je Pflanze (Overlay)
 FARBEN_CSS = ["#d61fd6", "#0aa2dc", "#e04040", "#4064ff"]                 # je Pflanze (Diagramm)
@@ -2401,11 +2404,10 @@ def licht_jetzt(cfg, jetzt=None):
 
 
 def grow_tag(cfg, messungen):
-    """(Tag-Nummer, Startdatum) des laufenden Grows, Tag 1 = Starttag."""
+    """(Tag-Nummer, Startdatum) des laufenden Grows, Tag 1 = Starttag (bzw. Tag der Aussaat)."""
     start = cfg.get("grow_start") or (messungen[0]["zeit"] if messungen else "")
-    try:
-        d = datetime.fromisoformat(start).date()
-    except ValueError:
+    d, _ = grow_beginn(cfg["pflanzen"], start)
+    if not d:
         return None, None
     return (date.today() - d).days + 1, d
 
@@ -2444,9 +2446,47 @@ def herkunft_text(h, leer=False):
     return T("herkunft.leer") if leer else ""
 
 
+def ist_cannabis(art):
+    return (art or ART_STANDARD).strip().lower() in CANNABIS_NAMEN
+
+
+def typ_text(typ, leer=False):
+    if typ == "photo":
+        return T("typ.photo")
+    if typ == "auto":
+        return T("typ.auto")
+    return T("typ.leer") if leer else ""
+
+
 def sorte_text(pflanze):
-    """„Cannabis · AK-48 Auto (Zamnesia)“ – ohne eingetragene Art: Cannabis."""
-    return " · ".join(filter(None, (pflanze.get("art") or ART_STANDARD, pflanze.get("sorte", ""))))
+    """„Cannabis (Autoflower) · AK-48 Auto (Zamnesia)“ – ohne eingetragene Art: Cannabis."""
+    art = pflanze.get("art") or ART_STANDARD
+    typ = typ_text(pflanze.get("typ", "")) if ist_cannabis(art) else ""
+    return " · ".join(filter(None, (f"{art} ({typ})" if typ else art, pflanze.get("sorte", ""))))
+
+
+def keim_datum(pflanzen):
+    """Frühestes Saatdatum der Samen-Pflanzen (date) oder None."""
+    daten = []
+    for p in pflanzen:
+        if p.get("herkunft") == "samen" and p.get("keimung"):
+            try:
+                daten.append(date.fromisoformat(p["keimung"]))
+            except ValueError:
+                pass
+    return min(daten) if daten else None
+
+
+def grow_beginn(pflanzen, kamera_start):
+    """(Grow-Beginn, Kamera-Beginn) als date. Vorgekeimte Samen verschieben den Beginn nach vorn;
+    die Tage dazwischen sind die Keimphase (außerhalb der Kamera)."""
+    try:
+        kamera = datetime.fromisoformat(kamera_start).date() if kamera_start else None
+    except ValueError:
+        kamera = None
+    keim = keim_datum(pflanzen)
+    beginn = min(x for x in (kamera, keim) if x) if (kamera or keim) else None
+    return beginn, kamera
 
 
 def standort_text(cfg):
@@ -2551,6 +2591,10 @@ def seite_start():
     infos_k = []
     if tag:
         infos_k.append(T("start.tag", tag=tag, seit=f"{seit:%d.%m.%Y}"))
+    beginn, kamera = grow_beginn(cfg["pflanzen"], cfg.get("grow_start") or (messungen[0]["zeit"] if messungen else ""))
+    keim_tage = (kamera - beginn).days if beginn and kamera else 0
+    if keim_tage > 0:
+        infos_k.append(T("start.keimphase", n=keim_tage))
     infos_k.append(standort_text(cfg))
     if lampe_text(cfg):
         infos_k.append(lampe_text(cfg))
@@ -2596,6 +2640,12 @@ def seite_start():
     zeilen = "".join(
         f'<tr><td>{t["tag"]}{" " + T("start.laeuft") if t["laeuft"] else ""}{" 📷" if t["tag"] in umgehaengt else ""}</td><td>{t["flaeche"]:.2f} %</td><td>{pct(t["wachstum"])}</td>'
         f'<td>{t["anzahl"]}</td></tr>' for t in reversed(tage))
+    if keim_tage > 0:
+        erster = date.fromisoformat(tage[0]["tag"]) if tage else kamera
+        for i in range((erster - beginn).days - 1, -1, -1):
+            d = beginn + timedelta(days=i)
+            zeilen += (f'<tr style="color:var(--leise)"><td>{d.isoformat()}</td>'
+                       f'<td colspan="3">{T("start.keimphase_zeile") if d < kamera else "–"}</td></tr>')
     foto = ""
     if letzte:
         q = urllib.parse.quote(letzte["datei"])
@@ -2647,10 +2697,7 @@ def tagebuch_kontext(grow):
         except (OSError, ValueError):
             g = {}
         pflanzen, start = g.get("pflanzen") or [], g.get("grow_start") or ""
-    try:
-        return pflanzen, datetime.fromisoformat(start).date()
-    except ValueError:
-        return pflanzen, None
+    return pflanzen, grow_beginn(pflanzen, start)[0]
 
 
 def tagebuch_eintrag_html(e, grow, pflanzen, start, knoepfe=True):
@@ -2854,22 +2901,38 @@ def formular(c, abschnitte, anzahl_waehlbar=False, schritte=False):
                 break
             name = c["pflanzen"][i - 1]["name"] if i <= n else T("pflanze.standardname", nr=i)
             herkunft = c["pflanzen"][i - 1].get("herkunft", "") if i <= n else ""
+            typ = c["pflanzen"][i - 1].get("typ", "") if i <= n else ""
             hk = "".join(f'<option value="{h}"{" selected" if h == herkunft else ""}>{herkunft_text(h, leer=True)}</option>'
                          for h in HERKUNFT)
             inhalt += (f'<div class="pfl" data-nr="{i}"{"" if i <= n else " style=display:none"}>'
                        '<div style="display:grid;grid-template-columns:1fr auto;gap:0 10px;align-items:end"><div>'
                        + feld(f"pflanze{i}", f'<span style="color:{FARBEN_CSS[i - 1]}">●</span> '
                               + T("form.pflanze_name", nr=i), name, extra='maxlength="40"')
-                       + f'</div><div><label>{T("form.herkunft")}</label><select name="herkunft{i}">{hk}</select></div></div>'
+                       + f'</div><div><label>{T("form.herkunft")}</label><select name="herkunft{i}" '
+                       f'onchange="pflanzeExtras({i})">{hk}</select></div></div>'
+                       + f'<div id="keim{i}">'
+                       + feld(f"keimung{i}", T("form.keimung"), c["pflanzen"][i - 1].get("keimung", "") if i <= n else "",
+                              "date", f'max="{date.today().isoformat()}"', hilfe=T("form.keimung_hilfe")) + '</div>'
                        + '<div class="zwei" style="gap:0 10px"><div>'
                        + feld(f"art{i}", T("form.art"), c["pflanzen"][i - 1].get("art", "") if i <= n else "",
-                              extra=f'maxlength="40" list="arten" placeholder="{ART_STANDARD}"')
+                              extra=f'maxlength="40" list="arten" placeholder="{ART_STANDARD}" oninput="pflanzeExtras({i})"')
                        + '</div><div>'
                        + feld(f"sorte{i}", T("form.sorte"), c["pflanzen"][i - 1].get("sorte", "") if i <= n else "",
                               extra=f'maxlength="80" placeholder="{html.escape(T("form.sorte_bsp"))}"')
-                       + '</div></div></div>')
+                       + '</div></div>'
+                       + f'<div id="typ{i}"><label>{T("form.typ")}</label><select name="typ{i}">'
+                       + "".join(f'<option value="{x}"{" selected" if x == typ else ""}>{typ_text(x, leer=True)}</option>'
+                                 for x in CANNABIS_TYPEN)
+                       + '</select></div></div>')
         arten = [a.strip() for a in T("form.art_vorschlaege").split(",") if a.strip()]
         inhalt += '<datalist id="arten">' + "".join(f'<option value="{html.escape(a)}">' for a in arten) + '</datalist>'
+        inhalt += ("<script>const cannabisNamen=" + json.dumps(CANNABIS_NAMEN) + ";"
+                   "function pflanzeExtras(i){const h=document.querySelector('[name=herkunft'+i+']'),"
+                   "a=document.querySelector('[name=art'+i+']'),k=document.getElementById('keim'+i),"
+                   "t=document.getElementById('typ'+i);if(!h||!a)return;"
+                   "k.style.display=h.value=='samen'?'':'none';"
+                   "t.style.display=cannabisNamen.includes((a.value.trim()||" + json.dumps(ART_STANDARD) + ").toLowerCase())?'':'none'}"
+                   f"for(let i=1;i<={MAX_PFLANZEN};i++)pflanzeExtras(i)</script>")
         if anzahl_waehlbar:
             inhalt += ('<script>function pflanzenZeigen(n){document.querySelectorAll(".pfl").forEach('
                        'd=>d.style.display=+d.dataset.nr<=+n?"":"none")}</script>')
@@ -3020,10 +3083,23 @@ def formular_lesen(form, c, abschnitte, anzahl_waehlbar=False, kamera_id=None):
         neu["kamera_url"] = url
     if "pflanzen" in abschnitte:
         n = zahl("anzahl", int, 1, MAX_PFLANZEN, T("feld.anzahl")) if anzahl_waehlbar else len(c["pflanzen"])
-        neu["pflanzen"] = [{"name": wert(f"pflanze{i}")[:40] or T("pflanze.standardname", nr=i),
-                            "herkunft": wert(f"herkunft{i}") if wert(f"herkunft{i}") in HERKUNFT else "",
-                            "art": wert(f"art{i}")[:40] or ART_STANDARD, "sorte": wert(f"sorte{i}")[:80]}
-                           for i in range(1, n + 1)]
+        neu["pflanzen"] = []
+        for i in range(1, n + 1):
+            herkunft = wert(f"herkunft{i}") if wert(f"herkunft{i}") in HERKUNFT else ""
+            art = wert(f"art{i}")[:40] or ART_STANDARD
+            keimung = ""
+            if herkunft == "samen" and wert(f"keimung{i}"):
+                try:
+                    d = date.fromisoformat(wert(f"keimung{i}"))
+                except ValueError:
+                    raise ValueError(T("fehler.keimung", nr=i)) from None
+                if not (date.today() - timedelta(days=KEIMUNG_MAX_TAGE) <= d <= date.today()):
+                    raise ValueError(T("fehler.keimung_bereich", nr=i, tage=KEIMUNG_MAX_TAGE))
+                keimung = d.isoformat()
+            typ = wert(f"typ{i}") if ist_cannabis(art) and wert(f"typ{i}") in CANNABIS_TYPEN else ""
+            neu["pflanzen"].append({"name": wert(f"pflanze{i}")[:40] or T("pflanze.standardname", nr=i),
+                                    "herkunft": herkunft, "keimung": keimung, "art": art, "typ": typ,
+                                    "sorte": wert(f"sorte{i}")[:80]})
         neu["grow_name"] = ordnername(wert("grow_name"))
     if "licht" in abschnitte:
         art = wert("licht_art") if wert("licht_art") in LICHTARTEN else "kunstlicht"
@@ -3105,7 +3181,8 @@ def form_werte(c, form):
         n = len(c["pflanzen"])
     c["pflanzen"] = [{"name": form.get(f"pflanze{i}", [T("pflanze.standardname", nr=i)])[0],
                       "herkunft": form.get(f"herkunft{i}", [""])[0], "art": form.get(f"art{i}", [""])[0],
-                      "sorte": form.get(f"sorte{i}", [""])[0]} for i in range(1, n + 1)]
+                      "sorte": form.get(f"sorte{i}", [""])[0], "keimung": form.get(f"keimung{i}", [""])[0],
+                      "typ": form.get(f"typ{i}", [""])[0]} for i in range(1, n + 1)]
     if "min_helligkeit" in form:
         c["nur_groesste_pflanze"] = "nur_groesste_pflanze" in form
         c["gelb_ausblenden"] = "gelb_ausblenden" in form
@@ -3121,6 +3198,7 @@ def startprotokoll(c):
     herkunft = {"samen": " (Samen)", "steckling": " (Steckling)"}
     return (f"Startprotokoll Grow{gn}: {len(c['pflanzen'])} Pflanze(n) – "
             + ", ".join(f"{i}. {p['name']} [{sorte_text(p)}]{herkunft.get(p.get('herkunft', ''), '')}"
+                        + (f" gesetzt {p['keimung']}" if p.get("keimung") else "")
                         for i, p in enumerate(c["pflanzen"], 1))
             + f"; Standort {c.get('standort', 'innen')}, {c.get('licht_art', 'kunstlicht')}"
             + (f", Lampe {c['lampe']}" if c.get("lampe") else "")

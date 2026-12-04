@@ -406,5 +406,15 @@
   "tagebuch.gemerkt_titel": "📌 Für den nächsten Grow gemerkt",
   "tagebuch.gemerkt_hilfe": "Notizen, die du dir mit 📌 gemerkt hast – aus diesem und früheren Grows.",
   "tagebuch.erledigt": "✓ erledigt",
-  "tagebuch.dieser_grow": "dieser Grow"
+  "tagebuch.dieser_grow": "dieser Grow",
+  "form.keimung": "🌰 Samen gesetzt am (optional)",
+  "form.keimung_hilfe": "Wenn vorgekeimt oder schon vorher gesetzt: Der Grow zählt dann ab diesem Tag, die Tage bis zum ersten Kamerafoto erscheinen als Keimphase.",
+  "form.typ": "Photo oder Auto",
+  "typ.leer": "– keine Angabe –",
+  "typ.photo": "Photoperiodisch",
+  "typ.auto": "Autoflower",
+  "fehler.keimung": "Pflanze {nr}: Datum „Samen gesetzt am“ ist ungültig",
+  "fehler.keimung_bereich": "Pflanze {nr}: „Samen gesetzt am“ darf nicht in der Zukunft und höchstens {tage} Tage zurück liegen",
+  "start.keimphase": "🌱 davon {n} Tage Keimphase",
+  "start.keimphase_zeile": "🌱 Keimphase – vorgekeimt, noch ohne Kamera"
 }

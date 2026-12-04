@@ -406,5 +406,15 @@
   "tagebuch.gemerkt_titel": "📌 Pinned for the next grow",
   "tagebuch.gemerkt_hilfe": "Notes you pinned with 📌 – from this and earlier grows.",
   "tagebuch.erledigt": "✓ done",
-  "tagebuch.dieser_grow": "this grow"
+  "tagebuch.dieser_grow": "this grow",
+  "form.keimung": "🌰 Seed planted on (optional)",
+  "form.keimung_hilfe": "If germinated elsewhere or planted earlier: the grow then counts from this day, the days until the first camera photo show up as germination.",
+  "form.typ": "Photo or auto",
+  "typ.leer": "– not specified –",
+  "typ.photo": "Photoperiod",
+  "typ.auto": "Autoflower",
+  "fehler.keimung": "Plant {nr}: “Seed planted on” is not a valid date",
+  "fehler.keimung_bereich": "Plant {nr}: “Seed planted on” must not be in the future or more than {tage} days ago",
+  "start.keimphase": "🌱 incl. {n} days of germination",
+  "start.keimphase_zeile": "🌱 Germination – started elsewhere, no camera yet"
 }

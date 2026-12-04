@@ -3071,7 +3071,6 @@ TLS = {"an": False, "fingerabdruck": ""}
 EINFACHE_PASSWOERTER = {"0000", "1111", "1234", "12345", "123456", "1234567", "12345678", "123456789", "password",
                         "passwort", "admin", "qwertz", "qwerty", "hallo", "geheim", "planty", "letmein", "abc123",
                         "cannabis", "weed", "test", "ganja", "iloveyou", "sommer", "schatz", "fussball"}
-EINFACHE_NAMEN = {"admin", "administrator", "root", "user", "benutzer", "planty", "test", "gast", "guest"}
 LOGIN_FREI_VERSUCHE = 5                  # danach wachsende Wartezeit (30 s, 60 s, … höchstens 15 Min.)
 fehlversuche = {}                        # IP → [Anzahl, gesperrt bis (time.time())]
 fehl_sperre = threading.Lock()
@@ -3105,16 +3104,205 @@ def passwort_pruefen(pw, gespeichert):
         return False
 
 
-def lade_zugang():
-    z = lade_gesamt().get("zugang")
-    if not (isinstance(z, dict) and z.get("benutzer_hash") and z.get("hash")):
-        return None
-    z = dict(z)
-    try:
-        z["schwach"] = json.loads(entschluesseln(z.get("schwach")) or "[]")
-    except (ValueError, TypeError):
-        z["schwach"] = []
-    return z
+# ---- Konten: Admins dürfen alles, Wächter nur ansehen (Bilder und Infos zu Kameras, Pflanzen, Grows).
+# Neue Konten legt ein Admin an; die Person bekommt einen Einmal-Code (24 Std., nur einmal gültig) und legt
+# damit selbst Benutzernamen und Passwort fest. Benutzernamen liegen verschlüsselt, Passwörter nur als Hash.
+ROLLEN = ("admin", "waechter")
+KONTEN_MAX = 50
+CODE_ZEICHEN = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"       # ohne 0/O und 1/I – gut abzuschreiben
+CODE_GUELTIG_STD = 24
+PFLICHT_MIN = 30            # so lange gilt eine Anmeldung, mit der man nur Zugangsdaten festlegen kann
+PW_MIN, PW_MAX = 8, 256
+_konto = contextvars.ContextVar("konto", default=None)     # angemeldetes Konto der laufenden Anfrage
+_attrappe = []
+
+
+def konten_roh(roh):
+    liste = roh.get("konten")
+    return [k for k in liste if isinstance(k, dict) and k.get("id")] if isinstance(liste, list) else []
+
+
+def konto_lesbar(k):
+    k = dict(k)
+    k["name"] = entschluesseln(k.get("name")) or ""
+    k["bezeichnung"] = entschluesseln(k.get("bezeichnung")) or ""
+    return k
+
+
+def lade_konten():
+    return [konto_lesbar(k) for k in konten_roh(lade_gesamt())]
+
+
+def eingerichtet(k):
+    return bool(k.get("hash"))
+
+
+def admin_da():
+    return any(k.get("rolle") == "admin" and eingerichtet(k) for k in lade_konten())
+
+
+def ist_admin():
+    k = _konto.get()
+    return bool(k) and k.get("rolle") == "admin"
+
+
+def rolle_text(rolle):
+    return {"admin": T("rolle.admin"), "waechter": T("rolle.waechter")}.get(rolle, rolle or "")
+
+
+def konto_name(k):
+    return k.get("name") or k.get("bezeichnung") or T("konten.ohne_name")
+
+
+def konto_aendern(kid, aendern):
+    """aendern(eintrag) bearbeitet den gespeicherten Eintrag; aendern=None löscht das Konto."""
+    with config_sperre:
+        roh = lade_gesamt()
+        liste = konten_roh(roh)
+        treffer = [i for i, k in enumerate(liste) if k["id"] == kid]
+        if not treffer:
+            raise ValueError(T("konten.unbekannt"))
+        if aendern is None:
+            liste.pop(treffer[0])
+        else:
+            aendern(liste[treffer[0]])
+        roh["konten"] = liste
+        speichere_gesamt(roh)
+
+
+def passwort_fehler(pw, name=""):
+    """Regeln für alle Konten: 8–256 Zeichen mit Buchstaben, Zahlen und Sonderzeichen. Liste der Verstöße."""
+    f = []
+    if not PW_MIN <= len(pw) <= PW_MAX:
+        f.append(T("pw.laenge", min=PW_MIN, max=PW_MAX))
+    if not any(c.isalpha() for c in pw):
+        f.append(T("pw.buchstabe"))
+    if not any(c.isdigit() for c in pw):
+        f.append(T("pw.zahl"))
+    if not any(not c.isalnum() and not c.isspace() for c in pw):
+        f.append(T("pw.sonderzeichen"))
+    if len(name) >= 3 and name.casefold() in pw.casefold():
+        f.append(T("pw.name"))
+    if len(set(pw)) < 5 or pw.casefold() in EINFACHE_PASSWOERTER:
+        f.append(T("pw.einfach"))
+    return f
+
+
+def name_pruefen(name, kid=None):
+    name = name.strip()
+    if not name or len(name) > 60 or any(ord(c) < 32 for c in name):
+        raise ValueError(T("zugang.fehler_name"))
+    if any(k["id"] != kid and k["name"].casefold() == name.casefold() for k in lade_konten()):
+        raise ValueError(T("konten.name_vergeben"))
+    return name
+
+
+def zugangsdaten_pruefen(name, pw, pw2, kid=None):
+    """Neue Zugangsdaten prüfen. Gibt den bereinigten Benutzernamen zurück, Fehler → ValueError."""
+    name = name_pruefen(name, kid)
+    if pw != pw2:
+        raise ValueError(T("zugang.fehler_gleich"))
+    fehler = passwort_fehler(pw, name)
+    if fehler:
+        raise ValueError(T("pw.unsicher") + " " + " · ".join(fehler))
+    return name
+
+
+def konto_zugang_setzen(kid, name=None, pw=None):
+    """Neuer Benutzername und/oder neues Passwort. Neue Version → alle Sitzungen des Kontos enden."""
+    version = secrets.token_hex(8)
+
+    def aendern(e):
+        if name is not None:
+            e["name"] = verschluesseln(name)
+            e.pop("benutzer_hash", None)
+        if pw is not None:
+            e["hash"] = passwort_hash(pw)
+            e.pop("pw_neu", None)
+        e.pop("einladung", None)
+        e.pop("eingeloest", None)
+        e.update(version=version, geaendert=datetime.now().replace(microsecond=0).isoformat())
+    konto_aendern(kid, aendern)
+    return version
+
+
+def code_schluessel(code):
+    return token_schluessel(re.sub(r"[^A-Z0-9]", "", code.upper()))
+
+
+def code_vergeben(e):
+    """Neuer Einmal-Code für den Eintrag e (gespeichert wird nur sein Hash). Gibt den Code zurück."""
+    roh = "".join(secrets.choice(CODE_ZEICHEN) for _ in range(16))        # 80 Bit
+    e["einladung"] = {"code": code_schluessel(roh), "bis": time.time() + CODE_GUELTIG_STD * 3600}
+    e.pop("eingeloest", None)
+    return "-".join(roh[i:i + 4] for i in range(0, 16, 4))
+
+
+def konto_anlegen(rolle, bezeichnung):
+    """Neues Konto (noch ohne Zugangsdaten) mit Einmal-Code. Gibt (Konto-ID, Code) zurück."""
+    if rolle not in ROLLEN:
+        raise ValueError(T("konten.rolle_fehlt"))
+    bezeichnung = bezeichnung.strip()
+    if not bezeichnung or len(bezeichnung) > 60 or any(ord(c) < 32 for c in bezeichnung):
+        raise ValueError(T("konten.bezeichnung_fehlt"))
+    jetzt = datetime.now().replace(microsecond=0).isoformat()
+    e = {"id": secrets.token_hex(4), "rolle": rolle, "bezeichnung": verschluesseln(bezeichnung),
+         "version": secrets.token_hex(8), "erstellt": jetzt, "geaendert": jetzt}
+    code = code_vergeben(e)
+    with config_sperre:
+        roh = lade_gesamt()
+        liste = konten_roh(roh)
+        if len(liste) >= KONTEN_MAX:
+            raise ValueError(T("konten.zu_viele", n=KONTEN_MAX))
+        roh["konten"] = liste + [e]
+        speichere_gesamt(roh)
+    return e["id"], code
+
+
+def konto_code_neu(kid):
+    code = []
+    konto_aendern(kid, lambda e: code.append(code_vergeben(e)))
+    return code[0]
+
+
+def code_einloesen(code):
+    """Einmal-Code prüfen und sofort entwerten. Gibt das Konto zurück, sonst None."""
+    schl = code_schluessel(code)
+    with config_sperre:
+        roh = lade_gesamt()
+        liste = konten_roh(roh)
+        for e in liste:
+            ein = e.get("einladung")
+            if isinstance(ein, dict) and hmac.compare_digest(str(ein.get("code", "")), schl):
+                if ein.get("bis", 0) < time.time():
+                    return None
+                e.pop("einladung")
+                e["eingeloest"] = datetime.now().replace(microsecond=0).isoformat()
+                roh["konten"] = liste
+                speichere_gesamt(roh)
+                return konto_lesbar(e)
+    return None
+
+
+def anmelden_pruefen(name, pw):
+    """Konto zu Benutzername und Passwort, sonst None. Es wird immer ein Passwort-Hash geprüft –
+    die Antwortzeit verrät nicht, ob es den Benutzernamen gibt."""
+    name = name.strip()
+    kandidat = None
+    for k in lade_konten():
+        if not eingerichtet(k):
+            continue
+        if k["name"]:
+            gleich = hmac.compare_digest(k["name"].casefold().encode(), name.casefold().encode())
+        else:                                   # Zugang von vor Dezember 2026: Name nur als Hash bekannt
+            gleich = bool(k.get("benutzer_hash")) and passwort_pruefen(name, k["benutzer_hash"])
+        if gleich:
+            kandidat = k
+            break
+    if not _attrappe:
+        _attrappe.append(passwort_hash(secrets.token_hex(16)))
+    ok = passwort_pruefen(pw, kandidat["hash"] if kandidat else _attrappe[0])
+    return kandidat if kandidat and ok else None
 
 
 def datum_zeit_kurz(iso):
@@ -3134,6 +3322,7 @@ def geheimnisse_aufraeumen():
                 d.pop(k, None)
             json_schreiben(g, d)
     zugang_umstellen()
+    konten_umstellen()
 
 
 def protokoll_namen_entfernen():
@@ -3158,84 +3347,32 @@ def zugang_umstellen():
         z = roh.get("zugang")
         if not (isinstance(z, dict) and z.get("benutzer") and z.get("hash")):
             return
-        version = secrets.token_hex(8)
         roh["zugang"] = {"benutzer_hash": passwort_hash(z["benutzer"]), "hash": z["hash"],
-                         "schwach": verschluesseln(json.dumps(z.get("schwach") or [])), "version": version,
                          "geaendert": z.get("geaendert", "")}
         speichere_gesamt(roh)
-    with sitzungs_sperre:
-        d = json_lesen(SITZUNGEN, {})
-        for e in d.values():
-            if isinstance(e, dict):
-                e.pop("benutzer", None)
-                e["version"] = version
-        json_schreiben(SITZUNGEN, d)
     melde("Zugang umgestellt: Benutzername wird jetzt nur noch als Hash gespeichert")
 
 
-def schwaechen(benutzer, pw):
-    """Warum Benutzername/Passwort leicht zu erraten sind – als Kürzel. Erlaubt ist trotzdem alles."""
-    g = []
-    if len(pw) < 8:
-        g.append("kurz")
-    if pw.isdigit():
-        g.append("ziffern")
-    if pw.lower() in EINFACHE_PASSWOERTER or len(set(pw)) <= 2:
-        g.append("bekannt")
-    if benutzer and benutzer.lower() in pw.lower():
-        g.append("name")
-    klassen = sum(bool(re.search(m, pw)) for m in (r"[a-z]", r"[A-Z]", r"\d", r"[^A-Za-z0-9]"))
-    if 8 <= len(pw) < 14 and klassen < 2:
-        g.append("einfach")
-    if benutzer.lower() in EINFACHE_NAMEN:
-        g.append("benutzer")
-    return g
-
-
-def schwaechen_text(kuerzel):
-    texte = {"kurz": T("zugang.schwach_kurz"), "ziffern": T("zugang.schwach_ziffern"),
-             "bekannt": T("zugang.schwach_bekannt"), "name": T("zugang.schwach_name"),
-             "einfach": T("zugang.schwach_einfach"), "benutzer": T("zugang.schwach_benutzer")}
-    return [texte[k] for k in kuerzel if k in texte]
-
-
-def zugang_eingabe(benutzer, pw, pw2):
-    """Prüft neue Zugangsdaten (frei wählbar, nur nicht leer). Gibt den Benutzernamen zurück, Fehler → ValueError."""
-    benutzer = benutzer.strip()
-    if not benutzer or len(benutzer) > 60 or any(ord(c) < 32 for c in benutzer):
-        raise ValueError(T("zugang.fehler_name"))
-    if not pw or len(pw) > 200:
-        raise ValueError(T("zugang.fehler_leer"))
-    if pw != pw2:
-        raise ValueError(T("zugang.fehler_gleich"))
-    if pw.lower() == ERST_PASSWORT:
-        raise ValueError(T("zugang.fehler_erstpasswort"))
-    return benutzer
-
-
-def zugang_setzen(benutzer=None, pw=None, bekanntes_pw=None):
-    """Neuer Benutzername und/oder neues Passwort. Gespeichert werden nur Hashes; die Schwächen-Liste
-    (verschlüsselt) wird mit dem berechnet, was gerade im Klartext bekannt ist. Gibt die neue Version zurück."""
+def konten_umstellen():
+    """Bis Dezember 2026 gab es nur einen Zugang. Er wird zum ersten Admin-Konto – mit der Pflicht, ein
+    Passwort nach den strengeren Regeln festzulegen. Dabei werden alle Geräte abgemeldet."""
     with config_sperre:
         roh = lade_gesamt()
-        alt = roh.get("zugang") if isinstance(roh.get("zugang"), dict) else {}
-        try:
-            alte_schwach = json.loads(entschluesseln(alt.get("schwach")) or "[]")
-        except (ValueError, TypeError):
-            alte_schwach = []
-        pw_klar = pw or bekanntes_pw or ""
-        if benutzer is not None:
-            schwach = schwaechen(benutzer, pw_klar)
-        else:                       # Name unbekannt (nur als Hash gespeichert): Namens-Prüfungen übernehmen
-            schwach = [k for k in schwaechen("", pw_klar) if k != "benutzer"] + \
-                      [k for k in alte_schwach if k == "benutzer" or (k == "name" and not pw)]
-        version = secrets.token_hex(8)
-        roh["zugang"] = {"benutzer_hash": passwort_hash(benutzer) if benutzer is not None else alt["benutzer_hash"],
-                         "hash": passwort_hash(pw) if pw else alt["hash"],
-                         "schwach": verschluesseln(json.dumps(schwach)), "version": version,
-                         "geaendert": datetime.now().replace(microsecond=0).isoformat()}
+        z = roh.get("zugang")
+        if not isinstance(z, dict):
+            return
+        liste = konten_roh(roh)
+        if z.get("benutzer_hash") and z.get("hash"):
+            liste.append({"id": secrets.token_hex(4), "rolle": "admin", "benutzer_hash": z["benutzer_hash"],
+                          "hash": z["hash"], "version": secrets.token_hex(8), "pw_neu": True,
+                          "erstellt": z.get("geaendert", ""), "geaendert": z.get("geaendert", "")})
+        if z.get("zurueckgesetzt"):
+            roh["zugang_zurueckgesetzt"] = z["zurueckgesetzt"]
+        roh["konten"] = liste
+        roh.pop("zugang")
         speichere_gesamt(roh)
-    return version
+    json_schreiben(SITZUNGEN, {})
+    melde("Zugang auf Konten umgestellt (Admin/Wächter) – alle Geräte abgemeldet, neues Passwort nötig")
 
 
 # ---- Erstanmeldung: admin / admin, nur solange noch kein eigener Zugang eingerichtet ist
@@ -3250,15 +3387,15 @@ PROZESS_START = time.time()
 
 
 def erst_fenster_bis():
-    """Bis wann admin/admin gilt (0 = gar nicht, weil schon ein Zugang eingerichtet ist)."""
-    if lade_zugang():
+    """Bis wann admin/admin gilt (0 = gar nicht, weil es schon ein Admin-Konto gibt)."""
+    if admin_da():
         return 0
-    z = lade_gesamt().get("zugang")
     beginn = PROZESS_START
-    if isinstance(z, dict) and z.get("zurueckgesetzt"):
+    zurueck = lade_gesamt().get("zugang_zurueckgesetzt")
+    if zurueck:
         try:
-            beginn = max(beginn, datetime.fromisoformat(z["zurueckgesetzt"]).timestamp())
-        except ValueError:
+            beginn = max(beginn, datetime.fromisoformat(zurueck).timestamp())
+        except (ValueError, TypeError):
             pass
     return beginn + ERST_FENSTER_MIN * 60
 
@@ -3275,10 +3412,12 @@ def einrichtung_aktiv(token=None):
 
 
 def zugang_zuruecksetzen():
-    """Eigener Zugang weg, alle abgemeldet – danach gilt wieder die Erstanmeldung admin/admin."""
+    """Alle Admin-Konten weg, alle abgemeldet – danach gilt wieder die Erstanmeldung admin/admin.
+    Wächter-Konten bleiben (sie können ohnehin nichts verändern)."""
     with config_sperre:
         roh = lade_gesamt()
-        roh["zugang"] = {"zurueckgesetzt": datetime.now().replace(microsecond=0).isoformat()}
+        roh["konten"] = [k for k in konten_roh(roh) if k.get("rolle") != "admin"]
+        roh["zugang_zurueckgesetzt"] = datetime.now().replace(microsecond=0).isoformat()
         speichere_gesamt(roh)
     json_schreiben(SITZUNGEN, {})
 
@@ -3289,7 +3428,10 @@ def token_schluessel(token):
 
 def sitzung_gueltig(e, jetzt):
     try:
-        if jetzt - datetime.fromisoformat(e["start"]) > timedelta(days=SITZUNG_MAX_TAGE):
+        start = datetime.fromisoformat(e["start"])
+        if jetzt - start > timedelta(days=SITZUNG_MAX_TAGE):
+            return False
+        if e.get("nur_zugang") and jetzt - start > timedelta(minutes=PFLICHT_MIN):
             return False
         if not e.get("merken") and jetzt - datetime.fromisoformat(e["zuletzt"]) > timedelta(hours=SITZUNG_LEERLAUF_STD):
             return False
@@ -3298,49 +3440,60 @@ def sitzung_gueltig(e, jetzt):
         return False
 
 
-def sitzung_neu(merken, ip):
+def sitzung_neu(k, merken, ip, nur_zugang=False):
+    """Neue Anmeldung für Konto k. nur_zugang: taugt nur zum Festlegen der eigenen Zugangsdaten."""
     token = secrets.token_urlsafe(32)
     jetzt = datetime.now().replace(microsecond=0)
     with sitzungs_sperre:
-        d = {k: v for k, v in json_lesen(SITZUNGEN, {}).items() if isinstance(v, dict) and sitzung_gueltig(v, jetzt)}
-        d[token_schluessel(token)] = {"version": (lade_zugang() or {}).get("version"),
+        d = {s: v for s, v in json_lesen(SITZUNGEN, {}).items() if isinstance(v, dict) and sitzung_gueltig(v, jetzt)}
+        d[token_schluessel(token)] = {"konto": k["id"], "version": k.get("version"),
                                       "start": jetzt.isoformat(), "zuletzt": jetzt.isoformat(),
-                                      "merken": bool(merken), "ip": ip}
+                                      "merken": bool(merken) and not nur_zugang, "ip": ip,
+                                      "nur_zugang": bool(nur_zugang)}
         json_schreiben(SITZUNGEN, d)
     return token
 
 
 def sitzung_pruefen(token):
-    """True, wenn die Sitzung gültig ist. Die letzte Benutzung wird höchstens alle 5 Min. gespeichert."""
-    z = lade_zugang()
-    if not token or not z:
+    """(Konto, Sitzung), wenn die Anmeldung gültig ist, sonst None. Endet, sobald das Konto gelöscht ist oder
+    neue Zugangsdaten hat. Die letzte Benutzung wird höchstens alle 5 Min. gespeichert."""
+    if not token:
         return None
-    k = token_schluessel(token)
+    konten = {k["id"]: k for k in lade_konten()}
+    schl = token_schluessel(token)
     jetzt = datetime.now().replace(microsecond=0)
     with sitzungs_sperre:
         d = json_lesen(SITZUNGEN, {})
-        e = d.get(k)
+        e = d.get(schl)
         if not isinstance(e, dict):
             return None
-        if not sitzung_gueltig(e, jetzt) or e.get("version") != z.get("version"):
-            d.pop(k, None)
+        k = konten.get(e.get("konto"))
+        if not k or not sitzung_gueltig(e, jetzt) or e.get("version") != k.get("version"):
+            d.pop(schl, None)
             json_schreiben(SITZUNGEN, d)
             return None
         if jetzt - datetime.fromisoformat(e["zuletzt"]) > timedelta(minutes=5):
             e["zuletzt"] = jetzt.isoformat()
             json_schreiben(SITZUNGEN, d)
-    return True
+    return k, e
 
 
-def sitzungen_beenden(ausser=None, version=None):
-    """Meldet alle Geräte ab – außer der Sitzung ausser (die bekommt ggf. die neue Zugangs-Version)."""
+def sitzungen_beenden(kid=None, ausser=None, version=None):
+    """Meldet die Geräte eines Kontos ab (kid=None: aller Konten) – außer der Sitzung ausser (die bekommt
+    ggf. die neue Version des Kontos). Gibt die Anzahl der abgemeldeten Geräte zurück."""
+    schl = token_schluessel(ausser) if ausser else None
     with sitzungs_sperre:
         d = json_lesen(SITZUNGEN, {})
         bleibt = {}
-        if ausser and token_schluessel(ausser) in d:
-            bleibt[token_schluessel(ausser)] = d[token_schluessel(ausser)]
-            if version:
-                bleibt[token_schluessel(ausser)]["version"] = version
+        for t, e in d.items():
+            if not isinstance(e, dict):
+                continue
+            if t == schl:
+                if version:
+                    e["version"] = version
+                bleibt[t] = e
+            elif kid is not None and e.get("konto") != kid:
+                bleibt[t] = e
         json_schreiben(SITZUNGEN, bleibt)
         return len(d) - len(bleibt)
 
@@ -3385,7 +3538,8 @@ def login_bestaetigen(ip, passwort):
     with pruef_sperre:
         if login_wartezeit(ip):
             raise ValueError(T("zugang.gesperrt", s=login_wartezeit(ip)))
-        if not passwort or not passwort_pruefen(passwort, lade_zugang()["hash"]):
+        k = _konto.get()
+        if not k or not passwort or not passwort_pruefen(passwort, k["hash"]):
             login_fehlschlag(ip)
             raise ValueError(T("zugang.aktuell_falsch"))
 
@@ -3501,16 +3655,17 @@ class PlantyServer(ThreadingHTTPServer):
                 pass
 
 
-def seite_login(meldung="", weiter="/", benutzer=""):
+def seite_login(meldung="", weiter="/", benutzer="", code_meldung=""):
     e = html.escape
     meldung = f'<p class="minus"><b>{e(meldung)}</b></p>' if meldung else ""
-    if not lade_zugang():
+    if not admin_da():
         bis = erst_fenster_bis()
         if bis > time.time():
             meldung = (f'<div style="border-left:4px solid #e69500;padding:6px 10px;background:var(--bg)">'
                        f'{T("zugang.erst_hinweis", min=max(1, int((bis - time.time()) // 60)))}</div>' + meldung)
         else:
             meldung = f'<p class="minus"><b>{T("zugang.erst_abgelaufen", min=ERST_FENSTER_MIN)}</b></p>' + meldung
+    code_meldung = f'<p class="minus"><b>{e(code_meldung)}</b></p>' if code_meldung else ""
     return seite(T("seite.login"), f"""<div class="karte" style="max-width:420px;margin:30px auto">
 <h2 style="margin-top:0">🔐 {T("zugang.login_titel")}{hilfe_knopf("login")}</h2>{meldung}
 <form method="post" action="/login"><input type="hidden" name="weiter" value="{e(weiter)}">
@@ -3518,97 +3673,200 @@ def seite_login(meldung="", weiter="/", benutzer=""):
 <label>{T("zugang.passwort")}</label><input type="password" name="passwort" autocomplete="current-password" required>
 <label><input type="checkbox" name="merken"> {T("zugang.merken", tage=SITZUNG_MAX_TAGE)}</label>
 <p><button>{T("zugang.anmelden")}</button></p></form>
+<details{" open" if code_meldung else ""} style="margin:14px 0 8px"><summary style="cursor:pointer">🔑 {T("konten.code_einloesen")}</summary>
+{code_meldung}<form method="post" action="/einloesen"><label>{T("konten.code")}</label>
+<input type="text" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40"
+ placeholder="XXXX-XXXX-XXXX-XXXX" style="font-family:ui-monospace,monospace;letter-spacing:1px" required>
+<p><button>{T("konten.code_knopf")}</button></p></form></details>
 <p class="klein">{T("zugang.vergessen")}</p></div>""", oeffentlich=True)
 
 
 def passwort_felder(neu=True):
     hinweis = T("zugang.passwort_neu_leer") if not neu else ""
+    r = {"laenge": T("pw.laenge", min=PW_MIN, max=PW_MAX), "buchstabe": T("pw.buchstabe"), "zahl": T("pw.zahl"),
+         "sonder": T("pw.sonderzeichen"), "name": T("pw.name")}
+    # Vorab-Anzeige im Browser; verbindlich prüft Planty beim Speichern
+    js = ("<script>function staerke(f){var p=f.passwort.value,n=(f.benutzer&&f.benutzer.value||'').trim().toLowerCase(),"
+          f"w=[],r={json.dumps(r, ensure_ascii=False)};if(p){{if(p.length<{PW_MIN}||p.length>{PW_MAX})w.push(r.laenge);"
+          "if(!/\\p{L}/u.test(p))w.push(r.buchstabe);if(!/\\p{Nd}/u.test(p))w.push(r.zahl);"
+          "if(!/[^\\p{L}\\p{N}\\s]/u.test(p))w.push(r.sonder);if(n.length>=3&&p.toLowerCase().indexOf(n)>=0)w.push(r.name)}"
+          "var s=document.getElementById('staerke');s.className='klein '+(w.length?'minus':'plus');"
+          f"s.textContent=w.length?{json.dumps(T('pw.fehlt_noch'))}+' '+w.join(' · '):(p?{json.dumps(T('pw.ok'))}:'')}}</script>")
     return (f'<label>{T("zugang.passwort_neu")}</label><input type="password" name="passwort" autocomplete="new-password" '
-            f'{"required " if neu else ""}oninput="staerke(this.form)" placeholder="{html.escape(hinweis)}">'
+            f'maxlength="{PW_MAX}" {"required " if neu else ""}oninput="staerke(this.form)" placeholder="{html.escape(hinweis)}">'
             f'<label>{T("zugang.passwort_wiederholen")}</label><input type="password" name="passwort2" '
-            f'autocomplete="new-password" {"required " if neu else ""}>'
-            f'<p class="klein minus" id="staerke"></p>'
-            # grobe Vorab-Warnung im Browser; die genaue Prüfung macht Planty beim Speichern
-            '<script>function staerke(f){var p=f.passwort.value,n=(f.benutzer&&f.benutzer.value||"").toLowerCase(),w=[];'
-            f'if(p&&p.length<8)w.push({json.dumps(T("zugang.schwach_kurz"))});'
-            f'if(p&&/^[0-9]+$/.test(p))w.push({json.dumps(T("zugang.schwach_ziffern"))});'
-            f'if(p&&n&&p.toLowerCase().indexOf(n)>=0)w.push({json.dumps(T("zugang.schwach_name"))});'
-            f'document.getElementById("staerke").textContent=w.length?{json.dumps(T("zugang.unsicher_kurz"))}+" "+w.join(" · "):""}}</script>')
+            f'autocomplete="new-password" maxlength="{PW_MAX}" {"required " if neu else ""}>'
+            f'<p class="klein" id="staerke"></p><p class="klein">{T("pw.regeln", min=PW_MIN, max=PW_MAX)}</p>' + js)
 
 
-def seite_zugang_einrichten(meldung="", benutzer=""):
+def seite_zugang_einrichten(meldung="", benutzer="", k=None):
+    """Zugangsdaten festlegen: erstes Admin-Konto (nach admin/admin, k=None), nach einem Einmal-Code oder
+    wenn das Konto ein neues Passwort braucht (k = das Konto)."""
     e = html.escape
     meldung = f'<p class="minus"><b>{e(meldung)}</b></p>' if meldung else ""
+    if k is None:
+        titel, text = T("zugang.einrichten_titel"), T("zugang.einrichten_text")
+        frist, knopf = T("zugang.einrichten_frist", min=EINRICHTUNG_MIN), T("zugang.einrichten_knopf")
+    else:
+        if k.get("pw_neu"):
+            titel, text = T("konten.pflicht_titel"), T("konten.pflicht_text")
+        else:
+            titel, text = T("konten.willkommen_titel"), T("konten.willkommen_text", rolle=e(rolle_text(k.get("rolle"))))
+        frist, knopf = T("konten.pflicht_frist", min=PFLICHT_MIN), T("konten.knopf_speichern")
+        benutzer = benutzer or k.get("name", "")
     return seite(T("seite.zugang"), f"""<div class="karte" style="max-width:520px;margin:30px auto">
-<h2 style="margin-top:0">🔐 {T("zugang.einrichten_titel")}{hilfe_knopf("zugang")}</h2>
-<p>{T("zugang.einrichten_text")}</p><p class="klein">{T("zugang.einrichten_frist", min=EINRICHTUNG_MIN)}</p>{meldung}
+<h2 style="margin-top:0">🔐 {titel}{hilfe_knopf("zugang")}</h2>
+<p>{text}</p><p class="klein">{frist}</p>{meldung}
 <form method="post" action="/zugang-einrichten">
-<label>{T("zugang.benutzer")}</label><input type="text" name="benutzer" value="{e(benutzer)}" autocomplete="username" required autofocus>
+<label>{T("zugang.benutzer")}</label><input type="text" name="benutzer" value="{e(benutzer)}" autocomplete="username" maxlength="60" required autofocus>
 {passwort_felder()}
-<p><button>{T("zugang.einrichten_knopf")}</button></p></form>
-<p class="klein">{T("zugang.frei_waehlbar")}</p></div>""", oeffentlich=True)
-
-
-def seite_unsicher(gruende, weiter="/"):
-    """Nach dem Speichern unsicherer Zugangsdaten: deutlich warnen, aber erlauben."""
-    liste = "".join(f"<li>{html.escape(g)}</li>" for g in gruende)
-    return seite(T("seite.zugang"), f"""<div class="karte" style="max-width:560px;margin:30px auto;border:3px solid #e69500">
-<h2 style="margin-top:0">⚠ {T("zugang.unsicher_titel")}</h2><ul>{liste}</ul>
-<p>{T("zugang.unsicher_text")}</p>
-<p><a href="{html.escape(weiter)}"><button type="button">{T("zugang.trotzdem_weiter")}</button></a></p></div>""",
-                 oeffentlich=True)
+<p><button>{knopf}</button></p></form></div>""", oeffentlich=True)
 
 
 def zugang_karte(meldung="", fehler=False):
-    """Einstellungen: Benutzername/Passwort ändern, andere Geräte abmelden, Stand der Verschlüsselung."""
-    z = lade_zugang() or {}
+    """Eigenes Konto: Benutzername/Passwort ändern, eigene andere Geräte abmelden, Stand der Verschlüsselung."""
+    k = _konto.get() or {}
     e = html.escape
     if meldung:
         farbe = "var(--gefahr)" if fehler else "var(--plus)"
         meldung = (f'<p style="border-left:4px solid {farbe};padding:6px 10px;background:var(--bg)">'
                    f'<b>{e(meldung)}</b></p>')
-    schwach = schwaechen_text(z.get("schwach") or [])
-    warnung = (f'<p style="border-left:4px solid #e69500;padding:6px 10px;background:var(--bg)">⚠ '
-               f'<b>{T("zugang.unsicher_titel")}</b><br>{e(" · ".join(schwach))}</p>') if schwach else ""
     if TLS["an"]:
         tls = T("zugang.tls_an", fp=fingerabdruck_kurz(TLS["fingerabdruck"]))
     else:
         tls = f'<span class="minus">{T("zugang.tls_aus")}</span>'
     return f"""<div class="karte" id="zugang"><h3 style="margin-top:0">{T("zugang.titel")}{hilfe_knopf("zugang")}</h3>
-{meldung}<p>{T("zugang.eingerichtet", datum=e(datum_zeit_kurz(z.get("geaendert", ""))))}</p>{warnung}
+{meldung}<p>{T("konten.ich", name=e(konto_name(k)), rolle=e(rolle_text(k.get("rolle"))))}<br>
+<span class="klein">{T("zugang.eingerichtet", datum=e(datum_zeit_kurz(k.get("geaendert", ""))))}</span></p>
 <p class="klein">🔒 {tls}</p>
-<form method="post" action="/zugang#zugang">
+<form method="post" action="/konto/zugang#zugang">
 <label>{T("zugang.passwort_aktuell")}</label><input type="password" name="aktuell" autocomplete="current-password" required>
-<label>{T("zugang.benutzer_neu")}</label><input type="text" name="benutzer" autocomplete="off" placeholder="{e(T("zugang.benutzer_neu_leer"))}">
+<label>{T("zugang.benutzer_neu")}</label><input type="text" name="benutzer" autocomplete="off" maxlength="60" placeholder="{e(T("zugang.benutzer_neu_leer"))}">
 {passwort_felder(neu=False)}
 <p><button>{T("knopf.speichern")}</button></p></form>
-<form method="post" action="/abmelden_alle" style="margin:0"
+<form method="post" action="/konto/abmelden_alle" style="margin:0"
  onsubmit="return confirm({e(json.dumps(T("zugang.alle_abmelden_frage")))})"><button class="gefahr">{T("zugang.alle_abmelden")}</button></form>
 <p class="klein">{T("zugang.hilfe", tage=SITZUNG_MAX_TAGE)}</p></div>"""
 
 
+def konten_karte(meldung="", fehler=False, neu=None):
+    """Nur Admins: Konten anlegen, Einmal-Codes, Rollen, löschen. neu = (Name, Code) direkt nach dem Erzeugen."""
+    e = html.escape
+    ich = (_konto.get() or {}).get("id")
+    if meldung:
+        farbe = "var(--gefahr)" if fehler else "var(--plus)"
+        meldung = (f'<p style="border-left:4px solid {farbe};padding:6px 10px;background:var(--bg)">'
+                   f'<b>{e(meldung)}</b></p>')
+    code_box = ""
+    if neu:
+        bis = datetime.fromtimestamp(time.time() + CODE_GUELTIG_STD * 3600).strftime("%d.%m. %H:%M")
+        code_box = (f'<div style="border:2px solid var(--plus);border-radius:10px;padding:10px 14px;margin:10px 0;'
+                    f'background:var(--bg)"><b>{T("konten.code_fuer", name=e(neu[0]))}</b>'
+                    f'<p style="font:700 26px/1.3 ui-monospace,monospace;letter-spacing:2px;margin:6px 0;user-select:all">'
+                    f'{e(neu[1])}</p><p class="klein" style="margin:0">{T("konten.code_hinweis", bis=bis, std=CODE_GUELTIG_STD)}</p></div>')
+    zeilen = ""
+    for k in lade_konten():
+        status = []
+        ein = k.get("einladung") if isinstance(k.get("einladung"), dict) else None
+        if eingerichtet(k):
+            status.append(T("konten.status_pw_neu") if k.get("pw_neu")
+                          else T("konten.status_aktiv", datum=e(datum_zeit_kurz(k.get("geaendert", "")))))
+        elif k.get("eingeloest") and not ein:
+            status.append(T("konten.status_eingeloest"))
+        if ein:
+            status.append(T("konten.status_code", bis=datetime.fromtimestamp(ein.get("bis", 0)).strftime("%d.%m. %H:%M"))
+                          if ein.get("bis", 0) > time.time() else T("konten.status_abgelaufen"))
+        name = e(konto_name(k)) + (f' <span class="klein">({e(k["bezeichnung"])})</span>'
+                                    if k["name"] and k["bezeichnung"] and k["bezeichnung"] != k["name"] else "")
+        if k["id"] == ich:
+            aktion = f'<span class="klein">{T("konten.du")}</span>'
+        else:
+            wechsel = T("konten.zu_admin") if k.get("rolle") == "waechter" else T("konten.zu_waechter")
+            aktion = (f'<details><summary style="cursor:pointer">{T("konten.aendern")}</summary>'
+                      f'<form method="post" action="/konto/aendern#konten" style="text-align:left">'
+                      f'<input type="hidden" name="id" value="{e(k["id"])}">'
+                      f'<label>{T("zugang.passwort_aktuell")}</label>'
+                      f'<input type="password" name="aktuell" autocomplete="current-password" required>'
+                      f'<p style="display:flex;gap:6px;flex-wrap:wrap"><button name="aktion" value="code">🔑 {T("konten.neuer_code")}</button>'
+                      f'<button name="aktion" value="rolle">{wechsel}</button>'
+                      f'<button name="aktion" value="loeschen" class="gefahr" '
+                      f'onclick="return confirm({e(json.dumps(T("konten.loeschen_frage")))})">🗑 {T("konten.loeschen")}</button></p>'
+                      f'</form></details>')
+        zeilen += (f'<tr><td>{"🛡" if k.get("rolle") == "admin" else "👁"} {name}</td><td style="text-align:left">'
+                   f'{e(rolle_text(k.get("rolle")))}</td><td style="text-align:left">{" · ".join(status)}</td>'
+                   f'<td style="text-align:left">{aktion}</td></tr>')
+    return f"""<div class="karte" id="konten"><h3 style="margin-top:0">{T("konten.titel")}{hilfe_knopf("konten")}</h3>
+<p>{T("konten.text")}</p>{meldung}{code_box}
+<div style="overflow-x:auto"><table><tr><th>{T("konten.name")}</th><th style="text-align:left">{T("konten.rolle")}</th>
+<th style="text-align:left">{T("konten.status")}</th><th></th></tr>{zeilen}</table></div>
+<h4>{T("konten.neu_titel")}</h4>
+<form method="post" action="/konto/neu#konten">
+<label>{T("konten.bezeichnung")}</label><input type="text" name="bezeichnung" maxlength="60" required>
+<label>{T("konten.rolle")}</label><select name="rolle"><option value="waechter">{T("konten.rolle_waechter")}</option>
+<option value="admin">{T("konten.rolle_admin")}</option></select>
+<label>{T("zugang.passwort_aktuell")}</label><input type="password" name="aktuell" autocomplete="current-password" required>
+<p><button>➕ {T("konten.neu_knopf")}</button></p></form></div>"""
+
+
+def seite_konto(zugang=("", False), konten=("", False), neu=None):
+    inhalt = zugang_karte(*zugang) + (konten_karte(*konten, neu=neu) if ist_admin() else "")
+    return seite(T("seite.konto"), inhalt, aktiv="konto")
+
+
+def konto_verweis():
+    """Karte in den Einstellungen: Zugang und Konten stehen auf der eigenen Seite /konto."""
+    return (f'<div class="karte" id="zugang"><h3 style="margin-top:0">{T("zugang.titel")}{hilfe_knopf("konten")}</h3>'
+            f'<p>{T("konten.verweis_text")}</p><p><a href="/konto"><button type="button">👤 {T("konten.zur_seite")}'
+            f'</button></a></p></div>')
+
+
+WAECHTER_SEITEN = {"/", "/foto", "/overlay", "/live.jpg", "/freifoto", "/tagebuch", "/tagebuch.jpg", "/grows"}
+
+
+def waechter_darf(pfad, roh_pfad):
+    """Was ein Wächter abrufen darf: Bilder und Infos – keine Einstellungen, Einrichtung, Downloads."""
+    if pfad is None:
+        return roh_pfad == "/" or roh_pfad.startswith("/hintergrund/")
+    return pfad in WAECHTER_SEITEN
+
+
+def nur_ansehen(inhalt):
+    """Für Wächter: Formulare zum Ändern und Links zu Verwaltungsseiten ausblenden (Planty lehnt sie ohnehin ab)."""
+    inhalt = re.sub(r'<form\b[^>]*method="post".*?</form>', "", inhalt, flags=re.S | re.I)
+    return re.sub(r'<a\b[^>]*href="[^"]*(?:/einstellungen|/einrichten|/umhaengen|/ausrichten|/usb|\.zip|\.csv|'
+                  r'bearbeiten=)[^"]*"[^>]*>.*?</a>', "", inhalt, flags=re.S)
+
+
 def zugang_cli():
-    """planty.py --zugang-zuruecksetzen: Benutzername und Passwort am Rechner neu setzen (Passwort vergessen)."""
+    """planty.py --zugang-zuruecksetzen: am Rechner, wenn ein Admin sein Passwort vergessen hat."""
     import getpass
+    konten_umstellen()
     print("Zugang von Planty healthcare zurücksetzen (alle Geräte werden abgemeldet).")
-    print("Enter = auf Erstanmeldung admin/admin zurücksetzen (im Browser dann eigene Daten festlegen,")
-    print(f"        innerhalb von {ERST_FENSTER_MIN} Minuten), oder gleich neue Daten eingeben.")
-    benutzer = input("Benutzername (leer = admin/admin): ")
-    if not benutzer.strip():
+    print("Benutzernamen eingeben = neues Passwort für dieses Konto (gibt es ihn nicht: neues Admin-Konto).")
+    print(f"Enter = alle Admin-Konten entfernen, danach Erstanmeldung admin/admin im Browser (innerhalb von")
+    print(f"        {ERST_FENSTER_MIN} Minuten eigene Daten festlegen). Wächter-Konten bleiben.")
+    benutzer = input("Benutzername (leer = admin/admin): ").strip()
+    if not benutzer:
         zugang_zuruecksetzen()
         print(f"Zurückgesetzt. Im Browser mit admin / admin anmelden – innerhalb von {ERST_FENSTER_MIN} Minuten.")
         return
+    print(T("pw.regeln", min=PW_MIN, max=PW_MAX))
     pw = getpass.getpass("Passwort: ")
     pw2 = getpass.getpass("Passwort wiederholen: ")
+    vorhanden = next((k for k in lade_konten() if k["name"].casefold() == benutzer.casefold()), None)
     try:
-        benutzer = zugang_eingabe(benutzer, pw, pw2)
+        benutzer = zugangsdaten_pruefen(benutzer, pw, pw2, kid=vorhanden["id"] if vorhanden else None)
     except ValueError as e:
         sys.exit(str(e))
-    zugang_setzen(benutzer, pw)
+    if vorhanden:
+        konto_zugang_setzen(vorhanden["id"], benutzer, pw)
+        print(f"Neues Passwort gespeichert ({rolle_text(vorhanden.get('rolle'))}).")
+    else:
+        kid, _ = konto_anlegen("admin", benutzer)
+        konto_zugang_setzen(kid, benutzer, pw)
+        print("Neues Admin-Konto angelegt.")
     json_schreiben(SITZUNGEN, {})
-    for g in schwaechen_text(schwaechen(benutzer, pw)):
-        print("Achtung, unsicher:", g)
-    print("Gespeichert. Anmelden im Browser mit den neuen Daten.")
+    print("Anmelden im Browser mit den neuen Daten.")
 
 
 # ---------------------------------------------------------------- Werksreset
@@ -4368,7 +4626,7 @@ def marke_html():
 HILFE_THEMEN = ["uebersicht", "werte", "protokoll", "warnung", "kamera_weg", "tagebuch", "grows", "alle",
                 "einstellungen", "kamera", "pflanzen", "licht", "fotos", "bild", "belichtung", "bildwerte", "farbe",
                 "experte", "aufbewahrung", "warnungen", "erkennung", "neu_messen", "telegram", "speicher", "zugang",
-                "netz", "abschliessen", "umhaengen", "ausrichten", "livebild", "einrichten", "login", "flashen", "wlan", "werksreset",
+                "netz", "konten", "abschliessen", "umhaengen", "ausrichten", "livebild", "einrichten", "login", "flashen", "wlan", "werksreset",
                 "freecam", "hintergrund"]
 
 
@@ -4489,8 +4747,8 @@ svg .leise{{fill:var(--leise)}} svg .text{{fill:var(--text)}}
 SPRACH_JS = """<script>function spracheWechseln(c){fetch('/sprache',{method:'POST',
 headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'sprache='+encodeURIComponent(c)}).then(function(){
 var p=location.pathname,e=p.split('/').pop(),z={telegram:'einstellungen',neuberechnen:'einstellungen',
-speicher:'einstellungen',messbilder_loeschen:'einstellungen',netzwerk:'einstellungen',kamera_vertrauen:'einstellungen',zugang:'einstellungen',abmelden_alle:'einstellungen',hintergrund:'einstellungen',fortsetzen:'grows',grow_loeschen:'grows'}[e];
-if(z)p=p.slice(0,-e.length)+z;location.href=p})}</script>"""
+speicher:'einstellungen',messbilder_loeschen:'einstellungen',netzwerk:'einstellungen',kamera_vertrauen:'einstellungen',hintergrund:'einstellungen',fortsetzen:'grows',grow_loeschen:'grows'}[e];
+if(z)p=p.slice(0,-e.length)+z;if(p.indexOf('/konto')==0)p='/konto';location.href=p})}</script>"""
 
 
 def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=False):
@@ -4503,7 +4761,12 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
     akt = lambda t: ' class="aktiv"' if aktiv == t else ""
     if not TLS["an"]:
         inhalt = f'<div class="karte" style="border:3px solid var(--gefahr)"><p>⚠ {T("zugang.tls_aus")}</p></div>' + inhalt
+    waechter = not oeffentlich and not ist_admin()
     abmelden = ("" if oeffentlich else
+                f'<a href="/konto" title="{html.escape(T("kopf.konto"))}" style="color:#fff;text-decoration:none;'
+                f'border:1px solid var(--kopf-link);border-radius:6px;padding:4px 8px;margin-left:6px;font-size:14px;white-space:nowrap'
+                f'{";background:#ffffff2e" if aktiv == "konto" else ""}">{"🛡" if not waechter else "👁"} '
+                f'{html.escape(konto_name(_konto.get() or {}))}</a>'
                 f'<form method="post" action="/abmelden" style="margin:0"><button '
                 f'style="background:transparent;border:1px solid var(--kopf-link);border-radius:6px;padding:4px 8px;margin-left:6px;color:#fff;cursor:pointer">'
                 f'{T("zugang.abmelden")}</button></form>')
@@ -4515,8 +4778,8 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
         if hinweise:
             inhalt = (speicher_hinweis() + ausfall_hinweis() + ("" if frei else grow_hinweis() + pause_hinweis())
                       + warn_hinweis() + inhalt)
-        # /usb, /wlan und /werksreset gibt es nur einmal (nicht je Kamera): nicht mit dem Kamera-Präfix versehen
-        inhalt = re.sub(r'(href|formaction|action|src)="/(?!/|usb\b|wlan\b|werksreset\b|hintergrund/)', lambda m: f'{m.group(1)}="{kam.basis}/', inhalt)
+        # /usb, /wlan, /werksreset und /konto gibt es nur einmal (nicht je Kamera): nicht mit dem Kamera-Präfix versehen
+        inhalt = re.sub(r'(href|formaction|action|src)="/(?!/|usb\b|wlan\b|werksreset\b|hintergrund/|konto\b)', lambda m: f'{m.group(1)}="{kam.basis}/', inhalt)
         name = html.escape(kc["name"])
         grow_menue = ("" if frei else
                       f'<em><a href="{kam.basis}/tagebuch"{akt("tagebuch")}>{T("nav.tagebuch")}</a>{hilfe_knopf("tagebuch")}</em>'
@@ -4524,8 +4787,9 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
         menue = (f'<nav><em><a href="{kam.basis}/"{akt("start")}>{T("nav.uebersicht")}</a>{hilfe_knopf("uebersicht")}</em>'
                  + grow_menue +
                  f'<em><a href="/">{T("nav.alle")}</a>{hilfe_knopf("alle")}</em><i></i><span>{"📹" if frei else "📷"} {name}</span>'
-                 f'<em><a href="{kam.basis}/einstellungen"{akt("einstellungen")}>{T("nav.einstellungen")}</a>'
-                 f'{hilfe_knopf("einstellungen")}</em></nav>'
+                 + ("" if waechter else
+                    f'<em><a href="{kam.basis}/einstellungen"{akt("einstellungen")}>{T("nav.einstellungen")}</a>'
+                    f'{hilfe_knopf("einstellungen")}</em>') + '</nav>'
                  f'<script>localStorage.setItem("planty-kamera","{kam.basis}")</script>')
         titel = f"{name} – {titel}"
     else:
@@ -4543,8 +4807,10 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
         if len(kams) > 1:
             menue += "<i></i>" + "".join(f'<a href="{k.basis}/">📷 {html.escape(kamera_name(k))}</a>' for k in kams)
         menue += "</nav>"
+    if waechter and aktiv != "konto":
+        inhalt = nur_ansehen(inhalt)
     wahl = ""
-    if len(sprachen()) > 1 and not oeffentlich:
+    if len(sprachen()) > 1 and not oeffentlich and not waechter:       # Sprache gilt für alle – Einstellung
         optionen = "".join(f'<option value="{html.escape(c)}"{" selected" if c == SPRACHE["code"] else ""}>'
                            f'{html.escape(n)}</option>' for c, n in sprachen())
         wahl = (f'<select id="sprache" title="{T("kopf.sprache")}" style="margin-left:auto" '
@@ -6117,7 +6383,7 @@ def netz_karte(meldung=""):
 
 
 def seite_einstellungen(meldung="", form=None, telegram=("", False), speicher=("", False), netz="",
-                        zugang=("", False), wlan=("", False), reset="", hintergrund=("", False)):
+                        wlan=("", False), reset="", hintergrund=("", False)):
     c = lade_config()
     if form:
         c = form_werte(c, form)
@@ -6135,7 +6401,7 @@ def seite_einstellungen(meldung="", form=None, telegram=("", False), speicher=("
 {hintergrund_karte(*hintergrund)}
 {telegram_karte(*telegram)}
 {speicher_karte(*speicher)}
-{zugang_karte(*zugang)}
+{konto_verweis()}
 {netz_karte(netz)}
 <div class="karte"><h3 style="margin-top:0">🌱 {T("frei.zurueck_titel")}</h3><p>{T("frei.zurueck_text")}</p>
 <form method="post" action="/modus" onsubmit="return confirm({e(json.dumps(T("frei.zurueck_frage")))})">
@@ -6169,7 +6435,7 @@ def seite_einstellungen(meldung="", form=None, telegram=("", False), speicher=("
 {hintergrund_karte(*hintergrund)}
 {telegram_karte(*telegram)}
 {speicher_karte(*speicher)}
-{zugang_karte(*zugang)}
+{konto_verweis()}
 {netz_karte(netz)}
 <div class="karte"><h3 style="margin-top:0">{T("abschluss.titel")}{hilfe_knopf("abschliessen")}</h3>
 {abschluss or kein_grow}
@@ -6314,18 +6580,18 @@ class Handler(BaseHTTPRequestHandler):
         return m.value if m else ""
 
     def tor(self):
-        """Nur mit Anmeldung weiter. True = angemeldet; sonst ist die Antwort schon verschickt."""
-        if not lade_zugang():
-            # noch kein eigener Zugang: nur die Einrichtungs-Sitzung darf weiter – und nur zu den eigenen Zugangsdaten
-            if self.command == "GET":
-                self.umleiten("/zugang-einrichten" if einrichtung_aktiv(self.token()) else "/login")
-            else:
-                self.senden(T("zugang.abgelaufen"), "text/plain; charset=utf-8", 401)
-            return False
-        if sitzung_pruefen(self.token()):
+        """Nur mit Anmeldung weiter. True = angemeldet (Konto steht dann in _konto); sonst ist die Antwort schon
+        verschickt. Wer nur Zugangsdaten festlegen darf (Einmal-Code, neues Passwort nötig), landet immer dort."""
+        _konto.set(None)
+        erg = sitzung_pruefen(self.token())
+        if erg and not erg[1].get("nur_zugang"):
+            _konto.set(erg[0])
             return True
         if self.command == "GET":
-            self.umleiten("/login?weiter=" + urllib.parse.quote(self.path))
+            if erg or (not admin_da() and einrichtung_aktiv(self.token())):
+                self.umleiten("/zugang-einrichten")
+            else:
+                self.umleiten("/login?weiter=" + urllib.parse.quote(self.path))
         else:
             self.senden(T("zugang.abgelaufen"), "text/plain; charset=utf-8", 401)
         return False
@@ -6355,20 +6621,24 @@ class Handler(BaseHTTPRequestHandler):
             self.senden(json.dumps(hilfe_json(q.get("t", [""])[0]), ensure_ascii=False), "application/json; charset=utf-8")
             return True
         if u.path == "/login":
-            if not lade_zugang() and einrichtung_aktiv(self.token()):
-                self.umleiten("/zugang-einrichten")
-            elif lade_zugang() and sitzung_pruefen(self.token()):
+            erg = sitzung_pruefen(self.token())
+            if erg and not erg[1].get("nur_zugang"):
                 self.umleiten(sicheres_ziel(q.get("weiter", ["/"])[0]))
+            elif erg or (not admin_da() and einrichtung_aktiv(self.token())):
+                self.umleiten("/zugang-einrichten")
             else:
                 self.senden(seite_login(weiter=sicheres_ziel(q.get("weiter", ["/"])[0])))
             return True
         if u.path == "/zugang-einrichten":
-            if lade_zugang():
+            erg = sitzung_pruefen(self.token())
+            if erg and erg[1].get("nur_zugang"):
+                self.senden(seite_zugang_einrichten(k=erg[0]))
+            elif erg:
                 self.umleiten("/")
-            elif not einrichtung_aktiv(self.token()):
-                self.umleiten("/login")
-            else:
+            elif not admin_da() and einrichtung_aktiv(self.token()):
                 self.senden(seite_zugang_einrichten())
+            else:
+                self.umleiten("/login")
             return True
         return False
 
@@ -6381,37 +6651,66 @@ class Handler(BaseHTTPRequestHandler):
                 warte = login_wartezeit(ip)
                 if warte:
                     return self.senden(seite_login(T("zugang.gesperrt", s=warte), weiter, wert("benutzer")))
-                z = lade_zugang()
-                if not z:
+                k = anmelden_pruefen(wert("benutzer"), wert("passwort"))
+                if not k and not admin_da() and wert("benutzer").strip().lower() == ERST_BENUTZER:
                     return self.erstanmeldung(ip, wert("benutzer").strip(), wert("passwort"))
-                name_ok = passwort_pruefen(wert("benutzer").strip(), z["benutzer_hash"])
-                pw_ok = passwort_pruefen(wert("passwort"), z["hash"])
-                if not (name_ok and pw_ok):
+                if not k:
                     login_fehlschlag(ip)
                     return self.senden(seite_login(T("zugang.falsch"), weiter, wert("benutzer")))
             login_erfolg(ip)
+            if not k["name"]:           # Zugang von vor Dezember 2026: Namen ab jetzt verschlüsselt merken
+                name = wert("benutzer").strip()
+                konto_aendern(k["id"], lambda e: (e.update(name=verschluesseln(name)), e.pop("benutzer_hash", None)))
+            if k.get("pw_neu"):
+                melde(f"Angemeldet von {ip} – Konto {k['id']} muss ein neues Passwort festlegen")
+                return self.umleiten("/zugang-einrichten", cookie_text(sitzung_neu(k, False, ip, nur_zugang=True)))
             merken = "merken" in form
-            melde(f"Angemeldet von {ip}" + (" (angemeldet bleiben)" if merken else ""))
-            return self.umleiten(weiter, cookie_text(sitzung_neu(merken, ip), merken))
+            melde(f"Angemeldet von {ip} ({rolle_text(k.get('rolle'))})" + (" (angemeldet bleiben)" if merken else ""))
+            return self.umleiten(weiter, cookie_text(sitzung_neu(k, merken, ip), merken))
+        if pfad == "/einloesen":
+            with pruef_sperre:
+                warte = login_wartezeit(ip)
+                if warte:
+                    return self.senden(seite_login(code_meldung=T("zugang.gesperrt", s=warte)))
+                code = wert("code").strip()
+                k = code_einloesen(code) if 12 <= len(code) <= 40 else None
+                if not k:
+                    login_fehlschlag(ip)
+                    return self.senden(seite_login(code_meldung=T("konten.code_falsch")))
+            login_erfolg(ip)
+            melde(f"Einmal-Code eingelöst von {ip} (Konto {k['id']}, {rolle_text(k.get('rolle'))})")
+            return self.umleiten("/zugang-einrichten", cookie_text(sitzung_neu(k, False, ip, nur_zugang=True)))
         if pfad == "/zugang-einrichten":
-            if lade_zugang():
+            erg = sitzung_pruefen(self.token())
+            if erg and erg[1].get("nur_zugang"):
+                k = erg[0]
+                try:
+                    name = zugangsdaten_pruefen(wert("benutzer"), wert("passwort"), wert("passwort2"), kid=k["id"])
+                    if eingerichtet(k) and passwort_pruefen(wert("passwort"), k["hash"]):
+                        raise ValueError(T("konten.pw_gleich_alt"))
+                except ValueError as e:
+                    return self.senden(seite_zugang_einrichten(str(e), wert("benutzer"), k=k))
+                konto_zugang_setzen(k["id"], name, wert("passwort"))
+                sitzungen_beenden(k["id"])
+                k = next(x for x in lade_konten() if x["id"] == k["id"])
+                melde(f"Zugangsdaten festgelegt (Konto {k['id']}, {rolle_text(k.get('rolle'))}, von {ip})")
+                return self.umleiten("/", cookie_text(sitzung_neu(k, False, ip)))
+            if erg:
                 return self.umleiten("/")
-            if not einrichtung_aktiv(self.token()):
+            if admin_da() or not einrichtung_aktiv(self.token()):
                 return self.umleiten("/login")
             try:
-                benutzer = zugang_eingabe(wert("benutzer"), wert("passwort"), wert("passwort2"))
+                name = zugangsdaten_pruefen(wert("benutzer"), wert("passwort"), wert("passwort2"))
             except ValueError as e:
                 return self.senden(seite_zugang_einrichten(str(e), wert("benutzer")))
-            zugang_setzen(benutzer, wert("passwort"))
+            kid, _ = konto_anlegen("admin", name)
+            konto_zugang_setzen(kid, name, wert("passwort"))
             with sitzungs_sperre:
                 EINRICHTUNG.update(token="", bis=0.0, ip="")     # admin/admin ist ab jetzt weg
             melde(f"Zugang eingerichtet (von {ip}) – Erstanmeldung admin/admin abgeschaltet")
             benachrichtigen_allgemein(T("zugang.eingerichtet_titel"), T("zugang.eingerichtet_meldung", ip=ip))
-            cookie = cookie_text(sitzung_neu(False, ip))
-            gruende = schwaechen_text(schwaechen(benutzer, wert("passwort")))
-            if gruende:
-                return self.senden(seite_unsicher(gruende), kopf=[("Set-Cookie", cookie)])
-            return self.umleiten("/", cookie)
+            k = next(x for x in lade_konten() if x["id"] == kid)
+            return self.umleiten("/", cookie_text(sitzung_neu(k, False, ip)))
         return None
 
     def erstanmeldung(self, ip, benutzer, pw):
@@ -6430,6 +6729,76 @@ class Handler(BaseHTTPRequestHandler):
             EINRICHTUNG.update(token=token_schluessel(token), bis=time.time() + EINRICHTUNG_MIN * 60, ip=ip)
         melde(f"Erstanmeldung mit admin/admin von {ip} – jetzt eigene Zugangsdaten festlegen")
         return self.umleiten("/zugang-einrichten", cookie_text(token))
+
+    def konto_post(self, pfad, form):
+        """Eigenes Konto (alle) und Kontenverwaltung (nur Admins) – Seite /konto."""
+        ich = _konto.get()
+        ip = self.client_address[0]
+        wert = lambda k: form.get(k, [""])[0]
+        if pfad == "/konto/abmelden_alle":
+            weg = sitzungen_beenden(ich["id"], ausser=self.token())
+            melde(f"Andere Geräte von Konto {ich['id']} abgemeldet ({weg})")
+            return self.senden(seite_konto(zugang=(T("zugang.alle_abgemeldet", n=weg), False)))
+        if pfad not in ("/konto/zugang", "/konto/neu", "/konto/aendern"):
+            return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
+        bereich = "zugang" if pfad == "/konto/zugang" else "konten"
+        if bereich == "konten" and not ist_admin():
+            return self.senden(T("http.keine_rechte"), "text/plain; charset=utf-8", 403)
+        try:
+            login_bestaetigen(ip, wert("aktuell"))
+        except ValueError as e:
+            return self.senden(seite_konto(**{bereich: (str(e), True)}))
+        if pfad == "/konto/zugang":
+            neuer_name, neues_pw, pw2 = wert("benutzer").strip(), wert("passwort"), wert("passwort2")
+            try:
+                if not (neuer_name or neues_pw or pw2):
+                    raise ValueError(T("zugang.nichts_geaendert"))
+                if neuer_name:
+                    neuer_name = name_pruefen(neuer_name, ich["id"])
+                if neues_pw or pw2:
+                    if neues_pw != pw2:
+                        raise ValueError(T("zugang.fehler_gleich"))
+                    fehler = passwort_fehler(neues_pw, neuer_name or ich["name"])
+                    if fehler:
+                        raise ValueError(T("pw.unsicher") + " " + " · ".join(fehler))
+                    if passwort_pruefen(neues_pw, ich["hash"]):
+                        raise ValueError(T("konten.pw_gleich_alt"))
+            except ValueError as e:
+                return self.senden(seite_konto(zugang=(str(e), True)))
+            version = konto_zugang_setzen(ich["id"], neuer_name or None, neues_pw or None)
+            weg = sitzungen_beenden(ich["id"], ausser=self.token(), version=version)
+            _konto.set(next(x for x in lade_konten() if x["id"] == ich["id"]))
+            melde(f"Zugang geändert (Konto {ich['id']}: {'Benutzername' if neuer_name else ''}"
+                  f"{' und ' if neuer_name and neues_pw else ''}{'Passwort' if neues_pw else ''}) – "
+                  f"{weg} andere Sitzung(en) abgemeldet")
+            return self.senden(seite_konto(zugang=(T("zugang.geaendert", n=weg), False)))
+        if pfad == "/konto/neu":
+            try:
+                kid, code = konto_anlegen(wert("rolle"), wert("bezeichnung"))
+            except ValueError as e:
+                return self.senden(seite_konto(konten=(str(e), True)))
+            melde(f"Konto angelegt ({rolle_text(wert('rolle'))}, {kid}) – Einmal-Code {CODE_GUELTIG_STD} Std. gültig")
+            return self.senden(seite_konto(neu=(wert("bezeichnung").strip(), code)))
+        k = next((x for x in lade_konten() if x["id"] == wert("id")), None)
+        if not k or k["id"] == ich["id"]:
+            return self.senden(seite_konto(konten=(T("konten.unbekannt"), True)))
+        aktion = wert("aktion")
+        if aktion == "code":
+            code = konto_code_neu(k["id"])
+            melde(f"Neuer Einmal-Code für Konto {k['id']} ({CODE_GUELTIG_STD} Std. gültig)")
+            return self.senden(seite_konto(neu=(konto_name(k), code)))
+        if aktion == "rolle":
+            rolle = "admin" if k.get("rolle") == "waechter" else "waechter"
+            konto_aendern(k["id"], lambda e: e.update(rolle=rolle))
+            melde(f"Konto {k['id']} ist jetzt {rolle_text(rolle)}")
+            return self.senden(seite_konto(konten=(T("konten.rolle_geaendert", name=konto_name(k),
+                                                     rolle=rolle_text(rolle)), False)))
+        if aktion == "loeschen":
+            konto_aendern(k["id"], None)
+            weg = sitzungen_beenden(k["id"])
+            melde(f"Konto {k['id']} gelöscht ({weg} Gerät(e) abgemeldet)")
+            return self.senden(seite_konto(konten=(T("konten.geloescht", name=konto_name(k)), False)))
+        return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
 
     def weiter(self, ziel="/"):
         kam = _aktuell.get()
@@ -6485,12 +6854,16 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if self.oeffentlich_get(u) or not self.tor():
                 return
+            if u.path == "/konto":
+                return self.senden(seite_konto())
             pfad = self.kamera_waehlen()
             if pfad is False:
                 return self.senden(T("http.kamera_unbekannt"), "text/plain; charset=utf-8", 404)
+            if not ist_admin() and not waechter_darf(pfad, u.path):
+                return self.weiter("/") if pfad is not None else self.umleiten("/")
             if pfad is None:
                 if u.path == "/":
-                    return self.senden(seite_alle()) if KAMERAS else self.weiter("/einrichten")
+                    return self.senden(seite_alle()) if KAMERAS or not ist_admin() else self.weiter("/einrichten")
                 if u.path == "/einrichten":
                     return self.senden(seite_einrichten())
                 if u.path == "/usb":
@@ -6540,7 +6913,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.senden(seiten[pfad]())
             if pfad == "/tagebuch":
                 q = urllib.parse.parse_qs(u.query)
-                return self.senden(seite_tagebuch(q.get("grow", [""])[0], q.get("bearbeiten", [""])[0]))
+                return self.senden(seite_tagebuch(q.get("grow", [""])[0],
+                                                  q.get("bearbeiten", [""])[0] if ist_admin() else ""))
             if pfad == "/tagebuch.jpg":
                 q = urllib.parse.parse_qs(u.query)
                 try:
@@ -6624,17 +6998,21 @@ class Handler(BaseHTTPRequestHandler):
 
     def post(self):
         roh_pfad = urllib.parse.urlparse(self.path).path
-        oeffentlich = roh_pfad in ("/login", "/zugang-einrichten")
+        oeffentlich = roh_pfad in ("/login", "/zugang-einrichten", "/einloesen")
         laenge_text = (self.headers.get("Content-Length") or "0").strip()
         if not laenge_text.isdigit() or "chunked" in (self.headers.get("Transfer-Encoding") or "").lower():
             # negativ/unsinnig hieße „lesen bis die Verbindung zugeht“ – unbegrenzt Speicher, auch ohne Login
             self.close_connection = True
             return self.senden(T("http.ungueltig"), "text/plain; charset=utf-8", 400)
         laenge = int(laenge_text)
-        if not oeffentlich and not self.tor():      # erst anmelden, dann (große) Daten annehmen
+        eigenes = (roh_pfad == "/abmelden" or re.fullmatch(r"/k/[^/]+/abmelden", roh_pfad)
+                   or roh_pfad.startswith("/konto/"))
+        if not oeffentlich and (not self.tor() or not (ist_admin() or eigenes)):   # erst anmelden, dann Daten annehmen
             if 0 < laenge <= 10_000:
                 self.rfile.read(laenge)             # kleine Formulare lesen, damit die Ablehnung sauber ankommt
             self.close_connection = True
+            if _konto.get():                        # Wächter: darf nur ansehen
+                self.senden(T("http.keine_rechte"), "text/plain; charset=utf-8", 403)
             return
         if oeffentlich and laenge > 10_000:
             return self.senden(T("http.zu_gross"), "text/plain; charset=utf-8", 413)
@@ -6657,6 +7035,8 @@ class Handler(BaseHTTPRequestHandler):
                 json_schreiben(SITZUNGEN, d)
             melde("Abgemeldet")
             return self.umleiten("/login", cookie_text(""))
+        if roh_pfad.startswith("/konto/"):
+            return self.konto_post(roh_pfad, form)
         pfad = self.kamera_waehlen()
         if pfad is False:
             return self.senden(T("http.kamera_unbekannt"), "text/plain; charset=utf-8", 404)
@@ -6702,11 +7082,10 @@ class Handler(BaseHTTPRequestHandler):
                         raise ValueError(T("reset.nur_am_geraet", port=web_config()["web_port"]))
                     if "verstanden" not in form:
                         raise ValueError(T("reset.verstanden_fehlt"))
-                    z = lade_zugang()
                     if login_wartezeit(ip):
                         raise ValueError(T("zugang.gesperrt", s=login_wartezeit(ip)))
-                    if not (passwort_pruefen(form.get("benutzer", [""])[0].strip(), z["benutzer_hash"])
-                            and passwort_pruefen(form.get("passwort", [""])[0], z["hash"])):
+                    k = anmelden_pruefen(form.get("benutzer", [""])[0], form.get("passwort", [""])[0])
+                    if not k or k["id"] != _konto.get()["id"]:
                         login_fehlschlag(ip)
                         raise ValueError(T("zugang.falsch"))
                 except ValueError as e:
@@ -6755,7 +7134,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
         cfg = lade_config()
         if cfg.get("modus") == "frei" and pfad not in (
-                "/einstellungen", "/modus", "/telegram", "/speicher", "/zugang", "/abmelden_alle", "/kamera_vertrauen",
+                "/einstellungen", "/modus", "/telegram", "/speicher", "/kamera_vertrauen",
                 "/netzwerk", "/hintergrund"):
             return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
         if pfad == "/modus":
@@ -6853,37 +7232,6 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as e:
                 antwort = (str(e), True)
             return self.senden(seite_einstellungen(telegram=antwort))
-        if pfad == "/zugang":
-            z = lade_zugang()
-            ip = self.client_address[0]
-            if login_wartezeit(ip):
-                return self.senden(seite_einstellungen(zugang=(T("zugang.gesperrt", s=login_wartezeit(ip)), True)))
-            aktuell = form.get("aktuell", [""])[0]
-            if not passwort_pruefen(aktuell, z["hash"]):
-                login_fehlschlag(ip)
-                return self.senden(seite_einstellungen(zugang=(T("zugang.aktuell_falsch"), True)))
-            neues_pw = form.get("passwort", [""])[0]
-            neuer_name = wert("benutzer")
-            try:
-                if neues_pw or form.get("passwort2", [""])[0]:
-                    zugang_eingabe(neuer_name or "x", neues_pw, form.get("passwort2", [""])[0])
-                elif neuer_name:
-                    zugang_eingabe(neuer_name, "x", "x")
-                else:
-                    raise ValueError(T("zugang.nichts_geaendert"))
-            except ValueError as e:
-                return self.senden(seite_einstellungen(zugang=(str(e), True)))
-            version = zugang_setzen(neuer_name or None, neues_pw or None, bekanntes_pw=aktuell)
-            weg = sitzungen_beenden(ausser=self.token(), version=version)
-            melde(f"Zugang geändert ({'Benutzername' if neuer_name else ''}{' und ' if neuer_name and neues_pw else ''}"
-                  f"{'Passwort' if neues_pw else ''}) – {weg} andere Sitzung(en) abgemeldet")
-            gruende = schwaechen_text(lade_zugang().get("schwach") or [])
-            text = T("zugang.geaendert", n=weg) + (" " + T("zugang.unsicher_kurz") + " " + " · ".join(gruende) if gruende else "")
-            return self.senden(seite_einstellungen(zugang=(text, bool(gruende))))
-        if pfad == "/abmelden_alle":
-            weg = sitzungen_beenden(ausser=self.token())
-            melde(f"Alle anderen Geräte abgemeldet ({weg})")
-            return self.senden(seite_einstellungen(zugang=(T("zugang.alle_abgemeldet", n=weg), False)))
         if pfad == "/kamera_vertrauen":
             cfg["kamera_zertifikat"] = ""
             speichere_config(cfg)

@@ -43,7 +43,8 @@ Planty takes a top-down photo every 30 minutes, measures the visible leaf area a
 - **Freecam**: a camera without a grow – just live view and scheduled photos (every minute up to once a day), e.g. as a surveillance camera
 - Light, dark or automatic theme (follows the system setting), chosen in the page header; background with finely drawn leaves and flowers or your own picture (club logo, cat photo …)
 - **Choice of language** (German, English) in the page header – also used for warnings and Telegram. All texts live in language files, so adding your own language is easy (see [Your own language](#your-own-language))
-- **Protected**: login with your own username and password (freely chosen, Planty warns about insecure ones), web interface over HTTPS, lockout after failed attempts. The connection to the camera is encrypted too and secured with a camera password (see [Security](#security))
+- **Several accounts**: **admins** can do everything, **watchers** only see pictures and the info about cameras, plants and grows. New accounts get a one-time code (24 h, valid once) and set their own login (see [Accounts](#accounts-admins-and-watchers))
+- **Protected**: login with username and a secure password (8–256 characters with letters, numbers and special characters), web interface over HTTPS, lockout after failed attempts. The connection to the camera is encrypted too and secured with a camera password (see [Security](#security))
 - **Connect cameras via USB**: Planty flashes the firmware itself (from a Raspberry Pi too) and gives every camera its own keys and its own password that nobody ever sees;
 - **All image sliders** per camera (exposure, night mode, brightness, contrast, colour, white balance …), matching the sensor, with a test photo; shows which camera is connected; **live view** for aligning the camera right inside Planty
 - No cloud, no account with anyone, everything stays on your computer
@@ -190,7 +191,7 @@ cd ~/planty-healthcare && git pull && systemctl --user restart planty-healthcare
 
 ### First start
 
-**First your own login:** log in with user `admin` and password `admin` – this works only once, only for 60 minutes after the start and only until you immediately set **your own username and password**. Nothing else works before that, no Wi-Fi and no camera. So do it right after the start, so nobody on the network beats you to it.
+**First your own login:** log in with user `admin` and password `admin` – this works only once, only for 60 minutes after the start and only until you immediately create the first **admin account** with your own username and password. Nothing else works before that, no Wi-Fi and no camera. So do it right after the start, so nobody on the network beats you to it.
 
 Then the **setup wizard** opens and goes through all settings once:
 
@@ -319,19 +320,28 @@ At the top it shows which camera is connected (name, sensor, chip, Wi-Fi strengt
 
 Next to the menu items and at almost every section there is a small **?**. It opens a window with help on the topic – what it does, when you need it, what to watch out for. **📖 All help topics** at the bottom of the window leads to the index. The texts live in the language files (`hilfe.*`).
 
+### Accounts: admins and watchers
+
+Click your name (👤) at the top right → **Account** page. There you change your own login, and as an admin you manage all accounts under **👥 Accounts**:
+
+- **Admin** can do everything. **Watcher** only sees all cameras, live view, photos, measurements, diary and earlier grows. Watchers can't even see the settings, buttons that change things and downloads are missing, and Planty also refuses such requests directly.
+- **New account:** enter who it is for, choose the role, confirm with your password. Planty shows a **one-time code** (`XXXX-XXXX-XXXX-XXXX`) valid for 24 hours and only once. The person enters it on the login page under **Got a one-time code?** and sets their username and password right away.
+- **Forgotten password:** **New one-time code** for that account. **Change role** and **Delete** are there too; deleting logs the account out everywhere at once.
+- **Upgrade:** coming from an older version you are logged out once; the previous login becomes the first admin account and has to set a new password following the new rules at the next login.
+
 ### Security
 
 - **First login `admin`/`admin`:** only works as long as no own login is set up (new installation or after a reset), only for 60 minutes after the start or reset, and allows nothing but setting your own login. While someone is setting up, Planty does not accept `admin`/`admin` from any other device; afterwards it is gone. `admin` as the new password is refused. If someone beats you to it (admin/admin no longer works although you set nothing up): reset on the computer – that only works there, not over the network.
-- **Login:** after that you log in with your own details. Both are free to choose, even simple combinations like `admin`/`0000` – but then Planty warns clearly and keeps showing the warning in the settings. Change them under **Settings → 🔐 Access** (enter the current password; all other devices are logged out).
-- **Stay logged in:** without the box the login ends when the browser is closed (at the latest after 12 hours of no use). With the box you stay logged in, but **at most 7 days**, then you have to log in again in any case. **Log out** at the top right, **Log out all other devices** in the settings.
+- **Login:** every account logs in with its own username and password. Passwords must be 8 to 256 characters long and contain letters, numbers and special characters, but not the username. Change them under **👤 Account → 🔐 My login** (enter the current password; your other devices are logged out).
+- **Stay logged in:** without the box the login ends when the browser is closed (at the latest after 12 hours of no use). With the box you stay logged in, but **at most 7 days**, then you have to log in again in any case. **Log out** at the top right, **Log out my other devices** under 👤 Account.
 - **Failed attempts:** after 5 wrong logins Planty waits 30 s, then longer and longer (up to 15 min). After 10 failed attempts you get a notification (desktop and Telegram). Every failed attempt is logged with its IP address.
-- **Forgot the password:** on the computer running Planty, run `python3 planty.py --zugang-zuruecksetzen`: Enter = back to the first login `admin`/`admin`, or enter new details right away (logs out all devices).
+- **Forgot the password:** an admin gives you a new one-time code. For admins on the computer running Planty: `python3 planty.py --zugang-zuruecksetzen` – with a username that account gets a new password (if the name doesn't exist: new admin account), Enter removes all admin accounts and enables the first login `admin`/`admin`. Watcher accounts stay, all devices are logged out.
 - **HTTPS:** the web interface is encrypted (certificate in `daten/tls/`, created on first start). Anyone opening `http://` is redirected.
 - **Camera:** with the Planty firmware the connection to the camera is encrypted too and protected by the camera password. If a device with a different certificate answers at the camera address, Planty stops taking photos and warns. When connecting via USB, Planty records the new fingerprint itself. Only if the camera was flashed outside Planty: press **Trust new certificate** at the camera in the settings.
 - **Connection to the camera:** TLS 1.2 with ECDHE (forward secrecy) and AES-256-GCM, certificate pinned by fingerprint, camera password with 256 bits of randomness. Anyone listening on the Wi-Fi only sees encrypted data; a device posing as the camera is refused.
 - **Limits, honestly:** anyone who gets **hold of a camera** can read its memory via USB – it contains the Wi-Fi password and the key of that one camera (not the camera password, only its hash). So: put the cameras into their **own guest or IoT Wi-Fi** and replace a lost camera by connecting a new one (the old one becomes worthless). And: anyone with access to the user account of the computer running Planty can also get `daten/geheim.key` – so protect that computer well.
-- **Factory reset:** **Settings → 🧨 Factory reset** deletes all data (settings, login, Wi-Fi, measurements, photos, grows, logs, keys, certificates; optionally the daily photos – there only Planty's own files) and restarts with the first login. Only the language and Wi-Fi reachability are kept. Works **only on the device itself** (browser on the computer running Planty), only logged in and only with username and password. Raspberry Pi without a screen: stop Planty, `python3 planty.py --werksreset`.
-- **Nothing in plain text:** the login username and password are stored only as hashes (scrypt). Camera passwords, the remembered Wi-Fi password and the Telegram token are encrypted in `config.json`, the key is kept separately in `daten/geheim.key` (both readable only by your user). The log contains no usernames, and grow downloads (ZIP) contain no camera passwords.
+- **Factory reset:** **Settings → 🧨 Factory reset** deletes all data (settings, login, Wi-Fi, measurements, photos, grows, logs, keys, certificates; optionally the daily photos – there only Planty's own files) and restarts with the first login. Only the language and Wi-Fi reachability are kept. Works **only on the device itself** (browser on the computer running Planty), only as an admin and only with your username and password. Raspberry Pi without a screen: stop Planty, `python3 planty.py --werksreset`.
+- **Nothing in plain text:** passwords are stored only as hashes (scrypt), usernames encrypted, one-time codes only as hashes. Camera passwords, the remembered Wi-Fi password and the Telegram token are encrypted in `config.json`, the key is kept separately in `daten/geheim.key` (both readable only by your user). The log contains no usernames, and grow downloads (ZIP) contain no camera passwords.
 
 ### Settings
 
@@ -376,7 +386,7 @@ All settings are in the web page and are stored in `config.json` (created on fir
 | `web_port` | `8090` | Port of the web page. Only in `config.json` |
 | `sprache` | system language | `de`, `en` or your own language pack (selector in the page header) |
 | `telegram` | off | Bot token, chat ID and on/off for warnings on your phone (all cameras) |
-| `zugang` | – | Username and password hash for the login (all cameras). Change in the web page or with `--zugang-zuruecksetzen` |
+| `konten` | – | Accounts (role, encrypted username, password hash). Manage on the 👤 Account page or with `--zugang-zuruecksetzen` |
 | `speicher` | on, 2 GB, on | Storage warning for all cameras: `warnen` (low), `grenze_gb`, `voll_warnen` (below 200 MB) |
 
 ### Files

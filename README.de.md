@@ -41,7 +41,8 @@ Planty macht alle 30 Minuten ein Foto von oben, misst die sichtbare Blattfläche
 - **Freecam**: eine Kamera ohne Grow – nur Livebild und Fotos nach Zeitplan (jede Minute bis einmal am Tag), z. B. als Überwachungskamera
 - Helles, dunkles oder automatisches Design (richtet sich nach der Systemeinstellung), wählbar oben rechts; Hintergrund mit fein gezeichneten Blättern und Blüten oder einem eigenen Bild (Vereinslogo, Katzenfoto …)
 - **Sprache wählbar** (Deutsch, Englisch) oben rechts – gilt auch für Warnungen und Telegram. Alle Texte stehen in Sprachdateien, eigene Sprachen lassen sich einfach dazupacken (siehe [Eigene Sprache](#eigene-sprache))
-- **Geschützt**: Anmeldung mit eigenem Benutzernamen und Passwort (frei wählbar, bei unsicheren Daten warnt Planty), Weboberfläche über HTTPS, Sperre nach Fehlversuchen. Die Verbindung zur Kamera ist ebenfalls verschlüsselt und mit Kamera-Passwort gesichert (siehe [Sicherheit](#sicherheit))
+- **Mehrere Konten**: **Admins** dürfen alles, **Wächter** sehen nur Bilder und die Infos zu Kameras, Pflanzen und Grows. Neue Konten bekommen einen Einmal-Code (24 Std., nur einmal gültig) und legen ihre Zugangsdaten selbst fest (siehe [Konten](#konten-admins-und-wächter))
+- **Geschützt**: Anmeldung mit Benutzernamen und sicherem Passwort (8–256 Zeichen mit Buchstaben, Zahlen und Sonderzeichen), Weboberfläche über HTTPS, Sperre nach Fehlversuchen. Die Verbindung zur Kamera ist ebenfalls verschlüsselt und mit Kamera-Passwort gesichert (siehe [Sicherheit](#sicherheit))
 - **Kamera per USB einbinden**: Planty spielt die Firmware selbst auf (auch vom Raspberry Pi) und gibt jeder Kamera eigene Schlüssel und ein eigenes Passwort, das niemand zu sehen bekommt;
 - **Alle Bildregler** je Kamera (Belichtung, Nachtmodus, Helligkeit, Kontrast, Farbe, Weißabgleich …), passend zum Sensor, mit Testfoto; Anzeige, welche Kamera angeschlossen ist; **Livebild** zum Ausrichten der Kamera direkt in Planty
 - Keine Cloud, kein Konto bei irgendwem, alles bleibt auf deinem Rechner
@@ -188,7 +189,7 @@ cd ~/planty-healthcare && git pull && systemctl --user restart planty-healthcare
 
 ### Erster Start
 
-**Zuerst der eigene Zugang:** Mit Benutzer `admin` und Passwort `admin` anmelden – das gilt nur einmal, nur 60 Minuten nach dem Start und nur, bis du sofort danach **eigenen Benutzernamen und eigenes Passwort** festlegst. Vorher geht nichts anderes, auch kein WLAN und keine Kamera. Also gleich nach dem Start erledigen, damit dir niemand im Netz zuvorkommt.
+**Zuerst der eigene Zugang:** Mit Benutzer `admin` und Passwort `admin` anmelden – das gilt nur einmal, nur 60 Minuten nach dem Start und nur, bis du sofort danach das erste **Admin-Konto** mit eigenem Benutzernamen und Passwort anlegst. Vorher geht nichts anderes, auch kein WLAN und keine Kamera. Also gleich nach dem Start erledigen, damit dir niemand im Netz zuvorkommt.
 
 Danach öffnet sich der **Einrichtungsassistent**. Er geht alle Einstellungen einmal durch:
 
@@ -317,19 +318,28 @@ Oben steht, welche Kamera angeschlossen ist (Name, Sensor, Chip, WLAN-Stärke, F
 
 Neben den Menüpunkten und an fast jedem Abschnitt steht ein kleines **?**. Es öffnet ein Fenster mit der Hilfe zum Thema – was es tut, wann man es braucht, worauf man achten sollte. Unten im Fenster führt **📖 Alle Hilfethemen** zum Verzeichnis. Die Texte stehen in den Sprachdateien (`hilfe.*`).
 
+### Konten: Admins und Wächter
+
+Oben rechts auf deinen Namen (👤) klicken → Seite **Konto**. Dort änderst du deinen eigenen Zugang, und als Admin verwaltest du unter **👥 Konten** alle Konten:
+
+- **Admin** darf alles. **Wächter** sieht nur alle Kameras, Livebild, Fotos, Messwerte, Tagebuch und frühere Grows. Einstellungen sind für Wächter nicht einmal sichtbar, Knöpfe zum Ändern und Downloads fehlen, und Planty lehnt solche Anfragen auch direkt ab.
+- **Neues Konto:** eintragen, für wen es ist, Rolle wählen, mit deinem Passwort bestätigen. Planty zeigt einen **Einmal-Code** (`XXXX-XXXX-XXXX-XXXX`), der 24 Stunden und nur einmal gilt. Die Person gibt ihn auf der Anmeldeseite unter **Einmal-Code bekommen?** ein und legt sofort Benutzernamen und Passwort fest.
+- **Passwort vergessen:** beim Konto **Neuer Einmal-Code**. **Rolle ändern** und **Löschen** gehen dort auch; Löschen meldet das Konto sofort überall ab.
+- **Umstellung:** Wer von einer älteren Version kommt, wird einmal abgemeldet; der bisherige Zugang wird zum ersten Admin-Konto und muss beim nächsten Anmelden ein neues Passwort nach den neuen Regeln festlegen.
+
 ### Sicherheit
 
 - **Erstanmeldung `admin`/`admin`:** gilt nur, solange noch kein eigener Zugang eingerichtet ist (neue Installation oder nach dem Zurücksetzen), nur 60 Minuten nach dem Start bzw. Zurücksetzen, und erlaubt nichts außer dem Festlegen eigener Zugangsdaten. Solange jemand einrichtet, nimmt Planty `admin`/`admin` von keinem anderen Gerät an; danach ist es weg. `admin` als neues Passwort wird abgelehnt. Kommt dir jemand zuvor (admin/admin geht nicht mehr, obwohl du nichts eingerichtet hast): am Rechner zurücksetzen – das geht nur dort, nicht übers Netz.
-- **Anmeldung:** Danach meldest du dich mit deinen eigenen Daten an. Beides ist frei wählbar, auch einfache Kombinationen wie `admin`/`0000` – Planty warnt dann aber deutlich und zeigt die Warnung dauerhaft in den Einstellungen. Ändern unter **Einstellungen → 🔐 Zugang** (dafür das aktuelle Passwort eingeben; alle anderen Geräte werden dabei abgemeldet).
-- **Angemeldet bleiben:** Ohne Haken endet die Anmeldung, wenn der Browser geschlossen wird (spätestens nach 12 Std. ohne Benutzung). Mit Haken bleibt man angemeldet, aber **höchstens 7 Tage**, danach muss man sich in jedem Fall neu anmelden. Oben rechts **Abmelden**, in den Einstellungen **Alle anderen Geräte abmelden**.
+- **Anmeldung:** Jedes Konto meldet sich mit eigenem Benutzernamen und Passwort an. Passwörter müssen 8 bis 256 Zeichen lang sein und Buchstaben, Zahlen und Sonderzeichen enthalten, aber nicht den Benutzernamen. Ändern unter **👤 Konto → 🔐 Mein Zugang** (dafür das aktuelle Passwort eingeben; deine anderen Geräte werden dabei abgemeldet).
+- **Angemeldet bleiben:** Ohne Haken endet die Anmeldung, wenn der Browser geschlossen wird (spätestens nach 12 Std. ohne Benutzung). Mit Haken bleibt man angemeldet, aber **höchstens 7 Tage**, danach muss man sich in jedem Fall neu anmelden. Oben rechts **Abmelden**, unter 👤 Konto **Meine anderen Geräte abmelden**.
 - **Fehlversuche:** Nach 5 falschen Anmeldungen wartet Planty 30 s, danach immer länger (bis 15 Min.). Nach 10 Fehlversuchen kommt eine Benachrichtigung (Desktop und Telegram). Jeder Fehlversuch steht mit IP-Adresse im Protokoll.
-- **Passwort vergessen:** Am Rechner, auf dem Planty läuft, `python3 planty.py --zugang-zuruecksetzen` ausführen: Enter = zurück auf die Erstanmeldung `admin`/`admin`, oder gleich neue Daten eingeben (meldet alle Geräte ab).
+- **Passwort vergessen:** Ein Admin gibt dir einen neuen Einmal-Code. Für Admins am Rechner, auf dem Planty läuft: `python3 planty.py --zugang-zuruecksetzen` – mit Benutzernamen bekommt dieses Konto ein neues Passwort (gibt es den Namen nicht: neues Admin-Konto), Enter entfernt alle Admin-Konten und schaltet die Erstanmeldung `admin`/`admin` ein. Wächter-Konten bleiben, alle Geräte werden abgemeldet.
 - **HTTPS:** Die Weboberfläche ist verschlüsselt (Zertifikat in `daten/tls/`, beim ersten Start erzeugt). Wer `http://` aufruft, wird umgeleitet.
 - **Kamera:** Mit der Planty-Firmware ist auch die Verbindung zur Kamera verschlüsselt und durch das Kamera-Passwort geschützt. Meldet sich unter der Kamera-Adresse ein Gerät mit anderem Zertifikat, macht Planty keine Fotos mehr und warnt. Beim Einbinden per USB trägt Planty den neuen Fingerabdruck selbst ein. Nur wenn die Kamera außerhalb von Planty neu bespielt wurde: in den Einstellungen bei der Kamera **Neuem Zertifikat vertrauen** drücken.
 - **Verbindung zur Kamera:** TLS 1.2 mit ECDHE (Forward Secrecy) und AES-256-GCM, Zertifikat per Fingerabdruck fest gemerkt, Kamera-Passwort mit 256 Bit Zufall. Wer im WLAN mithört, sieht nur verschlüsselte Daten; ein Gerät, das sich als Kamera ausgibt, wird abgelehnt.
 - **Grenzen, ehrlich gesagt:** Wer eine Kamera **in die Hand bekommt**, kann ihren Speicher über USB auslesen – darin stehen das WLAN-Passwort und der Schlüssel dieser einen Kamera (nicht das Kamera-Passwort, nur sein Hash). Deshalb: Kameras in ein **eigenes Gäste- oder IoT-WLAN** stecken und eine verlorene Kamera durch Neueinbinden ersetzen (die alte wird damit wertlos). Und: Wer Zugriff auf das Benutzerkonto des Rechners hat, auf dem Planty läuft, kommt auch an `daten/geheim.key` – den Rechner also selbst gut schützen.
-- **Werksreset:** **Einstellungen → 🧨 Werksreset** löscht alle Daten (Einstellungen, Zugang, WLAN, Messwerte, Fotos, Grows, Protokolle, Schlüssel, Zertifikate; auf Wunsch die Tagesfotos – dort nur Planty-eigene Dateien) und startet neu mit der Erstanmeldung. Nur Sprache und Erreichbarkeit im WLAN bleiben. Geht **nur am Gerät selbst** (Browser auf dem Rechner mit Planty), nur angemeldet und nur mit Benutzername und Passwort. Raspberry Pi ohne Bildschirm: Planty beenden, `python3 planty.py --werksreset`.
-- **Nichts im Klartext:** Benutzername und Passwort der Anmeldung sind nur als Hash (scrypt) gespeichert. Kamera-Passwörter, das gemerkte WLAN-Passwort und der Telegram-Token stehen verschlüsselt in `config.json`, der Schlüssel getrennt in `daten/geheim.key` (beide nur für deinen Benutzer lesbar). Im Protokoll stehen keine Benutzernamen, und in Grow-Downloads (ZIP) keine Kamera-Passwörter.
+- **Werksreset:** **Einstellungen → 🧨 Werksreset** löscht alle Daten (Einstellungen, Zugang, WLAN, Messwerte, Fotos, Grows, Protokolle, Schlüssel, Zertifikate; auf Wunsch die Tagesfotos – dort nur Planty-eigene Dateien) und startet neu mit der Erstanmeldung. Nur Sprache und Erreichbarkeit im WLAN bleiben. Geht **nur am Gerät selbst** (Browser auf dem Rechner mit Planty), nur als Admin und nur mit deinem Benutzernamen und Passwort. Raspberry Pi ohne Bildschirm: Planty beenden, `python3 planty.py --werksreset`.
+- **Nichts im Klartext:** Passwörter sind nur als Hash (scrypt) gespeichert, Benutzernamen verschlüsselt, Einmal-Codes nur als Hash. Kamera-Passwörter, das gemerkte WLAN-Passwort und der Telegram-Token stehen verschlüsselt in `config.json`, der Schlüssel getrennt in `daten/geheim.key` (beide nur für deinen Benutzer lesbar). Im Protokoll stehen keine Benutzernamen, und in Grow-Downloads (ZIP) keine Kamera-Passwörter.
 
 ### Einstellungen
 
@@ -374,7 +384,7 @@ Alle Einstellungen gibt es auf der Webseite. Sie werden in `config.json` gespeic
 | `web_port` | `8090` | Port der Webseite. Nur in `config.json` |
 | `sprache` | nach Systemsprache | `de`, `en` oder ein eigenes Sprachpaket (Auswahl oben rechts auf der Seite) |
 | `telegram` | aus | Bot-Token, Chat-ID und an/aus für Warnungen aufs Handy (für alle Kameras) |
-| `zugang` | – | Benutzername und Passwort-Hash der Anmeldung (für alle Kameras). Ändern auf der Webseite oder mit `--zugang-zuruecksetzen` |
+| `konten` | – | Konten (Rolle, verschlüsselter Benutzername, Passwort-Hash). Verwalten auf der Seite 👤 Konto oder mit `--zugang-zuruecksetzen` |
 | `speicher` | an, 2 GB, an | Speicherwarnung für alle Kameras: `warnen` (knapp), `grenze_gb`, `voll_warnen` (unter 200 MB) |
 
 ### Dateien

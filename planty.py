@@ -861,10 +861,15 @@ def foto_machen(cfg, anzahl=1):
 
 
 # ---------------------------------------------------------------- Analyse
+def pixel(bild):
+    """Alle Pixel eines Bildes (Pillow ≥ 12: get_flattened_data, getdata fällt in Pillow 14 weg)."""
+    return bild.get_flattened_data() if hasattr(bild, "get_flattened_data") else bild.getdata()
+
+
 def gruen_maske(bild, cfg):
     """Grüne Pixel im Messbereich → (Maske, Helligkeit, Anzahl Pixel im Messbereich)."""
     w, h = bild.size
-    px = bild.getdata()
+    px = pixel(bild)
     th = cfg["gruen_schwelle"]
     gr = 1.1 if cfg.get("gelb_ausblenden", True) else 0.0
     x1, y1, x2, y2 = cfg["roi"]
@@ -984,7 +989,7 @@ def gelb_maske(bild):
     (Grün deutlich unter Rot bzw. zu blass/zu dunkel) zählen nicht – sie liegen oft direkt an der Pflanze."""
     w, h = bild.size
     out = bytearray(w * h)
-    for i, (r, g, b) in enumerate(bild.getdata()):
+    for i, (r, g, b) in enumerate(pixel(bild)):
         s = r + g + b
         if s > 240 and r * 0.8 < g <= r * 1.1 and b < 0.75 * min(r, g) and (r + g - 2 * b) > 0.3 * s:
             out[i] = 255
@@ -4001,6 +4006,13 @@ class PlantyServer(ThreadingHTTPServer):
         super().__init__(adresse, handler)
     # Unter Windows heißt SO_REUSEADDR „Port teilen“: ein zweites Programm könnte sich still danebensetzen
     allow_reuse_address = os.name != "nt"
+
+    def handle_error(self, request, client_address):
+        # abgebrochene Verbindungen (Browser schließt, Handy verliert WLAN, Zertifikatswarnung) sind normal
+        fehler = sys.exc_info()[1]
+        if isinstance(fehler, (ConnectionError, ssl.SSLError, TimeoutError)):
+            return
+        super().handle_error(request, client_address)
 
     def server_bind(self):
         if self.address_family == socket.AF_INET6:

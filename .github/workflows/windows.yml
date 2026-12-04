@@ -90,7 +90,9 @@ jobs:
           Start-Sleep 8
           $exe = (Get-ChildItem build -Filter *.exe | Select-Object -First 1).FullName
           # wie der Update-Knopf in Planty: /PLANTYNEUSTART=1 → Planty läuft danach wieder
-          Start-Process $exe -Wait -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LANG=de','/PLANTYNEUSTART=1','/DIR="C:\Test Pfad\Planty healthcare"','/LOG=update.log'
+          # nicht Start-Process -Wait: das wartet auch auf das vom Installer gestartete Planty (Kindprozess)
+          $p = Start-Process $exe -PassThru -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LANG=de','/PLANTYNEUSTART=1','/DIR="C:\Test Pfad\Planty healthcare"','/LOG=update.log'
+          $p.WaitForExit()
           Get-Content update.log -Tail 10
           if ((Get-Content "C:\Test Pfad\Planty healthcare\installiert.json" -Raw) -notmatch '"sprache": "de"') { throw "Sprache nicht übernommen" }
           if (-not (Test-Path (Join-Path $env:LOCALAPPDATA "Planty healthcare\daten\kameras\kamera-1"))) { throw "Daten nach dem Update weg" }

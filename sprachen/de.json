@@ -460,7 +460,7 @@
   "netz.stand_an": "<b>Eingeschaltet:</b> Handy und Laptop im selben WLAN erreichen Planty unter {adressen}",
   "netz.stand_aus": "<b>Ausgeschaltet:</b> Planty ist nur auf diesem Rechner erreichbar (https://localhost:8090).",
   "netz.schalter": "Auch von anderen Geräten im WLAN erreichbar (Handy, Laptop – z. B. zum Herunterladen der Grows)",
-  "netz.hilfe": "Nur wer Benutzername und Passwort kennt, kommt hinein, und die Verbindung ist verschlüsselt (HTTPS). Trotzdem nur im eigenen Heimnetz verwenden und im Router keinen Port freigeben – aus dem Internet bleibt Planty so unerreichbar. Auf Handy und Laptop warnt der Browser beim ersten Aufruf vor dem selbst ausgestellten Zertifikat: einmal „Erweitert → Trotzdem fortfahren“. Gilt für alle Kameras. Planty startet dafür kurz neu.",
+  "netz.hilfe": "Nur wer Benutzername und Passwort kennt, kommt hinein, und die Verbindung ist verschlüsselt (HTTPS). Trotzdem nur im eigenen Heimnetz verwenden und im Router keinen Port freigeben – aus dem Internet bleibt Planty so unerreichbar. Auf Handy und Laptop warnt der Browser beim ersten Aufruf vor dem selbst ausgestellten Zertifikat: einmal „Erweitert → Trotzdem fortfahren“ (iPhone/iPad: „Details einblenden → diese Website besuchen“). Gilt für alle Kameras. Planty startet dafür kurz neu.",
   "netz.frage": "Planty startet dafür kurz neu (ein laufendes Foto wird noch fertig gemacht). Weiter?",
   "netz.unveraendert": "Nichts geändert.",
   "netz.neustart": "Gespeichert – Planty startet neu. Die Seite lädt in ein paar Sekunden von selbst neu.",

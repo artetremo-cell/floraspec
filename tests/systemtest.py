@@ -217,6 +217,37 @@ def warten(bedingung, sekunden, schritt=0.5):
     return False
 
 
+def zertifikat_pruefen(port):
+    """Safari auf iPhone/iPad verweigert Server-Zertifikate, die länger als 825 Tage gelten, keinen Zweck „Server“
+    haben oder als Zertifizierungsstelle markiert sind – dann gibt es nicht einmal „Trotzdem öffnen“."""
+    kontext = ssl.create_default_context()
+    kontext.check_hostname = False
+    kontext.verify_mode = ssl.CERT_NONE
+    with socket.create_connection(("127.0.0.1", port), timeout=10) as roh, \
+            kontext.wrap_socket(roh, server_hostname="localhost") as t:
+        der = t.getpeercert(binary_form=True)
+    try:
+        from cryptography import x509
+        from cryptography.x509.oid import ExtendedKeyUsageOID
+    except ImportError:
+        print("  (Zertifikat nicht geprüft – Python-Paket cryptography fehlt)")
+        return
+    z = x509.load_der_x509_certificate(der)
+    tage = (z.not_valid_after_utc - z.not_valid_before_utc).days if hasattr(z, "not_valid_after_utc") else \
+        (z.not_valid_after - z.not_valid_before).days
+    ok(tage <= 825, f"Zertifikat höchstens 825 Tage gültig (Apple) – {tage} Tage")
+    try:
+        eku = list(z.extensions.get_extension_for_class(x509.ExtendedKeyUsage).value)
+    except x509.ExtensionNotFound:
+        eku = []
+    ok(ExtendedKeyUsageOID.SERVER_AUTH in eku, "Zertifikat mit Verwendungszweck „Server“ (Apple)")
+    try:
+        ca = z.extensions.get_extension_for_class(x509.BasicConstraints).value.ca
+    except x509.ExtensionNotFound:
+        ca = False
+    ok(not ca, "Zertifikat ist kein CA-Zertifikat (Apple)")
+
+
 def eigene_ipv4():
     """Die Netzwerkadresse dieses Rechners (wie ein Handy im WLAN sie aufruft), sonst None."""
     try:
@@ -279,6 +310,7 @@ def main():
         b = Browser(f"https://127.0.0.1:{port}")
         code, url, inhalt = b.get("/login")
         ok(code == 200 and b"<form" in inhalt, "Login-Seite über HTTPS")
+        zertifikat_pruefen(port)
         if args.sprache:
             m = re.search(r'<html lang="([a-z]+)"', inhalt.decode("utf-8", "replace"))
             ok(m and m.group(1) == args.sprache, f"Oberfläche in Sprache {args.sprache} (ist: {m and m.group(1)})")

@@ -460,7 +460,7 @@
   "netz.stand_an": "<b>On:</b> phones and laptops on the same Wi-Fi reach Planty at {adressen}",
   "netz.stand_aus": "<b>Off:</b> Planty can only be opened on this computer (https://localhost:8090).",
   "netz.schalter": "Reachable from other devices on the Wi-Fi too (phone, laptop – e.g. to download grows)",
-  "netz.hilfe": "Only someone who knows the username and password gets in, and the connection is encrypted (HTTPS). Still, use it only in your own home network and do not open a port in the router – that way Planty stays unreachable from the internet. On phones and laptops the browser warns about the self-signed certificate the first time: once “Advanced → Proceed anyway”. Applies to all cameras. Planty restarts briefly for this.",
+  "netz.hilfe": "Only someone who knows the username and password gets in, and the connection is encrypted (HTTPS). Still, use it only in your own home network and do not open a port in the router – that way Planty stays unreachable from the internet. On phones and laptops the browser warns about the self-signed certificate the first time: once “Advanced → Proceed anyway” (iPhone/iPad: “Show Details → visit this website”). Applies to all cameras. Planty restarts briefly for this.",
   "netz.frage": "Planty will restart briefly for this (a photo in progress is finished first). Continue?",
   "netz.unveraendert": "Nothing changed.",
   "netz.neustart": "Saved – Planty is restarting. The page reloads by itself in a few seconds.",

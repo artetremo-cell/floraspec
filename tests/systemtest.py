@@ -45,6 +45,12 @@ def ok(bedingung, text):
     return bedingung
 
 
+def kontext_ohne_pruefung():
+    k = ssl.create_default_context()
+    k.check_hostname, k.verify_mode = False, ssl.CERT_NONE          # selbst ausgestelltes Zertifikat
+    return k
+
+
 def freier_port():
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -75,7 +81,7 @@ def fake_kamera(port):
             if pfad == "/status":
                 daten, typ = json.dumps({"framesize": 13, "name": "fakecam", "sensor": "OV3660", "chip": "ESP32-S3",
                                          "psram_mb": 8, "rssi": -55, "firmware": "planty-5", "uptime_s": 999999,
-                                         "reset_grund": 1}).encode(), "application/json"
+                                         "reset_grund": 1, "temperatur": 24.5, "luftfeuchte": 58.0}).encode(), "application/json"
             elif pfad == "/capture":
                 daten, typ = bild, "image/jpeg"
             elif pfad == "/control":
@@ -329,7 +335,11 @@ def main():
         code, url, _ = b.post("/login", {"benutzer": "admin", "passwort": "admin"})
         ok(url.startswith("/zugang-einrichten"), "Erstanmeldung admin/admin")
         pw = "Grüne Wiese #13"
-        code, url, _ = b.post("/zugang-einrichten", {"benutzer": "tester", "passwort": pw, "passwort2": pw})
+        code, url, text = b.post("/zugang-einrichten", {"benutzer": "tester", "passwort": pw, "passwort2": pw})
+        ok(code == 200 and "/zugang-einrichten" in url and 'name="profil"' in text.decode("utf-8", "replace"),
+           "Ersteinrichtung verlangt ein Profil")
+        code, url, _ = b.post("/zugang-einrichten", {"benutzer": "tester", "passwort": pw, "passwort2": pw,
+                                                     "profil": "waechter"})
         ok(code == 200 and "zugang" not in url, "eigene Zugangsdaten festgelegt")
 
         # Kamera einrichten
@@ -366,9 +376,60 @@ def main():
         ok(code == 200 and "fbSenden" in fb and "bug.yml" in fb and "kamera-2" in fb and "===== planty.log" in fb,
            "Fehlerbericht-Seite (System, Kameras, Protokoll)")
 
+        # Einstellungen als Kacheln, Einstellungen auch auf globalen Seiten im Menü
+        code, _, t = b.get("/k/kamera-1/einstellungen")
+        t = t.decode("utf-8", "replace")
+        ok(code == 200 and 'class="kachel" href="#licht"' in t and 'data-bereich="licht"' in t
+           and 'data-bereich="protokoll"' in t, "Einstellungen mit Kacheln")
+        ok('id="zu-einstellungen"' in b.get("/konto")[2].decode("utf-8", "replace"), "Einstellungen im Menü der Konto-Seite")
+
+        # Profil „Wächtergrow“: ein Admin, höchstens 3 Wächter
+        def konto_neu(rolle, name):
+            t = b.post("/konto/neu", {"rolle": rolle, "bezeichnung": name, "aktuell": pw})[2].decode("utf-8", "replace")
+            m = re.search(r'user-select:all">([^<]{12,60})</p>', t)
+            return m.group(1) if m else None
+        ok(konto_neu("admin", "Zweiter Admin") is None, "Wächtergrow: kein zweiter Admin")
+        codes = [konto_neu("waechter", f"Wächter {i}") for i in range(1, 5)]
+        ok(all(codes[:3]) and codes[3] is None, "Wächtergrow: 3 Wächter, der vierte wird abgelehnt")
+        w = Browser(f"https://127.0.0.1:{port}")
+        w.post("/einloesen", {"code": html.unescape(codes[0])})
+        wpw = "Gieß Kanne #77"
+        w.post("/zugang-einrichten", {"benutzer": "waechter1", "passwort": wpw, "passwort2": wpw})
+        v = http.client.HTTPSConnection("127.0.0.1", port, context=kontext_ohne_pruefung(), timeout=30)
+        v.request("POST", "/login", body=urllib.parse.urlencode({"benutzer": "waechter1", "passwort": wpw, "merken": "on"}),
+                  headers={"Host": f"localhost:{port}", "Content-Type": "application/x-www-form-urlencoded"})
+        r = v.getresponse()
+        r.read()
+        ok(r.status == 303 and "Max-Age" not in (r.getheader("Set-Cookie") or "x"),
+           "Wächter: kein „angemeldet bleiben“ (Sitzungs-Cookie)")
+        ok(b.post("/profil", {"profil": "einzel"})[0] == 200 and any(x in b.get("/konto")[2].decode("utf-8", "replace") for x in ("Wächtergrow", "Watcher grow")),
+           "Profilwechsel zu Einzelgrow abgelehnt, solange es Wächter gibt")
+
+        # Änderungsprotokoll
+        code, _, t = b.get("/aenderungen")
+        t = t.decode("utf-8", "replace")
+        ok(code == 200 and "tester" in t and "profil" in t and "kamera_passwort" not in t.split("Planty healthcare")[0],
+           "Änderungsprotokoll (wer, was)")
+        code, url, _ = w.get("/aenderungen")
+        ok("/aenderungen" not in url, "Änderungsprotokoll nicht für Wächter")
+
+        # Klima & VPD (Sensorwerte der Fake-Kamera + von Hand)
+        code, url, _ = b.post("/k/kamera-1/klima", {"temp": "25,5", "rlf": "60", "pflanze": "1"})
+        code, _, t = b.get("/k/kamera-1/klima")
+        t = t.decode("utf-8", "replace")
+        ok(code == 200 and ("25,5 °C" in t or "25.5 °C" in t) and "kPa" in t and ("Sensor (Kamera)" in t or "sensor (camera)" in t),
+           "Klima: Wert von Hand und vom Sensor der Kamera, VPD berechnet")
+        b.post("/k/kamera-1/klima/einstellung", {"phase": "bluete", "klima_vergleich": "on", "blatt_abweichung": "2"})
+        t = b.get("/k/kamera-1/")[2].decode("utf-8", "replace")
+        ok("🎯" in b.get("/k/kamera-1/klima")[2].decode("utf-8", "replace") and "VPD" in t, "Klima: Phase mit Richtwerten, Karte in der Übersicht")
+        ok(b.post("/k/kamera-1/klima", {"temp": "99", "rlf": "60"})[0] == 200 and
+           b.get("/k/kamera-1/klima")[2].decode("utf-8", "replace").count("99,0 °C") + b.get("/k/kamera-1/klima")[2].decode("utf-8", "replace").count("99.0 °C") == 0,
+           "Klima: unsinnige Werte abgelehnt")
+        ok(w.get("/k/kamera-1/klima")[0] == 200 and 'action="/k/kamera-1/klima"' not in w.get("/k/kamera-1/klima")[2].decode("utf-8", "replace"),
+           "Klima: Wächter sieht Werte, kann nichts eintragen")
+
         # Sicherheit: Kopfzeilen gegen Einbetten/fremde Skripte, fremde Seiten und fremde Namen werden abgewiesen
-        kontext = ssl.create_default_context()
-        kontext.check_hostname, kontext.verify_mode = False, ssl.CERT_NONE
+        kontext = kontext_ohne_pruefung()
 
         def roh(methode, pfad, kopf):
             v = http.client.HTTPSConnection("127.0.0.1", port, context=kontext, timeout=30)
@@ -397,7 +458,8 @@ def main():
             namen = zipfile.ZipFile(io.BytesIO(inhalt)).namelist()
         except zipfile.BadZipFile:
             namen = []
-        ok(any(n.endswith("messungen.csv") for n in namen), f"ZIP-Download ({len(namen)} Dateien)")
+        ok(any(n.endswith("messungen.csv") for n in namen) and any(n.endswith("klima.json") for n in namen),
+           f"ZIP-Download mit Klimawerten ({len(namen)} Dateien)")
         # Update & Sicherung (ohne GitHub zu fragen: Suchen/Installieren nur auf Knopfdruck)
         code, _, upd = b.get("/update")
         upd = upd.decode("utf-8", "replace")
@@ -425,6 +487,8 @@ def main():
         if ok(ziel is not None, "abgeschlossener Grow in der Liste"):
             code, url, text = b.post(ziel, felder)
             ok(code == 200 and b.get("/k/kamera-1/daten.csv")[2].count(b"\n") >= 2, "Grow fortgesetzt, Messwerte zurück")
+            t = b.get("/k/kamera-1/klima")[2].decode("utf-8", "replace")
+            ok("25,5 °C" in t or "25.5 °C" in t, "Grow fortgesetzt, Klimawerte zurück")
 
         # Neustart (Zugriff im WLAN an und wieder aus)
         protokoll = daten / "daten" / "planty.log"          # Plantys eigenes Protokoll (auch mit pythonw.exe)

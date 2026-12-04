@@ -15,6 +15,7 @@ Planty takes a top-down photo every 30 minutes, measures the visible leaf area a
 - **Setup wizard** on first start and for every new grow: step by step through camera, plants, light schedule, photos, retention, warnings and detection. Finally click the plants in the picture and measuring starts. Everything is written to the log as a **start record**
 - **Up to 4 plants per camera**: each plant is marked with a click in the picture and measured on its own while it stands apart. Once plants grow together, Planty measures only their **combined leaf area (total mass)** and tells you once. If they separate again, individual values come back automatically
 - **Location and origin**: per camera indoor/outdoor, artificial light, daylight or both (e.g. greenhouse) and the lamp used, per plant species (empty = Cannabis, then also photoperiod or autoflower), strain (e.g. “AK-48 Auto (Zamnesia)”) and seed or cutting – shown on the overview. For seeds you can enter the planting date: the grow then counts from that day, and the days until the first camera photo show up as germination. With daylight there is no light schedule and no light warnings (it is simply dark outside at night), dark photos are just not measured. With a place (e.g. “Manchester”, looked up once at OpenStreetMap, or latitude, longitude directly) Planty calculates sunrise and sunset itself – no internet needed – and takes no photos at night at all
+- **🌡 Climate & VPD**: enter temperature and humidity by hand – for the whole grow or single plants. Planty calculates the **VPD** (leaf vapour pressure deficit, leaf 2 °C cooler than the air by default) and shows the last 14 days. For cannabis you can choose the **phase** (vegetative, early flower, flower, late flower); Planty then compares every value with common guide values (✓ / ↓ / ↑, can be switched off). Prepared for a sensor on the camera (see [Climate sensor](#climate-sensor-prepared))
 - **Diary** per grow: thoughts, observations, care and problems with date, affected plants and photos (upload from your phone or attach the camera's current photo). Searchable, filterable by type, sorted by grow day. Notes pinned with 📌 show up again for the next grow; when the grow is finished, the diary moves into the archive
 - **Several cameras**: an overview of all cameras, and for each its own settings, measurements, grows, log and daily photo folder
 - Automatic photos at a fixed interval (default every 30 min, at :00 and :30)
@@ -48,6 +49,9 @@ Planty takes a top-down photo every 30 minutes, measures the visible leaf area a
 - **Freecam**: a camera without a grow – just live view and scheduled photos (every minute up to once a day), e.g. as a surveillance camera
 - Light, dark or automatic theme (follows the system setting), chosen in the page header; background with finely drawn leaves and flowers or your own picture (club logo, cat photo …)
 - **Choice of language** (German, English) in the page header – also used for warnings and Telegram. All texts live in language files, so adding your own language is easy (see [Your own language](#your-own-language))
+- **Profiles**: chosen during setup – **single grow** (just you, no watchers), **watcher grow** (one admin, up to 3 watchers) or **mega grow** (up to 10 admins, any number of watchers); can be changed later
+- **Settings as tiles**: tap a topic and only that area opens. **⚙ Settings** and **Overview** are in the menu on every page
+- **📜 Change log**: every change to the settings with who, when, from where and what (old → new) – admins only
 - **Several accounts**: **admins** can do everything, **watchers** only see pictures and the info about cameras, plants and grows. New accounts get a one-time code (24 h, valid once) and set their own login (see [Accounts](#accounts-admins-and-watchers))
 - **Protected**: login with username and a secure password (8–256 characters with letters, numbers and special characters), web interface over HTTPS, lockout after failed attempts. The connection to the camera is encrypted too and secured with a camera password (see [Security](#security))
 - **Connect cameras via USB**: Planty flashes the firmware itself (from a Raspberry Pi too) and gives every camera its own keys and its own password that nobody ever sees;
@@ -200,7 +204,7 @@ cd ~/planty-healthcare && git pull && systemctl --user restart planty-healthcare
 
 ### First start
 
-**First your own login:** log in with user `admin` and password `admin` – this works only once, only for 60 minutes after the start and only until you immediately create the first **admin account** with your own username and password. Nothing else works before that, no Wi-Fi and no camera. So do it right after the start, so nobody on the network beats you to it.
+**First your own login:** log in with user `admin` and password `admin` – this works only once, only for 60 minutes after the start and only until you immediately create the first **admin account** with your own username and password. Nothing else works before that, no Wi-Fi and no camera. So do it right after the start, so nobody on the network beats you to it. You also choose the **profile**: *single grow* (one account, no watchers), *watcher grow* (one admin and up to 3 watchers) or *mega grow* (up to 10 admins and any number of watchers). Change it under **Settings → Profile & accounts**; switching to a smaller profile only works once the extra accounts are deleted. Existing installations get the smallest fitting profile automatically on update.
 
 Then the **setup wizard** opens and goes through all settings once:
 
@@ -353,6 +357,9 @@ Next to the menu items and at almost every section there is a small **?**. It op
 
 Click your name (👤) at the top right → **Account** page. There you change your own login, and as an admin you manage all accounts under **👥 Accounts**:
 
+- **Profile:** how many accounts there may be (see [First start](#first-start)). A *single grow* has no account management.
+- **Watchers log in every time:** no “stay logged in”, logged out after 30 minutes without activity. Admins may stay logged in for up to 7 days.
+- **📜 Change log** (settings): every change to the settings with time, account, IP address and old → new. Passwords, tokens and account names only appear as “•••”. Only admins see it.
 - **Admin** can do everything. **Watcher** only sees all cameras, live view, photos, measurements, diary and earlier grows. Watchers can't even see the settings, buttons that change things and downloads are missing, and Planty also refuses such requests directly.
 - **New account:** enter who it is for, choose the role, confirm with your password. Planty shows a **one-time code** (`XXXX-XXXX-XXXX-XXXX`) valid for 24 hours and only once. The person enters it on the login page under **Got a one-time code?** and sets their username and password right away.
 - **Forgotten password:** **New one-time code** for that account. **Change role** and **Delete** are there too; deleting logs the account out everywhere at once.
@@ -362,7 +369,7 @@ Click your name (👤) at the top right → **Account** page. There you change y
 
 - **First login `admin`/`admin`:** only works as long as no own login is set up (new installation or after a reset), only for 60 minutes after the start or reset, and allows nothing but setting your own login. While someone is setting up, Planty does not accept `admin`/`admin` from any other device; afterwards it is gone. `admin` as the new password is refused. If someone beats you to it (admin/admin no longer works although you set nothing up): reset on the computer – that only works there, not over the network.
 - **Login:** every account logs in with its own username and password. Passwords must be 8 to 256 characters long and contain letters, numbers and special characters, but not the username. Change them under **👤 Account → 🔐 My login** (enter the current password; your other devices are logged out).
-- **Stay logged in:** without the box the login ends when the browser is closed (at the latest after 12 hours of no use). With the box you stay logged in, but **at most 7 days**, then you have to log in again in any case. **Log out** at the top right, **Log out my other devices** under 👤 Account.
+- **Stay logged in** (admins only; watchers always log in again and are logged out after 30 min idle): without the box the login ends when the browser is closed (at the latest after 12 hours of no use). With the box you stay logged in, but **at most 7 days**, then you have to log in again in any case. **Log out** at the top right, **Log out my other devices** under 👤 Account.
 - **Failed attempts:** after 5 wrong logins Planty waits 30 s, then longer and longer (up to 15 min). After 10 failed attempts you get a notification (desktop and Telegram). Every failed attempt is logged with its IP address.
 - **Forgot the password:** an admin gives you a new one-time code. For admins on the computer running Planty: `python3 planty.py --zugang-zuruecksetzen` – with a username that account gets a new password (if the name doesn't exist: new admin account), Enter removes all admin accounts and enables the first login `admin`/`admin`. Watcher accounts stay, all devices are logged out.
 - **HTTPS:** the web interface is encrypted (certificate in `daten/tls/`, created on first start). Anyone opening `http://` is redirected.
@@ -373,13 +380,26 @@ Click your name (👤) at the top right → **Account** page. There you change y
 - **Browser protection:** Planty cannot be embedded in other sites (clickjacking), loads scripts and sends forms only to itself (Content-Security-Policy), rejects requests from other websites (Origin/Sec-Fetch-Site) and foreign names (DNS rebinding) and reveals no version numbers. One device may keep at most 48 connections open at once; the login lockout counts per IPv6 network (/64), so changing addresses cannot bypass it.
 - **Nothing in plain text:** passwords are stored only as hashes (scrypt), usernames encrypted, one-time codes only as hashes. Camera passwords, the remembered Wi-Fi password and the Telegram token and chats are encrypted in `config.json`, the key is kept separately in `daten/geheim.key` (both readable only by your user). The log contains no usernames, and grow downloads (ZIP) contain no camera passwords.
 
+### Climate sensor (prepared)
+
+You enter values by hand under **🌡 Climate**. If a camera later reports temperature and humidity itself (e.g. an SHT31 or BME280 on the ESP32), the firmware only has to include them in `/status`:
+
+```json
+{"temperatur": 24.5, "luftfeuchte": 58.0}
+```
+
+(`temperature`/`humidity` are recognised too). Planty then takes the values with every photo for the whole grow – at most every 30 minutes, with source “sensor (camera)” – and checks them for plausibility (−20…60 °C, 1…100 %).
+
 ### Settings
 
-All settings are in the web page and are stored in `config.json` (created on first start, not part of the repository). They apply per camera, except `web_adresse`, `web_port`, `sprache`, `telegram`, `speicher` and `zugang`.
+All settings are in the web page and are stored in `config.json` (created on first start, not part of the repository). They apply per camera, except `web_adresse`, `web_port`, `sprache`, `telegram`, `speicher`, `zugang` and `profil`.
 
 | Setting | Default | Meaning |
 |---|---|---|
 | `name` | `Kamera 1` | Name of the camera or place |
+| `phase` | empty | Cannabis: `wachstum`, `fruehe_bluete`, `bluete`, `endbluete` (guide values for climate) |
+| `klima_vergleich` | `true` | Compare climate values with the phase's guide values |
+| `blatt_abweichung` | `2.0` | VPD: leaf this many °C cooler than the air |
 | `kamera_url` | `https://planty-cam1.local` | Address of the camera (`http://` only for old firmware, unencrypted) |
 | `kamera_passwort` | empty | Camera password (filled in by Planty when connecting via USB, encrypted) |
 | `kamera_zertifikat` | empty | Fingerprint of the camera certificate, remembered on first contact |
@@ -434,6 +454,8 @@ Paths are relative to the Planty folder. With the Windows installer, `config.jso
 | `daten/kameras/<id>/tagebuch.json`, `tagebuch/` | Diary of the running grow and its photos (finished grows: in their folder) |
 | `daten/kameras/<id>/warnungen.json` | All warnings, open and dismissed |
 | `daten/kameras/<id>/planty.log` | Permanent log: every photo with leaf area, skipped dark photos, errors, settings changes |
+| `daten/kameras/<id>/klima.json` | Temperature and humidity (by hand or sensor) of the running grow; moves into the archive when the grow is finished |
+| `daten/aenderungen.jsonl` | Change log of the settings (from 3 MB on rotated to `aenderungen.1.jsonl`) |
 | `daten/sitzungen.json` | Logged-in devices (only hashes of the login tokens) |
 | `daten/tls/` | Certificate and key for HTTPS |
 | `firmware/bin/` | Ready-made camera firmware (without secrets) that Planty flashes when connecting a camera |

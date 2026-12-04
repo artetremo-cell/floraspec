@@ -14,6 +14,7 @@ Planty macht alle 30 Minuten ein Foto von oben, misst die sichtbare Blattfläche
 - **Bis zu 4 Pflanzen pro Kamera**: Jede Pflanze wird per Klick im Bild markiert und einzeln gemessen, solange sie getrennt steht. Wachsen Pflanzen zusammen, misst Planty für sie nur noch die **gemeinsame Blattfläche (Gesamtmasse)** und sagt einmal Bescheid. Trennen sie sich wieder, gibt es automatisch wieder Einzelwerte
 - **Standort und Herkunft**: je Kamera innen/außen, Kunstlicht, Tageslicht oder beides (z. B. Gewächshaus) und die verwendete Lampe, je Pflanze Art (leer = Cannabis, dann auch Photoperiodisch oder Autoflower), Sorte (z. B. „AK-48 Auto (Zamnesia)“) und Samen oder Steckling – steht in der Übersicht. Bei Samen lässt sich das Saatdatum eintragen: Der Grow zählt dann ab diesem Tag, die Tage bis zum ersten Kamerafoto erscheinen als Keimphase. Bei Tageslicht gibt es keinen Lichtplan und keine Lichtwarnungen (draußen ist es nachts eben dunkel), dunkle Fotos werden einfach nicht gemessen. Mit eingetragenem Ort (z. B. „Hamburg“, einmalig über OpenStreetMap gesucht, oder direkt Breite, Länge) berechnet Planty Sonnenauf- und -untergang selbst – ohne Internet – und macht nachts gar keine Fotos
 - **Tagebuch** je Grow: Gedanken, Beobachtungen, Pflege und Probleme mit Datum, betroffenen Pflanzen und Fotos (vom Handy hochladen oder das aktuelle Kamerafoto anhängen). Durchsuchbar und nach Art filterbar, nach Grow-Tagen sortiert. Mit 📌 gemerkte Notizen erscheinen beim nächsten Grow wieder; beim Abschließen wandert das Tagebuch mit ins Archiv
+- **🌡 Klima & VPD**: Temperatur und Luftfeuchte von Hand eintragen – für den ganzen Grow oder einzelne Pflanzen. Planty berechnet das **VPD** (Dampfdruckdefizit am Blatt, Blatt standardmäßig 2 °C kühler als die Luft) und zeigt den Verlauf der letzten 14 Tage. Bei Cannabis lässt sich die **Phase** wählen (Wachstum, Frühe Blüte, Blüte, Endblüte); dann vergleicht Planty jeden Wert mit üblichen Richtwerten (✓ / ↓ / ↑, abschaltbar). Vorbereitet für einen Sensor an der Kamera (siehe [Klima-Sensor](#klima-sensor-vorbereitet))
 - **Mehrere Kameras**: Übersicht aller Kameras, für jede eigene Einstellungen, Messwerte, Grows, Protokoll und Tagesfoto-Ordner
 - Automatische Fotos in festem Abstand (Standard alle 30 Min., jeweils zur vollen und halben Stunde)
 - Erkennung der Blattfläche (grüne Pixel) mit Vorschau, was gemessen wird
@@ -46,6 +47,9 @@ Planty macht alle 30 Minuten ein Foto von oben, misst die sichtbare Blattfläche
 - **Freecam**: eine Kamera ohne Grow – nur Livebild und Fotos nach Zeitplan (jede Minute bis einmal am Tag), z. B. als Überwachungskamera
 - Helles, dunkles oder automatisches Design (richtet sich nach der Systemeinstellung), wählbar oben rechts; Hintergrund mit fein gezeichneten Blättern und Blüten oder einem eigenen Bild (Vereinslogo, Katzenfoto …)
 - **Sprache wählbar** (Deutsch, Englisch) oben rechts – gilt auch für Warnungen und Telegram. Alle Texte stehen in Sprachdateien, eigene Sprachen lassen sich einfach dazupacken (siehe [Eigene Sprache](#eigene-sprache))
+- **Profile**: bei der Einrichtung wählen – **Einzelgrow** (nur du, keine Wächter), **Wächtergrow** (ein Admin, bis zu 3 Wächter) oder **Megagrow** (bis zu 10 Admins, beliebig viele Wächter); später änderbar
+- **Einstellungen als Kacheln**: ein Thema antippen, nur dieser Bereich öffnet sich. **⚙ Einstellungen** und **Übersicht** stehen auf jeder Seite im Menü
+- **📜 Änderungsprotokoll**: jede Änderung an den Einstellungen mit wer, wann, von wo und was (alt → neu) – nur für Admins
 - **Mehrere Konten**: **Admins** dürfen alles, **Wächter** sehen nur Bilder und die Infos zu Kameras, Pflanzen und Grows. Neue Konten bekommen einen Einmal-Code (24 Std., nur einmal gültig) und legen ihre Zugangsdaten selbst fest (siehe [Konten](#konten-admins-und-wächter))
 - **Geschützt**: Anmeldung mit Benutzernamen und sicherem Passwort (8–256 Zeichen mit Buchstaben, Zahlen und Sonderzeichen), Weboberfläche über HTTPS, Sperre nach Fehlversuchen. Die Verbindung zur Kamera ist ebenfalls verschlüsselt und mit Kamera-Passwort gesichert (siehe [Sicherheit](#sicherheit))
 - **Kamera per USB einbinden**: Planty spielt die Firmware selbst auf (auch vom Raspberry Pi) und gibt jeder Kamera eigene Schlüssel und ein eigenes Passwort, das niemand zu sehen bekommt;
@@ -198,7 +202,7 @@ cd ~/planty-healthcare && git pull && systemctl --user restart planty-healthcare
 
 ### Erster Start
 
-**Zuerst der eigene Zugang:** Mit Benutzer `admin` und Passwort `admin` anmelden – das gilt nur einmal, nur 60 Minuten nach dem Start und nur, bis du sofort danach das erste **Admin-Konto** mit eigenem Benutzernamen und Passwort anlegst. Vorher geht nichts anderes, auch kein WLAN und keine Kamera. Also gleich nach dem Start erledigen, damit dir niemand im Netz zuvorkommt.
+**Zuerst der eigene Zugang:** Mit Benutzer `admin` und Passwort `admin` anmelden – das gilt nur einmal, nur 60 Minuten nach dem Start und nur, bis du sofort danach das erste **Admin-Konto** mit eigenem Benutzernamen und Passwort anlegst. Dabei wählst du das **Profil**: *Einzelgrow* (nur ein Konto, keine Wächter), *Wächtergrow* (ein Admin und bis zu 3 Wächter) oder *Megagrow* (bis zu 10 Admins und beliebig viele Wächter). Änderbar unter **Einstellungen → Profil & Konten**; auf ein kleineres Profil geht es erst, wenn überzählige Konten gelöscht sind. Bestehende Installationen bekommen beim Update automatisch das kleinste passende Profil. Vorher geht nichts anderes, auch kein WLAN und keine Kamera. Also gleich nach dem Start erledigen, damit dir niemand im Netz zuvorkommt.
 
 Danach öffnet sich der **Einrichtungsassistent**. Er geht alle Einstellungen einmal durch:
 
@@ -352,6 +356,9 @@ Neben den Menüpunkten und an fast jedem Abschnitt steht ein kleines **?**. Es �
 Oben rechts auf deinen Namen (👤) klicken → Seite **Konto**. Dort änderst du deinen eigenen Zugang, und als Admin verwaltest du unter **👥 Konten** alle Konten:
 
 - **Admin** darf alles. **Wächter** sieht nur alle Kameras, Livebild, Fotos, Messwerte, Tagebuch und frühere Grows. Einstellungen sind für Wächter nicht einmal sichtbar, Knöpfe zum Ändern und Downloads fehlen, und Planty lehnt solche Anfragen auch direkt ab.
+- **Profil:** wie viele Konten es geben darf (siehe [Erster Start](#erster-start)). Im *Einzelgrow* gibt es keine Kontenverwaltung.
+- **Wächter melden sich jedes Mal an:** kein „angemeldet bleiben“, nach 30 Minuten ohne Aktivität abgemeldet. Admins dürfen bis zu 7 Tage angemeldet bleiben.
+- **📜 Änderungsprotokoll** (Einstellungen): jede Änderung an den Einstellungen mit Zeit, Konto, IP-Adresse und alt → neu. Passwörter, Token und Kontonamen erscheinen nur als „•••“. Nur Admins sehen es.
 - **Neues Konto:** eintragen, für wen es ist, Rolle wählen, mit deinem Passwort bestätigen. Planty zeigt einen **Einmal-Code** (`XXXX-XXXX-XXXX-XXXX`), der 24 Stunden und nur einmal gilt. Die Person gibt ihn auf der Anmeldeseite unter **Einmal-Code bekommen?** ein und legt sofort Benutzernamen und Passwort fest.
 - **Passwort vergessen:** beim Konto **Neuer Einmal-Code**. **Rolle ändern** und **Löschen** gehen dort auch; Löschen meldet das Konto sofort überall ab.
 - **Umstellung:** Wer von einer älteren Version kommt, wird einmal abgemeldet; der bisherige Zugang wird zum ersten Admin-Konto und muss beim nächsten Anmelden ein neues Passwort nach den neuen Regeln festlegen.
@@ -360,7 +367,7 @@ Oben rechts auf deinen Namen (👤) klicken → Seite **Konto**. Dort änderst d
 
 - **Erstanmeldung `admin`/`admin`:** gilt nur, solange noch kein eigener Zugang eingerichtet ist (neue Installation oder nach dem Zurücksetzen), nur 60 Minuten nach dem Start bzw. Zurücksetzen, und erlaubt nichts außer dem Festlegen eigener Zugangsdaten. Solange jemand einrichtet, nimmt Planty `admin`/`admin` von keinem anderen Gerät an; danach ist es weg. `admin` als neues Passwort wird abgelehnt. Kommt dir jemand zuvor (admin/admin geht nicht mehr, obwohl du nichts eingerichtet hast): am Rechner zurücksetzen – das geht nur dort, nicht übers Netz.
 - **Anmeldung:** Jedes Konto meldet sich mit eigenem Benutzernamen und Passwort an. Passwörter müssen 8 bis 256 Zeichen lang sein und Buchstaben, Zahlen und Sonderzeichen enthalten, aber nicht den Benutzernamen. Ändern unter **👤 Konto → 🔐 Mein Zugang** (dafür das aktuelle Passwort eingeben; deine anderen Geräte werden dabei abgemeldet).
-- **Angemeldet bleiben:** Ohne Haken endet die Anmeldung, wenn der Browser geschlossen wird (spätestens nach 12 Std. ohne Benutzung). Mit Haken bleibt man angemeldet, aber **höchstens 7 Tage**, danach muss man sich in jedem Fall neu anmelden. Oben rechts **Abmelden**, unter 👤 Konto **Meine anderen Geräte abmelden**.
+- **Angemeldet bleiben** (nur Admins; Wächter melden sich immer neu an und werden nach 30 Min. Leerlauf abgemeldet): Ohne Haken endet die Anmeldung, wenn der Browser geschlossen wird (spätestens nach 12 Std. ohne Benutzung). Mit Haken bleibt man angemeldet, aber **höchstens 7 Tage**, danach muss man sich in jedem Fall neu anmelden. Oben rechts **Abmelden**, unter 👤 Konto **Meine anderen Geräte abmelden**.
 - **Fehlversuche:** Nach 5 falschen Anmeldungen wartet Planty 30 s, danach immer länger (bis 15 Min.). Nach 10 Fehlversuchen kommt eine Benachrichtigung (Desktop und Telegram). Jeder Fehlversuch steht mit IP-Adresse im Protokoll.
 - **Passwort vergessen:** Ein Admin gibt dir einen neuen Einmal-Code. Für Admins am Rechner, auf dem Planty läuft: `python3 planty.py --zugang-zuruecksetzen` – mit Benutzernamen bekommt dieses Konto ein neues Passwort (gibt es den Namen nicht: neues Admin-Konto), Enter entfernt alle Admin-Konten und schaltet die Erstanmeldung `admin`/`admin` ein. Wächter-Konten bleiben, alle Geräte werden abgemeldet.
 - **HTTPS:** Die Weboberfläche ist verschlüsselt (Zertifikat in `daten/tls/`, beim ersten Start erzeugt). Wer `http://` aufruft, wird umgeleitet.
@@ -371,13 +378,26 @@ Oben rechts auf deinen Namen (👤) klicken → Seite **Konto**. Dort änderst d
 - **Browser-Schutz:** Planty lässt sich nicht in fremde Seiten einbetten (Clickjacking), lädt Skripte und schickt Formulare nur an sich selbst (Content-Security-Policy), weist Anfragen fremder Webseiten (Origin/Sec-Fetch-Site) und fremder Namen (DNS-Rebinding) ab und verrät keine Versionsnummern. Ein Gerät darf höchstens 48 Verbindungen gleichzeitig offen halten; die Anmeldesperre zählt bei IPv6 je Netz (/64), damit wechselnde Adressen sie nicht umgehen.
 - **Nichts im Klartext:** Passwörter sind nur als Hash (scrypt) gespeichert, Benutzernamen verschlüsselt, Einmal-Codes nur als Hash. Kamera-Passwörter, das gemerkte WLAN-Passwort und der Telegram-Token samt Chats stehen verschlüsselt in `config.json`, der Schlüssel getrennt in `daten/geheim.key` (beide nur für deinen Benutzer lesbar). Im Protokoll stehen keine Benutzernamen, und in Grow-Downloads (ZIP) keine Kamera-Passwörter.
 
+### Klima-Sensor (vorbereitet)
+
+Werte von Hand trägst du unter **🌡 Klima** ein. Liefert eine Kamera später selbst Temperatur und Luftfeuchte (z. B. ein SHT31 oder BME280 am ESP32), muss die Firmware sie nur in `/status` mitschicken:
+
+```json
+{"temperatur": 24.5, "luftfeuchte": 58.0}
+```
+
+(auch `temperature`/`humidity` werden erkannt). Planty übernimmt die Werte dann bei jedem Foto für den ganzen Grow – höchstens alle 30 Minuten, mit Quelle „Sensor (Kamera)“ – und prüft sie auf Plausibilität (−20…60 °C, 1…100 %).
+
 ### Einstellungen
 
-Alle Einstellungen gibt es auf der Webseite. Sie werden in `config.json` gespeichert (entsteht beim ersten Start, gehört nicht zum Repository). Sie gelten je Kamera, außer `web_adresse`, `web_port`, `sprache`, `telegram`, `speicher` und `zugang`.
+Alle Einstellungen gibt es auf der Webseite. Sie werden in `config.json` gespeichert (entsteht beim ersten Start, gehört nicht zum Repository). Sie gelten je Kamera, außer `web_adresse`, `web_port`, `sprache`, `telegram`, `speicher`, `zugang` und `profil`.
 
 | Einstellung | Standard | Bedeutung |
 |---|---|---|
 | `name` | `Kamera 1` | Name der Kamera bzw. des Platzes |
+| `phase` | leer | Cannabis: `wachstum`, `fruehe_bluete`, `bluete`, `endbluete` (Richtwerte für Klima) |
+| `klima_vergleich` | `true` | Klimawerte mit den Richtwerten der Phase vergleichen |
+| `blatt_abweichung` | `2.0` | VPD: Blatt so viel °C kühler als die Luft |
 | `kamera_url` | `https://planty-cam1.local` | Adresse der Kamera (`http://` nur für alte Firmware, unverschlüsselt) |
 | `kamera_passwort` | leer | Kamera-Passwort (trägt Planty beim Einbinden per USB ein, verschlüsselt) |
 | `kamera_zertifikat` | leer | Fingerabdruck des Kamera-Zertifikats, beim ersten Kontakt gemerkt |
@@ -432,6 +452,8 @@ Die Pfade gelten ab dem Planty-Ordner. Mit dem Windows-Installer liegen `config.
 | `daten/kameras/<id>/tagebuch.json`, `tagebuch/` | Tagebuch des laufenden Grows und die Fotos dazu (abgeschlossene Grows: in deren Ordner) |
 | `daten/kameras/<id>/warnungen.json` | Alle Warnungen, offene und gesehene |
 | `daten/kameras/<id>/planty.log` | Dauerhaftes Protokoll: jedes Foto mit Blattfläche, übersprungene dunkle Fotos, Fehler, geänderte Einstellungen |
+| `daten/kameras/<id>/klima.json` | Temperatur, Luftfeuchte (von Hand oder Sensor) des laufenden Grows; wandert beim Abschließen mit ins Archiv |
+| `daten/aenderungen.jsonl` | Änderungsprotokoll der Einstellungen (ab 3 MB nach `aenderungen.1.jsonl`) |
 | `daten/sitzungen.json` | Angemeldete Geräte (nur Hashes der Anmelde-Tokens) |
 | `daten/tls/` | Zertifikat und Schlüssel für HTTPS |
 | `firmware/bin/` | Fertige Kamera-Firmware (ohne Geheimnisse), die Planty beim Einbinden aufspielt |

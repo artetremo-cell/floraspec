@@ -126,6 +126,9 @@ STANDARD = {
     "modus": "pflanzen",            # "pflanzen" (Grow, Wachstum messen) oder "frei" (Freecam: Livebild + Fotos nach Plan)
     "frei_intervall": 60,           # Freecam: alle so viele Minuten ein Foto (0 = keine automatischen Fotos)
     "frei_tage": 0,                 # Freecam: Fotos nach so vielen Tagen löschen (0 = nie)
+    "phase": "",                    # Cannabis: "wachstum", "fruehe_bluete", "bluete", "endbluete" ("" = keine Angabe)
+    "klima_vergleich": True,        # Klimawerte mit den Richtwerten der Phase vergleichen
+    "blatt_abweichung": 2.0,        # VPD: Blatt so viel °C kühler als die Luft
 }
 FREI_INTERVALLE = (0, 1, 2, 5, 10, 15, 30, 60, 120, 180, 240, 360, 480, 720, 1440)
 FREI_DATEI = re.compile(r"\d{2}-\d{2}-\d{2}(?: \(\d+\))?\.jpg")     # von der Freecam gemachte Fotos
@@ -240,6 +243,8 @@ class Kamera:
         self.tagebuch = self.ordner / "tagebuch.json"   # Tagebuch des laufenden Grows
         self.tagebuch_fotos = self.ordner / "tagebuch"  # Fotos dazu
         self.tagebuch_sperre = threading.Lock()
+        self.klima = self.ordner / "klima.json"         # Temperatur/Luftfeuchte des laufenden Grows
+        self.klima_sperre = threading.Lock()
         self.basis = f"/k/{pid}"                      # Adresse in der Weboberfläche
         self.sperre = threading.Lock()
         self.rechnet = threading.Lock()               # „Alle Fotos neu messen“ läuft
@@ -373,6 +378,12 @@ def sprachen_pruefen():
     benutzt |= {f"nachricht.{a}" for a in ALLE_NACHRICHTEN} | {f"nachricht.gruppe.{g}" for g in NACHRICHTEN}
     for k in HILFE_THEMEN:                      # Hilfethemen (Fenster hinter den ?-Knöpfen)
         benutzt |= {f"hilfe.{k}.titel", f"hilfe.{k}.text"}
+    # zusammengesetzte Schlüssel (T("kachel." + b) usw.)
+    benutzt |= {f"kachel.{k}{x}" for k in KACHEL_IDS for x in ("", "_text")}
+    benutzt |= {f"klima.phase_{p}" for p in PHASEN} | {f"klima.quelle_{q}" for q in ("manuell", "kamera")}
+    benutzt |= {f"klima.stufe_{x}" for x in ("ok", "niedrig", "hoch")}
+    benutzt |= {f"profil.{p}{x}" for p in PROFILE for x in ("", "_text")} | {f"profil.grenzen_{p}" for p in PROFILE}
+    benutzt = {k for k in benutzt if not k.endswith((".", "_"))}
     fehlende_knoepfe = [k for k in HILFE_THEMEN if f'hilfe_knopf("{k}")' not in quelle]
     if fehlende_knoepfe:
         print("Hilfethemen ohne ?-Knopf:", ", ".join(fehlende_knoepfe))
@@ -505,6 +516,10 @@ def lade_gesamt():
 
 
 def speichere_gesamt(roh):
+    try:
+        aenderungen_merken(lade_gesamt(), roh)
+    except Exception as e:                  # das Protokoll darf das Speichern nie verhindern
+        melde(f"Änderungsprotokoll: {e}")
     roh = copy.deepcopy(roh)
     for e in roh.get("kameras", []):
         if e.get("kamera_passwort"):
@@ -514,6 +529,101 @@ def speichere_gesamt(roh):
     if isinstance(roh.get("wlan"), dict) and roh["wlan"].get("passwort"):
         roh["wlan"]["passwort"] = verschluesseln(roh["wlan"]["passwort"])
     json_schreiben(CONFIG, roh, geheim=True)
+
+
+# ---------------------------------------------------------------- Änderungsprotokoll (nur für Admins sichtbar)
+# Jede Änderung an config.json: wer (Konto), wann, von wo, was (alt → neu). Geheimes erscheint nur als „geändert“.
+AENDERUNGEN = DATEN / "aenderungen.jsonl"
+AENDERUNGEN_MAX_BYTES = 3_000_000            # danach → aenderungen.1.jsonl (die vorletzte Datei wird ersetzt)
+aenderungs_sperre = threading.Lock()
+AENDERUNG_GEHEIM = {"passwort", "kamera_passwort", "token", "hash", "benutzer_hash", "code", "link", "chat",
+                    "chat_id", "chat_name", "einladung"}
+AENDERUNG_KONTO_VERSCHLUESSELT = {"name", "bezeichnung"}
+AENDERUNG_INTERN = {"version", "geaendert", "erstellt", "eingeloest", "zugang_zurueckgesetzt"}
+
+
+def _flach(wert, pfad, aus):
+    if isinstance(wert, dict):
+        for k, v in wert.items():
+            _flach(v, f"{pfad}.{k}" if pfad else str(k), aus)
+    elif isinstance(wert, list) and wert and all(isinstance(x, dict) for x in wert):
+        for i, x in enumerate(wert, 1):
+            if "id" in x:
+                _flach({k: v for k, v in x.items() if k != "id"}, f"{pfad}[{x['id']}]", aus)
+            else:
+                _flach(x, f"{pfad}[{i}]", aus)
+    else:
+        aus[pfad] = wert
+
+
+AENDERUNG_NEU, AENDERUNG_WEG = "\x00neu", "\x00weg"      # Marker, beim Anzeigen übersetzt
+
+
+def aenderungen_vergleich(alt, neu):
+    """[(Pfad, alt, neu)] – Geheimes als „••• geändert“, interne Zeitstempel weggelassen."""
+    a, n = {}, {}
+    _flach(alt or {}, "", a)
+    _flach(neu or {}, "", n)
+    erg = []
+    # neue oder gelöschte Kamera/Konto als eine Zeile statt Dutzender Einzelwerte
+    gruppe = lambda pfad: (m.group(0) if (m := re.match(r"(kameras\.[^.]+|konten\[[^\]]+\])", pfad)) else None)
+    ga, gn = {gruppe(x) for x in a} - {None}, {gruppe(x) for x in n} - {None}
+    for g in sorted(gn - ga):
+        erg.append((g, "", AENDERUNG_NEU))
+    for g in sorted(ga - gn):
+        erg.append((g, AENDERUNG_WEG, ""))
+    for pfad in sorted(set(a) | set(n)):
+        va, vn = a.get(pfad), n.get(pfad)
+        if va == vn or gruppe(pfad) in (gn ^ ga) or {repr(va), repr(vn)} <= {"None", "[]", "{}"}:
+            continue
+        letzter = re.split(r"[.\[]", pfad)[-1].rstrip("]")
+        if letzter in AENDERUNG_INTERN:
+            continue
+        if letzter in AENDERUNG_GEHEIM or (pfad.startswith("konten") and letzter in AENDERUNG_KONTO_VERSCHLUESSELT):
+            erg.append((pfad, "•••" if va not in (None, "") else "", "•••" if vn not in (None, "") else ""))
+            continue
+        text = lambda v: "" if v is None else (v if isinstance(v, str) else json.dumps(v, ensure_ascii=False))[:160]
+        erg.append((pfad, text(va), text(vn)))
+    return erg
+
+
+def aenderungen_merken(alt, neu):
+    liste = aenderungen_vergleich(alt, neu)
+    if not liste:
+        return
+    k = _konto.get()
+    eintrag = {"zeit": datetime.now().replace(microsecond=0).isoformat(), "konto": (k or {}).get("id"),
+               "wer": verschluesseln(konto_name(k)) if k else "", "ip": _client_ip.get(),
+               "aenderungen": liste[:200]}
+    with aenderungs_sperre:
+        DATEN.mkdir(parents=True, exist_ok=True)
+        try:
+            if AENDERUNGEN.stat().st_size > AENDERUNGEN_MAX_BYTES:
+                ersetzen(AENDERUNGEN, AENDERUNGEN.with_name("aenderungen.1.jsonl"))
+        except FileNotFoundError:
+            pass
+        with AENDERUNGEN.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(eintrag, ensure_ascii=False) + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+
+
+def aenderungen_lesen():
+    """Alle Einträge, neueste zuerst."""
+    erg = []
+    for datei in (AENDERUNGEN.with_name("aenderungen.1.jsonl"), AENDERUNGEN):
+        try:
+            with datei.open(encoding="utf-8") as f:
+                for zeile in f:
+                    try:
+                        e = json.loads(zeile)
+                    except ValueError:
+                        continue                # z. B. halbe Zeile nach Stromausfall
+                    if isinstance(e, dict) and isinstance(e.get("aenderungen"), list):
+                        erg.append(e)
+        except FileNotFoundError:
+            pass
+    return erg[::-1]
 
 
 def verschieben(quelle, ziel):
@@ -829,6 +939,7 @@ def foto_machen(cfg, anzahl=1):
         status = json.loads(kamera_anfrage(cfg, "/status", 5))
         neustart_pruefen(status)
         kamera_info_merken(status)
+        klima_aus_status(status)
     except KameraFehler:
         raise                       # Passwort falsch / fremdes Zertifikat: gar nicht erst weiterprobieren
     except Exception:
@@ -2519,7 +2630,7 @@ def grow_abschliessen(name="", datumsformat=None):
             name = ziel.name
             ziel.mkdir(parents=True)
             for quelle in (P().mess_csv, P().fotos, P().status, P().kamera, P().ausschluss, P().warnungen,
-                           P().tagebuch, P().tagebuch_fotos):
+                           P().tagebuch, P().tagebuch_fotos, P().klima):
                 if quelle.exists():
                     verschieben(str(quelle), str(ziel / quelle.name))
             # Einstellungen des Grows mitsichern (Pflanzen, Lichtplan …) – für „Fortsetzen“
@@ -2538,7 +2649,7 @@ def grow_abschliessen(name="", datumsformat=None):
         else:
             P().kamera.unlink(missing_ok=True)
         # noch unter der Sperre: ein Foto, das gerade ausgewertet wird, sieht danach „kein Grow“ (auswerten)
-        cfg.update(grow_laeuft=False, einrichtung="", grow_name="", grow_start="")
+        cfg.update(grow_laeuft=False, einrichtung="", grow_name="", grow_start="", phase="")
         speichere_config(cfg)
     P().pause.unlink(missing_ok=True)
     if messungen:
@@ -2621,6 +2732,7 @@ def grow_fortsetzen(name):
             w_alt_pfad.unlink()
         # Tagebuch zurückholen bzw. mit dem aktuellen zusammenführen
         tagebuch_zurueckholen(quelle)
+        klima_zurueckholen(quelle)
         # Kamera-Umhängungen und Markierungen zusammenführen
         kj_alt = lade_kamera_json(quelle / "kamera.json")
         kj = lade_kamera_json()
@@ -2960,7 +3072,7 @@ def zip_teile(name=""):
                     teile.append((f"{ziel}/{f.relative_to(ordner).as_posix()}".lstrip("/"), f))
     if not name:
         quelle = P().ordner
-        for n in ("messungen.csv", "kamera.json", "ausgeschlossen.json", "warnungen.json", "tagebuch.json",
+        for n in ("messungen.csv", "kamera.json", "ausgeschlossen.json", "warnungen.json", "tagebuch.json", "klima.json",
                   "status.json"):
             if (quelle / n).is_file():
                 teile.append((n, quelle / n))
@@ -3402,6 +3514,7 @@ SITZUNGEN = DATEN / "sitzungen.json"
 SITZUNG_COOKIE = "planty_sitzung"
 SITZUNG_MAX_TAGE = 7
 SITZUNG_LEERLAUF_STD = 12
+SITZUNG_LEERLAUF_WAECHTER_MIN = 30      # Wächter: kein „angemeldet bleiben“, nach 30 Min. Pause neu anmelden
 sitzungs_sperre = threading.Lock()
 TLS_ORDNER = DATEN / "tls"
 TLS = {"an": False, "fingerabdruck": ""}
@@ -3445,6 +3558,61 @@ def passwort_pruefen(pw, gespeichert):
 # Neue Konten legt ein Admin an; die Person bekommt einen Einmal-Code (24 Std., nur einmal gültig) und legt
 # damit selbst Benutzernamen und Passwort fest. Benutzernamen liegen verschlüsselt, Passwörter nur als Hash.
 ROLLEN = ("admin", "waechter")
+# Profil (bei der Ersteinrichtung gewählt, in den Einstellungen änderbar): wie viele Konten es geben darf.
+# None = unbegrenzt
+PROFILE = {"einzel": {"admin": 1, "waechter": 0},
+           "waechter": {"admin": 1, "waechter": 3},
+           "mega": {"admin": 10, "waechter": None}}
+
+
+def profil_passend(konten):
+    """Kleinstes Profil, in das die vorhandenen Konten passen (für Installationen von vor den Profilen)."""
+    for name, grenzen in PROFILE.items():
+        if all(grenzen[r] is None or sum(1 for k in konten if k.get("rolle") == r) <= grenzen[r] for r in ROLLEN):
+            return name
+    return "mega"
+
+
+def lade_profil():
+    roh = lade_gesamt()
+    p = roh.get("profil")
+    return p if p in PROFILE else profil_passend(konten_roh(roh))
+
+
+def profil_text(p):
+    return T(f"profil.{p}") if p in PROFILE else p
+
+
+def profil_fehler(profil, konten, dazu=None):
+    """Fehlertext, wenn die Konten (plus ein weiteres mit Rolle dazu) nicht ins Profil passen, sonst ""."""
+    grenzen = PROFILE[profil]
+    for r in ROLLEN:
+        n = sum(1 for k in konten if k.get("rolle") == r) + (1 if dazu == r else 0)
+        if grenzen[r] is not None and n > grenzen[r]:
+            if grenzen[r] == 0:
+                return T("profil.keine_waechter", profil=profil_text(profil))
+            return T("profil.zu_viele", profil=profil_text(profil), rolle=rolle_text(r), n=grenzen[r])
+    return ""
+
+
+def profil_setzen(profil):
+    if profil not in PROFILE:
+        raise ValueError(T("profil.fehlt"))
+    with config_sperre:
+        roh = lade_gesamt()
+        fehler = profil_fehler(profil, konten_roh(roh))
+        if fehler:
+            raise ValueError(fehler + " " + T("profil.erst_loeschen"))
+        roh["profil"] = profil
+        speichere_gesamt(roh)
+
+
+def profil_auswahl(aktuell=""):
+    """Radioknöpfe mit kurzer Beschreibung (Ersteinrichtung und Einstellungen)."""
+    return "".join(
+        f'<label style="display:block;border:1px solid var(--linie);border-radius:10px;padding:8px 12px;margin:6px 0;'
+        f'cursor:pointer"><input type="radio" name="profil" value="{p}" required{" checked" if p == aktuell else ""}> '
+        f'<b>{T(f"profil.{p}")}</b><br><span class="klein">{T(f"profil.{p}_text")}</span></label>' for p in PROFILE)
 KONTEN_MAX = 50
 CODE_ZEICHEN = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"       # ohne 0/O und 1/I – gut abzuschreiben
 CODE_GUELTIG_STD = 24
@@ -3579,6 +3747,9 @@ def konto_anlegen(rolle, bezeichnung):
     """Neues Konto (noch ohne Zugangsdaten) mit Einmal-Code. Gibt (Konto-ID, Code) zurück."""
     if rolle not in ROLLEN:
         raise ValueError(T("konten.rolle_fehlt"))
+    fehler = profil_fehler(lade_profil(), konten_roh(lade_gesamt()), dazu=rolle)
+    if fehler:
+        raise ValueError(fehler)
     bezeichnung = bezeichnung.strip()
     if not bezeichnung or len(bezeichnung) > 60 or any(ord(c) < 32 for c in bezeichnung):
         raise ValueError(T("konten.bezeichnung_fehlt"))
@@ -3806,7 +3977,9 @@ def sitzung_pruefen(token):
         if not isinstance(e, dict):
             return None
         k = konten.get(e.get("konto"))
-        if not k or not sitzung_gueltig(e, jetzt) or e.get("version") != k.get("version"):
+        waechter_abgelaufen = k and k.get("rolle") != "admin" and (
+            e.get("merken") or jetzt - datetime.fromisoformat(e["zuletzt"]) > timedelta(minutes=SITZUNG_LEERLAUF_WAECHTER_MIN))
+        if not k or not sitzung_gueltig(e, jetzt) or e.get("version") != k.get("version") or waechter_abgelaufen:
             d.pop(schl, None)
             json_schreiben(SITZUNGEN, d)
             return None
@@ -4173,7 +4346,7 @@ def passwort_felder(neu=True):
             f'<p class="klein" id="staerke"></p><p class="klein">{T("pw.regeln", min=PW_MIN, max=PW_MAX)}</p>' + js)
 
 
-def seite_zugang_einrichten(meldung="", benutzer="", k=None):
+def seite_zugang_einrichten(meldung="", benutzer="", k=None, profil=""):
     """Zugangsdaten festlegen: erstes Admin-Konto (nach admin/admin, k=None), nach einem Einmal-Code oder
     wenn das Konto ein neues Passwort braucht (k = das Konto)."""
     e = html.escape
@@ -4192,6 +4365,7 @@ def seite_zugang_einrichten(meldung="", benutzer="", k=None):
 <h2 style="margin-top:0">🔐 {titel}{hilfe_knopf("zugang")}</h2>
 <p>{text}</p><p class="klein">{frist}</p>{meldung}
 <form method="post" action="/zugang-einrichten">
+{f'<h3>{T("profil.waehlen")}</h3><p class="klein">{T("profil.waehlen_text")}</p>{profil_auswahl(profil)}' if k is None else ""}
 <label>{T("zugang.benutzer")}</label><input type="text" name="benutzer" value="{e(benutzer)}" autocomplete="username" maxlength="60" required autofocus>
 {passwort_felder()}
 <p><button>{knopf}</button></p></form></div>""", oeffentlich=True)
@@ -4278,16 +4452,22 @@ def konten_karte(meldung="", fehler=False, neu=None):
 <th style="text-align:left">{T("konten.status")}</th><th style="text-align:left">{T("telegram.spalte")}</th><th></th></tr>{zeilen}</table></div>
 {"" if bot else f'<p class="klein">{T("telegram.spalte_kein_bot")}</p>'}{TELEGRAM_JS}
 <h4>{T("konten.neu_titel")}</h4>
+<p class="klein">{T("profil.grenzen_" + lade_profil(), profil=profil_text(lade_profil()))}</p>
 <form method="post" action="/konto/neu#konten">
 <label>{T("konten.bezeichnung")}</label><input type="text" name="bezeichnung" maxlength="60" required>
 <label>{T("konten.rolle")}</label><select name="rolle"><option value="waechter">{T("konten.rolle_waechter")}</option>
-<option value="admin">{T("konten.rolle_admin")}</option></select>
+{"" if PROFILE[lade_profil()]["admin"] <= 1 else f'<option value="admin">{T("konten.rolle_admin")}</option>'}</select>
 <label>{T("zugang.passwort_aktuell")}</label><input type="password" name="aktuell" autocomplete="current-password" required>
 <p><button>➕ {T("konten.neu_knopf")}</button></p></form></div>"""
 
 
 def seite_konto(zugang=("", False), konten=("", False), neu=None, telegram=("", False)):
-    inhalt = zugang_karte(*zugang) + telegram_eigen_karte(*telegram) + (konten_karte(*konten, neu=neu) if ist_admin() else "")
+    einzeln = lade_profil() == "einzel" and len(lade_konten()) <= 1
+    verwaltung = ("" if not ist_admin() else
+                  f'<div class="karte"><p>{T("profil.einzel_konten", profil=profil_text("einzel"))}</p>'
+                  f'{f"<p><b>{html.escape(konten[0])}</b></p>" if konten[0] else ""}</div>' if einzeln
+                  else konten_karte(*konten, neu=neu))
+    inhalt = zugang_karte(*zugang) + telegram_eigen_karte(*telegram) + verwaltung
     return seite(T("seite.konto"), inhalt, aktiv="konto")
 
 
@@ -4298,7 +4478,7 @@ def konto_verweis():
             f'</button></a></p></div>')
 
 
-WAECHTER_SEITEN = {"/", "/foto", "/overlay", "/live.jpg", "/freifoto", "/tagebuch", "/tagebuch.jpg", "/grows"}
+WAECHTER_SEITEN = {"/", "/foto", "/overlay", "/live.jpg", "/freifoto", "/tagebuch", "/tagebuch.jpg", "/grows", "/klima"}
 
 
 def waechter_darf(pfad, roh_pfad):
@@ -4311,7 +4491,7 @@ def waechter_darf(pfad, roh_pfad):
 def nur_ansehen(inhalt):
     """Für Wächter: Formulare zum Ändern und Links zu Verwaltungsseiten ausblenden (Planty lehnt sie ohnehin ab)."""
     inhalt = re.sub(r'<form\b[^>]*method="post".*?</form>', "", inhalt, flags=re.S | re.I)
-    return re.sub(r'<a\b[^>]*href="[^"]*(?:/einstellungen|/einrichten|/umhaengen|/ausrichten|/usb|/fehlerbericht|/update|\.zip|\.csv|'
+    return re.sub(r'<a\b[^>]*href="[^"]*(?:/einstellungen|/einrichten|/umhaengen|/ausrichten|/usb|/fehlerbericht|/update|/aenderungen|\.zip|\.csv|'
                   r'bearbeiten=|#formular)[^"]*"[^>]*>.*?</a>', "", inhalt, flags=re.S)
 
 
@@ -4340,7 +4520,10 @@ def zugang_cli():
         konto_zugang_setzen(vorhanden["id"], benutzer, pw)
         print(f"Neues Passwort gespeichert ({rolle_text(vorhanden.get('rolle'))}).")
     else:
-        kid, _ = konto_anlegen("admin", benutzer)
+        try:
+            kid, _ = konto_anlegen("admin", benutzer)
+        except ValueError as e:
+            sys.exit(f"{e} – vorhandenen Benutzernamen eingeben oder Enter (admin/admin).")
         konto_zugang_setzen(kid, benutzer, pw)
         print("Neues Admin-Konto angelegt.")
     json_schreiben(SITZUNGEN, {})
@@ -5105,7 +5288,7 @@ def marke_html():
 HILFE_THEMEN = ["uebersicht", "werte", "protokoll", "warnung", "kamera_weg", "tagebuch", "grows", "alle",
                 "einstellungen", "kamera", "pflanzen", "licht", "fotos", "bild", "belichtung", "bildwerte", "farbe",
                 "experte", "aufbewahrung", "warnungen", "erkennung", "neu_messen", "telegram", "speicher", "zugang",
-                "netz", "konten", "abschliessen", "umhaengen", "ausrichten", "livebild", "einrichten", "login", "flashen", "wlan", "werksreset", "update",
+                "netz", "konten", "abschliessen", "umhaengen", "ausrichten", "livebild", "einrichten", "login", "flashen", "wlan", "werksreset", "update", "klima",
                 "freecam", "hintergrund"]
 
 
@@ -5230,6 +5413,13 @@ speicher:'einstellungen',messbilder_loeschen:'einstellungen',netzwerk:'einstellu
 if(z)p=p.slice(0,-e.length)+z;if(p.indexOf('/konto')==0)p='/konto';location.href=p})}</script>"""
 
 
+KACHEL_CSS = (".kacheln{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;margin-bottom:16px}"
+              ".kachel{display:flex;flex-direction:column;gap:4px;padding:14px;border-radius:12px;background:var(--karte);"
+              "border:1px solid var(--linie);text-decoration:none;color:inherit;box-shadow:0 1px 4px var(--schatten)}"
+              ".kachel:hover{border-color:var(--akzent);transform:translateY(-1px)}"
+              ".kachel-symbol{font-size:28px;line-height:1}")
+
+
 def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=False):
     """Gemeinsamer Rahmen aller Seiten inkl. Hell/Dunkel- und Sprachauswahl.
     Auf Kameraseiten bekommen alle Links/Formulare die Adresse der Kamera vorangestellt.
@@ -5259,10 +5449,11 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
                       + warn_hinweis() + inhalt)
         # /usb, /wlan, /werksreset und /konto gibt es nur einmal (nicht je Kamera): nicht mit dem Kamera-Präfix versehen
         # nur echte HTML-Attribute (mit Leerraum davor) – nicht location.href="/…" oder bild.src="/…" im JavaScript
-        inhalt = re.sub(r'(?<=\s)(href|formaction|action|src)="/(?!/|usb\b|wlan\b|werksreset\b|hintergrund/|konto\b|fehlerbericht\b|update\b|sicherung\.zip)', lambda m: f'{m.group(1)}="{kam.basis}/', inhalt)
+        inhalt = re.sub(r'(?<=\s)(href|formaction|action|src)="/(?!/|usb\b|wlan\b|werksreset\b|hintergrund/|konto\b|fehlerbericht\b|update\b|sicherung\.zip|aenderungen\b|profil\b)', lambda m: f'{m.group(1)}="{kam.basis}/', inhalt)
         name = html.escape(kc["name"])
         grow_menue = ("" if frei else
                       f'<em><a href="{kam.basis}/tagebuch"{akt("tagebuch")}>{T("nav.tagebuch")}</a>{hilfe_knopf("tagebuch")}</em>'
+                      f'<em><a href="{kam.basis}/klima"{akt("klima")}>{T("nav.klima")}</a>{hilfe_knopf("klima")}</em>'
                       f'<em><a href="{kam.basis}/grows"{akt("grows")}>{T("nav.grows")}</a>{hilfe_knopf("grows")}</em>')
         menue = (f'<nav><em><a href="{kam.basis}/"{akt("start")}>{T("nav.uebersicht")}</a>{hilfe_knopf("uebersicht")}</em>'
                  + grow_menue +
@@ -5281,8 +5472,12 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
         if kams:
             basen = json.dumps([k.basis for k in kams])
             menue += (f'<a id="zur-uebersicht" href="{kams[0].basis}/">{T("nav.uebersicht")}</a>'
-                      f'<script>(function(){{var b=localStorage.getItem("planty-kamera");'
-                      f'if({basen}.indexOf(b)>=0)document.getElementById("zur-uebersicht").href=b+"/"}})()</script>')
+                      + ("" if waechter else f'<a id="zu-einstellungen" href="{kams[0].basis}/einstellungen">{T("nav.einstellungen")}</a>')
+                      + f'<script>(function(){{var b=localStorage.getItem("planty-kamera");'
+                      f'if({basen}.indexOf(b)>=0){{document.getElementById("zur-uebersicht").href=b+"/";'
+                      f'var s=document.getElementById("zu-einstellungen");if(s)s.href=b+"/einstellungen"}}}})()</script>')
+        elif not waechter and not oeffentlich:
+            menue += f'<a href="/einrichten">{T("nav.einstellungen")}</a>'
         menue += f'<em><a href="/"{akt("alle")}>{T("nav.alle")}</a>{hilfe_knopf("alle")}</em>'
         if len(kams) > 1:
             menue += "<i></i>" + "".join(f'<a href="{k.basis}/">📷 {html.escape(kamera_name(k))}</a>' for k in kams)
@@ -5298,7 +5493,7 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
     return f"""<!DOCTYPE html><html lang="{html.escape(SPRACHE["code"])}" data-thema="auto"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <script>document.documentElement.dataset.thema=localStorage.getItem("planty-thema")||"auto"</script>
-<title>{titel}</title><style>{CSS}{hintergrund_css(oeffentlich)}</style></head><body>
+<title>{titel}</title><style>{CSS}{KACHEL_CSS}{hintergrund_css(oeffentlich)}</style></head><body>
 <header><h1>🌱 Planty healthcare</h1>{menue}{wahl}
 <select id="thema" title="{T("kopf.darstellung")}" {"" if wahl else 'style="margin-left:auto" '}onchange="localStorage.setItem('planty-thema',this.value);document.documentElement.dataset.thema=this.value">
 <option value="auto">{T("kopf.thema_auto")}</option><option value="hell">{T("kopf.thema_hell")}</option><option value="dunkel">{T("kopf.thema_dunkel")}</option></select>{abmelden}</header>
@@ -5678,6 +5873,297 @@ def pflanzen_status(cfg, messungen):
     return erg
 
 
+# ---------------------------------------------------------------- Klima: Temperatur, Luftfeuchte, VPD
+# Werte je Grow (pflanze 0) oder je Pflanze (1…), von Hand eingetragen oder (vorbereitet) von einem Sensor an der
+# Kamera: Liefert /status der Kamera "temperatur" (°C) und "luftfeuchte" (%), merkt Planty sie bei jedem Foto
+# (höchstens alle KLIMA_SENSOR_MIN Minuten) mit Quelle "kamera". Liegen in klima.json des Grows.
+PHASEN = ("wachstum", "fruehe_bluete", "bluete", "endbluete")
+# Richtwerte für Cannabis (übliche VPD-Tabellen, Blatt etwas kühler als die Luft) – Orientierung, keine Pflicht
+PHASEN_ZIEL = {
+    "wachstum": {"vpd": (0.8, 1.2), "temp": (22, 28), "rlf": (55, 70)},
+    "fruehe_bluete": {"vpd": (1.0, 1.4), "temp": (22, 26), "rlf": (50, 60)},
+    "bluete": {"vpd": (1.2, 1.5), "temp": (20, 26), "rlf": (45, 55)},
+    "endbluete": {"vpd": (1.4, 1.6), "temp": (18, 24), "rlf": (35, 45)},
+}
+KLIMA_SENSOR_MIN = 30
+KLIMA_MAX_EINTRAEGE = 20000
+SENSOR_FELDER = {"temp": ("temperatur", "temperature", "temp_c"), "rlf": ("luftfeuchte", "humidity", "rh")}
+
+
+def saettigungsdruck(t):
+    """Sättigungsdampfdruck in kPa bei t °C (Tetens-Formel)."""
+    return 0.61078 * math.exp(17.27 * t / (t + 237.3))
+
+
+def vpd_berechnen(temp, rlf, abweichung=0.0):
+    """Dampfdruckdefizit am Blatt in kPa: Blatt = Luft − abweichung (°C)."""
+    return max(0.0, saettigungsdruck(temp - abweichung) - saettigungsdruck(temp) * rlf / 100)
+
+
+def ist_cannabis_grow(c):
+    return any(ist_cannabis(p.get("art", "")) for p in c["pflanzen"])
+
+
+def lade_klima(ordner=None):
+    d = json_lesen((ordner or P().ordner) / "klima.json", {})
+    return [x for x in d.get("eintraege", []) if isinstance(x, dict) and "temp" in x and "rlf" in x]
+
+
+def speichere_klima(liste, ordner=None):
+    json_schreiben((ordner or P().ordner) / "klima.json", {"eintraege": liste[-KLIMA_MAX_EINTRAEGE:]}, einrueckung=1)
+
+
+def klima_eintragen(temp, rlf, pflanze=0, zeit=None, quelle="manuell"):
+    """Neuer Messwert. ValueError mit lesbarem Text bei unsinnigen Werten."""
+    try:
+        temp = round(float(str(temp).replace(",", ".")), 1)
+        rlf = round(float(str(rlf).replace(",", ".")), 1)
+        pflanze = int(pflanze or 0)
+    except ValueError:
+        raise ValueError(T("klima.fehler_zahl")) from None
+    if not -20 <= temp <= 60:
+        raise ValueError(T("klima.fehler_temp"))
+    if not 1 <= rlf <= 100:
+        raise ValueError(T("klima.fehler_rlf"))
+    if not 0 <= pflanze <= len(lade_config()["pflanzen"]):
+        raise ValueError(T("klima.fehler_pflanze"))
+    if zeit:
+        try:
+            zeit = datetime.fromisoformat(zeit).replace(second=0, microsecond=0)
+        except ValueError:
+            raise ValueError(T("klima.fehler_zeit")) from None
+        if zeit > datetime.now() + timedelta(minutes=5):
+            raise ValueError(T("klima.fehler_zukunft"))
+    zeit = (zeit or datetime.now().replace(microsecond=0)).isoformat()
+    e = {"id": secrets.token_hex(4), "zeit": zeit, "temp": temp, "rlf": rlf, "pflanze": pflanze, "quelle": quelle}
+    k = _konto.get()
+    if k:
+        e["konto"] = k["id"]
+    with P().klima_sperre:
+        liste = lade_klima()
+        liste.append(e)
+        liste.sort(key=lambda x: x["zeit"])
+        speichere_klima(liste)
+    return e
+
+
+def klima_loeschen(eid):
+    with P().klima_sperre:
+        liste = lade_klima()
+        neu = [x for x in liste if x.get("id") != eid]
+        if len(neu) != len(liste):
+            speichere_klima(neu)
+
+
+def klima_zurueckholen(quelle):
+    """Beim Fortsetzen: Klimawerte des alten Grows zu den aktuellen holen."""
+    alt = lade_klima(quelle)
+    if alt:
+        with P().klima_sperre:
+            liste = alt + lade_klima()
+            liste.sort(key=lambda x: x["zeit"])
+            speichere_klima(liste)
+    (quelle / "klima.json").unlink(missing_ok=True)
+
+
+def sensor_wert(status, art):
+    for name in SENSOR_FELDER[art]:
+        v = status.get(name)
+        if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v):
+            return float(v)
+    return None
+
+
+def klima_aus_status(status):
+    """Vorbereitet für einen Sensor an der Kamera (z. B. SHT31/BME280 am ESP32): Werte aus /status übernehmen."""
+    if not isinstance(status, dict) or not lade_config()["grow_laeuft"]:
+        return
+    temp, rlf = sensor_wert(status, "temp"), sensor_wert(status, "rlf")
+    if temp is None or rlf is None:
+        return
+    letzte = next((x for x in reversed(lade_klima()) if x.get("quelle") == "kamera"), None)
+    if letzte and datetime.now() - datetime.fromisoformat(letzte["zeit"]) < timedelta(minutes=KLIMA_SENSOR_MIN):
+        return
+    try:
+        klima_eintragen(temp, rlf, 0, quelle="kamera")
+    except ValueError as e:
+        melde(f"Sensorwert verworfen ({temp} °C, {rlf} %): {e}")
+
+
+def klima_stufe(wert, bereich):
+    """"ok", "niedrig" oder "hoch" gegenüber dem Richtwert-Bereich."""
+    if wert < bereich[0]:
+        return "niedrig"
+    if wert > bereich[1]:
+        return "hoch"
+    return "ok"
+
+
+def klima_ziel(c):
+    """Richtwerte der eingestellten Phase – nur bei Cannabis, mit Phase und eingeschaltetem Vergleich."""
+    if c.get("phase") in PHASEN and c.get("klima_vergleich", True) and ist_cannabis_grow(c):
+        return PHASEN_ZIEL[c["phase"]]
+    return None
+
+
+def klima_wert_html(wert, einheit, ziel=None, nachkomma=1):
+    text = f"{wert:.{nachkomma}f} {einheit}".replace(".", "," if SPRACHE["code"] == "de" else ".")
+    if not ziel:
+        return text
+    stufe = klima_stufe(wert, ziel)
+    farbe = {"ok": "var(--plus)", "niedrig": "var(--akzent)", "hoch": "var(--gefahr)"}[stufe]
+    zeichen = {"ok": "✓", "niedrig": "↓", "hoch": "↑"}[stufe]
+    return f'<span style="color:{farbe};font-weight:600" title="{T("klima.stufe_" + stufe)}">{text} {zeichen}</span>'
+
+
+def klima_fuer_text(c, nr):
+    if not nr:
+        return T("klima.ganzer_grow")
+    return c["pflanzen"][nr - 1]["name"] if nr <= len(c["pflanzen"]) else T("pflanze.standardname", nr=nr)
+
+
+def klima_aktuell(c, liste):
+    """Je Ziel (Grow, Pflanze) der neueste Wert: [(nr, eintrag)]."""
+    neueste = {}
+    for x in liste:
+        neueste[x.get("pflanze", 0)] = x
+    return sorted(neueste.items())
+
+
+def klima_diagramm(c, liste, ziel):
+    """VPD der letzten 14 Tage als kleines SVG, mit dem Richtwert-Band der Phase."""
+    grenze = (datetime.now() - timedelta(days=14)).isoformat()
+    punkte = [(datetime.fromisoformat(x["zeit"]), vpd_berechnen(x["temp"], x["rlf"], c.get("blatt_abweichung", 2.0)),
+               x.get("pflanze", 0)) for x in liste if x["zeit"] >= grenze]
+    if len(punkte) < 2:
+        return f'<p class="klein">{T("klima.diagramm_wenig")}</p>'
+    b, h, rand = 640, 220, 36
+    t0, t1 = punkte[0][0], punkte[-1][0]
+    spanne = max((t1 - t0).total_seconds(), 1)
+    hoechst = max(2.0, max(v for _, v, _ in punkte) * 1.1, (ziel["vpd"][1] * 1.2) if ziel else 0)
+    x = lambda t: rand + (t - t0).total_seconds() / spanne * (b - rand - 10)
+    y = lambda v: h - 24 - v / hoechst * (h - 34)
+    svg = [f'<svg viewBox="0 0 {b} {h}" style="width:100%;max-width:{b}px;height:auto" role="img" '
+           f'aria-label="{html.escape(T("klima.diagramm_titel"))}">']
+    if ziel:
+        svg.append(f'<rect x="{rand}" y="{y(ziel["vpd"][1]):.1f}" width="{b - rand - 10}" '
+                   f'height="{y(ziel["vpd"][0]) - y(ziel["vpd"][1]):.1f}" fill="var(--plus)" opacity="0.15"/>')
+    for v in (0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0):
+        if v <= hoechst:
+            svg.append(f'<line x1="{rand}" x2="{b - 10}" y1="{y(v):.1f}" y2="{y(v):.1f}" stroke="var(--linie)" stroke-width="0.5"/>'
+                       f'<text x="{rand - 4}" y="{y(v) + 4:.1f}" font-size="11" text-anchor="end" fill="var(--achse)">{v:g}</text>')
+    for nr in sorted({p for _, _, p in punkte}):
+        reihe = [(t, v) for t, v, p in punkte if p == nr]
+        farbe = "var(--text)" if nr == 0 else pflanzen_farbe(nr)
+        if len(reihe) > 1:
+            svg.append(f'<polyline fill="none" stroke="{farbe}" stroke-width="2" points="'
+                       + " ".join(f"{x(t):.1f},{y(v):.1f}" for t, v in reihe) + '"/>')
+        svg += [f'<circle cx="{x(t):.1f}" cy="{y(v):.1f}" r="3" fill="{farbe}"/>' for t, v in reihe]
+    svg.append(f'<text x="{rand}" y="{h - 6}" font-size="11" fill="var(--achse)">{t0:%d.%m. %H:%M}</text>'
+               f'<text x="{b - 10}" y="{h - 6}" font-size="11" text-anchor="end" fill="var(--achse)">{t1:%d.%m. %H:%M}</text>'
+               f'<text x="4" y="12" font-size="11" fill="var(--achse)">kPa</text></svg>')
+    return "".join(svg)
+
+
+def klima_karte():
+    """Kleine Karte in der Übersicht: neueste Werte mit VPD (und Vergleich mit der Phase)."""
+    c = lade_config()
+    liste = lade_klima()
+    ziel = klima_ziel(c)
+    zeilen = "".join(
+        f'<div style="margin-top:6px"><b>{html.escape(klima_fuer_text(c, nr))}</b>: '
+        f'{klima_wert_html(x["temp"], "°C", ziel and ziel["temp"])} · {klima_wert_html(x["rlf"], "%", ziel and ziel["rlf"], 0)} · '
+        f'VPD {klima_wert_html(vpd_berechnen(x["temp"], x["rlf"], c.get("blatt_abweichung", 2.0)), "kPa", ziel and ziel["vpd"], 2)}'
+        f' <span class="klein">({html.escape(datum_zeit_kurz(x["zeit"]))})</span></div>'
+        for nr, x in klima_aktuell(c, liste))
+    phase = (f' <span class="klein">· {T("klima.phase_" + c["phase"])}</span>' if ist_cannabis_grow(c) and c.get("phase") in PHASEN else "")
+    return (f'<div class="karte"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">'
+            f'<h3 style="margin:0">🌡 {T("klima.titel")}{phase}{hilfe_knopf("klima")}</h3>'
+            f'<a href="/klima#formular"><button type="button">{T("klima.eintragen_kurz")}</button></a></div>'
+            + (zeilen or f'<p class="klein">{T("klima.leer_kurz")}</p>') + '</div>')
+
+
+def seite_klima(meldung="", fehler=False):
+    c = lade_config()
+    e = html.escape
+    liste = lade_klima()
+    ziel = klima_ziel(c)
+    cannabis = ist_cannabis_grow(c)
+    abw = c.get("blatt_abweichung", 2.0)
+    meldung = f'<p class="{"minus" if fehler else "plus"}"><b>{e(meldung)}</b></p>' if meldung else ""
+    fuer = "".join(f'<option value="{i}">{e(klima_fuer_text(c, i))}</option>' for i in range(0, len(c["pflanzen"]) + 1))
+    jetzt = datetime.now().strftime("%Y-%m-%dT%H:%M")
+    eintragen = f"""<div class="karte" id="formular"><h3 style="margin-top:0">🌡 {T("klima.eintragen")}{hilfe_knopf("klima")}</h3>{meldung}
+<form method="post" action="/klima"><div class="zwei" style="gap:0 12px">
+<div><label>{T("klima.temp")}</label><input type="number" name="temp" step="0.1" min="-20" max="60" required inputmode="decimal"></div>
+<div><label>{T("klima.rlf")}</label><input type="number" name="rlf" step="0.1" min="1" max="100" required inputmode="decimal"></div></div>
+<div class="zwei" style="gap:0 12px"><div><label>{T("klima.fuer")}</label><select name="pflanze">{fuer}</select></div>
+<div><label>{T("klima.zeit")}</label><input type="datetime-local" name="zeit" value="{jetzt}" max="{jetzt}"></div></div>
+<p><button>➕ {T("klima.eintragen_knopf")}</button></p></form></div>"""
+    phasen = "".join(f'<option value="{p}"{" selected" if c.get("phase") == p else ""}>{T("klima.phase_" + p)}</option>' for p in PHASEN)
+    if cannabis:
+        phase_felder = (f'<label>{T("klima.phase")}</label><select name="phase"><option value="">{T("klima.phase_keine")}</option>'
+                        f'{phasen}</select><label><input type="checkbox" name="klima_vergleich"'
+                        f'{" checked" if c.get("klima_vergleich", True) else ""}> {T("klima.vergleich")}</label>')
+    else:
+        phase_felder = f'<p class="klein">{T("klima.nur_cannabis")}</p>'
+    einstellung = f"""<div class="karte"><h3 style="margin-top:0">⚙ {T("klima.einstellung")}</h3>
+<form method="post" action="/klima/einstellung">
+{phase_felder}
+<label>{T("klima.blatt")}</label><input type="number" name="blatt_abweichung" step="0.5" min="0" max="5" value="{abw:g}">
+<div class="klein">{T("klima.blatt_hilfe")}</div>
+<p><button>{T("knopf.speichern")}</button></p></form></div>"""
+    aktuell = "".join(
+        f'<tr><td style="text-align:left">{e(klima_fuer_text(c, nr))}</td><td>{klima_wert_html(x["temp"], "°C", ziel and ziel["temp"])}</td>'
+        f'<td>{klima_wert_html(x["rlf"], "%", ziel and ziel["rlf"], 0)}</td>'
+        f'<td>{klima_wert_html(vpd_berechnen(x["temp"], x["rlf"], abw), "kPa", ziel and ziel["vpd"], 2)}</td>'
+        f'<td class="klein">{e(datum_zeit_kurz(x["zeit"]))}</td></tr>' for nr, x in klima_aktuell(c, liste))
+    kopf = (f'<tr><th style="text-align:left">{T("klima.fuer")}</th><th>{T("klima.temp_kurz")}</th><th>{T("klima.rlf_kurz")}</th>'
+            f'<th>VPD</th><th>{T("klima.zeit")}</th></tr>')
+    soll = ""
+    if ziel:
+        z = lambda b, n=0: f"{b[0]:.{n}f}–{b[1]:.{n}f}"
+        text = T("klima.soll", phase=T("klima.phase_" + c["phase"]), temp=z(ziel["temp"]), rlf=z(ziel["rlf"]),
+                 vpd=z(ziel["vpd"], 1))
+        soll = f'<p class="klein">🎯 {text}</p>'
+    uebersicht = f"""<div class="karte"><h3 style="margin-top:0">📊 {T("klima.aktuell")}</h3>{soll}
+{f'<div style="overflow-x:auto"><table>{kopf}{aktuell}</table></div>' if aktuell else f'<p class="klein">{T("klima.leer")}</p>'}
+{klima_diagramm(c, liste, ziel) if liste else ""}</div>"""
+    namen = {k["id"]: konto_name(k) for k in lade_konten()}
+    zeilen = "".join(
+        f'<tr><td class="klein">{e(datum_zeit_kurz(x["zeit"]))}</td><td style="text-align:left">{e(klima_fuer_text(c, x.get("pflanze", 0)))}</td>'
+        f'<td>{klima_wert_html(x["temp"], "°C")}</td><td>{klima_wert_html(x["rlf"], "%", nachkomma=0)}</td>'
+        f'<td>{klima_wert_html(vpd_berechnen(x["temp"], x["rlf"], abw), "kPa", nachkomma=2)}</td>'
+        f'<td class="klein" style="text-align:left">{T("klima.quelle_" + x.get("quelle", "manuell")) if x.get("quelle") in ("manuell", "kamera") else e(str(x.get("quelle")))}'
+        f'{" · " + e(namen.get(x.get("konto"), "")) if x.get("konto") in namen else ""}</td>'
+        f'<td><form method="post" action="/klima/loeschen" style="margin:0" onsubmit="return confirm({e(json.dumps(T("klima.loeschen_frage")))})">'
+        f'<input type="hidden" name="id" value="{e(x.get("id", ""))}"><button class="gefahr" title="{T("klima.loeschen")}">🗑</button></form></td></tr>'
+        for x in reversed(liste[-300:]))
+    verlauf = (f'<div class="karte"><h3 style="margin-top:0">📋 {T("klima.verlauf", n=len(liste))}</h3>'
+               f'<div style="overflow-x:auto"><table><tr><th>{T("klima.zeit")}</th><th style="text-align:left">{T("klima.fuer")}</th>'
+               f'<th>{T("klima.temp_kurz")}</th><th>{T("klima.rlf_kurz")}</th><th>VPD</th><th style="text-align:left">{T("klima.quelle")}</th><th></th></tr>'
+               f'{zeilen}</table></div></div>') if liste else ""
+    return seite(T("klima.titel"), eintragen + uebersicht + einstellung + verlauf, aktiv="klima")
+
+
+def klima_einstellung_speichern(form):
+    wert = lambda k: form.get(k, [""])[0].strip()
+    cfg = lade_config()
+    if ist_cannabis_grow(cfg):
+        if wert("phase") not in ("",) + PHASEN:
+            raise ValueError(T("klima.fehler_phase"))
+        cfg["phase"] = wert("phase")
+        cfg["klima_vergleich"] = "klima_vergleich" in form
+    try:
+        abw = float(wert("blatt_abweichung").replace(",", ".") or 2)
+    except ValueError:
+        raise ValueError(T("klima.fehler_zahl")) from None
+    if not 0 <= abw <= 5:
+        raise ValueError(T("klima.fehler_blatt"))
+    cfg["blatt_abweichung"] = abw
+    speichere_config(cfg)
+
+
 def tagebuch_karte():
     """Kleine Karte in der Übersicht: die letzten drei Einträge und ein Link zum Tagebuch."""
     eintraege = sorted(lade_tagebuch(), key=lambda x: x["zeit"], reverse=True)
@@ -5818,6 +6304,7 @@ def seite_start(tag=""):
 {pflanzen_html}
 <div class="karte">{foto}{knoepfe}</div>
 {tagebuch_karte()}
+{klima_karte()}
 <div class="karte"><h3 style="margin-top:0">{T("start.tage")}{zusammen}{hilfe_knopf("werte")}</h3><table><tr><th>{T("start.tage.tag")}</th><th>{T("start.tage.flaeche")}</th>
 <th>{T("start.tage.wachstum")}</th><th>{T("start.tage.fotos")}</th></tr>{zeilen}</table></div>
 <div class="karte"><h3 style="margin-top:0">{T("start.protokoll")}{hilfe_knopf("protokoll")}</h3>
@@ -6337,7 +6824,7 @@ lichtInfo()</script>""")
     knopf = {"kamera": hilfe_knopf("kamera"), "pflanzen": hilfe_knopf("pflanzen"), "licht": hilfe_knopf("licht"),
              "fotos": hilfe_knopf("fotos"), "bild": hilfe_knopf("bild"), "aufbewahrung": hilfe_knopf("aufbewahrung"),
              "warnungen": hilfe_knopf("warnungen"), "erkennung": hilfe_knopf("erkennung")}
-    return "".join(f'<fieldset><legend>{T("form.schritt", i=i, n=len(teile)) + " " if schritte else ""}{titel}'
+    return "".join(f'<fieldset data-bereich="{themen.get(titel, "")}"><legend>{T("form.schritt", i=i, n=len(teile)) + " " if schritte else ""}{titel}'
                    f'{knopf.get(themen.get(titel), "")}</legend>'
                    f'{inhalt}</fieldset>' for i, (titel, inhalt) in enumerate(teile, 1))
 
@@ -6990,33 +7477,79 @@ def update_karte():
             f'</a></p></div>')
 
 
+KACHEL_IDS = ("kamera", "pflanzen", "licht", "fotos", "bild", "aufbewahrung", "warnungen", "erkennung", "abschluss",
+              "frei", "modus", "usb", "kamera_wlan", "telegram", "konten", "netz", "hintergrund", "speicher", "update",
+              "protokoll", "werksreset")
+FORM_BEREICHE = ("kamera", "pflanzen", "licht", "fotos", "bild", "aufbewahrung", "warnungen", "erkennung", "frei")
+
+
+def einstellungen_rahmen(kacheln, inhalt):
+    """Einstellungen als Kacheln: zuerst nur die Themen, ein Klick zeigt nur dieses Thema (#thema in der Adresse,
+    Zurück-Taste des Browsers funktioniert). Alles bleibt ein einziges Formular – nichts geht verloren."""
+    liste = "".join(f'<a class="kachel" href="#{b}"><span class="kachel-symbol">{symbol}</span>'
+                    f'<b>{T("kachel." + b)}</b><span class="klein">{T("kachel." + b + "_text")}</span></a>'
+                    for b, symbol in kacheln)
+    return f"""<div id="kacheln"><div class="karte"><h3 style="margin-top:0">{T("kachel.titel")}{hilfe_knopf("einstellungen")}</h3>
+<p class="klein">{T("kachel.text")}</p></div><div class="kacheln">{liste}</div></div>
+<p id="kachel-zurueck" hidden><a href="#">← {T("kachel.zurueck")}</a></p>
+{inhalt}
+<script>(function(){{
+var formular={json.dumps(list(FORM_BEREICHE))},kacheln={json.dumps([b for b, _ in kacheln])};
+function bereichVon(h){{
+  if(!h||kacheln.indexOf(h)>=0)return h;
+  var el=document.getElementById(h),b=el&&el.closest("[data-bereich]");
+  while(b&&b.dataset.bereich==="@formular"){{b=null}}
+  return b?b.dataset.bereich:"";
+}}
+function zeigen(){{
+  var h=decodeURIComponent(location.hash.slice(1)),t=bereichVon(h);
+  document.getElementById("kacheln").hidden=!!t;
+  document.getElementById("kachel-zurueck").hidden=!t;
+  document.querySelectorAll("[data-bereich]").forEach(function(x){{
+    var b=x.dataset.bereich;
+    x.hidden=!t||(b==="@formular"?formular.indexOf(t)<0:b!==t);
+  }});
+  var ziel=h&&h!==t&&document.getElementById(h);
+  if(ziel)ziel.scrollIntoView();else window.scrollTo(0,0);
+}}
+window.addEventListener("hashchange",zeigen);zeigen();
+document.querySelectorAll("form").forEach(function(f){{f.addEventListener("submit",function(){{
+  var t=location.hash.slice(1);if(t&&f.getAttribute("action")&&f.action.indexOf("#")<0)f.action+="#"+t;}})}});
+document.addEventListener("invalid",function(ev){{var b=ev.target.closest("[data-bereich]");
+  if(b&&b.hidden&&b.dataset.bereich!=="@formular")location.hash=b.dataset.bereich}},true);
+}})()</script>"""
+
+
 def seite_einstellungen(meldung="", form=None, telegram=("", False), speicher=("", False), netz="",
-                        wlan=("", False), reset="", hintergrund=("", False)):
+                        wlan=("", False), reset="", hintergrund=("", False), profil=("", False)):
     c = lade_config()
     if form:
         c = form_werte(c, form)
     e = html.escape
+    b = lambda bereich, inhalt: f'<div data-bereich="{bereich}">{inhalt}</div>'
     usb_karte = f"""<div class="karte"><h3 style="margin-top:0">🔌 {T("usb.neu_titel")}{hilfe_knopf("flashen")}</h3>
 <p>{T("usb.neu_text")}</p><p><a href="/usb?kamera={e(P().id)}"><button type="button">🔌 {T("usb.knopf")}</button></a></p></div>"""
+    gemeinsam = (b("usb", usb_karte) + b("kamera_wlan", wlan_karte(*wlan, zurueck=P().basis + "/einstellungen"))
+                 + b("telegram", telegram_karte(*telegram)) + b("konten", profil_karte(*profil) + konto_verweis())
+                 + b("netz", netz_karte(netz)) + b("hintergrund", hintergrund_karte(*hintergrund))
+                 + b("speicher", speicher_karte(*speicher)) + b("update", update_karte())
+                 + b("protokoll", aenderungen_karte()) + b("werksreset", werksreset_karte(_client_ip.get(), reset)))
+    kacheln_gemeinsam = [("usb", "🔌"), ("kamera_wlan", "📡"), ("telegram", "📨"), ("konten", "👥"), ("netz", "📶"),
+                         ("hintergrund", "🖼"), ("speicher", "💾"), ("update", "⬆"), ("protokoll", "📜"),
+                         ("werksreset", "🧨")]
+    meldung = f'<p><b>{e(meldung)}</b></p>' if meldung else ""
     if c.get("modus") == "frei":
-        return seite(T("seite.einstellungen"), f"""<div class="karte">{f'<p><b>{e(meldung)}</b></p>' if meldung else ""}
+        inhalt = f"""<div class="karte" data-bereich="@formular">{meldung}
 <form method="post" action="/einstellungen">
-{frei_felder(c)}
+<div data-bereich="frei">{frei_felder(c)}</div>
 {formular(c, ("kamera", "belichtung"), loeschen=True)}
 <p><input type="submit" value="{T("knopf.speichern")}"></p></form></div>
-{usb_karte}
-{wlan_karte(*wlan, zurueck=P().basis + "/einstellungen")}
-{hintergrund_karte(*hintergrund)}
-{telegram_karte(*telegram)}
-{speicher_karte(*speicher)}
-{konto_verweis()}
-{netz_karte(netz)}
-{update_karte()}
-<div class="karte"><h3 style="margin-top:0">🌱 {T("frei.zurueck_titel")}</h3><p>{T("frei.zurueck_text")}</p>
+{gemeinsam}
+<div data-bereich="modus"><div class="karte"><h3 style="margin-top:0">🌱 {T("frei.zurueck_titel")}</h3><p>{T("frei.zurueck_text")}</p>
 <form method="post" action="/modus" onsubmit="return confirm({e(json.dumps(T("frei.zurueck_frage")))})">
-<input type="hidden" name="modus" value="pflanzen"><button>🌱 {T("frei.zurueck_knopf")}</button></form></div>
-{werksreset_karte(_client_ip.get(), reset)}
-""", aktiv="einstellungen")
+<input type="hidden" name="modus" value="pflanzen"><button>🌱 {T("frei.zurueck_knopf")}</button></form></div></div>"""
+        kacheln = [("frei", "📹"), ("kamera", "📷"), ("bild", "🎨")] + kacheln_gemeinsam[:-1] + [("modus", "🌱"), ("werksreset", "🧨")]
+        return seite(T("seite.einstellungen"), einstellungen_rahmen(kacheln, inhalt), aktiv="einstellungen")
     abschluss = ""
     if c["grow_laeuft"] or c["einrichtung"]:
         abschluss = f"""<p>{T("abschluss.text", pfad=f"daten/kameras/{P().id}/grows/&lt;Name&gt;")}</p>
@@ -7032,27 +7565,74 @@ def seite_einstellungen(meldung="", form=None, telegram=("", False), speicher=("
     alte = fruehere_grows()
     tabelle = (f'<p><a href="/grows"><button type="button">📦 {T("grows.zur_seite", n=len(alte))}</button></a></p>'
                if alte else "")
-    return seite(T("seite.einstellungen"), f"""<div class="karte">{f'<p><b>{e(meldung)}</b></p>' if meldung else ""}
+    inhalt = f"""<div class="karte" data-bereich="@formular">{meldung}
 <form method="post" action="/einstellungen">
 {formular(c, EINSTELLUNGEN, loeschen=True)}
 <p><input type="submit" value="{T("knopf.speichern")}"></p></form>
-{markieren}
-<form method="post" action="/neuberechnen"><button>{T("einstellungen.neu_messen")}</button>{hilfe_knopf("neu_messen")}</form>
-<p class="klein">{T("einstellungen.neu_messen_hilfe")}</p></div>
-{usb_karte}
-{wlan_karte(*wlan, zurueck=P().basis + "/einstellungen")}
-{hintergrund_karte(*hintergrund)}
-{telegram_karte(*telegram)}
-{speicher_karte(*speicher)}
-{konto_verweis()}
-{netz_karte(netz)}
-{update_karte()}
-<div class="karte"><h3 style="margin-top:0">{T("abschluss.titel")}{hilfe_knopf("abschliessen")}</h3>
+<div data-bereich="pflanzen">{markieren}</div>
+<div data-bereich="erkennung"><form method="post" action="/neuberechnen"><button>{T("einstellungen.neu_messen")}</button>{hilfe_knopf("neu_messen")}</form>
+<p class="klein">{T("einstellungen.neu_messen_hilfe")}</p></div></div>
+<div data-bereich="abschluss"><div class="karte"><h3 style="margin-top:0">{T("abschluss.titel")}{hilfe_knopf("abschliessen")}</h3>
 {abschluss or kein_grow}
 {tabelle}
-</div>
-{werksreset_karte(_client_ip.get(), reset)}
-""", aktiv="einstellungen")
+</div></div>
+{gemeinsam}"""
+    kacheln = [("kamera", "📷"), ("pflanzen", "🌱"), ("licht", "💡"), ("fotos", "📸"), ("bild", "🎨"),
+               ("aufbewahrung", "🗂"), ("warnungen", "⚠"), ("erkennung", "🔬"), ("abschluss", "📦")] + kacheln_gemeinsam
+    return seite(T("seite.einstellungen"), einstellungen_rahmen(kacheln, inhalt), aktiv="einstellungen")
+
+
+def profil_karte(meldung="", fehler=False):
+    aktuell = lade_profil()
+    meldung = (f'<p class="{"minus" if fehler else ""}"><b>{html.escape(meldung)}</b></p>' if meldung else "")
+    return f"""<div class="karte" id="profil"><h3 style="margin-top:0">👥 {T("profil.titel")}{hilfe_knopf("konten")}</h3>{meldung}
+<p>{T("profil.aktuell", profil=profil_text(aktuell))}</p>
+<form method="post" action="/profil">{profil_auswahl(aktuell)}
+<p><button>{T("knopf.speichern")}</button></p></form></div>"""
+
+
+def aenderungen_karte():
+    return (f'<div class="karte"><h3 style="margin-top:0">📜 {T("aend.titel")}</h3><p>{T("aend.karte_text")}</p>'
+            f'<p><a href="/aenderungen"><button type="button">📜 {T("aend.zur_seite")}</button></a></p></div>')
+
+
+def seite_aenderungen(seite_nr=1):
+    e = html.escape
+    pro_seite = 100
+    alle = aenderungen_lesen()
+    seiten = max(1, -(-len(alle) // pro_seite))
+    seite_nr = min(max(1, seite_nr), seiten)
+    konten = {k["id"]: k for k in lade_konten()}
+    namen = {k.id: kamera_name(k) for k in KAMERAS.values()}
+    zeilen = ""
+    for x in alle[(seite_nr - 1) * pro_seite:seite_nr * pro_seite]:
+        if x.get("konto"):
+            k = konten.get(x["konto"])
+            wer = e(konto_name(k)) if k else e(entschluesseln(x.get("wer")) or "") + f' <span class="klein">({T("aend.geloescht")})</span>'
+        else:
+            wer = f'<i>{T("aend.automatisch")}</i>'
+        was = ""
+        for pfad, alt, neu in x["aenderungen"]:
+            m = re.match(r"kameras\[([^\]]+)\]\.?(.*)", pfad)
+            if m:
+                pfad = f'📷 {namen.get(m.group(1), m.group(1))} · {m.group(2)}'
+            if neu == AENDERUNG_NEU:
+                was += f'<div><code>{e(pfad)}</code>: <span class="plus">{T("aend.angelegt")}</span></div>'
+            elif alt == AENDERUNG_WEG:
+                was += f'<div><code>{e(pfad)}</code>: <span class="minus">{T("aend.entfernt")}</span></div>'
+            else:
+                was += (f'<div><code>{e(pfad)}</code>: <span class="minus">{e(str(alt)) or "–"}</span> → '
+                        f'<span class="plus">{e(str(neu)) or "–"}</span></div>')
+        zeilen += (f'<tr><td style="white-space:nowrap;vertical-align:top">{e(datum_zeit_kurz(x.get("zeit", "")))}</td>'
+                   f'<td style="vertical-align:top">{wer}<div class="klein">{e(x.get("ip") or "")}</div></td>'
+                   f'<td style="text-align:left;word-break:break-word">{was}</td></tr>')
+    blaettern = " ".join(f'<a href="/aenderungen?seite={i}"{" style=font-weight:700" if i == seite_nr else ""}>{i}</a>'
+                         for i in range(1, seiten + 1)) if seiten > 1 else ""
+    inhalt = f"""<div class="karte"><h3 style="margin-top:0">📜 {T("aend.titel")}</h3><p>{T("aend.text")}</p>
+{f'<p>{blaettern}</p>' if blaettern else ""}
+{f'<div style="overflow-x:auto"><table><tr><th>{T("aend.wann")}</th><th>{T("aend.wer")}</th><th style="text-align:left">{T("aend.was")}</th></tr>{zeilen}</table></div>' if zeilen else f'<p class="klein">{T("aend.leer")}</p>'}
+</div>"""
+    return seite(T("aend.titel"), inhalt, hinweise=False)
 
 
 def kamera_kurz(kam):
@@ -7929,7 +8509,7 @@ class Handler(BaseHTTPRequestHandler):
             if k.get("pw_neu"):
                 melde(f"Angemeldet von {ip} – Konto {k['id']} muss ein neues Passwort festlegen")
                 return self.umleiten("/zugang-einrichten", cookie_text(sitzung_neu(k, False, ip, nur_zugang=True)))
-            merken = "merken" in form
+            merken = "merken" in form and k.get("rolle") == "admin"      # Wächter melden sich jedes Mal an
             melde(f"Angemeldet von {ip} ({rolle_text(k.get('rolle'))})" + (" (angemeldet bleiben)" if merken else ""))
             return self.umleiten(weiter, cookie_text(sitzung_neu(k, merken, ip), merken))
         if pfad == "/einloesen":
@@ -7965,9 +8545,12 @@ class Handler(BaseHTTPRequestHandler):
             if admin_da() or not einrichtung_aktiv(self.token()):
                 return self.umleiten("/login")
             try:
+                if wert("profil") not in PROFILE:
+                    raise ValueError(T("profil.fehlt"))
                 name = zugangsdaten_pruefen(wert("benutzer"), wert("passwort"), wert("passwort2"))
+                profil_setzen(wert("profil"))
             except ValueError as e:
-                return self.senden(seite_zugang_einrichten(str(e), wert("benutzer")))
+                return self.senden(seite_zugang_einrichten(str(e), wert("benutzer"), profil=wert("profil")))
             kid, _ = konto_anlegen("admin", name)
             konto_zugang_setzen(kid, name, wert("passwort"))
             with sitzungs_sperre:
@@ -8057,6 +8640,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.senden(seite_konto(neu=(konto_name(k), code)))
         if aktion == "rolle":
             rolle = "admin" if k.get("rolle") == "waechter" else "waechter"
+            fehler = profil_fehler(lade_profil(), [x for x in lade_konten() if x["id"] != k["id"]], dazu=rolle)
+            if fehler:
+                return self.senden(seite_konto(konten=(fehler, True)))
             konto_aendern(k["id"], lambda e: e.update(rolle=rolle))
             melde(f"Konto {k['id']} ist jetzt {rolle_text(rolle)}")
             return self.senden(seite_konto(konten=(T("konten.rolle_geaendert", name=konto_name(k),
@@ -8176,6 +8762,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self.senden(seite_konto())
             if u.path == "/fehlerbericht":
                 return self.senden(seite_fehlerbericht()) if ist_admin() else self.umleiten("/")
+            if u.path == "/aenderungen":
+                if not ist_admin():
+                    return self.umleiten("/")
+                try:
+                    nr = int(urllib.parse.parse_qs(u.query).get("seite", ["1"])[0])
+                except ValueError:
+                    nr = 1
+                return self.senden(seite_aenderungen(nr))
             if u.path in ("/update", "/update/status"):
                 if not ist_admin():
                     return self.umleiten("/")
@@ -8215,7 +8809,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.weiter("/")
                 return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
             frei = lade_config().get("modus") == "frei"
-            if frei and pfad in ("/umhaengen", "/einrichten", "/ausrichten", "/tagebuch", "/grows", "/foto",
+            if frei and pfad in ("/umhaengen", "/einrichten", "/ausrichten", "/tagebuch", "/klima", "/grows", "/foto",
                                  "/overlay", "/grow.zip", "/alle_grows.zip", "/grow.csv", "/daten.csv"):
                 return self.weiter("/")
             if pfad == "/":
@@ -8240,6 +8834,8 @@ class Handler(BaseHTTPRequestHandler):
                       "/einrichten": seite_einrichten, "/ausrichten": seite_ausrichten}
             if pfad in seiten:
                 return self.senden(seiten[pfad]())
+            if pfad == "/klima":
+                return self.senden(seite_klima())
             if pfad == "/tagebuch":
                 q = urllib.parse.parse_qs(u.query)
                 return self.senden(seite_tagebuch(q.get("grow", [""])[0],
@@ -8410,6 +9006,20 @@ class Handler(BaseHTTPRequestHandler):
                         UPDATE["info"] = None
                     return self.senden(seite_update(str(e), fehler=True))
                 return self.senden(seite_update())
+            if roh_pfad == "/profil":
+                zurueck = urllib.parse.urlparse(self.headers.get("Referer") or "").path
+                m = re.fullmatch(r"/k/([^/]+)/einstellungen", zurueck)
+                kam = KAMERAS.get(m.group(1)) if m else next(iter(KAMERAS.values()), None)
+                try:
+                    profil_setzen(wert("profil"))
+                    ergebnis = (T("profil.gespeichert", profil=profil_text(wert("profil"))), False)
+                    melde(f"Profil: {wert('profil')}")
+                except ValueError as e:
+                    ergebnis = (str(e), True)
+                if not kam:
+                    return self.senden(seite_konto(konten=ergebnis))
+                _aktuell.set(kam)
+                return self.senden(seite_einstellungen(profil=ergebnis))
             if roh_pfad == "/sicherung.zip":
                 # enthält Schlüssel und verschlüsselte Passwörter (WLAN, Kameras) – nur mit dem Planty-Passwort
                 try:
@@ -8518,6 +9128,21 @@ class Handler(BaseHTTPRequestHandler):
                 return self.weiter(f"/tagebuch?grow={urllib.parse.quote(grow)}#e-{eid}")
             except ValueError as e:
                 return self.senden(seite_tagebuch(wert("grow"), wert("id"), T("meldung.korrigieren", fehler=e), form))
+        if pfad == "/klima":
+            try:
+                klima_eintragen(wert("temp"), wert("rlf"), wert("pflanze") or 0, wert("zeit") or None)
+            except ValueError as e:
+                return self.senden(seite_klima(str(e), True))
+            return self.weiter("/klima")
+        if pfad == "/klima/loeschen":
+            klima_loeschen(wert("id"))
+            return self.weiter("/klima")
+        if pfad == "/klima/einstellung":
+            try:
+                klima_einstellung_speichern(form)
+            except ValueError as e:
+                return self.senden(seite_klima(str(e), True))
+            return self.weiter("/klima")
         if pfad == "/tagebuch/loeschen":
             try:
                 tagebuch_loeschen(wert("grow"), wert("id"))

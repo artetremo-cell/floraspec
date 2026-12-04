@@ -1575,7 +1575,9 @@ def seite(titel, inhalt, nachladen=False, hinweise=True):
                  f'<a href="{kam.basis}/einstellungen">Einstellungen</a>')
         titel = f"{name} – {titel}"
     else:
-        menue = '<a href="/">Alle Kameras</a>'
+        # Ohne gewählte Kamera: jede Kamera direkt anwählbar, damit man von hier zurückkommt
+        menue = '<b>Alle Kameras</b>' + "".join(
+            f'<a href="{k.basis}/">📷 {html.escape(kamera_name(k))}</a>' for k in list(KAMERAS.values()))
     return f"""<!DOCTYPE html><html lang="de" data-thema="auto"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <script>document.documentElement.dataset.thema=localStorage.getItem("planty-thema")||"auto"</script>
@@ -1585,6 +1587,17 @@ def seite(titel, inhalt, nachladen=False, hinweise=True):
 <option value="auto">◐ Automatisch</option><option value="hell">☀ Hell</option><option value="dunkel">☾ Dunkel</option></select></header>
 <script>document.getElementById("thema").value=document.documentElement.dataset.thema</script>
 <main>{inhalt}</main>{neu}</body></html>"""
+
+
+def kamera_name(kam):
+    """Name einer Kamera, auch wenn gerade eine andere (oder keine) gewählt ist."""
+    token = _aktuell.set(kam)
+    try:
+        return lade_config()["name"]
+    except Exception:
+        return kam.id
+    finally:
+        _aktuell.reset(token)
 
 
 def ausfall_hinweis():

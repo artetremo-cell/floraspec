@@ -1,0 +1,123 @@
+# Testet Planty unter Linux (Python 3.11 wie Raspberry Pi OS Bookworm, und 3.13) und Windows, baut den
+# Windows-Installer und testet ihn (installieren, starten, alles durchklicken, Update, deinstallieren).
+# Bei einem Tag v* (z. B. v1.0.0) wird der Installer als Release auf GitHub veröffentlicht.
+name: Test und Windows-Installer
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install pillow
+      - run: python planty.py --sprachen-pruefen
+      - run: python tests/systemtest.py
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install pillow cryptography esptool
+
+      - name: Planty direkt aus dem Quellcode testen
+        run: python tests/systemtest.py
+
+      - name: Installer bauen
+        shell: pwsh
+        run: |
+          $v = if ($env:GITHUB_REF_TYPE -eq "tag") { $env:GITHUB_REF_NAME.TrimStart("v") } else { "0.0.0-test" }
+          ./windows/bauen.ps1 -Version $v
+
+      - name: Installieren (Englisch, eigener Pfad mit Leerzeichen)
+        shell: pwsh
+        run: |
+          $exe = (Get-ChildItem build -Filter *.exe | Select-Object -First 1).FullName
+          Start-Process $exe -Wait -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LANG=en','/TASKS=desktop,autostart','/DIR=C:\Test Pfad\Planty healthcare','/LOG=install.log'
+          Get-Content install.log -Tail 15
+          $ziel = 'C:\Test Pfad\Planty healthcare'
+          foreach ($d in "planty.py", "python\pythonw.exe", "python\python.exe", "installiert.json", "unins000.exe", "firmware\bin\esp32s3-cam\firmware.bin") {
+            if (-not (Test-Path (Join-Path $ziel $d))) { throw "fehlt nach der Installation: $d" }
+          }
+          Get-Content (Join-Path $ziel "installiert.json")
+          if ((Get-Content (Join-Path $ziel "installiert.json") -Raw) -notmatch '"sprache": "en"') { throw "Sprache nicht übernommen" }
+          $menue = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Planty healthcare"
+          Get-ChildItem $menue | ForEach-Object { $_.Name }
+          foreach ($l in (Join-Path $menue "Planty healthcare.lnk"), (Join-Path ([Environment]::GetFolderPath("Desktop")) "Planty healthcare.lnk"),
+                         (Join-Path ([Environment]::GetFolderPath("Startup")) "Planty healthcare.lnk")) {
+            if (-not (Test-Path $l)) { throw "Verknüpfung fehlt: $l" }
+          }
+
+      - name: Installierte Version komplett testen (mit pythonw.exe, Daten in AppData)
+        run: python tests/systemtest.py --planty "C:\Test Pfad\Planty healthcare\planty.py" --python "C:\Test Pfad\Planty healthcare\python\pythonw.exe" --ohne-datenordner --sprache en
+
+      - name: Desktop-Verknüpfung startet Planty (--oeffnen)
+        shell: pwsh
+        run: |
+          $sh = New-Object -ComObject WScript.Shell
+          $lnk = $sh.CreateShortcut((Join-Path ([Environment]::GetFolderPath("Desktop")) "Planty healthcare.lnk"))
+          "$($lnk.TargetPath) $($lnk.Arguments)"
+          Start-Process $lnk.TargetPath -ArgumentList $lnk.Arguments -WorkingDirectory $lnk.WorkingDirectory
+          $cfg = Get-Content (Join-Path $env:LOCALAPPDATA "Planty healthcare\config.json") -Raw | ConvertFrom-Json
+          $port = $cfg.web_port
+          $ok = $false
+          for ($i = 0; $i -lt 60 -and -not $ok; $i++) { Start-Sleep 1; $ok = (Test-NetConnection 127.0.0.1 -Port $port -WarningAction SilentlyContinue).TcpTestSucceeded }
+          if (-not $ok) { throw "Planty über die Verknüpfung nicht gestartet" }
+          & "C:\Test Pfad\Planty healthcare\python\python.exe" "C:\Test Pfad\Planty healthcare\planty.py" --beenden
+          if ($LASTEXITCODE -ne 0) { throw "--beenden fehlgeschlagen" }
+
+      - name: Update über die laufende Version (Deutsch)
+        shell: pwsh
+        run: |
+          Start-Process "C:\Test Pfad\Planty healthcare\python\pythonw.exe" -ArgumentList '"C:\Test Pfad\Planty healthcare\planty.py"'
+          Start-Sleep 8
+          $exe = (Get-ChildItem build -Filter *.exe | Select-Object -First 1).FullName
+          Start-Process $exe -Wait -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LANG=de','/DIR=C:\Test Pfad\Planty healthcare','/LOG=update.log'
+          Get-Content update.log -Tail 10
+          if ((Get-Content "C:\Test Pfad\Planty healthcare\installiert.json" -Raw) -notmatch '"sprache": "de"') { throw "Sprache nicht übernommen" }
+          if (-not (Test-Path (Join-Path $env:LOCALAPPDATA "Planty healthcare\daten\kameras\kamera-1"))) { throw "Daten nach dem Update weg" }
+
+      - name: Nach dem Update - Planty startet auf Deutsch, Daten noch da
+        run: python tests/systemtest.py --planty "C:\Test Pfad\Planty healthcare\planty.py" --python "C:\Test Pfad\Planty healthcare\python\pythonw.exe" --ohne-datenordner --sprache de --nur-start
+
+      - name: Deinstallieren
+        shell: pwsh
+        run: |
+          Start-Process "C:\Test Pfad\Planty healthcare\unins000.exe" -Wait -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART'
+          Start-Sleep 3
+          if (Test-Path "C:\Test Pfad\Planty healthcare\planty.py") { throw "Programm nach der Deinstallation noch da" }
+          if (Test-Path (Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Planty healthcare")) { throw "Startmenü-Eintrag noch da" }
+          if (Test-Path (Join-Path ([Environment]::GetFolderPath("Desktop")) "Planty healthcare.lnk")) { throw "Desktop-Verknüpfung noch da" }
+          if (-not (Test-Path (Join-Path $env:LOCALAPPDATA "Planty healthcare\config.json"))) { throw "Daten ungefragt gelöscht" }
+          "Deinstallation sauber, Daten behalten"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Planty-healthcare-Setup
+          path: build/*.exe
+
+      - name: Release veröffentlichen
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $exe = (Get-ChildItem build -Filter *.exe | Select-Object -First 1).FullName
+          gh release create $env:GITHUB_REF_NAME $exe --title "Planty healthcare $($env:GITHUB_REF_NAME)" --notes-file windows/release.md

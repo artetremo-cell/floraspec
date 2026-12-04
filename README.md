@@ -57,15 +57,15 @@ Planty takes a top-down photo every 30 minutes, measures the visible leaf area a
 | **Firmware** | The Planty firmware from this repository (encrypted, with camera password). Espressif's *CameraWebServer* example works in a pinch, but unencrypted. See below. |
 | **USB power supply** for the camera | 5 V, at least 1 A recommended. Use a short, thick cable: thin or long cables can let the voltage drop during photos and Wi-Fi peaks, and the ESP32 then hangs. |
 | **Holder** | The camera must be mounted **fixed, straight above the plant**. If it moves, the measurement jumps. |
-| **Computer** in the same Wi-Fi/LAN | Runs Planty. Linux (tested on Linux Mint 22); for Windows see below, `install.sh` is Linux-specific. A Raspberry Pi works too, see [Raspberry Pi](#raspberry-pi). |
+| **Computer** in the same Wi-Fi/LAN | Runs Planty. Linux (tested on Linux Mint 22) or Windows 10/11 (installer, see [Windows](#windows)). A Raspberry Pi works too, see [Raspberry Pi](#raspberry-pi). |
 | *Recommended:* constant light | A grow light gives far steadier measurements than changing daylight. |
 
 ### Software
 
 - Python 3.8 or newer
 - openssl (almost always already there on Linux; for HTTPS and the camera certificates)
-- esptool, to connect cameras via USB: `sudo apt install esptool` (Windows: `py -m pip install esptool`)
-- Pillow: `sudo apt install python3-pil` (Windows: `py -m pip install pillow`)
+- esptool, to connect cameras via USB: `sudo apt install esptool` (Windows: included in the installer)
+- Pillow: `sudo apt install python3-pil` (Windows: included in the installer)
 - Nothing else: no OpenCV, no numpy, no web framework.
 
 ### Setting up the camera
@@ -85,7 +85,7 @@ Planty takes a top-down photo every 30 minutes, measures the visible leaf area a
 - **Nothing happens on its own:** plugged-in USB devices are only listed. Only the device that was checked and explicitly confirmed is erased and flashed – and only if the same MAC address is still on the port. This requires being logged in **and** entering the Planty password again – a device left logged in is not enough. Wrong entries count as failed attempts (same lockout as the login).
 - **Lost or stolen?** Just connect a camera again: the old camera and its password are worthless afterwards.
 
-Needed once on Linux and the Raspberry Pi: `sudo apt install esptool` and add the user to the `dialout` group (`sudo usermod -aG dialout $USER`, log in again). On Windows: `py -m pip install esptool`.
+Needed once on Linux and the Raspberry Pi: `sudo apt install esptool` and add the user to the `dialout` group (`sudo usermod -aG dialout $USER`, log in again). On Windows, esptool is included in the installer.
 
 The firmware offers:
 
@@ -121,15 +121,18 @@ On the first visit the browser warns that the connection is not secure. That's b
 
 ### Windows
 
-Planty itself is plain Python and also runs on Windows (so far it has only been tested on Linux):
+**Easiest: the installer.** Download `Planty-healthcare-Setup-<version>.exe` from [Releases](https://github.com/artetremo-cell/planty-healthcare/releases/latest) and run it (Windows 10/11, 64-bit). Python, Pillow, esptool and everything else are included – nothing else to install.
 
-1. Install Python from [python.org](https://www.python.org/downloads/) (tick **"Add python.exe to PATH"**).
-2. In a command prompt: `py -m pip install pillow`
-3. In the Planty folder: `py planty.py --oeffnen` – starts Planty and opens the browser.
+- Windows may show **"Windows protected your PC"**: the installer is not commercially signed (that costs money every year). Click **More info → Run anyway**.
+- The installer asks for the **language** (German/English) and the **folder**. Without admin rights it installs for you only (`%LOCALAPPDATA%\Programs\Planty healthcare`); with admin rights you can choose "for all users" (`Program Files`).
+- Options: **desktop shortcut** and **start automatically at sign-in** (recommended – Planty only takes photos while it is running). The Start menu gets *Planty healthcare*, *Stop Planty*, *Planty data folder*, *reset login* and *uninstall*.
+- Your **data** (settings, login, measurements, photos, grows) lives in `%LOCALAPPDATA%\Planty healthcare`, separate from the program: updates keep it. On uninstall you are asked whether to delete it (default: keep). Daily photos go to your *Pictures* folder (also if it is in OneDrive).
+- **Update:** simply run the newer installer – a running Planty is stopped and started again.
+- **Wi-Fi access** (Settings → 📶): when you switch it on, Windows asks once whether *Python* may communicate on networks – allow *private networks*.
+- Desktop notifications appear in the Windows notification area. The camera address `https://planty-cam1.local` works on Windows 10/11; if not, enter the camera's IP address (see your router).
+- Forgot your password: Start menu → *Planty – reset login*.
 
-For HTTPS, Planty on Windows needs `openssl` (e.g. from Git for Windows) or the Python package `cryptography` (`py -m pip install cryptography`). Without either, the web interface runs unencrypted and Planty shows a warning.
-
-To start it automatically, put a shortcut to `pythonw.exe "C:\path\to\planty.py"` into the startup folder (`Win+R`, `shell:startup`); `pythonw` runs without a console window. There are no desktop notifications on Windows; warnings show up on the web page and in the log. The camera address `https://planty-cam1.local` usually works on Windows 10/11; if not, enter the camera's IP address (see your router).
+**Without installer (from source):** install Python 3.11+ from [python.org](https://www.python.org/downloads/) (tick **"Add python.exe to PATH"**), then `py -m pip install pillow cryptography esptool` and in the Planty folder `py planty.py --oeffnen`. Data then lives next to `planty.py`. Build the installer yourself: `powershell -ExecutionPolicy Bypass -File windows\bauen.ps1 -Version 1.0.0` (needs Inno Setup 6, installed automatically if missing).
 
 ### Raspberry Pi
 
@@ -402,6 +405,8 @@ All settings are in the web page and are stored in `config.json` (created on fir
 | `speicher` | on, 2 GB, on | Storage warning for all cameras: `warnen` (low), `grenze_gb`, `voll_warnen` (below 200 MB) |
 
 ### Files
+
+Paths are relative to the Planty folder. With the Windows installer, `config.json` and `daten/` live in `%LOCALAPPDATA%\Planty healthcare` instead (Start menu → *Planty data folder*).
 
 | Path | Content |
 |---|---|

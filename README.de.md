@@ -55,15 +55,15 @@ Planty macht alle 30 Minuten ein Foto von oben, misst die sichtbare Blattfläche
 | **Firmware** | Die Planty-Firmware aus diesem Repository (verschlüsselt, mit Kamera-Passwort). Das Beispiel *CameraWebServer* von Espressif geht zur Not auch, dann aber unverschlüsselt. Siehe unten. |
 | **USB-Netzteil** für die Kamera | 5 V, mindestens 1 A empfohlen. Ein kurzes, dickes Kabel nehmen: Bei dünnen oder langen Kabeln kann die Spannung bei Fotos und WLAN-Spitzen einbrechen, dann hängt sich das ESP32 auf. |
 | **Halterung** | Die Kamera muss **fest und gerade über der Pflanze** hängen. Verrutscht sie, springen die Messwerte. |
-| **Rechner** im selben WLAN/Netzwerk | Auf ihm läuft Planty. Linux (getestet mit Linux Mint 22); Windows siehe unten, `install.sh` ist Linux-spezifisch. Ein Raspberry Pi geht auch, siehe [Raspberry Pi](#raspberry-pi). |
+| **Rechner** im selben WLAN/Netzwerk | Auf ihm läuft Planty. Linux (getestet mit Linux Mint 22) oder Windows 10/11 (Installer, siehe [Windows](#windows)). Ein Raspberry Pi geht auch, siehe [Raspberry Pi](#raspberry-pi). |
 | *Empfohlen:* gleichmäßiges Licht | Eine Pflanzenlampe liefert viel ruhigere Messwerte als wechselndes Tageslicht. |
 
 ### Software
 
 - Python 3.8 oder neuer
 - openssl (unter Linux fast immer schon da; für HTTPS und die Kamera-Zertifikate)
-- esptool, zum Einbinden der Kameras per USB: `sudo apt install esptool` (Windows: `py -m pip install esptool`)
-- Pillow: `sudo apt install python3-pil` (Windows: `py -m pip install pillow`)
+- esptool, zum Einbinden der Kameras per USB: `sudo apt install esptool` (Windows: im Installer enthalten)
+- Pillow: `sudo apt install python3-pil` (Windows: im Installer enthalten)
 - Sonst nichts: kein OpenCV, kein numpy, kein Web-Framework.
 
 ### Kamera einrichten
@@ -83,7 +83,7 @@ Planty macht alle 30 Minuten ein Foto von oben, misst die sichtbare Blattfläche
 - **Nichts passiert von selbst:** Angesteckte USB-Geräte werden nur angezeigt. Gelöscht und bespielt wird nur das Gerät, das geprüft und ausdrücklich bestätigt wurde – und nur, wenn am Anschluss noch dieselbe MAC-Adresse steckt. Dafür muss man angemeldet sein **und** das Planty-Passwort noch einmal eingeben – ein offen gelassenes Gerät reicht nicht. Falsche Eingaben zählen als Fehlversuch (gleiche Sperre wie bei der Anmeldung).
 - **Verloren oder geklaut?** Einfach neu einbinden: Die alte Kamera bzw. ihr Passwort ist danach wertlos.
 
-Unter Linux und auf dem Raspberry Pi einmalig nötig: `sudo apt install esptool` und den Benutzer in die Gruppe `dialout` aufnehmen (`sudo usermod -aG dialout $USER`, neu anmelden). Unter Windows: `py -m pip install esptool`.
+Unter Linux und auf dem Raspberry Pi einmalig nötig: `sudo apt install esptool` und den Benutzer in die Gruppe `dialout` aufnehmen (`sudo usermod -aG dialout $USER`, neu anmelden). Unter Windows ist esptool im Installer enthalten.
 
 Die Firmware kann:
 
@@ -119,15 +119,18 @@ Beim ersten Aufruf warnt der Browser, die Verbindung sei nicht sicher. Das liegt
 
 ### Windows
 
-Planty selbst ist reines Python und läuft auch unter Windows (getestet ist es bisher nur unter Linux):
+**Am einfachsten: der Installer.** Unter [Releases](https://github.com/artetremo-cell/planty-healthcare/releases/latest) `Planty-healthcare-Setup-<Version>.exe` herunterladen und starten (Windows 10/11, 64 Bit). Python, Pillow, esptool und alles andere sind dabei – sonst muss nichts installiert werden.
 
-1. Python von [python.org](https://www.python.org/downloads/) installieren (beim Installieren **„Add python.exe to PATH“** anhaken).
-2. In der Eingabeaufforderung: `py -m pip install pillow`
-3. Im Planty-Ordner: `py planty.py --oeffnen` – startet Planty und öffnet den Browser.
+- Windows meldet evtl. **„Der Computer wurde durch Windows geschützt“**: Der Installer ist nicht kostenpflichtig signiert (das kostet jedes Jahr Geld). **Weitere Informationen → Trotzdem ausführen.**
+- Der Installer fragt nach der **Sprache** (Deutsch/Englisch) und dem **Ordner**. Ohne Admin-Rechte installiert er nur für dich (`%LOCALAPPDATA%\Programs\Planty healthcare`), mit Admin-Rechten geht auch „für alle Benutzer“ (`Programme`).
+- Optionen: **Verknüpfung auf dem Desktop** und **bei der Anmeldung automatisch starten** (empfohlen – Planty fotografiert nur, solange es läuft). Im Startmenü: *Planty healthcare*, *Planty beenden*, *Planty-Datenordner*, *Zugang zurücksetzen* und *Deinstallieren*.
+- Deine **Daten** (Einstellungen, Zugang, Messwerte, Fotos, Grows) liegen in `%LOCALAPPDATA%\Planty healthcare`, getrennt vom Programm: Updates lassen sie in Ruhe. Beim Deinstallieren wirst du gefragt, ob sie mit weg sollen (Standard: behalten). Die Tagesfotos landen im Ordner *Bilder* (auch wenn der in OneDrive liegt).
+- **Update:** einfach den neueren Installer starten – ein laufendes Planty wird beendet und danach neu gestartet.
+- **Zugriff im WLAN** (Einstellungen → 📶): Beim Einschalten fragt Windows einmal, ob *Python* im Netzwerk kommunizieren darf – *private Netzwerke* erlauben.
+- Desktop-Benachrichtigungen erscheinen im Windows-Infobereich. Die Kamera-Adresse `https://planty-cam1.local` funktioniert unter Windows 10/11. Wenn nicht, die IP-Adresse der Kamera eintragen (steht in der Fritzbox bzw. im Router).
+- Passwort vergessen: Startmenü → *Planty – Zugang zurücksetzen*.
 
-Für HTTPS braucht Planty unter Windows `openssl` (z. B. aus Git für Windows) oder das Python-Paket `cryptography` (`py -m pip install cryptography`). Fehlt beides, läuft die Weboberfläche unverschlüsselt und Planty zeigt eine Warnung.
-
-Für den Autostart eine Verknüpfung auf `pythonw.exe "C:\Pfad\zu\planty.py"` in den Autostart-Ordner legen (`Win+R`, `shell:startup`). `pythonw` läuft ohne Konsolenfenster. Desktop-Benachrichtigungen gibt es unter Windows nicht, Warnungen erscheinen auf der Webseite und im Protokoll. Die Kamera-Adresse `https://planty-cam1.local` funktioniert unter Windows 10/11 meist. Wenn nicht, die IP-Adresse der Kamera eintragen (steht in der Fritzbox bzw. im Router).
+**Ohne Installer (aus dem Quellcode):** Python 3.11+ von [python.org](https://www.python.org/downloads/) installieren (**„Add python.exe to PATH“** anhaken), dann `py -m pip install pillow cryptography esptool` und im Planty-Ordner `py planty.py --oeffnen`. Die Daten liegen dann neben `planty.py`. Installer selbst bauen: `powershell -ExecutionPolicy Bypass -File windows\bauen.ps1 -Version 1.0.0` (braucht Inno Setup 6, wird bei Bedarf automatisch installiert).
 
 ### Raspberry Pi
 
@@ -400,6 +403,8 @@ Alle Einstellungen gibt es auf der Webseite. Sie werden in `config.json` gespeic
 | `speicher` | an, 2 GB, an | Speicherwarnung für alle Kameras: `warnen` (knapp), `grenze_gb`, `voll_warnen` (unter 200 MB) |
 
 ### Dateien
+
+Die Pfade gelten ab dem Planty-Ordner. Mit dem Windows-Installer liegen `config.json` und `daten/` stattdessen in `%LOCALAPPDATA%\Planty healthcare` (Startmenü → *Planty-Datenordner*).
 
 | Pfad | Inhalt |
 |---|---|

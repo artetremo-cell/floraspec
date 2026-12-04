@@ -1,0 +1,357 @@
+#!/usr/bin/env python3
+"""Systemtest für Planty healthcare – läuft unter Linux und Windows (auch automatisch auf GitHub).
+
+Startet eine Fake-Kamera und ein Planty mit leerem Datenordner, richtet Zugang und Kamera ein, wartet auf das
+erste Foto, ruft alle Seiten auf (Admin), schickt die wichtigsten Formulare ab, schließt einen Grow ab und setzt
+ihn fort, lädt ein ZIP, startet Planty über die Einstellungen neu und beendet es mit --beenden.
+
+    python tests/systemtest.py                       # testet ../planty.py mit diesem Python
+    python tests/systemtest.py --planty X --python Y --ohne-datenordner   # z. B. die installierte Version
+
+Braucht nur Pillow (für das Testbild). Exit-Code 0 = alles in Ordnung.
+"""
+import argparse
+import html
+import http.cookiejar
+import http.server
+import io
+import json
+import os
+import re
+import socket
+import ssl
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import zipfile
+from html.parser import HTMLParser
+from pathlib import Path
+
+HIER = Path(__file__).resolve().parent
+FEHLER = []
+
+
+def ok(bedingung, text):
+    print(("  ok   " if bedingung else "  FEHLER ") + text, flush=True)
+    if not bedingung:
+        FEHLER.append(text)
+    return bedingung
+
+
+def freier_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+# ------------------------------------------------------------------ Fake-Kamera
+def testbild():
+    from PIL import Image, ImageDraw
+    b = Image.new("RGB", (1600, 1200), (120, 85, 60))            # Erde
+    d = ImageDraw.Draw(b)
+    d.ellipse([600, 400, 1000, 800], fill=(40, 170, 50))        # eine Pflanze
+    d.ellipse([900, 350, 1100, 550], fill=(60, 190, 70))
+    puffer = io.BytesIO()
+    b.save(puffer, "JPEG", quality=85)
+    return puffer.getvalue()
+
+
+def fake_kamera(port):
+    bild = testbild()
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            pfad = self.path.split("?")[0]
+            if pfad == "/status":
+                daten, typ = json.dumps({"framesize": 13, "name": "fakecam", "sensor": "OV3660", "chip": "ESP32-S3",
+                                         "psram_mb": 8, "rssi": -55, "firmware": "planty-5", "uptime_s": 999999,
+                                         "reset_grund": 1}).encode(), "application/json"
+            elif pfad == "/capture":
+                daten, typ = bild, "image/jpeg"
+            elif pfad == "/control":
+                daten, typ = b"", "text/plain"
+            else:
+                self.send_response(404)
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", typ)
+            self.send_header("Content-Length", str(len(daten)))
+            self.end_headers()
+            self.wfile.write(daten)
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", port), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
+# ------------------------------------------------------------------ Browser-Ersatz
+class Browser:
+    def __init__(self, basis):
+        self.basis = basis
+        kontext = ssl.create_default_context()
+        kontext.check_hostname = False
+        kontext.verify_mode = ssl.CERT_NONE                    # selbst ausgestelltes Zertifikat
+        self.op = urllib.request.build_opener(urllib.request.HTTPSHandler(context=kontext),
+                                              urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+
+    def _auf(self, anfrage):
+        try:
+            r = self.op.open(anfrage, timeout=120)
+            return r.status, r.geturl().replace(self.basis, ""), r.read()
+        except urllib.error.HTTPError as e:
+            return e.code, anfrage.full_url.replace(self.basis, ""), e.read()
+        except (urllib.error.URLError, ConnectionError, ssl.SSLError, TimeoutError) as e:
+            return 0, anfrage.full_url.replace(self.basis, ""), str(e).encode()
+
+    def get(self, pfad):
+        return self._auf(urllib.request.Request(self.basis + pfad))
+
+    def post(self, pfad, daten):
+        return self._auf(urllib.request.Request(self.basis + pfad, urllib.parse.urlencode(daten, doseq=True).encode()))
+
+
+class Formulare(HTMLParser):
+    """Liest Formulare samt aktueller Werte – zum unveränderten Abschicken."""
+
+    def __init__(self):
+        super().__init__()
+        self.liste, self.akt, self.auswahl, self.text = [], None, None, None
+
+    def handle_starttag(self, tag, a):
+        a = dict(a)
+        if tag == "form":
+            self.akt = {"action": a.get("action", ""), "method": (a.get("method") or "get").lower(), "felder": []}
+            self.liste.append(self.akt)
+        if self.akt is None:
+            return
+        if tag == "input" and a.get("name"):
+            art = (a.get("type") or "text").lower()
+            if art in ("checkbox", "radio") and "checked" not in a:
+                return
+            if art in ("submit", "button", "file", "image"):
+                return
+            self.akt["felder"].append((a["name"], a.get("value") or ("on" if art in ("checkbox", "radio") else "")))
+        elif tag == "select" and a.get("name"):
+            self.auswahl = [a["name"], None, None]
+        elif tag == "option" and self.auswahl is not None:
+            if self.auswahl[2] is None:
+                self.auswahl[2] = a.get("value", "")
+            if "selected" in a:
+                self.auswahl[1] = a.get("value", "")
+        elif tag == "textarea" and a.get("name"):
+            self.text = [a["name"], ""]
+
+    def handle_data(self, d):
+        if self.text is not None:
+            self.text[1] += d
+
+    def handle_endtag(self, tag):
+        if tag == "select" and self.auswahl and self.akt is not None:
+            n, gew, erste = self.auswahl
+            self.akt["felder"].append((n, gew if gew is not None else (erste or "")))
+            self.auswahl = None
+        elif tag == "textarea" and self.text and self.akt is not None:
+            self.akt["felder"].append(tuple(self.text))
+            self.text = None
+        elif tag == "form":
+            self.akt = None
+
+
+def formular(b, seite, endung):
+    code, url, inhalt = b.get(seite)
+    p = Formulare()
+    p.feed(inhalt.decode("utf-8", "replace"))
+    for f in p.liste:
+        if f["action"].split("#")[0].split("?")[0].endswith(endung):
+            return urllib.parse.urljoin(url, f["action"].split("#")[0]), f["felder"]
+    return None, None
+
+
+def abschicken(b, seite, endung, aenderungen=None, weg=()):
+    ziel, felder = formular(b, seite, endung)
+    if not ok(ziel is not None, f"Formular {endung} auf {seite} gefunden"):
+        return 0, "", ""
+    aenderungen = aenderungen or {}
+    felder = [(k, v) for k, v in felder if k not in aenderungen and k not in weg] + list(aenderungen.items())
+    code, url, inhalt = b.post(ziel, felder)
+    return code, url, inhalt.decode("utf-8", "replace")
+
+
+def durchklicken(b, start="/"):
+    """Alle Links und Bilder der eigenen Seite aufrufen. Gibt (Anzahl, Probleme) zurück."""
+    gesehen, offen, probleme = set(), [start], []
+    while offen:
+        pfad = offen.pop()
+        if pfad in gesehen or "abmelden" in pfad or pfad.endswith(".zip"):
+            continue
+        gesehen.add(pfad)
+        code, url, inhalt = b.get(pfad)
+        if code != 200:
+            probleme.append(f"{code} {pfad}")
+            continue
+        if not inhalt[:300].lstrip().lower().startswith(b"<!doctype"):
+            continue
+        for m in re.finditer(r'(?:href|src)="([^"#]*)', inhalt.decode("utf-8", "replace")):
+            ziel = html.unescape(m.group(1))
+            if ziel and not ziel.startswith(("http:", "https:", "mailto:", "javascript:", "data:", "tg:")):
+                offen.append(urllib.parse.urljoin(url, ziel))
+    return len(gesehen), probleme
+
+
+# ------------------------------------------------------------------ Ablauf
+def warten(bedingung, sekunden, schritt=0.5):
+    ende = time.time() + sekunden
+    while time.time() < ende:
+        if bedingung():
+            return True
+        time.sleep(schritt)
+    return False
+
+
+def erreichbar(port):
+    try:
+        socket.create_connection(("127.0.0.1", port), timeout=1).close()
+        return True
+    except OSError:
+        return False
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--planty", default=str(HIER.parent / "planty.py"))
+    ap.add_argument("--python", default=sys.executable)
+    ap.add_argument("--ohne-datenordner", action="store_true",
+                    help="keinen eigenen Datenordner setzen (für die installierte Version: deren Standardort)")
+    ap.add_argument("--sprache", default="", help="erwartete Sprache der Oberfläche (de/en)")
+    ap.add_argument("--nur-start", action="store_true", help="nur starten, Login-Seite (Sprache) prüfen, beenden")
+    args = ap.parse_args()
+
+    port, kamport = freier_port(), freier_port()
+    fake_kamera(kamport)
+    umgebung = dict(os.environ, PYTHONIOENCODING="utf-8")
+    if args.ohne_datenordner:
+        if os.name == "nt":
+            daten = Path(os.environ["LOCALAPPDATA"]) / "Planty healthcare"
+        else:
+            daten = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "planty-healthcare"
+    else:
+        daten = Path(tempfile.mkdtemp(prefix="planty-test-"))
+        umgebung["PLANTY_DATEN"] = str(daten)
+    daten.mkdir(parents=True, exist_ok=True)
+    roh = json.loads((daten / "config.json").read_text(encoding="utf-8")) if (daten / "config.json").exists() else {}
+    roh.update(web_port=port)
+    roh.setdefault("kameras", [])
+    (daten / "config.json").write_text(json.dumps(roh), encoding="utf-8")
+    print(f"Planty: {args.planty}\nPython: {args.python}\nDaten:  {daten}\nPort {port}, Fake-Kamera {kamport}")
+
+    neben = [Path(args.planty).parent / n for n in ("daten", "config.json")]
+    neben_vorher = [x.exists() for x in neben]
+    log = open(daten / "systemtest-ausgabe.txt", "w", encoding="utf-8")
+    proc = subprocess.Popen([args.python, args.planty], stdout=log, stderr=subprocess.STDOUT, env=umgebung)
+    try:
+        if not ok(warten(lambda: erreichbar(port), 60), "Planty startet und lauscht auf dem Port"):
+            return
+        b = Browser(f"https://127.0.0.1:{port}")
+        code, url, inhalt = b.get("/login")
+        ok(code == 200 and b"<form" in inhalt, "Login-Seite über HTTPS")
+        if args.sprache:
+            m = re.search(r'<html lang="([a-z]+)"', inhalt.decode("utf-8", "replace"))
+            ok(m and m.group(1) == args.sprache, f"Oberfläche in Sprache {args.sprache} (ist: {m and m.group(1)})")
+        if args.nur_start:
+            r = subprocess.run([args.python, args.planty, "--beenden"], env=umgebung, capture_output=True, timeout=60)
+            ok(r.returncode == 0 and not erreichbar(port), "--beenden")
+            return
+
+        # Zugang
+        code, url, _ = b.post("/login", {"benutzer": "admin", "passwort": "pässwort"})
+        ok(code == 200 and "login" in url, "Erstanmeldung mit falschem Passwort (Umlaut) ohne Absturz")
+        code, url, _ = b.post("/login", {"benutzer": "admin", "passwort": "admin"})
+        ok(url.startswith("/zugang-einrichten"), "Erstanmeldung admin/admin")
+        pw = "Grüne Wiese #13"
+        code, url, _ = b.post("/zugang-einrichten", {"benutzer": "tester", "passwort": pw, "passwort2": pw})
+        ok(code == 200 and "zugang" not in url, "eigene Zugangsdaten festgelegt")
+
+        # Kamera einrichten
+        code, url, text = abschicken(b, "/einrichten", "/einrichten",
+                                     {"kamera_url": f"http://127.0.0.1:{kamport}", "name": "Testzelt äöü",
+                                      "licht_an": "00:00", "licht_stunden": "24"})
+        ok(code == 200 and "/ausrichten" in url, f"Kamera angelegt (→ {url})")
+        code, url, text = b.post("/k/kamera-1/ausrichten", {"punkte": ""})
+        ok(code == 200, "Pflanze markiert, Grow gestartet")
+        hat_foto = warten(lambda: b.get("/k/kamera-1/daten.csv")[2].count(b"\n") >= 2, 90, 1)
+        ok(hat_foto, "erstes Foto gemacht und gemessen")
+
+        # Alles aufrufen
+        anzahl, probleme = durchklicken(b)
+        ok(not probleme and anzahl >= 12, f"{anzahl} Seiten/Bilder aufgerufen, Probleme: {probleme or 'keine'}")
+        for pfad in ("/k/kamera-1/live.jpg", "/k/kamera-1/vorschau.jpg", "/k/kamera-1/einstellungen", "/konto",
+                     "/usb", "/hilfe?t=login"):
+            code, _, _ = b.get(pfad)
+            ok(code == 200, f"GET {pfad}")
+
+        # Formulare
+        code, url, text = abschicken(b, "/k/kamera-1/einstellungen", "/einstellungen")
+        ok(code == 200 and "nicht gespeichert" not in text and "not saved" not in text, "Einstellungen gespeichert")
+        code, url, text = abschicken(b, "/k/kamera-1/tagebuch", "/tagebuch", {"text": "Gegossen – 1 Liter, pH 6,2 üöä"})
+        ok(code == 200 and "Gegossen" in b.get("/k/kamera-1/tagebuch")[2].decode("utf-8"), "Tagebucheintrag")
+        code, url, text = b.post("/k/kamera-1/jetzt", {})
+        ok(code == 200, "Foto jetzt")
+        code, url, inhalt = b.get("/k/kamera-1/grow.zip?name=")
+        try:
+            namen = zipfile.ZipFile(io.BytesIO(inhalt)).namelist()
+        except zipfile.BadZipFile:
+            namen = []
+        ok(any(n.endswith("messungen.csv") for n in namen), f"ZIP-Download ({len(namen)} Dateien)")
+        code, url, text = b.post("/k/kamera-1/abschliessen", {"name": "Test-Grow"})
+        ok(code == 200 and "/einrichten" in url, "Grow abgeschlossen")
+        ziel, felder = formular(b, "/k/kamera-1/grows", "/fortsetzen")
+        if ok(ziel is not None, "abgeschlossener Grow in der Liste"):
+            code, url, text = b.post(ziel, felder)
+            ok(code == 200 and b.get("/k/kamera-1/daten.csv")[2].count(b"\n") >= 2, "Grow fortgesetzt, Messwerte zurück")
+
+        # Neustart (Zugriff im WLAN an und wieder aus)
+        protokoll = daten / "daten" / "planty.log"          # Plantys eigenes Protokoll (auch mit pythonw.exe)
+        starts = lambda: protokoll.read_text(encoding="utf-8", errors="replace").count("Weboberfläche:")
+        for an in (True, False):
+            vorher = starts()
+            b.post("/k/kamera-1/netzwerk", {"wlan": "on"} if an else {})
+            neu = warten(lambda: starts() > vorher and erreichbar(port), 90, 1)
+            ok(neu, f"Neustart nach „Zugriff im WLAN {'an' if an else 'aus'}“")
+        b2 = Browser(f"https://127.0.0.1:{port}")
+        code, url, _ = b2.post("/login", {"benutzer": "tester", "passwort": pw})
+        ok(code == 200 and "login" not in url, "Anmeldung nach dem Neustart")
+
+        # Datenort
+        ok((daten / "config.json").exists() and (daten / "daten" / "kameras" / "kamera-1").is_dir(),
+           "Daten im Datenordner")
+        if not args.ohne_datenordner:
+            ok([x.exists() for x in neben] == neben_vorher, "nichts neben planty.py angelegt (Daten nur im Datenordner)")
+
+        # Beenden
+        r = subprocess.run([args.python, args.planty, "--beenden"], env=umgebung, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=60)
+        ok(r.returncode == 0 and not erreichbar(port), f"--beenden ({(r.stdout or r.stderr).strip()})")
+    finally:
+        if erreichbar(port):
+            subprocess.run([args.python, args.planty, "--beenden"], env=umgebung, capture_output=True, timeout=60)
+        if proc.poll() is None:
+            proc.kill()
+        log.close()
+        ausgabe = (daten / "systemtest-ausgabe.txt").read_text(encoding="utf-8", errors="replace")
+        ok("Traceback" not in ausgabe, "keine Python-Fehler in der Ausgabe von Planty")
+        print("---- Ausgabe von Planty ----\n" + ausgabe[-6000:])
+    print(f"\n{'ALLES OK' if not FEHLER else f'{len(FEHLER)} FEHLER: ' + '; '.join(FEHLER)}")
+    sys.exit(1 if FEHLER else 0)
+
+
+if __name__ == "__main__":
+    main()

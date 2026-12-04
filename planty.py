@@ -46,8 +46,38 @@ from pathlib import Path
 from PIL import Image, ImageChops, ImageFilter, ImageOps, ImageStat
 
 BASIS = Path(__file__).resolve().parent
-CONFIG = BASIS / "config.json"
-DATEN = BASIS / "daten"
+
+
+def _installiert():
+    """installiert.json legt der Windows-Installer neben planty.py (Sprache aus dem Installer). Dann liegen
+    die Daten nicht beim Programm (Programmordner ist evtl. schreibgeschützt und wird bei Updates ersetzt)."""
+    try:
+        return json.loads((BASIS / "installiert.json").read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return None
+
+
+INSTALLIERT = _installiert()
+
+
+def _datenort():
+    """Wo config.json und daten/ liegen: PLANTY_DATEN (falls gesetzt), bei einer installierten Version der
+    Benutzer-Datenordner (Windows: %LOCALAPPDATA%\\Planty healthcare), sonst wie bisher der Programmordner."""
+    if os.environ.get("PLANTY_DATEN"):
+        return Path(os.environ["PLANTY_DATEN"]).expanduser()
+    if INSTALLIERT is None:
+        return BASIS
+    if os.name == "nt":
+        return Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "Planty healthcare"
+    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "planty-healthcare"
+
+
+DATENORT = _datenort()
+DATENORT.mkdir(parents=True, exist_ok=True)
+CONFIG = DATENORT / "config.json"
+DATEN = DATENORT / "daten"
+# Windows: ohne das öffnet jeder Aufruf eines Hilfsprogramms (esptool, openssl …) kurz ein schwarzes Fenster
+OHNE_FENSTER = {"creationflags": 0x08000000} if os.name == "nt" else {}     # CREATE_NO_WINDOW
 KAMERA_ORDNER = DATEN / "kameras"     # je Kamera ein Unterordner mit allen Daten
 PAUSE_MAX_MIN = 120                # danach wird das Umhängen automatisch abgeschlossen
 SERIE = 3                          # Fotos direkt vor und direkt nach dem Umhängen
@@ -301,7 +331,9 @@ def T(schluessel, **werte):
 
 
 def standard_sprache():
-    """Deutsch, wenn das System deutsch eingestellt ist, sonst Englisch."""
+    """Die im Installer gewählte Sprache; sonst Deutsch, wenn das System deutsch eingestellt ist, sonst Englisch."""
+    if isinstance(INSTALLIERT, dict) and INSTALLIERT.get("sprache") in ("de", "en"):
+        return INSTALLIERT["sprache"]
     lang = os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES") or os.environ.get("LANG") or ""
     if not lang:
         try:
@@ -357,6 +389,19 @@ def sprachen_pruefen():
 @functools.lru_cache(maxsize=1)
 def bilder_ordner():
     """Bilder-Ordner des Benutzers (einmal ermittelt – lade_config() ruft das sehr oft auf)."""
+    if os.name == "nt":                 # echter Ordner „Bilder“ – auch wenn er in OneDrive umgeleitet ist
+        try:
+            import ctypes
+            import uuid
+            guid = (ctypes.c_byte * 16).from_buffer_copy(uuid.UUID("{33E28130-4E1E-4676-835A-98395C3BC3BB}").bytes_le)
+            puffer = ctypes.c_wchar_p()                                          # FOLDERID_Pictures
+            if ctypes.windll.shell32.SHGetKnownFolderPath(ctypes.byref(guid), 0, None, ctypes.byref(puffer)) == 0:
+                pfad = Path(puffer.value)
+                ctypes.windll.ole32.CoTaskMemFree(puffer)
+                return pfad
+        except Exception:
+            pass
+        return Path.home() / "Pictures"
     try:
         p = subprocess.run(["xdg-user-dir", "PICTURES"], capture_output=True, text=True,
                            timeout=5).stdout.strip()
@@ -387,7 +432,7 @@ def geheim_schluessel():
                 f.write(secrets.token_bytes(32))
                 f.flush()
                 os.fsync(f.fileno())
-            tmp.replace(GEHEIM_SCHLUESSEL)
+            ersetzen(tmp, GEHEIM_SCHLUESSEL)
         return GEHEIM_SCHLUESSEL.read_bytes()
 
 
@@ -460,6 +505,30 @@ def speichere_gesamt(roh):
     json_schreiben(CONFIG, roh, geheim=True)
 
 
+def verschieben(quelle, ziel):
+    """shutil.move – unter Windows mit Wiederholung, falls gerade ein Foto darin geöffnet ist."""
+    for versuch in range(40):
+        try:
+            return shutil.move(str(quelle), str(ziel))
+        except PermissionError:
+            if os.name != "nt" or versuch == 39:
+                raise
+            time.sleep(0.05 * (1 + versuch // 10))
+
+
+def ersetzen(tmp, ziel):
+    """tmp → ziel (atomar). Windows lässt eine Datei nicht ersetzen, solange sie gerade jemand liest (Webseite,
+    Virenscanner) – dann kurz warten und noch einmal versuchen."""
+    for versuch in range(40):
+        try:
+            os.replace(tmp, ziel)
+            return
+        except PermissionError:
+            if os.name != "nt" or versuch == 39:
+                raise
+            time.sleep(0.05 * (1 + versuch // 10))
+
+
 def json_schreiben(pfad, daten, einrueckung=2, geheim=False):
     """Schreibt JSON sicher: erst in eine Hilfsdatei, dann umbenennen. Fällt mitten im Schreiben
     der Strom aus (z. B. beim Raspberry Pi), bleibt die alte Datei vollständig erhalten."""
@@ -473,7 +542,7 @@ def json_schreiben(pfad, daten, einrueckung=2, geheim=False):
         f.write(json.dumps(daten, indent=einrueckung, ensure_ascii=False) + "\n")
         f.flush()
         os.fsync(f.fileno())
-    tmp.replace(pfad)
+    ersetzen(tmp, pfad)
 
 
 def json_lesen(pfad, standard):
@@ -1024,7 +1093,7 @@ def schreibe_messungen(zeilen):
         wr.writerows(zeilen)
         f.flush()
         os.fsync(f.fileno())                    # wie json_schreiben: Stromausfall darf die Messwerte nicht leeren
-    tmp.replace(P().mess_csv)
+    ersetzen(tmp, P().mess_csv)
 
 
 def lade_ausschluss(pfad=None):
@@ -1198,7 +1267,7 @@ def archiv_pruefen(cfg, st, zeit, quelle):
     ordner.mkdir(parents=True, exist_ok=True)
     tmp = ordner / f".{tag}.tmp"
     tmp.write_bytes(quelle)
-    tmp.replace(ordner / f"{tag}.jpg")
+    ersetzen(tmp, ordner / f"{tag}.jpg")
     st["archiv"][tag] = abstand
     speichere_status(st)
 
@@ -1403,16 +1472,40 @@ def warnen(art, schluessel, werte=None, messung=None):
     benachrichtigen(titel, text, foto, nachsehen=art != "verbunden", art=art)
 
 
+WINDOWS_MELDUNG = r"""
+[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null
+[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] > $null
+$x = New-Object Windows.Data.Xml.Dom.XmlDocument
+$x.LoadXml($env:PLANTY_MELDUNG)
+$app = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
+[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($app).Show([Windows.UI.Notifications.ToastNotification]::new($x))
+"""
+
+
+def desktop_meldung(titel, text):
+    """Benachrichtigung auf dem Bildschirm: Linux notify-send, Windows Infobereich (über PowerShell, ohne Fenster).
+    Läuft nebenher – fehlt das Werkzeug (Raspberry Pi ohne Desktop), passiert einfach nichts."""
+    try:
+        if os.name == "nt":
+            xml = (f"<toast><visual><binding template=\"ToastGeneric\"><text>{html.escape(titel)}</text>"
+                   f"<text>{html.escape(text)}</text></binding></visual></toast>")
+            subprocess.Popen(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                              "-Command", WINDOWS_MELDUNG], env=dict(os.environ, PLANTY_MELDUNG=xml),
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             **OHNE_FENSTER)
+        else:
+            subprocess.run(["notify-send", "-a", "Planty healthcare", "-i", str(BASIS / "icon.svg"), titel, text],
+                           timeout=5, capture_output=True)
+    except Exception:
+        pass
+
+
 def benachrichtigen(titel, text, foto=None, nachsehen=True, art="kamera_weg"):
     """Meldung als Desktop-Benachrichtigung (je Kamera abschaltbar) und über Telegram an alle Konten,
     die diese Art von Nachricht für diese Kamera bekommen sollen (legt ein Admin unter Konten fest)."""
     cfg = lade_config()
     if cfg["benachrichtigen"]:
-        try:
-            subprocess.run(["notify-send", "-a", "Planty healthcare", "-i", str(BASIS / "icon.svg"),
-                            f"Planty: {cfg['name']} – {titel}", text], timeout=5, capture_output=True)
-        except Exception:
-            pass
+        desktop_meldung(f"Planty: {cfg['name']} – {titel}", text)
     telegram_verteilen(art, P().id, telegram_text(cfg["name"], titel, text, nachsehen), foto)
 
 
@@ -1743,11 +1836,7 @@ def benachrichtigen_allgemein(titel, text, art):
     an alle Konten mit dieser Nachrichtenart (Speicher, Anmeldungen, Zugang)."""
     kameras = lade_gesamt().get("kameras", [])
     if not kameras or any(e.get("benachrichtigen", True) for e in kameras):
-        try:
-            subprocess.run(["notify-send", "-a", "Planty healthcare", "-i", str(BASIS / "icon.svg"),
-                            f"Planty – {titel}", text], timeout=5, capture_output=True)
-        except Exception:
-            pass
+        desktop_meldung(f"Planty – {titel}", text)
     telegram_verteilen(art, None, telegram_text(socket.gethostname(), titel, text))
 
 
@@ -2335,9 +2424,14 @@ def neu_berechnen():
         P().rechnet.release()
 
 
+WINDOWS_RESERVIERT = {"CON", "PRN", "AUX", "NUL"} | {f"{a}{i}" for a in ("COM", "LPT") for i in range(1, 10)}
+
+
 def ordnername(text):
-    text = "".join(c for c in text if c not in '/\\:*?"<>|').strip(" .")
-    return text[:80]
+    text = "".join(c for c in text if c not in '/\\:*?"<>|' and ord(c) >= 32).strip(" .")[:80].strip(" .")
+    if text.split(".")[0].upper() in WINDOWS_RESERVIERT:      # unter Windows verbotene Ordnernamen
+        text = "_" + text
+    return text
 
 
 DATUMSFORMATE = {"iso": "2026-12-03", "de": "03.12.2026"}
@@ -2388,7 +2482,7 @@ def grow_abschliessen(name="", datumsformat=None):
             for quelle in (P().mess_csv, P().fotos, P().status, P().kamera, P().ausschluss, P().warnungen,
                            P().tagebuch, P().tagebuch_fotos):
                 if quelle.exists():
-                    shutil.move(str(quelle), str(ziel / quelle.name))
+                    verschieben(str(quelle), str(ziel / quelle.name))
             # Einstellungen des Grows mitsichern (Pflanzen, Lichtplan …) – für „Fortsetzen“
             schnappschuss = {k: v for k, v in cfg.items() if k not in STANDARD_GLOBAL and k not in GEHEIME_FELDER}
             schnappschuss["grow_ende"] = datetime.now().replace(microsecond=0).isoformat()
@@ -2401,7 +2495,7 @@ def grow_abschliessen(name="", datumsformat=None):
                 unter = archiv / name
                 unter.mkdir(exist_ok=True)
                 for f in tagesfotos:
-                    shutil.move(str(f), str(unter / f.name))
+                    verschieben(str(f), str(unter / f.name))
         else:
             P().kamera.unlink(missing_ok=True)
         # noch unter der Sperre: ein Foto, das gerade ausgewertet wird, sieht danach „kein Grow“ (auswerten)
@@ -2443,7 +2537,7 @@ def grow_fortsetzen(name):
                 ziel = P().fotos / f.relative_to(quelle / "fotos")
                 ziel.parent.mkdir(parents=True, exist_ok=True)
                 if not ziel.exists():
-                    shutil.move(str(f), str(ziel))
+                    verschieben(str(f), str(ziel))
         # 3. Tagesfotos zurückholen; gibt es den Tag schon, gewinnt das Foto näher an der Archiv-Uhrzeit
         st_alt = {"archiv": {}}
         if (quelle / "status.json").is_file():
@@ -2465,7 +2559,7 @@ def grow_fortsetzen(name):
                         st["archiv"][tag] = a
                     else:
                         ziel = archiv / f"{tag} (ersetzt).jpg"
-                shutil.move(str(f), str(freier_name(ziel)))
+                verschieben(str(f), str(freier_name(ziel)))
                 zurueck += 1
         for tag, a in st_alt["archiv"].items():
             st["archiv"].setdefault(tag, a)
@@ -2711,7 +2805,7 @@ def tagebuch_zurueckholen(quelle):
                 if q.is_file():
                     P().tagebuch_fotos.mkdir(exist_ok=True)
                     ziel = freier_name(P().tagebuch_fotos / f)
-                    shutil.move(str(q), str(ziel))
+                    verschieben(str(q), str(ziel))
                     neu_namen.append(ziel.name)
             e["fotos"] = neu_namen
             if e["id"] in ids:
@@ -2891,8 +2985,14 @@ def neu_starten():
     melde("Neustart, damit die Netzwerk-Einstellung gilt")
     for k in KAMERAS.values():
         k.foto_sperre.acquire(timeout=60)
+    neu_ausfuehren()
+
+
+def neu_ausfuehren():
+    """Startet Planty im selben Prozess neu (Linux). Unter Windows ist os.execv ein neuer Prozess – der wartet
+    dank --neustart, bis dieser hier den Port freigegeben hat."""
     os.execv(sys.executable, [sys.executable, str(Path(__file__).resolve())]
-             + [a for a in sys.argv[1:] if a != "--oeffnen"])
+             + [a for a in sys.argv[1:] if a not in ("--oeffnen", "--neustart")] + ["--neustart"])
 
 
 _uhr = {"geprueft": False, "sperre": threading.Lock()}
@@ -3074,7 +3174,7 @@ def frei_foto():
     ziel = freier_name(ordner / zeit.strftime("%H-%M-%S.jpg"))
     tmp = ordner / f".{ziel.name}.tmp"
     tmp.write_bytes(daten)
-    tmp.replace(ziel)
+    ersetzen(tmp, ziel)
     frei_aufraeumen(cfg)
     return ziel
 
@@ -3529,7 +3629,7 @@ def protokoll_namen_entfernen():
     if neu != text:
         tmp = GLOBAL_LOGDATEI.with_name(".planty.log.tmp")
         tmp.write_text(neu, encoding="utf-8")
-        tmp.replace(GLOBAL_LOGDATEI)
+        ersetzen(tmp, GLOBAL_LOGDATEI)
 
 
 def zugang_umstellen():
@@ -3749,7 +3849,7 @@ def tls_dateien():
         subprocess.run([openssl, "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes",
                         "-keyout", str(schl), "-out", str(zert), "-days", "3650", "-subj", f"/CN={name}/O=Planty healthcare",
                         "-addext", f"subjectAltName=DNS:localhost,DNS:{name},DNS:{name}.local,IP:127.0.0.1"],
-                       check=True, capture_output=True, timeout=60)
+                       check=True, capture_output=True, timeout=60, **OHNE_FENSTER)
     else:
         try:
             from cryptography import x509
@@ -3821,6 +3921,13 @@ class PlantyServer(ThreadingHTTPServer):
     oder abgebrochener Browser hält so niemanden auf); unverschlüsselte Anfragen werden umgeleitet."""
     daemon_threads = True
     tls_kontext = None
+    # Unter Windows heißt SO_REUSEADDR „Port teilen“: ein zweites Programm könnte sich still danebensetzen
+    allow_reuse_address = os.name != "nt"
+
+    def server_bind(self):
+        if os.name == "nt" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
 
     def finish_request(self, request, client_address):
         if self.tls_kontext is None:
@@ -4149,7 +4256,8 @@ def werksreset_karte(ip, meldung=""):
 def werksreset_cli():
     """planty.py --werksreset: am Rechner selbst (z. B. Raspberry Pi ohne Bildschirm, per SSH)."""
     if laeuft_schon(web_config()):
-        sys.exit("Planty läuft gerade. Erst beenden (z. B. systemctl --user stop planty-healthcare), dann noch einmal.")
+        sys.exit("Planty läuft gerade. Erst beenden (Linux: systemctl --user stop planty-healthcare, "
+                 "Windows: Startmenü → Planty beenden), dann noch einmal.")
     print("WERKSRESET: Alle Daten von Planty werden gelöscht – Einstellungen, Zugang, Messungen, Fotos, Grows,")
     print("Protokolle, Schlüssel. Kameras müssen danach neu per USB eingebunden werden. Das lässt sich nicht rückgängig machen.")
     ordner = tagesfoto_ordner_alle()
@@ -4229,7 +4337,7 @@ def esptool_lauf(argumente, timeout=600, fortschritt=None):
     befehl = esptool_befehl()
     if not befehl:
         raise RuntimeError(T("usb.kein_esptool"))
-    proc = subprocess.Popen(befehl + argumente, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    proc = subprocess.Popen(befehl + argumente, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **OHNE_FENSTER)
     ausgabe, zeile = [], b""
     ende = time.time() + timeout
     while True:
@@ -4289,7 +4397,7 @@ def zertifikat_neu(name):
                             "-nodes", "-keyout", str(schl), "-out", str(zert), "-days", "9125",
                             "-subj", f"/CN={name}.local/O=Planty healthcare",
                             "-addext", f"subjectAltName=DNS:{name}.local,DNS:{name}"],
-                           check=True, capture_output=True, timeout=60)
+                           check=True, capture_output=True, timeout=60, **OHNE_FENSTER)
             return schl.read_bytes(), zert.read_bytes()
     from cryptography import x509
     from cryptography.hazmat.primitives import hashes, serialization
@@ -4777,7 +4885,7 @@ def hintergrund_speichern(form, dateien):
                 bild.convert("RGBA").save(tmp, "PNG", optimize=True)
             else:
                 bild.convert("RGB").save(tmp, "JPEG", quality=85, optimize=True)
-            tmp.replace(HINTERGRUND_ORDNER / name)
+            ersetzen(tmp, HINTERGRUND_ORDNER / name)
             for f in HINTERGRUND_ORDNER.glob("hintergrund-*"):
                 if f.name != name:
                     f.unlink(missing_ok=True)
@@ -7446,8 +7554,7 @@ class Handler(BaseHTTPRequestHandler):
                         k.foto_sperre.acquire(timeout=60)
                     werksreset_ausfuehren(mit)
                     # direkt neu starten – ohne melde(), das würde daten/ sofort wieder anlegen
-                    os.execv(sys.executable, [sys.executable, str(Path(__file__).resolve())]
-                             + [a for a in sys.argv[1:] if a != "--oeffnen"])
+                    neu_ausfuehren()
                 threading.Thread(target=ausfuehren, daemon=True, name="werksreset").start()
                 self.senden(seite(T("reset.titel"), f'<div class="karte" style="max-width:520px;margin:30px auto">'
                                   f'<h2 style="margin-top:0">🧨 {T("reset.laeuft")}</h2><p>{T("reset.laeuft_text")}</p></div>'
@@ -7646,7 +7753,7 @@ def alte_daten_umziehen():
                  "kamera_laufzeit.json", "erreichbar.json", "pause.json", "grows", "planty.log"):
         quelle = DATEN / name
         if quelle.exists() and not (ziel / name).exists():
-            shutil.move(str(quelle), str(ziel / name))
+            verschieben(str(quelle), str(ziel / name))
             verschoben.append(name)
     speichere_gesamt(neu)
     if verschoben:
@@ -7668,7 +7775,7 @@ def auf_kameras_umstellen():
         quelle, ziel = DATEN / "pflanzen" / alt_id, KAMERA_ORDNER / kid
         if quelle.is_dir() and not ziel.exists():
             ziel.parent.mkdir(parents=True, exist_ok=True)
-            shutil.move(str(quelle), str(ziel))
+            verschieben(str(quelle), str(ziel))
         pflanze = e.get("name") or f"Pflanze {nr}"
         e["name"] = f"Kamera {nr}"
         e["pflanzen"] = [{"name": pflanze}]
@@ -7694,6 +7801,36 @@ def auf_kameras_umstellen():
     if kameras:
         melde(f"Umgestellt auf Kameras mit mehreren Pflanzen: {', '.join(k['id'] for k in kameras)} "
               f"(Daten jetzt in daten/kameras/)")
+
+
+PID_DATEI = DATEN / "planty.pid"
+
+
+def beenden(cfg):
+    """planty.py --beenden: hält ein laufendes Planty an (Windows: Startmenü „Planty beenden“, Deinstallation).
+    True, wenn danach keins mehr läuft."""
+    if not laeuft_schon(cfg):
+        print("Planty läuft nicht.")
+        return True
+    try:
+        pid = int(PID_DATEI.read_text(encoding="utf-8").strip())
+    except (OSError, ValueError):
+        print("Planty läuft, aber die Prozessnummer ist unbekannt (daten/planty.pid fehlt).")
+        return False
+    import signal
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except OSError as e:
+        print(f"Konnte Planty (PID {pid}) nicht beenden: {e}")
+        return False
+    for _ in range(50):
+        if not laeuft_schon(cfg):
+            print("Planty beendet.")
+            PID_DATEI.unlink(missing_ok=True)
+            return True
+        time.sleep(0.2)
+    print("Planty antwortet noch – bitte gleich noch einmal versuchen.")
+    return False
 
 
 def laeuft_schon(cfg):
@@ -7745,6 +7882,13 @@ def main():
     if "--werksreset" in sys.argv:
         werksreset_cli()
         return
+    if "--beenden" in sys.argv:
+        sys.exit(0 if beenden(cfg) else 1)
+    if "--neustart" in sys.argv:            # Neustart: der alte Prozess gibt den Port gleich frei
+        for _ in range(100):
+            if not laeuft_schon(cfg):
+                break
+            time.sleep(0.2)
     if laeuft_schon(cfg):
         print(f"Planty healthcare läuft schon auf Port {cfg['web_port']}.")
         return
@@ -7764,6 +7908,7 @@ def main():
     threading.Thread(target=speicher_waechter, daemon=True, name="speicher").start()
     threading.Thread(target=telegram_waechter, daemon=True, name="telegram").start()
     srv = PlantyServer((cfg["web_adresse"], cfg["web_port"]), Handler)
+    PID_DATEI.write_text(str(os.getpid()), encoding="utf-8")
     tls_starten(srv)
     melde(f"Weboberfläche: {'https' if TLS['an'] else 'http'}://{cfg['web_adresse']}:{cfg['web_port']} – "
           f"{len(KAMERAS)} Kamera(s): {', '.join(KAMERAS) or 'noch keine – Einrichtung im Browser'}")

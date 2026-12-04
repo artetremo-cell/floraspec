@@ -120,4 +120,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $exe = (Get-ChildItem build -Filter *.exe | Select-Object -First 1).FullName
-          gh release create $env:GITHUB_REF_NAME $exe --title "Planty healthcare $($env:GITHUB_REF_NAME)" --notes-file windows/release.md
+          # Tags mit Bindestrich (z. B. v1.0.0-beta.1) werden als Vorabversion (Beta) veröffentlicht
+          $vorab = if ($env:GITHUB_REF_NAME -like "*-*") { "--prerelease" } else { "--latest" }
+          $titel = "Planty healthcare $($env:GITHUB_REF_NAME.TrimStart('v'))" -replace "-beta\.?(\d+)", ' Beta $1'
+          gh release create $env:GITHUB_REF_NAME $exe --title $titel --notes-file windows/release.md $vorab

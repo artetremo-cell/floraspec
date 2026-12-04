@@ -1,3 +1,6 @@
+> [!WARNING]
+> **Beta – work in progress.** Noch keine fertige Software: Fehler sind zu erwarten, und von Version zu Version kann sich einiges ändern. Bitte Probleme [melden](https://github.com/artetremo-cell/planty-healthcare/issues). · **Not finished software yet:** expect bugs and changes between versions. Please [report problems](https://github.com/artetremo-cell/planty-healthcare/issues).
+
 **Deutsch** – Planty healthcare für Windows 10/11 (64 Bit)
 
 1. `Planty-healthcare-Setup-….exe` herunterladen und starten.

@@ -2,10 +2,13 @@
 
 **[🇩🇪 Deutsche Version](README.de.md)**
 
+> [!WARNING]
+> **Beta – work in progress.** Planty healthcare is a hobby project under active development. It works for me every day, but it is **not finished software**: expect bugs, changes from one version to the next and the occasional rough edge – also in the Windows installer and the camera firmware. Please don't rely on it for anything important, keep backups of photos you care about, and [report problems](https://github.com/artetremo-cell/planty-healthcare/issues) – that helps a lot.
+
 Measures how fast your plant grows, using a cheap **ESP32 camera module**.
 Planty takes a top-down photo every 30 minutes, measures the visible leaf area and shows the **growth per day in %** in a small web page. One photo per day is kept in a folder of your choice, which gives you a time-lapse of your plant over weeks.
 
-> The user interface is in German.
+> The user interface is available in English and German (switch at the top of every page).
 
 ## Features
 
@@ -121,7 +124,7 @@ On the first visit the browser warns that the connection is not secure. That's b
 
 ### Windows
 
-**Easiest: the installer.** Download `Planty-healthcare-Setup-<version>.exe` from [Releases](https://github.com/artetremo-cell/planty-healthcare/releases/latest) and run it (Windows 10/11, 64-bit). Python, Pillow, esptool and everything else are included – nothing else to install.
+**Easiest: the installer.** Download `Planty-healthcare-Setup-<version>.exe` from [Releases](https://github.com/artetremo-cell/planty-healthcare/releases) (currently a **beta**) and run it (Windows 10/11, 64-bit). Python, Pillow, esptool and everything else are included – nothing else to install.
 
 - Windows may show **"Windows protected your PC"**: the installer is not commercially signed (that costs money every year). Click **More info → Run anyway**.
 - The installer asks for the **language** (German/English) and the **folder**. Without admin rights it installs for you only (`%LOCALAPPDATA%\Programs\Planty healthcare`); with admin rights you can choose "for all users" (`Program Files`).

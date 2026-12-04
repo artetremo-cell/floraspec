@@ -2,6 +2,9 @@
 
 **[🇬🇧 English version](README.md)**
 
+> [!WARNING]
+> **Beta – work in progress.** Planty healthcare ist ein Hobbyprojekt, an dem noch fleißig gearbeitet wird. Es läuft bei mir jeden Tag, ist aber **keine fertige Software**: Rechne mit Fehlern, mit Änderungen von Version zu Version und mit der einen oder anderen Ecke, die noch nicht rund ist – auch beim Windows-Installer und der Kamera-Firmware. Bitte verlass dich bei nichts Wichtigem darauf, sichere Fotos, die dir wichtig sind, und [melde Probleme](https://github.com/artetremo-cell/planty-healthcare/issues) – das hilft sehr.
+
 Misst, wie schnell deine Pflanze wächst, mit einem günstigen **ESP32-Kameramodul**.
 Planty macht alle 30 Minuten ein Foto von oben, misst die sichtbare Blattfläche und zeigt das **Wachstum pro Tag in %** auf einer kleinen Webseite. Pro Tag wird ein Foto in einem Ordner deiner Wahl aufgehoben. So entsteht über Wochen ein Zeitraffer deiner Pflanze.
 
@@ -119,7 +122,7 @@ Beim ersten Aufruf warnt der Browser, die Verbindung sei nicht sicher. Das liegt
 
 ### Windows
 
-**Am einfachsten: der Installer.** Unter [Releases](https://github.com/artetremo-cell/planty-healthcare/releases/latest) `Planty-healthcare-Setup-<Version>.exe` herunterladen und starten (Windows 10/11, 64 Bit). Python, Pillow, esptool und alles andere sind dabei – sonst muss nichts installiert werden.
+**Am einfachsten: der Installer.** Unter [Releases](https://github.com/artetremo-cell/planty-healthcare/releases) `Planty-healthcare-Setup-<Version>.exe` herunterladen (derzeit eine **Beta**) und starten (Windows 10/11, 64 Bit). Python, Pillow, esptool und alles andere sind dabei – sonst muss nichts installiert werden.
 
 - Windows meldet evtl. **„Der Computer wurde durch Windows geschützt“**: Der Installer ist nicht kostenpflichtig signiert (das kostet jedes Jahr Geld). **Weitere Informationen → Trotzdem ausführen.**
 - Der Installer fragt nach der **Sprache** (Deutsch/Englisch) und dem **Ordner**. Ohne Admin-Rechte installiert er nur für dich (`%LOCALAPPDATA%\Programs\Planty healthcare`), mit Admin-Rechten geht auch „für alle Benutzer“ (`Programme`).

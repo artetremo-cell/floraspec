@@ -134,6 +134,7 @@ STANDARD = {
     "anzeige_rlf": [],              # … um die Luftfeuchte-Ziffern
     "anzeige_drehung": 0,           # Drehung der Anzeige im Bild (0/90/180/270°, beim Speichern erkannt)
     "anzeige_fuer": 0,              # Werte gelten für: 0 = ganzer Grow, sonst Pflanze Nr.
+    "brand_an": False,              # Rauch-/Flammenverdacht alle 2 Min. prüfen (aus = keine Prüfbilder)
 }
 FREI_INTERVALLE = (0, 1, 2, 5, 10, 15, 30, 60, 120, 180, 240, 360, 480, 720, 1440)
 FREI_DATEI = re.compile(r"\d{2}-\d{2}-\d{2}(?: \(\d+\))?\.jpg")     # von der Freecam gemachte Fotos
@@ -250,7 +251,8 @@ class Kamera:
         self.tagebuch_sperre = threading.Lock()
         self.klima = self.ordner / "klima.json"         # Temperatur/Luftfeuchte des laufenden Grows
         self.klima_sperre = threading.Lock()
-        self.anzeige_bild = None                        # Foto zum Einrichten der Anzeige (volle Auflösung)
+        self.anzeige_bild = None
+        self.brand_wecken = threading.Event()           # Rauch-/Flammenprüfung ein- oder ausgeschaltet                        # Foto zum Einrichten der Anzeige (volle Auflösung)
         self.basis = f"/k/{pid}"                      # Adresse in der Weboberfläche
         self.sperre = threading.Lock()
         self.rechnet = threading.Lock()               # „Alle Fotos neu messen“ läuft
@@ -389,6 +391,7 @@ def sprachen_pruefen():
     benutzt |= {f"klima.phase_{p}" for p in PHASEN} | {f"klima.quelle_{q}" for q in KLIMA_QUELLEN}
     benutzt |= {f"klima.stufe_{x}" for x in ("ok", "niedrig", "hoch")}
     benutzt |= {f"profil.{p}{x}" for p in PROFILE for x in ("", "_text")} | {f"profil.grenzen_{p}" for p in PROFILE}
+    benutzt |= {f"warnung.brand_{a}.{x}" for a in ("flamme", "rauch") for x in ("titel", "text")}
     benutzt = {k for k in benutzt if not k.endswith((".", "_"))}
     fehlende_knoepfe = [k for k in HILFE_THEMEN if f'hilfe_knopf("{k}")' not in quelle]
     if fehlende_knoepfe:
@@ -1614,7 +1617,7 @@ def offene_warnungen():
     return [w for w in lade_warnungen()["liste"] if w.get("offen")]
 
 
-def warnen(art, schluessel, werte=None, messung=None):
+def warnen(art, schluessel, werte=None, messung=None, foto_pfad=None):
     """Legt eine Warnung an (oben auf der Seite, im Protokoll, Desktop, Telegram). Gespeichert wird der
     Schlüssel ins Sprachpaket (<schluessel>.titel / .text) mit den Werten – angezeigt in der gewählten Sprache."""
     werte = {k: str(v) for k, v in (werte or {}).items()}
@@ -1629,7 +1632,7 @@ def warnen(art, schluessel, werte=None, messung=None):
         w["liste"].append(eintrag)
         speichere_warnungen(w)
     melde(f"WARNUNG: {titel} – {text}")
-    foto = P().fotos / messung["datei"] if messung and messung.get("datei") else None
+    foto = P().fotos / messung["datei"] if messung and messung.get("datei") else foto_pfad
     benachrichtigen(titel, text, foto, nachsehen=art != "verbunden", art=art)
 
 
@@ -1665,7 +1668,7 @@ def benachrichtigen(titel, text, foto=None, nachsehen=True, art="kamera_weg"):
     """Meldung als Desktop-Benachrichtigung (je Kamera abschaltbar) und über Telegram an alle Konten,
     die diese Art von Nachricht für diese Kamera bekommen sollen (legt ein Admin unter Konten fest)."""
     cfg = lade_config()
-    if cfg["benachrichtigen"]:
+    if cfg["benachrichtigen"] or art in NOTFALL_NACHRICHTEN:
         desktop_meldung(f"Planty: {cfg['name']} – {titel}", text)
     telegram_verteilen(art, P().id, telegram_text(cfg["name"], titel, text, nachsehen), foto)
 
@@ -1730,8 +1733,9 @@ def telegram_empfaenger(art, kamera_id=None):
     chats = []
     for k in lade_konten():
         t = konto_telegram(k)
-        if (t["chat"] and art in t["arten"] and t["chat"] not in chats
-                and (kamera_id is None or t["kameras"] is None or kamera_id in t["kameras"])):
+        notfall = art in NOTFALL_NACHRICHTEN             # Brandverdacht: an alle, egal was ausgewählt ist
+        if (t["chat"] and (notfall or art in t["arten"]) and t["chat"] not in chats
+                and (notfall or kamera_id is None or t["kameras"] is None or kamera_id in t["kameras"])):
             chats.append(t["chat"])
     return chats
 
@@ -5299,7 +5303,7 @@ def marke_html():
 HILFE_THEMEN = ["uebersicht", "werte", "protokoll", "warnung", "kamera_weg", "tagebuch", "grows", "alle",
                 "einstellungen", "kamera", "pflanzen", "licht", "fotos", "bild", "belichtung", "bildwerte", "farbe",
                 "experte", "aufbewahrung", "warnungen", "erkennung", "neu_messen", "telegram", "speicher", "zugang",
-                "netz", "konten", "abschliessen", "umhaengen", "ausrichten", "livebild", "einrichten", "login", "flashen", "wlan", "werksreset", "update", "klima", "anzeige",
+                "netz", "konten", "abschliessen", "umhaengen", "ausrichten", "livebild", "einrichten", "login", "flashen", "wlan", "werksreset", "update", "klima", "anzeige", "brand",
                 "freecam", "hintergrund"]
 
 
@@ -7894,7 +7898,7 @@ def update_karte():
 
 
 KACHEL_IDS = ("kamera", "pflanzen", "licht", "fotos", "bild", "aufbewahrung", "warnungen", "erkennung", "abschluss",
-              "frei", "modus", "usb", "kamera_wlan", "telegram", "konten", "netz", "hintergrund", "speicher", "update",
+              "frei", "modus", "usb", "kamera_wlan", "telegram", "konten", "netz", "hintergrund", "speicher", "brand", "update",
               "protokoll", "werksreset")
 FORM_BEREICHE = ("kamera", "pflanzen", "licht", "fotos", "bild", "aufbewahrung", "warnungen", "erkennung", "frei")
 
@@ -7937,7 +7941,7 @@ document.addEventListener("invalid",function(ev){{var b=ev.target.closest("[data
 
 
 def seite_einstellungen(meldung="", form=None, telegram=("", False), speicher=("", False), netz="",
-                        wlan=("", False), reset="", hintergrund=("", False), profil=("", False)):
+                        wlan=("", False), reset="", hintergrund=("", False), profil=("", False), brand=("", False)):
     c = lade_config()
     if form:
         c = form_werte(c, form)
@@ -7948,10 +7952,10 @@ def seite_einstellungen(meldung="", form=None, telegram=("", False), speicher=("
     gemeinsam = (b("usb", usb_karte) + b("kamera_wlan", wlan_karte(*wlan, zurueck=P().basis + "/einstellungen"))
                  + b("telegram", telegram_karte(*telegram)) + b("konten", profil_karte(*profil) + konto_verweis())
                  + b("netz", netz_karte(netz)) + b("hintergrund", hintergrund_karte(*hintergrund))
-                 + b("speicher", speicher_karte(*speicher)) + b("update", update_karte())
+                 + b("speicher", speicher_karte(*speicher)) + b("brand", brand_karte(*brand)) + b("update", update_karte())
                  + b("protokoll", aenderungen_karte()) + b("werksreset", werksreset_karte(_client_ip.get(), reset)))
     kacheln_gemeinsam = [("usb", "🔌"), ("kamera_wlan", "📡"), ("telegram", "📨"), ("konten", "👥"), ("netz", "📶"),
-                         ("hintergrund", "🖼"), ("speicher", "💾"), ("update", "⬆"), ("protokoll", "📜"),
+                         ("hintergrund", "🖼"), ("speicher", "💾"), ("brand", "🔥"), ("update", "⬆"), ("protokoll", "📜"),
                          ("werksreset", "🧨")]
     meldung = f'<p><b>{e(meldung)}</b></p>' if meldung else ""
     if c.get("modus") == "frei":
@@ -8741,9 +8745,153 @@ def seite_alle(meldung=""):
 """, nachladen=True, aktiv="alle")
 
 
+# ---------------------------------------------------------------- Rauch- und Flammenverdacht
+# Zusätzlich zum Rauchmelder, nie statt ihm: Alle BRAND_MINUTEN holt Planty ein kleines Bild in der aktuellen
+# (Livebild-)Auflösung – ohne die Auflösung umzuschalten – und vergleicht es mit den letzten unauffälligen Bildern.
+#   Flammen: neue, sehr helle, warm gefärbte Flecken (rot/orange/gelb), die vorher nicht da waren.
+#   Rauch:   das Bild wird plötzlich dunstig – viel weniger Kanten und Farbe bei ähnlicher Helligkeit.
+# Jeder Verdacht wird mit einem zweiten Bild ein paar Sekunden später geprüft; Rauch muss zusätzlich bei der nächsten
+# Prüfung noch da sein. Ist die Prüfung aus, holt Planty dafür auch keine Bilder.
+BRAND_MINUTEN = 2
+BRAND_ABSTAND_S = float(os.environ.get("PLANTY_BRAND_SEKUNDEN") or BRAND_MINUTEN * 60)   # Tests: kürzer
+BRAND_BESTAETIGEN_S = 4
+BRAND_WIEDERHOLEN_MIN = 30          # bei anhaltendem Verdacht höchstens so oft erneut melden
+BRAND_GROESSE = (320, 240)
+NOTFALL_NACHRICHTEN = ("brand",)    # gehen an jeden verbundenen Telegram-Chat, egal was dort ausgewählt ist
+
+
+def brand_merkmale(daten):
+    """JPEG → Merkmale eines verkleinerten Bildes: Helligkeit, Kanten, Farbsättigung, Maske warmer heller Flecken."""
+    from PIL import ImageFilter
+    bild = Image.open(io.BytesIO(daten)).convert("RGB").resize(BRAND_GROESSE, Image.BILINEAR)
+    grau = bild.convert("L")
+    hell = statistics.fmean(pixel(grau))
+    kanten = statistics.fmean(pixel(grau.filter(ImageFilter.FIND_EDGES)))
+    saett = statistics.fmean(pixel(bild.convert("HSV").getchannel("S")))
+    warm = bytearray(len(pixel(grau)))
+    for i, (r, g, b) in enumerate(pixel(bild)):
+        if r >= 235 and g >= 70 and r - b >= 100:         # fast gesättigtes Rot, deutlich warm: Flammenfarben
+            warm[i] = 255
+    return {"hell": hell, "kanten": kanten, "saett": saett,
+            "warm": Image.frombytes("L", BRAND_GROESSE, bytes(warm))}
+
+
+def brand_vergleich(m, referenz):
+    """Verdacht gegenüber den Referenzbildern → (art oder None, Kennzahlen). art: "flamme" oder "rauch"."""
+    from PIL import ImageChops, ImageFilter
+    if not referenz:
+        return None, {}
+    letzte = referenz[-1]
+    alt_warm = letzte["warm"].filter(ImageFilter.MaxFilter(5))     # kleine Verschiebungen nicht als neu zählen
+    neu_warm = ImageChops.subtract(m["warm"], alt_warm)
+    anteil = neu_warm.histogram()[255] / (BRAND_GROESSE[0] * BRAND_GROESSE[1])
+    ref_hell = statistics.median(r["hell"] for r in referenz)
+    ref_kanten = statistics.median(r["kanten"] for r in referenz)
+    ref_saett = statistics.median(r["saett"] for r in referenz)
+    k = {"flamme": round(anteil * 100, 2), "kanten": round(m["kanten"] / max(ref_kanten, 0.1), 2),
+         "farbe": round(m["saett"] / max(ref_saett, 0.1), 2), "hell": round(m["hell"] / max(ref_hell, 0.1), 2)}
+    licht_wechsel = k["hell"] > 1.8 or k["hell"] < 0.55        # Licht an/aus: das ganze Bild ändert sich
+    if 0.0008 <= anteil <= 0.25 and not licht_wechsel:
+        return "flamme", k
+    if (ref_hell >= 25 and m["hell"] >= 25 and k["kanten"] < 0.55 and k["farbe"] < 0.8
+            and 0.8 <= k["hell"] <= 1.6 and ref_kanten >= 2):
+        return "rauch", k
+    return None, k
+
+
+def brand_bild_holen(cfg):
+    """Ein Bild in der aktuellen Auflösung – wartet nicht, wenn gerade ein Foto läuft (dann eben beim nächsten Mal)."""
+    if not P().foto_sperre.acquire(timeout=5):
+        return None
+    try:
+        return kamera_anfrage(cfg, "/capture", 10)
+    finally:
+        P().foto_sperre.release()
+
+
+def brand_melden(art, daten, kennzahlen):
+    ordner = P().ordner / "brand"
+    ordner.mkdir(parents=True, exist_ok=True)
+    datei = ordner / datetime.now().strftime("%Y-%m-%d_%H-%M-%S.jpg")
+    datei.write_bytes(daten)
+    melde(f"BRANDVERDACHT ({art}): {kennzahlen}")
+    warnen("brand", f"warnung.brand_{art}", foto_pfad=datei)
+
+
+def brand_pruefen(kam, zustand):
+    """Eine Prüfung. zustand (im Speicher je Kamera): referenz, rauch_vorher, gemeldet."""
+    cfg = lade_config()
+    daten = brand_bild_holen(cfg)
+    if not daten:
+        return
+    m = brand_merkmale(daten)
+    art, k = brand_vergleich(m, zustand["referenz"])
+    if art:                                         # zweites Bild: hält der Verdacht?
+        time.sleep(BRAND_BESTAETIGEN_S)
+        daten2 = brand_bild_holen(cfg)
+        if daten2:
+            m2 = brand_merkmale(daten2)
+            art2, k = brand_vergleich(m2, zustand["referenz"])
+            if art2 == art:
+                daten, m = daten2, m2
+            else:
+                art = None
+        else:
+            art = None
+    if art == "rauch" and not zustand["rauch_vorher"]:
+        zustand["rauch_vorher"] = True              # Rauch erst glauben, wenn er bei der nächsten Prüfung noch da ist
+        melde(f"Rauchverdacht – wird in {BRAND_MINUTEN} Min. noch einmal geprüft ({k})")
+        return
+    if art:
+        if time.time() - zustand["gemeldet"] >= BRAND_WIEDERHOLEN_MIN * 60:
+            zustand["gemeldet"] = time.time()
+            brand_melden(art, daten, k)
+        return                                      # verdächtige Bilder nicht in die Referenz
+    zustand["rauch_vorher"] = False
+    if zustand["referenz"] and abs(m["hell"] / max(zustand["referenz"][-1]["hell"], 0.1) - 1) > 0.45:
+        zustand["referenz"] = []                    # Licht an/aus: neu anfangen
+    zustand["referenz"] = (zustand["referenz"] + [m])[-6:]
+
+
+def brand_schleife(kam):
+    """Eigener Faden je Kamera. Aus = keine Kamera-Anfragen, nur alle 30 s nachsehen, ob es eingeschaltet wurde."""
+    _aktuell.set(kam)
+    zustand = {"referenz": [], "rauch_vorher": False, "gemeldet": 0.0}
+    while True:
+        try:
+            cfg = lade_config()
+            if not cfg.get("brand_an") or pause_info():
+                zustand.update(referenz=[], rauch_vorher=False)
+                kam.brand_wecken.wait(30)
+                kam.brand_wecken.clear()
+                continue
+            beginn = time.time()
+            try:
+                brand_pruefen(kam, zustand)
+            except KameraFehler:
+                pass
+            except (OSError, http.client.HTTPException, KameraHttpFehler):
+                pass                                # Kamera gerade weg – dafür gibt es die eigene Warnung
+            kam.brand_wecken.wait(max(1, BRAND_ABSTAND_S - (time.time() - beginn)))
+            kam.brand_wecken.clear()
+        except Exception as e:
+            melde(f"Rauch-/Flammenprüfung: {e!r}")
+            time.sleep(60)
+
+
+def brand_karte(meldung="", fehler=False):
+    c = lade_config()
+    meldung = f'<p class="{"minus" if fehler else "plus"}"><b>{html.escape(meldung)}</b></p>' if meldung else ""
+    return f"""<div class="karte"><h3 style="margin-top:0">🔥 {T("brand.titel")}{hilfe_knopf("brand")}</h3>{meldung}
+<p class="minus"><b>{T("brand.kein_ersatz")}</b></p><p>{T("brand.text", minuten=BRAND_MINUTEN)}</p>
+<form method="post" action="/brand"><label><input type="checkbox" name="brand_an"{" checked" if c.get("brand_an") else ""}> {T("brand.an")}</label>
+<p><button>{T("knopf.speichern")}</button></p></form></div>"""
+
+
 def kamera_starten(pid):
     kam = KAMERAS[pid] = Kamera(pid)
     threading.Thread(target=aufnahme_schleife, args=(kam,), daemon=True, name=pid).start()
+    threading.Thread(target=brand_schleife, args=(kam,), daemon=True, name=pid + "-brand").start()
     return kam
 
 
@@ -9563,6 +9711,13 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as e:
                 return self.senden(seite_klima(str(e), True))
             return self.weiter("/klima")
+        if pfad == "/brand":
+            cfg = lade_config()
+            cfg["brand_an"] = "brand_an" in form
+            speichere_config(cfg)
+            P().brand_wecken.set()
+            melde(f"Rauch-/Flammenprüfung {'an' if cfg['brand_an'] else 'aus'}")
+            return self.senden(seite_einstellungen(brand=(T("brand.an_ok") if cfg["brand_an"] else T("brand.aus_ok"), False)))
         if pfad == "/anzeige":
             aktion = wert("aktion") if wert("aktion") in ("testen", "speichern") else "testen"
             try:

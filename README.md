@@ -32,6 +32,7 @@ Planty takes a top-down photo every 30 minutes, measures the visible leaf area a
   - Light is off although the schedule says it should be on (two dark photos in a row)
   - Plants have grown together (once, for information)
   - Storage is running low (adjustable limit) or is full
+  - **🔥 Smoke or flame suspicion** (can be switched off, off by default) – see [Smoke and flames](#smoke-and-flames)
 - **Light schedule** from 24/0 (always on) to 6/18: no photos while the light is off, and a light check 10 minutes after it switches on: is the light on, and is it as bright and evenly spread as the day before (e.g. one of several lamps failed)?
 - Ignores neighbouring plants and stray spots (only what belongs to a marked plant is measured), optional measuring area
 - **Photo retention**: delete working photos and daily photos separately after 1–90 days, 0 = never (default). Plus buttons to delete measurement photos right away: all, all except the last 24 h, or all except the last 7 days. Measurements are always kept
@@ -388,6 +389,19 @@ If a thermo-/hygrometer with a digital display (LCD, 7-segment) is in the camera
 - Readable: display facing the camera, no reflections, digits at least about 30 pixels high. Very small decimal digits of some devices are usually not readable in the camera picture – then whole numbers are read.
 - Everything with Pillow, no extra programs – works on Windows and on the Raspberry Pi too.
 
+### Smoke and flames
+
+> [!CAUTION]
+> **Not a replacement for a smoke alarm.** A real smoke alarm (ideally connected) in or at the tent is a must – the camera is only an extra.
+
+Switch on **Settings → 🔥 Smoke & flames**. Planty then takes a small picture every 2 minutes at live-view resolution (without switching resolution) and compares it with the last unremarkable pictures:
+
+- **Flames:** new, very bright, red-orange-yellow spots that weren't there before – also with the light off. Very small flames (below about 15×25 pixels in the live view) are missed.
+- **Smoke:** the picture suddenly gets hazy – edges and colours vanish at similar brightness. Not detectable in the dark.
+- **Against false alarms:** every suspicion is checked with a second picture after 4 seconds, smoke also at the next check. Light on/off, brighter light, a hand in the picture or a blurred picture don't raise an alarm. With a lasting suspicion at most one new message every 30 minutes.
+- **Message:** at the top of the page, as a desktop notification (even if those are otherwise off) and via Telegram with photo to **all** linked accounts – no matter which messages they get otherwise. The photo stays in `daten/kameras/<id>/brand/`.
+- **Off means off:** while the check is switched off (or the camera is being rehung), Planty takes no pictures for it.
+
 ### Climate sensor (prepared)
 
 You enter values by hand under **🌡 Climate**. If a camera later reports temperature and humidity itself (e.g. an SHT31 or BME280 on the ESP32), the firmware only has to include them in `/status`:
@@ -408,6 +422,8 @@ All settings are in the web page and are stored in `config.json` (created on fir
 | `phase` | empty | Cannabis: `wachstum`, `fruehe_bluete`, `bluete`, `endbluete` (guide values for climate) |
 | `klima_vergleich` | `true` | Compare climate values with the phase's guide values |
 | `blatt_abweichung` | `2.0` | VPD: leaf this many °C cooler than the air |
+| `anzeige_an`, `anzeige_temp`, `anzeige_rlf`, `anzeige_drehung`, `anzeige_fuer` | off | Read hygrometer display in the picture: on/off, rectangles (share of the picture), rotation, for whom |
+| `brand_an` | `false` | Check for smoke and flames every 2 minutes |
 | `kamera_url` | `https://planty-cam1.local` | Address of the camera (`http://` only for old firmware, unencrypted) |
 | `kamera_passwort` | empty | Camera password (filled in by Planty when connecting via USB, encrypted) |
 | `kamera_zertifikat` | empty | Fingerprint of the camera certificate, remembered on first contact |
@@ -465,6 +481,7 @@ Paths are relative to the Planty folder. With the Windows installer, `config.jso
 | `daten/kameras/<id>/klima.json` | Temperature and humidity (by hand or sensor) of the running grow; moves into the archive when the grow is finished |
 | `daten/aenderungen.jsonl` | Change log of the settings (from 3 MB on rotated to `aenderungen.1.jsonl`) |
 | `daten/kameras/<id>/anzeige.json` | Last reading of the hygrometer display (for the status line) |
+| `daten/kameras/<id>/brand/` | Photos of smoke/flame suspicions (never deleted automatically) |
 | `daten/sitzungen.json` | Logged-in devices (only hashes of the login tokens) |
 | `daten/tls/` | Certificate and key for HTTPS |
 | `firmware/bin/` | Ready-made camera firmware (without secrets) that Planty flashes when connecting a camera |

@@ -103,8 +103,23 @@ def testbild():
     return puffer.getvalue()
 
 
+def testbild_flamme():
+    """Testbild mit einer hellen orange-gelben „Flamme“ oben rechts."""
+    from PIL import Image, ImageDraw, ImageFilter
+    b = Image.open(io.BytesIO(testbild())).convert("RGB")
+    d = ImageDraw.Draw(b)
+    d.ellipse([1250, 150, 1350, 330], fill=(255, 110, 20))
+    d.ellipse([1275, 200, 1325, 310], fill=(255, 210, 100))
+    puffer = io.BytesIO()
+    b.filter(ImageFilter.GaussianBlur(2)).save(puffer, "JPEG", quality=85)
+    return puffer.getvalue()
+
+
+FAKE = {"bild": None, "abrufe": 0}      # Fake-Kamera: aktuelles Bild und Zahl der /capture-Abrufe
+
+
 def fake_kamera(port):
-    bild = testbild()
+    FAKE["bild"] = testbild()
 
     class H(http.server.BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -117,7 +132,8 @@ def fake_kamera(port):
                                          "psram_mb": 8, "rssi": -55, "firmware": "planty-5", "uptime_s": 999999,
                                          "reset_grund": 1, "temperatur": 24.5, "luftfeuchte": 58.0}).encode(), "application/json"
             elif pfad == "/capture":
-                daten, typ = bild, "image/jpeg"
+                FAKE["abrufe"] += 1
+                daten, typ = FAKE["bild"], "image/jpeg"
             elif pfad == "/control":
                 daten, typ = b"", "text/plain"
             else:
@@ -328,6 +344,7 @@ def main():
     port, kamport = freier_port(), freier_port()
     fake_kamera(kamport)
     umgebung = dict(os.environ, PYTHONIOENCODING="utf-8")
+    umgebung["PLANTY_BRAND_SEKUNDEN"] = "2"            # Rauch-/Flammenprüfung im Test alle 2 s
     if args.ohne_datenordner:
         if os.name == "nt":
             daten = Path(os.environ["LOCALAPPDATA"]) / "Planty healthcare"
@@ -474,6 +491,25 @@ def main():
            "Anzeige: bei jedem Foto abgelesen und unter Klima eingetragen")
         ok(w.get("/k/kamera-1/anzeige")[0] != 200 or "anzeige_temp" not in w.get("/k/kamera-1/anzeige")[2].decode("utf-8", "replace"),
            "Anzeige: Einrichtung nicht für Wächter")
+
+        # Rauch-/Flammenverdacht (Prüfabstand im Test 2 s): Flamme wird gemeldet, ausgeschaltet keine Prüfbilder mehr
+        b.post("/k/kamera-1/brand", {"brand_an": "on"})
+        time.sleep(7)                                   # ein paar unauffällige Bilder als Vergleich
+        FAKE["bild"] = testbild_flamme()
+        gemeldet = False
+        for _ in range(20):
+            time.sleep(1)
+            if "FLAMMENVERDACHT" in b.get("/k/kamera-1/")[2].decode("utf-8", "replace") or \
+                    "FLAME SUSPICION" in b.get("/k/kamera-1/")[2].decode("utf-8", "replace"):
+                gemeldet = True
+                break
+        FAKE["bild"] = testbild()
+        ok(gemeldet, "Rauch/Flammen: Flamme im Bild wird gemeldet")
+        b.post("/k/kamera-1/brand", {})
+        time.sleep(3)
+        vorher = FAKE["abrufe"]
+        time.sleep(7)
+        ok(FAKE["abrufe"] == vorher, "Rauch/Flammen: ausgeschaltet keine Prüfbilder mehr")
 
         # Sicherheit: Kopfzeilen gegen Einbetten/fremde Skripte, fremde Seiten und fremde Namen werden abgewiesen
         kontext = kontext_ohne_pruefung()

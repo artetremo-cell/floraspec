@@ -30,6 +30,7 @@ Planty macht alle 30 Minuten ein Foto von oben, misst die sichtbare Blattfläche
   - Licht ist aus, obwohl laut Lichtplan Lichtphase ist (zwei dunkle Fotos hintereinander)
   - Pflanzen sind zusammengewachsen (einmalig, nur zur Info)
   - Speicherplatz wird knapp (Grenze einstellbar) oder ist voll
+  - **🔥 Rauch- oder Flammenverdacht** (abschaltbar, Standard aus) – siehe [Rauch und Flammen](#rauch-und-flammen)
 - **Lichtplan** von 24/0 (Dauerlicht) bis 6/18: im Dunkeln keine Fotos, und 10 Minuten nach dem Einschalten eine Lichtkontrolle: Ist das Licht an, und ist es so hell und gleichmäßig verteilt wie am Vortag (z. B. eine von mehreren Lampen ausgefallen)?
 - Ignoriert Nachbarpflanzen und Störflecken (gemessen wird nur, was zu einer markierten Pflanze gehört), Messbereich einstellbar
 - **Aufbewahrung der Fotos einstellbar**: Arbeitsfotos und Tagesfotos getrennt nach 1–90 Tagen löschen, 0 = nie (Standard). Dazu Knöpfe, um die Messbilder sofort zu löschen: alle, alle außer den letzten 24 Std. oder alle außer den letzten 7 Tagen. Die Messwerte bleiben immer erhalten
@@ -386,6 +387,19 @@ Liegt ein Thermo-/Hygrometer mit Ziffernanzeige (LCD, 7-Segment) im Kamerabild, 
 - Gut lesbar: Display zur Kamera, keine Spiegelung, Ziffern mindestens etwa 30 Pixel hoch. Sehr kleine Nachkommastellen mancher Geräte sind im Kamerabild meist nicht lesbar – dann wird ganzzahlig abgelesen.
 - Alles mit Pillow, ohne zusätzliche Programme – läuft auch unter Windows und auf dem Raspberry Pi.
 
+### Rauch und Flammen
+
+> [!CAUTION]
+> **Kein Ersatz für einen Rauchmelder.** Ein echter Rauchmelder (gern vernetzt) im oder am Zelt bleibt Pflicht – die Kamera ist nur ein Zusatz.
+
+**Einstellungen → 🔥 Rauch & Flammen** einschalten. Dann holt Planty alle 2 Minuten ein kleines Bild in der Livebild-Auflösung (ohne die Auflösung umzuschalten) und vergleicht es mit den letzten unauffälligen Bildern:
+
+- **Flammen:** neue, sehr helle, rot-orange-gelbe Flecken, die vorher nicht da waren – auch bei ausgeschaltetem Licht. Sehr kleine Flammen (unter etwa 15×25 Pixel im Livebild) übersieht die Prüfung.
+- **Rauch:** das Bild wird plötzlich dunstig – Kanten und Farben verschwinden bei ähnlicher Helligkeit. Im Dunkeln nicht erkennbar.
+- **Gegen Fehlalarme:** jeder Verdacht wird nach 4 Sekunden mit einem zweiten Bild geprüft, Rauch zusätzlich bei der nächsten Prüfung. Licht an/aus, heller werdendes Licht, eine Hand im Bild oder ein unscharfes Bild lösen keinen Alarm aus. Bei anhaltendem Verdacht höchstens alle 30 Minuten eine neue Meldung.
+- **Meldung:** oben auf der Seite, als Desktop-Benachrichtigung (auch wenn diese sonst aus ist) und per Telegram mit Foto an **alle** verbundenen Konten – unabhängig davon, welche Nachrichten sie sonst bekommen. Das Foto bleibt in `daten/kameras/<id>/brand/`.
+- **Aus heißt aus:** Ist die Prüfung ausgeschaltet (oder die Kamera wird gerade umgehängt), holt Planty dafür keine Bilder.
+
 ### Klima-Sensor (vorbereitet)
 
 Werte von Hand trägst du unter **🌡 Klima** ein. Liefert eine Kamera später selbst Temperatur und Luftfeuchte (z. B. ein SHT31 oder BME280 am ESP32), muss die Firmware sie nur in `/status` mitschicken:
@@ -406,6 +420,8 @@ Alle Einstellungen gibt es auf der Webseite. Sie werden in `config.json` gespeic
 | `phase` | leer | Cannabis: `wachstum`, `fruehe_bluete`, `bluete`, `endbluete` (Richtwerte für Klima) |
 | `klima_vergleich` | `true` | Klimawerte mit den Richtwerten der Phase vergleichen |
 | `blatt_abweichung` | `2.0` | VPD: Blatt so viel °C kühler als die Luft |
+| `anzeige_an`, `anzeige_temp`, `anzeige_rlf`, `anzeige_drehung`, `anzeige_fuer` | aus | Hygrometer-Anzeige im Bild ablesen: an/aus, Rechtecke (Anteil des Bildes), Drehung, für wen |
+| `brand_an` | `false` | Rauch- und Flammenverdacht alle 2 Minuten prüfen |
 | `kamera_url` | `https://planty-cam1.local` | Adresse der Kamera (`http://` nur für alte Firmware, unverschlüsselt) |
 | `kamera_passwort` | leer | Kamera-Passwort (trägt Planty beim Einbinden per USB ein, verschlüsselt) |
 | `kamera_zertifikat` | leer | Fingerabdruck des Kamera-Zertifikats, beim ersten Kontakt gemerkt |
@@ -463,6 +479,7 @@ Die Pfade gelten ab dem Planty-Ordner. Mit dem Windows-Installer liegen `config.
 | `daten/kameras/<id>/klima.json` | Temperatur, Luftfeuchte (von Hand oder Sensor) des laufenden Grows; wandert beim Abschließen mit ins Archiv |
 | `daten/aenderungen.jsonl` | Änderungsprotokoll der Einstellungen (ab 3 MB nach `aenderungen.1.jsonl`) |
 | `daten/kameras/<id>/anzeige.json` | Letztes Ablesen der Hygrometer-Anzeige (für die Statuszeile) |
+| `daten/kameras/<id>/brand/` | Fotos von Rauch-/Flammenverdacht (werden nie automatisch gelöscht) |
 | `daten/sitzungen.json` | Angemeldete Geräte (nur Hashes der Anmelde-Tokens) |
 | `daten/tls/` | Zertifikat und Schlüssel für HTTPS |
 | `firmware/bin/` | Fertige Kamera-Firmware (ohne Geheimnisse), die Planty beim Einbinden aufspielt |

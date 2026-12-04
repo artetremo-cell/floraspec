@@ -4381,9 +4381,9 @@ def hilfe_rahmen():
 
 
 # ---------------------------------------------------------------- Weboberfläche
-HELL = ("--bg:#f4f6f2;--karte:#fff;--text:#1d2a1d;--leise:#667;--linie:#e3e7e0;--kopf:#2f5d34;"
-        "--kopf2:#4f8a3c;--kopf-link:#d9efd9;--held1:#e3f1dc;--held2:#f6fbf2;--chip:#eef4ea;--akzent:#2f5d34;--punkt:#9cc79f;--plus:#23802f;--minus:#b3261e;"
-        "--balken:#3f8f47;--balken-neg:#c0504d;--achse:#999;--feld:#fff;--schatten:#0002;--gefahr:#b3261e;--muster:#2f5d34")
+HELL = ("--bg:#e4eedd;--karte:#f2f7ec;--text:#1d2a1d;--leise:#667;--linie:#d3dfca;--kopf:#2f5d34;"
+        "--kopf2:#4f8a3c;--kopf-link:#d9efd9;--held1:#d6e8cb;--held2:#edf5e6;--chip:#e3edda;--akzent:#2f5d34;--punkt:#9cc79f;--plus:#23802f;--minus:#b3261e;"
+        "--balken:#3f8f47;--balken-neg:#c0504d;--achse:#999;--feld:#f9fcf5;--schatten:#0002;--gefahr:#b3261e;--muster:#2f5d34")
 DUNKEL = ("--bg:#111611;--karte:#1b221b;--text:#e2ece2;--leise:#9aa89a;--linie:#2c372c;--kopf:#1d3a21;"
           "--kopf2:#2c5a2a;--kopf-link:#b9e2bc;--held1:#1f3320;--held2:#1a231a;--chip:#243024;--akzent:#4f9a57;--punkt:#62a069;--plus:#72d27d;--minus:#ff8a80;"
           "--balken:#58b062;--balken-neg:#e07470;--achse:#5c6b5c;--feld:#232c23;--schatten:#0008;--gefahr:#d9534f;--muster:#8fbf93")
@@ -4442,7 +4442,7 @@ input[type=text],input[type=number],input[type=password]{{width:100%;padding:6px
 fieldset{{border:1px solid var(--linie);border-radius:8px;margin:0 0 16px;padding:8px 16px 14px}}
 legend{{font-weight:700;padding:0 6px}}
 select{{padding:6px;background:var(--feld);color:var(--text);border:1px solid var(--linie);border-radius:4px}}
-textarea,input[type=datetime-local]{{width:100%;padding:6px;box-sizing:border-box;background:var(--feld);color:var(--text);border:1px solid var(--linie);border-radius:4px;font:inherit}}
+textarea,input[type=datetime-local],input[type=date]{{width:100%;padding:6px;box-sizing:border-box;background:var(--feld);color:var(--text);border:1px solid var(--linie);border-radius:4px;font:inherit}}
 textarea{{min-height:110px;resize:vertical}}
 .eintrag{{border-left:4px solid var(--linie);padding:8px 0 8px 12px;margin:10px 0}}
 .eintrag.problem{{border-left-color:var(--gefahr)}} .eintrag.pflege{{border-left-color:#3b82c4}} .eintrag.beobachtung{{border-left-color:var(--kopf2)}}

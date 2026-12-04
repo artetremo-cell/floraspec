@@ -365,6 +365,7 @@
   "nav.tagebuch": "📓 Diary",
   "seite.tagebuch": "Diary",
   "http.zu_gross": "Too large – please upload fewer or smaller photos at once",
+  "http.ungueltig": "Invalid request (length missing or invalid)",
   "fehler.tagebuch_text": "Please write something in the text field",
   "fehler.tagebuch_bild": "A photo could not be read – please use JPG or PNG",
   "fehler.tagebuch_fotos": "At most {n} photos per entry",

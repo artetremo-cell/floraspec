@@ -365,6 +365,7 @@
   "nav.tagebuch": "📓 Tagebuch",
   "seite.tagebuch": "Tagebuch",
   "http.zu_gross": "Zu groß – bitte weniger oder kleinere Fotos auf einmal hochladen",
+  "http.ungueltig": "Ungültige Anfrage (Länge fehlt oder ist unsinnig)",
   "fehler.tagebuch_text": "Bitte etwas ins Textfeld schreiben",
   "fehler.tagebuch_bild": "Ein Foto konnte nicht gelesen werden – bitte JPG oder PNG verwenden",
   "fehler.tagebuch_fotos": "Höchstens {n} Fotos je Eintrag",

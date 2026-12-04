@@ -2111,7 +2111,7 @@ def aufraeumen(cfg):
     if tage:
         grenze = (heute - timedelta(days=tage)).isoformat()
         for ordner in P().fotos.iterdir():
-            if ordner.is_dir() and ordner.name < grenze:
+            if ordner.is_dir() and re.fullmatch(r"\d{4}-\d{2}-\d{2}", ordner.name) and ordner.name < grenze:
                 arbeit += sum(1 for _ in ordner.glob("*.jpg"))
                 shutil.rmtree(ordner)
     tage = int(cfg["tagesfotos_tage"] or 0)
@@ -2418,7 +2418,10 @@ def speichere_tagebuch(eintraege, ordner=None):
 def tagebuch_bild_lesen(daten):
     """Bytes → Bild, gedreht nach EXIF (Handyfotos). ValueError, wenn es kein Bild ist."""
     try:
-        return ImageOps.exif_transpose(Image.open(io.BytesIO(daten))).convert("RGB")
+        bild = Image.open(io.BytesIO(daten))
+        if bild.width * bild.height > 60_000_000:     # > 60 Megapixel: kein Handyfoto, würde den Pi lahmlegen
+            raise ValueError
+        return ImageOps.exif_transpose(bild).convert("RGB")
     except Exception:
         raise ValueError(T("fehler.tagebuch_bild")) from None
 
@@ -2826,6 +2829,7 @@ EINFACHE_NAMEN = {"admin", "administrator", "root", "user", "benutzer", "planty"
 LOGIN_FREI_VERSUCHE = 5                  # danach wachsende Wartezeit (30 s, 60 s, … höchstens 15 Min.)
 fehlversuche = {}                        # IP → [Anzahl, gesperrt bis (time.time())]
 fehl_sperre = threading.Lock()
+pruef_sperre = threading.Lock()          # Passwörter nur nacheinander prüfen (Sperre greift auch bei Parallelversuchen)
 
 
 def passwort_hash(pw):
@@ -3132,11 +3136,12 @@ def login_bestaetigen(ip, passwort):
     """Heikle Änderungen (WLAN, Kamera löschen und einbinden) nur mit dem aktuellen Planty-Passwort –
     auch wer an einem offen gelassenen, angemeldeten Gerät sitzt, kann sie so nicht machen.
     Falsche Eingaben zählen als Fehlversuch (gleiche Sperre wie bei der Anmeldung)."""
-    if login_wartezeit(ip):
-        raise ValueError(T("zugang.gesperrt", s=login_wartezeit(ip)))
-    if not passwort or not passwort_pruefen(passwort, lade_zugang()["hash"]):
-        login_fehlschlag(ip)
-        raise ValueError(T("zugang.aktuell_falsch"))
+    with pruef_sperre:
+        if login_wartezeit(ip):
+            raise ValueError(T("zugang.gesperrt", s=login_wartezeit(ip)))
+        if not passwort or not passwort_pruefen(passwort, lade_zugang()["hash"]):
+            login_fehlschlag(ip)
+            raise ValueError(T("zugang.aktuell_falsch"))
 
 
 def tls_dateien():
@@ -5875,17 +5880,18 @@ class Handler(BaseHTTPRequestHandler):
         ip = self.client_address[0]
         if pfad == "/login":
             weiter = sicheres_ziel(wert("weiter"))
-            warte = login_wartezeit(ip)
-            if warte:
-                return self.senden(seite_login(T("zugang.gesperrt", s=warte), weiter, wert("benutzer")))
-            z = lade_zugang()
-            if not z:
-                return self.erstanmeldung(ip, wert("benutzer").strip(), wert("passwort"))
-            name_ok = passwort_pruefen(wert("benutzer").strip(), z["benutzer_hash"])
-            pw_ok = passwort_pruefen(wert("passwort"), z["hash"])
-            if not (name_ok and pw_ok):
-                login_fehlschlag(ip)
-                return self.senden(seite_login(T("zugang.falsch"), weiter, wert("benutzer")))
+            with pruef_sperre:
+                warte = login_wartezeit(ip)
+                if warte:
+                    return self.senden(seite_login(T("zugang.gesperrt", s=warte), weiter, wert("benutzer")))
+                z = lade_zugang()
+                if not z:
+                    return self.erstanmeldung(ip, wert("benutzer").strip(), wert("passwort"))
+                name_ok = passwort_pruefen(wert("benutzer").strip(), z["benutzer_hash"])
+                pw_ok = passwort_pruefen(wert("passwort"), z["hash"])
+                if not (name_ok and pw_ok):
+                    login_fehlschlag(ip)
+                    return self.senden(seite_login(T("zugang.falsch"), weiter, wert("benutzer")))
             login_erfolg(ip)
             merken = "merken" in form
             melde(f"Angemeldet von {ip}" + (" (angemeldet bleiben)" if merken else ""))
@@ -6076,6 +6082,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.senden(T("http.verboten"), "text/plain; charset=utf-8", 403)
         try:
             self.post()
+        except (ConnectionError, ssl.SSLError, TimeoutError):
+            self.close_connection = True            # Browser hat die Verbindung abgebrochen – kein Fehler von Planty
         except Exception as e:
             try:
                 melde(f"Fehler bei {self.path}: {e}")
@@ -6086,7 +6094,12 @@ class Handler(BaseHTTPRequestHandler):
     def post(self):
         roh_pfad = urllib.parse.urlparse(self.path).path
         oeffentlich = roh_pfad in ("/login", "/zugang-einrichten")
-        laenge = int(self.headers.get("Content-Length", 0))
+        laenge_text = (self.headers.get("Content-Length") or "0").strip()
+        if not laenge_text.isdigit() or "chunked" in (self.headers.get("Transfer-Encoding") or "").lower():
+            # negativ/unsinnig hieße „lesen bis die Verbindung zugeht“ – unbegrenzt Speicher, auch ohne Login
+            self.close_connection = True
+            return self.senden(T("http.ungueltig"), "text/plain; charset=utf-8", 400)
+        laenge = int(laenge_text)
         if not oeffentlich and not self.tor():      # erst anmelden, dann (große) Daten annehmen
             if 0 < laenge <= 10_000:
                 self.rfile.read(laenge)             # kleine Formulare lesen, damit die Ablehnung sauber ankommt

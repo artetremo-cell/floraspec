@@ -1,0 +1,106 @@
+name: "🐞 Fehler melden / Report a bug"
+description: "Etwas funktioniert nicht wie erwartet. / Something doesn't work as expected."
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Danke, dass du hilfst, Planty besser zu machen! 🌱 Bitte fülle die Felder so gut es geht aus.
+        Thanks for helping to make Planty better! 🌱 Please fill in the fields as well as you can.
+
+        > [!IMPORTANT]
+        > Dieses Repository ist **öffentlich**. Prüfe Protokolle und Screenshots vor dem Hochladen auf persönliche Daten (Passwörter, IP-Adressen, Ortsnamen …).
+        > This repository is **public**. Check logs and screenshots for personal data (passwords, IP addresses, place names …) before uploading.
+
+  - type: dropdown
+    id: system
+    attributes:
+      label: "System"
+      description: "Worauf läuft Planty? / What does Planty run on?"
+      options:
+        - Windows (Installer)
+        - Linux
+        - Raspberry Pi
+        - "Anderes / Other"
+    validations:
+      required: true
+
+  - type: input
+    id: system_detail
+    attributes:
+      label: "Systemversion / OS version"
+      description: "z. B. / e.g. Windows 11, Ubuntu 24.04, Raspberry Pi OS (Bookworm), Pi 4"
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: "Planty-Version"
+      description: "z. B. / e.g. 1.0.0 Beta – oder Commit / or commit (git log -1 --oneline) – oder Downloaddatum / or download date"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: bereich
+    attributes:
+      label: "Bereich / Area"
+      description: "Wo tritt der Fehler auf? (mehrere möglich) / Where does the bug occur? (multiple possible)"
+      multiple: true
+      options:
+        - "Installation / Start"
+        - "Weboberfläche / Web interface"
+        - "Kamera / Camera (USB, WLAN, Firmware)"
+        - "Messung / Measurement"
+        - "Warnungen, Telegram / Warnings, Telegram"
+        - "Konten, Login / Accounts, login"
+        - "Grows, Tagebuch / Grows, diary"
+        - "Anderes / Other"
+    validations:
+      required: true
+
+  - type: input
+    id: kamera
+    attributes:
+      label: "Kamera / Camera"
+      description: "Falls relevant: Modell / Board (z. B. ESP32-S3 CAM mit OV2640) / If relevant: model / board"
+
+  - type: textarea
+    id: was
+    attributes:
+      label: "Was ist passiert? / What happened?"
+      description: "Beschreibe den Fehler, gern mit Fehlermeldung. / Describe the bug, including any error message."
+    validations:
+      required: true
+
+  - type: textarea
+    id: erwartet
+    attributes:
+      label: "Was hast du erwartet? / What did you expect?"
+    validations:
+      required: true
+
+  - type: textarea
+    id: schritte
+    attributes:
+      label: "Wie lässt sich der Fehler nachstellen? / Steps to reproduce"
+      placeholder: |
+        1. …
+        2. …
+        3. …
+
+  - type: textarea
+    id: protokoll
+    attributes:
+      label: "Protokoll / Log (planty.log)"
+      description: |
+        Datei hier hineinziehen oder relevante Zeilen einfügen. / Drag the file here or paste the relevant lines.
+        **Windows:** Startmenü → *Planty-Datenordner* → `daten\planty.log` (Kamera / camera: `daten\kameras\<kamera>\planty.log`)
+        **Linux / Pi (install.sh):** im Programmordner / in the program folder → `daten/planty.log` (`daten/kameras/<kamera>/planty.log`)
+      placeholder: "Datei hierher ziehen … / drop file here …"
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: "Screenshots, Sonstiges / Screenshots, anything else"

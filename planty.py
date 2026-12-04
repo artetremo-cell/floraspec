@@ -68,6 +68,7 @@ STANDARD = {
     "licht_art": "kunstlicht",      # "kunstlicht", "tageslicht" (kein Lichtplan) oder "beides" (Lichtplan freiwillig)
     "lampe": "",                    # verwendete Lampe, Freitext (nur zur Info)
     "koordinaten": "",              # "Breite, Länge" – bei Tageslicht: nachts keine Fotos (Sonnenzeiten berechnet)
+    "ort": "",                      # Name zu den Koordinaten (nur zur Anzeige, einmalig über OpenStreetMap gesucht)
     "licht_an": "",                 # Lampe an um "HH:MM" (leer = unbekannt)
     "licht_stunden": None,          # Stunden Licht pro Tag, 6–24 (24 = Dauerlicht)
     "licht_aus": "",                # ergibt sich aus an + Stunden (ältere Einstellungen: von Hand)
@@ -1267,6 +1268,38 @@ def sonne(breite, laenge, tag):
     return ortszeit(720 - 4 * (laenge + w) - zeitgl), ortszeit(720 - 4 * (laenge - w) - zeitgl)
 
 
+ORT_SUCHE = "https://nominatim.openstreetmap.org/search"
+
+
+def ort_suchen(name):
+    """Ortsname → bis zu 5 Treffer [{"name", "koord"}] über OpenStreetMap (Nominatim).
+    Nur beim Eintragen; danach rechnet Planty mit den gespeicherten Koordinaten offline.
+    ValueError mit lesbarem Text, wenn das Netz fehlt."""
+    url = ORT_SUCHE + "?" + urllib.parse.urlencode({"q": name, "format": "jsonv2", "limit": 5,
+                                                    "addressdetails": 1, "featureType": "settlement"})
+    anfrage = urllib.request.Request(url, headers={
+        "User-Agent": "planty-healthcare (https://github.com/artetremo-cell/planty-healthcare)",
+        "Accept-Language": f"{SPRACHE['code']},en"})
+    try:
+        with urllib.request.urlopen(anfrage, timeout=10) as r:
+            daten = json.loads(r.read())
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        raise ValueError(T("fehler.ort_netz", grund=getattr(e, "reason", e))) from None
+    treffer = []
+    for d in daten if isinstance(daten, list) else []:
+        try:
+            breite, laenge = float(d["lat"]), float(d["lon"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        a = d.get("address") or {}
+        teile = [d.get("name") or d.get("display_name", "").split(",")[0], a.get("state"), a.get("country")]
+        name_neu = ", ".join(dict.fromkeys(x for x in teile if x))
+        koord = f"{breite:.2f}, {laenge:.2f}"
+        if all(x["koord"] != koord for x in treffer):
+            treffer.append({"name": name_neu[:100], "koord": koord})
+    return treffer
+
+
 def sonnenzeiten(cfg, tag=None):
     """Sonne für diese Kamera (nur bei Tageslicht mit Koordinaten), sonst None."""
     if cfg.get("licht_art") != "tageslicht" or not cfg.get("koordinaten"):
@@ -1714,7 +1747,7 @@ def grow_fortsetzen(name):
     if not cfg["grow_laeuft"]:
         # Es lief kein Grow: Pflanzen, Lichtplan und Name des alten Grows wieder übernehmen
         for k in ("pflanzen", "grow_name", "grow_start", "licht_an", "licht_aus", "licht_stunden",
-                  "standort", "licht_art", "lampe", "koordinaten"):
+                  "standort", "licht_art", "lampe", "koordinaten", "ort"):
             if k in schnappschuss:
                 cfg[k] = schnappschuss[k]
         cfg.update(grow_laeuft=True, einrichtung="")
@@ -2480,6 +2513,12 @@ def formular(c, abschnitte, anzahl_waehlbar=False, schritte=False):
                   + '</div></div><div id="lampe_feld">'
                   + feld("lampe", T("form.lampe"), c.get("lampe", ""), extra=f'maxlength="80" placeholder="{T("form.lampe_bsp")}"')
                   + f'</div><div id="licht_tag"><div class="klein" style="margin-top:10px">{T("form.lichtplan_tageslicht")}</div>'
+                  + f'<label>{T("form.ort")}</label><div style="display:flex;gap:8px">'
+                  + f'<input type="text" name="ort" value="{e(c.get("ort", ""))}" maxlength="100" '
+                    f'placeholder="{e(T("form.ort_bsp"))}" oninput="ortGeaendert()" '
+                    'onkeydown="if(event.key==\'Enter\'){event.preventDefault();ortSuchen()}">'
+                  + f'<button type="button" onclick="ortSuchen()">{T("form.ort_suchen")}</button></div>'
+                  + '<div class="klein" id="ort_treffer"></div>'
                   + feld("koordinaten", T("form.koordinaten"), c.get("koordinaten", ""),
                          extra='maxlength="40" placeholder="52.5, 13.4"', hilfe=T("form.koordinaten_hilfe")) + '</div>'
                   + f'<div id="lichtplan"><div class="klein" id="licht_frei" style="margin-top:10px">{T("form.lichtplan_beides")}</div>'
@@ -2500,6 +2539,17 @@ document.getElementById('licht_frei').style.display=a=='beides'?'':'none'}
 function standortGewaehlt(s){const l=document.querySelector('[name=licht_art]');
 if(s=='aussen'&&l.value=='kunstlicht')l.value='tageslicht';if(s=='innen'&&l.value=='tageslicht')l.value='kunstlicht';lichtartGewaehlt()}
 lichtartGewaehlt();
+const ortTexte=""" + json.dumps({"suche": T("form.ort_js_suche"), "keiner": T("form.ort_js_keiner"),
+                                  "fehler": T("form.ort_js_fehler")}).replace("</", "<\\/") + """;
+function ortGeaendert(){document.querySelector('[name=koordinaten]').value='';document.getElementById('ort_treffer').textContent=''}
+function ortSuchen(){const q=document.querySelector('[name=ort]').value.trim(),o=document.getElementById('ort_treffer');
+if(!q)return;o.textContent=ortTexte.suche;
+fetch('/ort',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'q='+encodeURIComponent(q)})
+.then(r=>r.json()).then(d=>{if(d.fehler){o.textContent=d.fehler;return}
+if(!d.treffer.length){o.textContent=ortTexte.keiner;return}
+o.textContent='';d.treffer.forEach(x=>{const b=document.createElement('button');b.type='button';b.textContent=x.name;
+b.onclick=()=>{document.querySelector('[name=ort]').value=x.name;document.querySelector('[name=koordinaten]').value=x.koord;
+o.textContent='✓ '+x.name+' ('+x.koord+')'};o.appendChild(b);o.append(' ')})}).catch(()=>{o.textContent=ortTexte.fehler})}
 function lichtSetzen(h){document.querySelector('[name=licht_stunden]').value=h;lichtInfo()}
 function lichtInfo(){const a=document.querySelector('[name=licht_an]').value,
 h=parseFloat(document.querySelector('[name=licht_stunden]').value),o=document.getElementById('licht_info');
@@ -2594,14 +2644,25 @@ def formular_lesen(form, c, abschnitte, anzahl_waehlbar=False, kamera_id=None):
         art = wert("licht_art") if wert("licht_art") in LICHTARTEN else "kunstlicht"
         neu.update(standort=wert("standort") if wert("standort") in STANDORTE else "innen",
                    licht_art=art, lampe=wert("lampe")[:80])
-        if wert("koordinaten"):
+        ort, koord = wert("ort")[:100], wert("koordinaten")
+        if not koord and ort:
             try:
-                breite, laenge = koordinaten_lesen(wert("koordinaten"))
+                koordinaten_lesen(ort)              # Koordinaten ins Ortsfeld getippt
+                koord, ort = ort, ""
+            except ValueError:
+                pass
+        if koord:
+            try:
+                breite, laenge = koordinaten_lesen(koord)
             except ValueError:
                 raise ValueError(T("fehler.koordinaten")) from None
-            neu["koordinaten"] = f"{breite:.2f}, {laenge:.2f}"     # auf ~1 km genug, mehr braucht es nicht
-        else:
-            neu["koordinaten"] = ""
+            koord = f"{breite:.2f}, {laenge:.2f}"     # auf ~1 km genug, mehr braucht es nicht
+        elif ort and art == "tageslicht":
+            treffer = ort_suchen(ort)               # „Suchen“ nicht geklickt: ersten Treffer nehmen
+            if not treffer:
+                raise ValueError(T("fehler.ort_unbekannt", ort=ort))
+            ort, koord = treffer[0]["name"], treffer[0]["koord"]
+        neu.update(ort=ort, koordinaten=koord)
         if art == "tageslicht" or (art == "beides" and not wert("licht_stunden")):
             neu.update(licht_an="", licht_stunden=None, licht_aus="")      # kein Lichtplan
         else:
@@ -2678,7 +2739,7 @@ def startprotokoll(c):
                         for i, p in enumerate(c["pflanzen"], 1))
             + f"; Standort {c.get('standort', 'innen')}, {c.get('licht_art', 'kunstlicht')}"
             + (f", Lampe {c['lampe']}" if c.get("lampe") else "")
-            + (f", Koordinaten {c['koordinaten']}" if c.get("koordinaten") and c.get("licht_art") == "tageslicht" else "")
+            + (f", Ort {c.get('ort') or '?'} ({c['koordinaten']})" if c.get("koordinaten") and c.get("licht_art") == "tageslicht" else "")
             + f"; Licht {licht_text(c)}; Kamera {c['kamera_url']}, Foto alle {c['intervall_minuten']} Min.; "
             f"Tagesfoto {c['archiv_uhrzeit']} → {c['archiv_ordner']}; Arbeitsfotos {tage(c['arbeitsfotos_tage'])}, "
             f"Tagesfotos {tage(c['tagesfotos_tage'])}; Warnungen: Kamera nach {c['kamera_warnung_minuten']} Min., "
@@ -3189,6 +3250,12 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError:
                     return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
                 return self.senden("ok", "text/plain")
+            if self.path == "/ort":
+                try:
+                    antwort = {"treffer": ort_suchen(wert("q")[:100]) if wert("q") else []}
+                except ValueError as e:
+                    antwort = {"fehler": str(e)}
+                return self.senden(json.dumps(antwort), "application/json; charset=utf-8")
             if self.path == "/einrichten":
                 try:
                     kam = kamera_anlegen(form)

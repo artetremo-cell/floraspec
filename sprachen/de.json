@@ -349,10 +349,18 @@
   "form.sorte": "Sorte (optional)",
   "form.sorte_bsp": "z. B. AK-48 Auto (Zamnesia)",
   "form.art_vorschlaege": "Cannabis, Tomate, Gurke, Paprika, Chili, Salat, Erdbeere, Basilikum, Kräuter, Zimmerpflanze",
-  "form.koordinaten": "Standort für Sonnenauf- und -untergang (optional)",
-  "form.koordinaten_hilfe": "Breite, Länge – z. B. <code>52.5, 13.4</code> für Berlin. In Google Maps: Rechtsklick auf den Ort, dann auf die Zahlen klicken (kopiert sie). Eine Stelle hinter dem Komma reicht, die genaue Adresse braucht es nicht. Planty berechnet Sonnenauf- und -untergang selbst (ohne Internet) und macht nachts keine Fotos.",
+  "form.koordinaten": "Koordinaten",
+  "form.koordinaten_hilfe": "Werden durch die Ortssuche ausgefüllt. Der Ort wird einmalig bei OpenStreetMap gesucht, danach berechnet Planty Sonnenauf- und -untergang selbst (ohne Internet) und macht nachts keine Fotos. Ohne Internet: Breite, Länge selbst eintragen, z. B. <code>52.5, 13.4</code> (Google Maps: Rechtsklick auf den Ort).",
   "fehler.koordinaten": "Standort: bitte Breite und Länge angeben, z. B. 52.5, 13.4",
   "sonne.zeiten": "Sonne {auf}–{unter}",
   "sonne.polartag": "Sonne geht heute nicht unter",
-  "sonne.polarnacht": "Sonne geht heute nicht auf"
+  "sonne.polarnacht": "Sonne geht heute nicht auf",
+  "form.ort": "Ort für Sonnenauf- und -untergang (optional)",
+  "form.ort_bsp": "z. B. Hamburg",
+  "form.ort_suchen": "🔍 Suchen",
+  "form.ort_js_suche": "Suche …",
+  "form.ort_js_keiner": "Nichts gefunden – anders schreiben (z. B. mit Land) oder unten Koordinaten eintragen.",
+  "form.ort_js_fehler": "Suche nicht möglich – keine Internetverbindung? Alternativ unten Koordinaten eintragen.",
+  "fehler.ort_netz": "Ort konnte nicht gesucht werden ({grund}) – bitte Koordinaten eintragen, z. B. 52.5, 13.4",
+  "fehler.ort_unbekannt": "Ort „{ort}“ nicht gefunden – anders schreiben (z. B. mit Land) oder Koordinaten eintragen"
 }

@@ -11,7 +11,7 @@ Planty takes a top-down photo every 30 minutes, measures the visible leaf area a
 
 - **Setup wizard** on first start and for every new grow: step by step through camera, plants, light schedule, photos, retention, warnings and detection. Finally click the plants in the picture and measuring starts. Everything is written to the log as a **start record**
 - **Up to 4 plants per camera**: each plant is marked with a click in the picture and measured on its own while it stands apart. Once plants grow together, Planty measures only their **combined leaf area (total mass)** and tells you once. If they separate again, individual values come back automatically
-- **Location and origin**: per camera indoor/outdoor, artificial light, daylight or both (e.g. greenhouse) and the lamp used, per plant species (empty = Cannabis), strain (e.g. “AK-48 Auto (Zamnesia)”) and seed or cutting – shown on the overview. With daylight there is no light schedule and no light warnings (it is simply dark outside at night), dark photos are just not measured. With a location (latitude, longitude) Planty calculates sunrise and sunset itself – no internet needed – and takes no photos at night at all
+- **Location and origin**: per camera indoor/outdoor, artificial light, daylight or both (e.g. greenhouse) and the lamp used, per plant species (empty = Cannabis), strain (e.g. “AK-48 Auto (Zamnesia)”) and seed or cutting – shown on the overview. With daylight there is no light schedule and no light warnings (it is simply dark outside at night), dark photos are just not measured. With a place (e.g. “Manchester”, looked up once at OpenStreetMap, or latitude, longitude directly) Planty calculates sunrise and sunset itself – no internet needed – and takes no photos at night at all
 - **Several cameras**: an overview of all cameras, and for each its own settings, measurements, grows, log and daily photo folder
 - Automatic photos at a fixed interval (default every 30 min, at :00 and :30)
 - Leaf area detection (green pixels) with a live preview of what is measured
@@ -202,6 +202,7 @@ All settings are in the web page and are stored in `config.json` (created on fir
 | `standort` | `innen` | `innen` (indoor) or `aussen` (outdoor), for information only |
 | `licht_art` | `kunstlicht` | `kunstlicht` (artificial), `tageslicht` (daylight: no light schedule, no light warnings) or `beides` (both: light schedule optional) |
 | `lampe` | empty | Lamp used, free text (for information only) |
+| `ort` | empty | Name of the place for the coordinates (display only; the place search asks OpenStreetMap once) |
 | `koordinaten` | empty | Daylight only: `latitude, longitude` (e.g. `51.5, -0.1`) – photos only between sunrise and sunset, calculated locally |
 | `licht_an`, `licht_stunden` | – | Light schedule: light on at HH:MM for this many hours (6–24, 24 = always on). `licht_aus` is calculated |
 | `licht_ueberwachen` | `true` | Light check 10 min after switching on, warning if the light is off during the light phase |

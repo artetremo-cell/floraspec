@@ -349,10 +349,18 @@
   "form.sorte": "Strain / variety (optional)",
   "form.sorte_bsp": "e.g. AK-48 Auto (Zamnesia)",
   "form.art_vorschlaege": "Cannabis, Tomato, Cucumber, Pepper, Chili, Lettuce, Strawberry, Basil, Herbs, Houseplant",
-  "form.koordinaten": "Location for sunrise and sunset (optional)",
-  "form.koordinaten_hilfe": "Latitude, longitude – e.g. <code>51.5, -0.1</code> for London. In Google Maps: right-click the place, then click the numbers (copies them). One decimal place is enough, no exact address needed. Planty calculates sunrise and sunset itself (no internet) and takes no photos at night.",
+  "form.koordinaten": "Coordinates",
+  "form.koordinaten_hilfe": "Filled in by the place search. The place is looked up once at OpenStreetMap; after that Planty calculates sunrise and sunset itself (no internet) and takes no photos at night. Without internet: enter latitude, longitude yourself, e.g. <code>51.5, -0.1</code> (Google Maps: right-click the place).",
   "fehler.koordinaten": "Location: please enter latitude and longitude, e.g. 51.5, -0.1",
   "sonne.zeiten": "sun {auf}–{unter}",
   "sonne.polartag": "the sun does not set today",
-  "sonne.polarnacht": "the sun does not rise today"
+  "sonne.polarnacht": "the sun does not rise today",
+  "form.ort": "Place for sunrise and sunset (optional)",
+  "form.ort_bsp": "e.g. Manchester",
+  "form.ort_suchen": "🔍 Search",
+  "form.ort_js_suche": "Searching …",
+  "form.ort_js_keiner": "Nothing found – try another spelling (e.g. with country) or enter coordinates below.",
+  "form.ort_js_fehler": "Search not possible – no internet connection? Enter coordinates below instead.",
+  "fehler.ort_netz": "Could not search the place ({grund}) – please enter coordinates, e.g. 51.5, -0.1",
+  "fehler.ort_unbekannt": "Place “{ort}” not found – try another spelling (e.g. with country) or enter coordinates"
 }

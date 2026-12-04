@@ -4,12 +4,15 @@
 Läuft als Dienst: macht in festen Abständen ein Foto, zählt die grünen
 Pixel (sichtbare Blattfläche von oben), berechnet daraus das Wachstum
 pro Tag in % und legt pro Tag ein Foto im Archivordner ab.
-Weboberfläche: http://localhost:8090
+Weboberfläche: https://localhost:8090 (Anmeldung mit Benutzername und Passwort)
 
 Nur Python-Standardbibliothek + Pillow (python3-pil).
 """
 import csv
+import hashlib
+import hmac
 import html
+import http.client
 import io
 import json
 import math
@@ -23,7 +26,9 @@ import contextvars
 import copy
 import functools
 import re
+import secrets
 import socket
+import ssl
 import ipaddress
 import subprocess
 import urllib.error
@@ -47,7 +52,13 @@ SERIE = 3                          # Fotos direkt vor und direkt nach dem Umhän
 # Einstellungen je Kamera
 STANDARD = {
     "name": "Kamera",               # Name der Kamera bzw. des Platzes, z. B. „Zelt links“
-    "kamera_url": "http://esp32cam.local",
+    "kamera_url": "https://esp32cam.local",
+    "kamera_passwort": "",          # Kamera-Passwort (PlantyCam-Firmware ab planty-2, von firmware/kamera.py)
+    "kamera_zertifikat": "",        # SHA-256 des Kamera-Zertifikats, beim ersten Kontakt gemerkt
+    "belichtung": "auto",           # "auto" (Kamera regelt selbst) oder "manuell" (feste Werte, gleichmäßigere Fotos)
+    "helligkeit_korrektur": 0,      # Automatik: -2 (dunkler) … +2 (heller)
+    "belichtungszeit": 300,         # manuell: 1–1200 (Belichtungszeit der Kamera)
+    "verstaerkung": 0,              # manuell: 0–30 (Verstärkung, macht heller, aber körniger)
     "pflanzen": [{"name": "Pflanze 1"}],   # 1–4 Pflanzen im Bild dieser Kamera (je Grow)
     "grow_laeuft": False,           # False = kein Grow eingerichtet → keine Fotos
     "einrichtung": "",              # "ausrichten" = Einrichtung fast fertig, Pflanzen noch markieren
@@ -91,7 +102,7 @@ KEIMUNG_MAX_TAGE = 365                  # Saatdatum höchstens so lange zurück
 LICHT_MIN_STUNDEN = 6               # Lichtplan von 6/18 bis 24/0 (Dauerlicht)
 FARBEN = [(255, 0, 255), (0, 190, 255), (255, 60, 60), (60, 100, 255)]   # je Pflanze (Overlay)
 FARBEN_CSS = ["#d61fd6", "#0aa2dc", "#e04040", "#4064ff"]                 # je Pflanze (Diagramm)
-ABSCHNITTE = ("kamera", "pflanzen", "licht", "fotos", "aufbewahrung", "warnungen", "erkennung")
+ABSCHNITTE = ("kamera", "pflanzen", "licht", "fotos", "belichtung", "aufbewahrung", "warnungen", "erkennung")
 EINSTELLUNGEN = ABSCHNITTE          # Einstellungsseite: alles (Anzahl der Pflanzen nur per neuem Grow)
 GROB = (200, 150)                   # Raster für zusammenhängende Flächen
 SUCHRADIUS = 25                     # so weit (Rasterpunkte) darf eine Markierung neben der Pflanze liegen
@@ -295,14 +306,19 @@ def lade_gesamt():
 
 
 def speichere_gesamt(roh):
-    json_schreiben(CONFIG, roh)
+    json_schreiben(CONFIG, roh, geheim=True)
 
 
-def json_schreiben(pfad, daten, einrueckung=2):
+def json_schreiben(pfad, daten, einrueckung=2, geheim=False):
     """Schreibt JSON sicher: erst in eine Hilfsdatei, dann umbenennen. Fällt mitten im Schreiben
     der Strom aus (z. B. beim Raspberry Pi), bleibt die alte Datei vollständig erhalten."""
     tmp = pfad.with_name(f".{pfad.name}.{threading.get_ident()}.tmp")
     with tmp.open("w", encoding="utf-8") as f:
+        if geheim:
+            try:
+                os.chmod(tmp, 0o600)        # Passwort-Hash, Kamera-Passwörter, Telegram-Token: nur für dich lesbar
+            except OSError:
+                pass
         f.write(json.dumps(daten, indent=einrueckung, ensure_ascii=False) + "\n")
         f.flush()
         os.fsync(f.fileno())
@@ -375,9 +391,77 @@ def speichere_status(st):
 
 
 # ---------------------------------------------------------------- Kamera
-def hole(url, timeout=15):
-    with urllib.request.urlopen(url, timeout=timeout) as r:
-        return r.read()
+class KameraFehler(Exception):
+    """Kamera antwortet, aber Planty darf/soll nicht weitermachen (Passwort falsch, fremdes Zertifikat)."""
+
+
+def fingerabdruck_kurz(fp):
+    return ":".join(fp[i:i + 2] for i in range(0, 16, 2)) + "…"
+
+
+def zertifikat_pruefen(cfg, fp):
+    """Vertrauen beim ersten Kontakt: Der Fingerabdruck des Kamera-Zertifikats wird gemerkt. Meldet sich
+    später ein anderes Gerät unter der Adresse (oder die Kamera wurde mit neuem Zertifikat geflasht),
+    verweigert Planty die Verbindung, bis man dem neuen Zertifikat in den Einstellungen vertraut."""
+    gemerkt = cfg.get("kamera_zertifikat") or ""
+    if not gemerkt:
+        neu = lade_config()
+        neu["kamera_zertifikat"] = fp
+        speichere_config(neu)
+        cfg["kamera_zertifikat"] = fp
+        melde(f"Kamera-Zertifikat gemerkt (Fingerabdruck {fingerabdruck_kurz(fp)})")
+        return
+    if hmac.compare_digest(gemerkt, fp):
+        return
+    if zustand("zertifikat_fremd") != fp:
+        zustand("zertifikat_fremd", fp)
+        warnen("zertifikat", "warn.zertifikat", {"alt": fingerabdruck_kurz(gemerkt), "neu": fingerabdruck_kurz(fp)})
+    raise KameraFehler(T("kamera.zertifikat_fremd"))
+
+
+def kamera_anfrage(cfg, pfad, timeout=15):
+    """Holt pfad (z. B. "/capture") von der Kamera. https:// (Planty-Firmware ab planty-2): verschlüsselt, mit
+    Kamera-Passwort und geprüftem Zertifikat. http://: ältere Firmware ohne Schutz (geht weiter, bis neu geflasht)."""
+    url = urllib.parse.urlsplit(cfg["kamera_url"].rstrip("/") + pfad)
+    if url.scheme != "https":
+        with urllib.request.urlopen(url.geturl(), timeout=timeout) as r:
+            return r.read()
+    kontext = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    kontext.check_hostname = False
+    kontext.verify_mode = ssl.CERT_NONE        # selbst ausgestellt – geprüft wird stattdessen der Fingerabdruck
+    verbindung = http.client.HTTPSConnection(url.hostname, url.port or 443, timeout=timeout, context=kontext)
+    try:
+        verbindung.connect()
+        zertifikat_pruefen(cfg, hashlib.sha256(verbindung.sock.getpeercert(binary_form=True)).hexdigest())
+        verbindung.request("GET", url.path + (f"?{url.query}" if url.query else ""),
+                           headers={"Authorization": "Bearer " + (cfg.get("kamera_passwort") or "")})
+        antwort = verbindung.getresponse()
+        daten = antwort.read()
+    finally:
+        verbindung.close()
+    if antwort.status == 401:
+        raise KameraFehler(T("kamera.passwort_falsch"))
+    if antwort.status != 200:
+        raise KameraFehler(f"HTTP {antwort.status}")
+    return daten
+
+
+def belichtung_soll(cfg):
+    """Einstellungen der Kamera für die Belichtung: Automatik (mit Korrektur heller/dunkler) oder fest."""
+    if cfg.get("belichtung") == "manuell":
+        return {"aec": 0, "aec_value": int(cfg.get("belichtungszeit") or 300), "agc": 0,
+                "agc_gain": int(cfg.get("verstaerkung") or 0)}
+    return {"aec": 1, "agc": 1, "ae_level": int(cfg.get("helligkeit_korrektur") or 0)}
+
+
+def livebild(cfg):
+    """Schnelles Bild in der aktuellen (kleinen) Auflösung der Kamera – zum Ausrichten, ohne umzuschalten."""
+    if not P().foto_sperre.acquire(timeout=20):
+        raise KameraFehler(T("kamera.beschaeftigt"))
+    try:
+        return kamera_anfrage(cfg, "/capture", 8)
+    finally:
+        P().foto_sperre.release()
 
 
 # esp_reset_reason_t der ESP32-Firmware
@@ -404,38 +488,46 @@ def neustart_pruefen(status):
 
 
 def foto_machen(cfg, anzahl=1):
-    """Holt Fotos in hoher Auflösung und stellt danach die alte Auflösung
-    (für den Livestream) wieder her. Die Auflösung wird nur einmal umgeschaltet,
-    auch bei mehreren Fotos – häufiges Umschalten kann die ESP32-CAM aufhängen.
+    """Holt Fotos in hoher Auflösung und stellt danach die alte Auflösung (fürs Livebild) wieder her.
+    Die Auflösung wird nur einmal umgeschaltet, auch bei mehreren Fotos – häufiges Umschalten kann die
+    ESP32-CAM aufhängen. Vorher wird die Belichtung (Automatik oder fest) eingestellt, falls nötig.
     Gibt eine Liste von (Zeitpunkt, JPEG-Daten) zurück."""
-    basis = cfg["kamera_url"].rstrip("/")
-    alt = None
+    status = {}
     try:
-        status = json.loads(hole(basis + "/status", 5))
-        alt = status.get("framesize")
+        status = json.loads(kamera_anfrage(cfg, "/status", 5))
         neustart_pruefen(status)
+    except KameraFehler:
+        raise                       # Passwort falsch / fremdes Zertifikat: gar nicht erst weiterprobieren
     except Exception:
         pass
+    alt = status.get("framesize")
     ziel = cfg["foto_aufloesung"]
     try:
+        umgestellt = False
+        for var, wert in belichtung_soll(cfg).items():
+            if status.get(var) != wert:
+                kamera_anfrage(cfg, f"/control?var={var}&val={wert}", 5)
+                umgestellt = True
         if alt != ziel:
-            hole(f"{basis}/control?var=framesize&val={ziel}", 5)
+            kamera_anfrage(cfg, f"/control?var=framesize&val={ziel}", 5)
+            umgestellt = True
+        if umgestellt:
             time.sleep(1.5)
         # erste Bilder nach dem Umschalten verwerfen (Belichtung regelt nach)
         for _ in range(2):
-            hole(basis + "/capture")
+            kamera_anfrage(cfg, "/capture")
         fotos = []
         for i in range(anzahl):
             if i:
                 time.sleep(1.5)     # Kamera Luft lassen, eindeutige Dateinamen (Sekunden)
             zeit = datetime.now().replace(microsecond=0)
-            daten = hole(basis + "/capture")
+            daten = kamera_anfrage(cfg, "/capture")
             Image.open(io.BytesIO(daten)).verify()
             fotos.append((zeit, daten))
     finally:
         if alt is not None and alt != ziel:
             try:
-                hole(f"{basis}/control?var=framesize&val={alt}", 5)
+                kamera_anfrage(cfg, f"/control?var=framesize&val={alt}", 5)
             except Exception:
                 pass
     return fotos
@@ -2353,13 +2445,14 @@ def grow_loeschen(name):
 def netz_adressen():
     """Adressen, unter denen Handy oder Laptop im WLAN Planty erreichen (wenn freigegeben)."""
     port = web_config()["web_port"]
-    erg = [f"http://{socket.gethostname()}.local:{port}"]
+    art = "https" if TLS["an"] else "http"
+    erg = [f"{art}://{socket.gethostname()}.local:{port}"]
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
             s.connect(("10.254.254.254", 1))          # UDP: es wird nichts gesendet, nur die eigene IP ermittelt
             ip = s.getsockname()[0]
         if not ip.startswith("127."):
-            erg.append(f"http://{ip}:{port}")
+            erg.append(f"{art}://{ip}:{port}")
     except OSError:
         pass
     return erg
@@ -2462,6 +2555,408 @@ def _aufnahme(kam):
         P().jetzt_foto.clear()
 
 
+# ---------------------------------------------------------------- Zugang (Login) und HTTPS
+# Ein Profil (Benutzername + Passwort, frei wählbar) schützt die ganze Weboberfläche. Gespeichert wird nur ein
+# scrypt-Hash des Passworts. Nach dem Anmelden hält ein zufälliges Sitzungs-Token im Cookie die Anmeldung:
+# ohne „Angemeldet bleiben“ bis der Browser geschlossen wird (und höchstens 12 Std. ohne Benutzung),
+# mit „Angemeldet bleiben“ höchstens 7 Tage – danach muss man sich in jedem Fall neu anmelden.
+# Die Weboberfläche läuft über HTTPS mit einem selbst ausgestellten Zertifikat (daten/tls/).
+SITZUNGEN = DATEN / "sitzungen.json"
+SITZUNG_COOKIE = "planty_sitzung"
+SITZUNG_MAX_TAGE = 7
+SITZUNG_LEERLAUF_STD = 12
+sitzungs_sperre = threading.Lock()
+TLS_ORDNER = DATEN / "tls"
+TLS = {"an": False, "fingerabdruck": ""}
+EINFACHE_PASSWOERTER = {"0000", "1111", "1234", "12345", "123456", "1234567", "12345678", "123456789", "password",
+                        "passwort", "admin", "qwertz", "qwerty", "hallo", "geheim", "planty", "letmein", "abc123",
+                        "cannabis", "weed", "test", "ganja", "iloveyou", "sommer", "schatz", "fussball"}
+EINFACHE_NAMEN = {"admin", "administrator", "root", "user", "benutzer", "planty", "test", "gast", "guest"}
+LOGIN_FREI_VERSUCHE = 5                  # danach wachsende Wartezeit (30 s, 60 s, … höchstens 15 Min.)
+fehlversuche = {}                        # IP → [Anzahl, gesperrt bis (time.time())]
+fehl_sperre = threading.Lock()
+
+
+def passwort_hash(pw):
+    salz = secrets.token_bytes(16)
+    try:
+        h = hashlib.scrypt(pw.encode(), salt=salz, n=2 ** 14, r=8, p=1, dklen=32)
+        return f"scrypt$16384$8$1${salz.hex()}${h.hex()}"
+    except (AttributeError, ValueError):          # Python ohne scrypt (selten): PBKDF2
+        h = hashlib.pbkdf2_hmac("sha256", pw.encode(), salz, 600_000)
+        return f"pbkdf2$600000${salz.hex()}${h.hex()}"
+
+
+def passwort_pruefen(pw, gespeichert):
+    try:
+        t = gespeichert.split("$")
+        if t[0] == "scrypt":
+            neu = hashlib.scrypt(pw.encode(), salt=bytes.fromhex(t[4]), n=int(t[1]), r=int(t[2]), p=int(t[3]),
+                                 dklen=len(t[5]) // 2)
+            soll = t[5]
+        elif t[0] == "pbkdf2":
+            neu = hashlib.pbkdf2_hmac("sha256", pw.encode(), bytes.fromhex(t[2]), int(t[1]))
+            soll = t[3]
+        else:
+            return False
+        return hmac.compare_digest(neu.hex(), soll)
+    except (ValueError, IndexError, AttributeError):
+        return False
+
+
+def lade_zugang():
+    z = lade_gesamt().get("zugang")
+    return z if isinstance(z, dict) and z.get("benutzer") and z.get("hash") else None
+
+
+def schwaechen(benutzer, pw):
+    """Warum Benutzername/Passwort leicht zu erraten sind – als Kürzel. Erlaubt ist trotzdem alles."""
+    g = []
+    if len(pw) < 8:
+        g.append("kurz")
+    if pw.isdigit():
+        g.append("ziffern")
+    if pw.lower() in EINFACHE_PASSWOERTER or len(set(pw)) <= 2:
+        g.append("bekannt")
+    if benutzer and benutzer.lower() in pw.lower():
+        g.append("name")
+    klassen = sum(bool(re.search(m, pw)) for m in (r"[a-z]", r"[A-Z]", r"\d", r"[^A-Za-z0-9]"))
+    if 8 <= len(pw) < 14 and klassen < 2:
+        g.append("einfach")
+    if benutzer.lower() in EINFACHE_NAMEN:
+        g.append("benutzer")
+    return g
+
+
+def schwaechen_text(kuerzel):
+    texte = {"kurz": T("zugang.schwach_kurz"), "ziffern": T("zugang.schwach_ziffern"),
+             "bekannt": T("zugang.schwach_bekannt"), "name": T("zugang.schwach_name"),
+             "einfach": T("zugang.schwach_einfach"), "benutzer": T("zugang.schwach_benutzer")}
+    return [texte[k] for k in kuerzel if k in texte]
+
+
+def zugang_eingabe(benutzer, pw, pw2):
+    """Prüft neue Zugangsdaten (frei wählbar, nur nicht leer). Gibt den Benutzernamen zurück, Fehler → ValueError."""
+    benutzer = benutzer.strip()
+    if not benutzer or len(benutzer) > 60 or any(ord(c) < 32 for c in benutzer):
+        raise ValueError(T("zugang.fehler_name"))
+    if not pw or len(pw) > 200:
+        raise ValueError(T("zugang.fehler_leer"))
+    if pw != pw2:
+        raise ValueError(T("zugang.fehler_gleich"))
+    return benutzer
+
+
+def zugang_setzen(benutzer, pw):
+    with config_sperre:
+        roh = lade_gesamt()
+        roh["zugang"] = {"benutzer": benutzer, "hash": passwort_hash(pw), "schwach": schwaechen(benutzer, pw),
+                         "geaendert": datetime.now().replace(microsecond=0).isoformat()}
+        speichere_gesamt(roh)
+
+
+def token_schluessel(token):
+    return hashlib.sha256(token.encode()).hexdigest()   # gespeichert wird nur der Hash des Tokens
+
+
+def sitzung_gueltig(e, jetzt):
+    try:
+        if jetzt - datetime.fromisoformat(e["start"]) > timedelta(days=SITZUNG_MAX_TAGE):
+            return False
+        if not e.get("merken") and jetzt - datetime.fromisoformat(e["zuletzt"]) > timedelta(hours=SITZUNG_LEERLAUF_STD):
+            return False
+        return True
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
+def sitzung_neu(benutzer, merken, ip):
+    token = secrets.token_urlsafe(32)
+    jetzt = datetime.now().replace(microsecond=0)
+    with sitzungs_sperre:
+        d = {k: v for k, v in json_lesen(SITZUNGEN, {}).items() if isinstance(v, dict) and sitzung_gueltig(v, jetzt)}
+        d[token_schluessel(token)] = {"benutzer": benutzer, "start": jetzt.isoformat(), "zuletzt": jetzt.isoformat(),
+                                      "merken": bool(merken), "ip": ip}
+        json_schreiben(SITZUNGEN, d)
+    return token
+
+
+def sitzung_pruefen(token):
+    """Benutzername der Sitzung oder None. Die letzte Benutzung wird höchstens alle 5 Min. gespeichert."""
+    z = lade_zugang()
+    if not token or not z:
+        return None
+    k = token_schluessel(token)
+    jetzt = datetime.now().replace(microsecond=0)
+    with sitzungs_sperre:
+        d = json_lesen(SITZUNGEN, {})
+        e = d.get(k)
+        if not isinstance(e, dict):
+            return None
+        if not sitzung_gueltig(e, jetzt) or e.get("benutzer") != z["benutzer"]:
+            d.pop(k, None)
+            json_schreiben(SITZUNGEN, d)
+            return None
+        if jetzt - datetime.fromisoformat(e["zuletzt"]) > timedelta(minutes=5):
+            e["zuletzt"] = jetzt.isoformat()
+            json_schreiben(SITZUNGEN, d)
+    return e["benutzer"]
+
+
+def sitzungen_beenden(ausser=None, benutzer=None):
+    """Meldet alle Geräte ab – außer der Sitzung ausser (die bekommt ggf. den neuen Benutzernamen)."""
+    with sitzungs_sperre:
+        d = json_lesen(SITZUNGEN, {})
+        bleibt = {}
+        if ausser and token_schluessel(ausser) in d:
+            bleibt[token_schluessel(ausser)] = d[token_schluessel(ausser)]
+            if benutzer:
+                bleibt[token_schluessel(ausser)]["benutzer"] = benutzer
+        json_schreiben(SITZUNGEN, bleibt)
+        return len(d) - len(bleibt)
+
+
+def cookie_text(token, merken=False):
+    teile = [f"{SITZUNG_COOKIE}={token}", "Path=/", "HttpOnly", "SameSite=Strict"]
+    if TLS["an"]:
+        teile.append("Secure")
+    if merken:
+        teile.append(f"Max-Age={SITZUNG_MAX_TAGE * 86400}")
+    elif not token:
+        teile.append("Max-Age=0")
+    return "; ".join(teile)
+
+
+def login_wartezeit(ip):
+    with fehl_sperre:
+        n, bis = fehlversuche.get(ip, (0, 0))
+    return max(0, int(bis - time.time() + 0.999))
+
+
+def login_fehlschlag(ip, benutzer):
+    with fehl_sperre:
+        n, _ = fehlversuche.get(ip, (0, 0))
+        n += 1
+        bis = time.time() + min(900, 30 * 2 ** (n - LOGIN_FREI_VERSUCHE)) if n >= LOGIN_FREI_VERSUCHE else 0
+        fehlversuche[ip] = (n, bis)
+    melde(f"Anmeldung fehlgeschlagen von {ip} (Benutzername „{benutzer[:40]}“, {n}. Fehlversuch)")
+    if n == 10:
+        benachrichtigen_allgemein(T("zugang.angriff.titel"), T("zugang.angriff.text", ip=ip, n=n))
+
+
+def login_erfolg(ip):
+    with fehl_sperre:
+        fehlversuche.pop(ip, None)
+
+
+def tls_dateien():
+    """Selbst ausgestelltes Zertifikat für die Weboberfläche – wird beim ersten Start erzeugt (openssl oder
+    das Python-Paket cryptography). None, wenn beides fehlt (dann läuft Planty ohne Verschlüsselung)."""
+    zert, schl = TLS_ORDNER / "zertifikat.pem", TLS_ORDNER / "schluessel.pem"
+    if zert.exists() and schl.exists():
+        return zert, schl
+    TLS_ORDNER.mkdir(parents=True, exist_ok=True)
+    name = socket.gethostname()
+    openssl = shutil.which("openssl")
+    if openssl:
+        subprocess.run([openssl, "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes",
+                        "-keyout", str(schl), "-out", str(zert), "-days", "3650", "-subj", f"/CN={name}/O=Planty healthcare",
+                        "-addext", f"subjectAltName=DNS:localhost,DNS:{name},DNS:{name}.local,IP:127.0.0.1"],
+                       check=True, capture_output=True, timeout=60)
+    else:
+        try:
+            from cryptography import x509
+            from cryptography.hazmat.primitives import hashes, serialization
+            from cryptography.hazmat.primitives.asymmetric import ec
+            from cryptography.x509.oid import NameOID
+        except ImportError:
+            return None
+        schluessel = ec.generate_private_key(ec.SECP256R1())
+        n = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, name)])
+        jetzt = datetime.now(timezone.utc)
+        z = (x509.CertificateBuilder().subject_name(n).issuer_name(n).public_key(schluessel.public_key())
+             .serial_number(x509.random_serial_number()).not_valid_before(jetzt - timedelta(days=1))
+             .not_valid_after(jetzt + timedelta(days=3650))
+             .add_extension(x509.SubjectAlternativeName([x509.DNSName("localhost"), x509.DNSName(name),
+                                                         x509.DNSName(name + ".local"),
+                                                         x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]), False)
+             .sign(schluessel, hashes.SHA256()))
+        schl.write_bytes(schluessel.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                                  serialization.NoEncryption()))
+        zert.write_bytes(z.public_bytes(serialization.Encoding.PEM))
+    try:
+        schl.chmod(0o600)
+    except OSError:
+        pass
+    melde("Zertifikat für HTTPS erzeugt (daten/tls/)")
+    return zert, schl
+
+
+def tls_starten(srv):
+    """HTTPS einschalten, falls ein Zertifikat da ist bzw. erzeugt werden kann."""
+    try:
+        dateien = tls_dateien()
+        if not dateien:
+            melde("WARNUNG: Kein openssl und kein Python-Paket „cryptography“ – Weboberfläche läuft UNVERSCHLÜSSELT")
+            return
+        kontext = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        kontext.minimum_version = ssl.TLSVersion.TLSv1_2
+        kontext.load_cert_chain(*map(str, dateien))
+        srv.tls_kontext = kontext
+        TLS["an"] = True
+        TLS["fingerabdruck"] = hashlib.sha256(ssl.PEM_cert_to_DER_cert(dateien[0].read_text())).hexdigest()
+    except Exception as e:
+        melde(f"WARNUNG: HTTPS konnte nicht eingeschaltet werden ({e}) – Weboberfläche läuft UNVERSCHLÜSSELT")
+
+
+def http_umleiten(sock):
+    """Jemand ruft http://… auf: freundlich auf https://… umleiten (gleicher Port)."""
+    try:
+        zeilen = sock.recv(8192).decode("latin-1", "replace").split("\r\n")
+        teile = zeilen[0].split(" ")
+        pfad = teile[1] if len(teile) > 1 and re.fullmatch(r"/[!-~]*", teile[1]) else "/"
+        host = next((z.split(":", 1)[1].strip() for z in zeilen[1:] if z.lower().startswith("host:")), "localhost")
+        if not re.fullmatch(r"[A-Za-z0-9.\-:\[\]]{1,255}", host):
+            host = "localhost"
+        sock.sendall(f"HTTP/1.1 302 Found\r\nLocation: https://{host}{pfad}\r\nContent-Length: 0\r\n"
+                     f"Connection: close\r\n\r\n".encode("latin-1"))
+    except OSError:
+        pass
+
+
+def sicheres_ziel(ziel):
+    """Nur Pfade auf Planty selbst (kein „//andere-seite“) – nach dem Login dorthin zurück."""
+    return ziel if re.fullmatch(r"/(?![/\\])[!-~]*", ziel or "") else "/"
+
+
+class PlantyServer(ThreadingHTTPServer):
+    """Webserver mit HTTPS. Die Verschlüsselung wird erst im Thread der Anfrage aufgebaut (ein langsamer
+    oder abgebrochener Browser hält so niemanden auf); unverschlüsselte Anfragen werden umgeleitet."""
+    daemon_threads = True
+    tls_kontext = None
+
+    def finish_request(self, request, client_address):
+        if self.tls_kontext is None:
+            return super().finish_request(request, client_address)
+        request.settimeout(30)
+        try:
+            erstes = request.recv(1, socket.MSG_PEEK)
+        except OSError:
+            return
+        if not erstes:
+            return
+        if erstes != b"\x16":                      # kein TLS-Handshake → war http://
+            return http_umleiten(request)
+        try:
+            tls = self.tls_kontext.wrap_socket(request, server_side=True)
+        except (ssl.SSLError, OSError):
+            return                                 # z. B. Browser bricht wegen der Zertifikatswarnung ab
+        try:
+            self.RequestHandlerClass(tls, client_address, self)
+        finally:
+            try:
+                tls.close()
+            except OSError:
+                pass
+
+
+def seite_login(meldung="", weiter="/", benutzer=""):
+    e = html.escape
+    meldung = f'<p class="minus"><b>{e(meldung)}</b></p>' if meldung else ""
+    return seite(T("seite.login"), f"""<div class="karte" style="max-width:420px;margin:30px auto">
+<h2 style="margin-top:0">🔐 {T("zugang.login_titel")}</h2>{meldung}
+<form method="post" action="/login"><input type="hidden" name="weiter" value="{e(weiter)}">
+<label>{T("zugang.benutzer")}</label><input type="text" name="benutzer" value="{e(benutzer)}" autocomplete="username" required autofocus>
+<label>{T("zugang.passwort")}</label><input type="password" name="passwort" autocomplete="current-password" required>
+<label><input type="checkbox" name="merken"> {T("zugang.merken", tage=SITZUNG_MAX_TAGE)}</label>
+<p><button>{T("zugang.anmelden")}</button></p></form>
+<p class="klein">{T("zugang.vergessen")}</p></div>""", oeffentlich=True)
+
+
+def passwort_felder(neu=True):
+    hinweis = T("zugang.passwort_neu_leer") if not neu else ""
+    return (f'<label>{T("zugang.passwort_neu")}</label><input type="password" name="passwort" autocomplete="new-password" '
+            f'{"required " if neu else ""}oninput="staerke(this.form)" placeholder="{html.escape(hinweis)}">'
+            f'<label>{T("zugang.passwort_wiederholen")}</label><input type="password" name="passwort2" '
+            f'autocomplete="new-password" {"required " if neu else ""}>'
+            f'<p class="klein minus" id="staerke"></p>'
+            # grobe Vorab-Warnung im Browser; die genaue Prüfung macht Planty beim Speichern
+            '<script>function staerke(f){var p=f.passwort.value,n=(f.benutzer&&f.benutzer.value||"").toLowerCase(),w=[];'
+            f'if(p&&p.length<8)w.push({json.dumps(T("zugang.schwach_kurz"))});'
+            f'if(p&&/^[0-9]+$/.test(p))w.push({json.dumps(T("zugang.schwach_ziffern"))});'
+            f'if(p&&n&&p.toLowerCase().indexOf(n)>=0)w.push({json.dumps(T("zugang.schwach_name"))});'
+            f'document.getElementById("staerke").textContent=w.length?{json.dumps(T("zugang.unsicher_kurz"))}+" "+w.join(" · "):""}}</script>')
+
+
+def seite_zugang_einrichten(meldung="", benutzer=""):
+    e = html.escape
+    meldung = f'<p class="minus"><b>{e(meldung)}</b></p>' if meldung else ""
+    return seite(T("seite.zugang"), f"""<div class="karte" style="max-width:520px;margin:30px auto">
+<h2 style="margin-top:0">🔐 {T("zugang.einrichten_titel")}</h2>
+<p>{T("zugang.einrichten_text")}</p>{meldung}
+<form method="post" action="/zugang-einrichten">
+<label>{T("zugang.benutzer")}</label><input type="text" name="benutzer" value="{e(benutzer)}" autocomplete="username" required autofocus>
+{passwort_felder()}
+<p><button>{T("zugang.einrichten_knopf")}</button></p></form>
+<p class="klein">{T("zugang.frei_waehlbar")}</p></div>""", oeffentlich=True)
+
+
+def seite_unsicher(gruende, weiter="/"):
+    """Nach dem Speichern unsicherer Zugangsdaten: deutlich warnen, aber erlauben."""
+    liste = "".join(f"<li>{html.escape(g)}</li>" for g in gruende)
+    return seite(T("seite.zugang"), f"""<div class="karte" style="max-width:560px;margin:30px auto;border:3px solid #e69500">
+<h2 style="margin-top:0">⚠ {T("zugang.unsicher_titel")}</h2><ul>{liste}</ul>
+<p>{T("zugang.unsicher_text")}</p>
+<p><a href="{html.escape(weiter)}"><button type="button">{T("zugang.trotzdem_weiter")}</button></a></p></div>""",
+                 oeffentlich=True)
+
+
+def zugang_karte(meldung="", fehler=False):
+    """Einstellungen: Benutzername/Passwort ändern, andere Geräte abmelden, Stand der Verschlüsselung."""
+    z = lade_zugang() or {}
+    e = html.escape
+    if meldung:
+        farbe = "var(--gefahr)" if fehler else "var(--plus)"
+        meldung = (f'<p style="border-left:4px solid {farbe};padding:6px 10px;background:var(--bg)">'
+                   f'<b>{e(meldung)}</b></p>')
+    schwach = schwaechen_text(z.get("schwach") or [])
+    warnung = (f'<p style="border-left:4px solid #e69500;padding:6px 10px;background:var(--bg)">⚠ '
+               f'<b>{T("zugang.unsicher_titel")}</b><br>{e(" · ".join(schwach))}</p>') if schwach else ""
+    if TLS["an"]:
+        tls = T("zugang.tls_an", fp=fingerabdruck_kurz(TLS["fingerabdruck"]))
+    else:
+        tls = f'<span class="minus">{T("zugang.tls_aus")}</span>'
+    return f"""<div class="karte" id="zugang"><h3 style="margin-top:0">{T("zugang.titel")}</h3>
+{meldung}<p>{T("zugang.angemeldet_als", name=e(z.get("benutzer", "")))}</p>{warnung}
+<p class="klein">🔒 {tls}</p>
+<form method="post" action="/zugang#zugang">
+<label>{T("zugang.passwort_aktuell")}</label><input type="password" name="aktuell" autocomplete="current-password" required>
+<label>{T("zugang.benutzer")}</label><input type="text" name="benutzer" value="{e(z.get("benutzer", ""))}" autocomplete="username" required>
+{passwort_felder(neu=False)}
+<p><button>{T("knopf.speichern")}</button></p></form>
+<form method="post" action="/abmelden_alle" style="margin:0"
+ onsubmit="return confirm({e(json.dumps(T("zugang.alle_abmelden_frage")))})"><button class="gefahr">{T("zugang.alle_abmelden")}</button></form>
+<p class="klein">{T("zugang.hilfe", tage=SITZUNG_MAX_TAGE)}</p></div>"""
+
+
+def zugang_cli():
+    """planty.py --zugang-zuruecksetzen: Benutzername und Passwort am Rechner neu setzen (Passwort vergessen)."""
+    import getpass
+    print("Neue Zugangsdaten für Planty healthcare (alle Geräte werden abgemeldet).")
+    benutzer = input("Benutzername: ")
+    pw = getpass.getpass("Passwort: ")
+    pw2 = getpass.getpass("Passwort wiederholen: ")
+    try:
+        benutzer = zugang_eingabe(benutzer, pw, pw2)
+    except ValueError as e:
+        sys.exit(str(e))
+    zugang_setzen(benutzer, pw)
+    json_schreiben(SITZUNGEN, {})
+    for g in schwaechen_text(schwaechen(benutzer, pw)):
+        print("Achtung, unsicher:", g)
+    print("Gespeichert. Anmelden im Browser mit den neuen Daten.")
+
+
 # ---------------------------------------------------------------- Weboberfläche
 HELL = ("--bg:#f4f6f2;--karte:#fff;--text:#1d2a1d;--leise:#667;--linie:#e3e7e0;--kopf:#2f5d34;"
         "--kopf2:#4f8a3c;--kopf-link:#d9efd9;--held1:#e3f1dc;--held2:#f6fbf2;--chip:#eef4ea;--akzent:#2f5d34;--punkt:#9cc79f;--plus:#23802f;--minus:#b3261e;"
@@ -2513,7 +3008,7 @@ img.foto{{width:100%;border-radius:8px}}
 button,input[type=submit]{{background:var(--akzent);color:#fff;border:0;border-radius:6px;padding:8px 14px;cursor:pointer}}
 button.gefahr{{background:var(--gefahr)}}
 label{{display:block;margin:8px 0 2px;font-size:14px}}
-input[type=text],input[type=number]{{width:100%;padding:6px;box-sizing:border-box;background:var(--feld);color:var(--text);border:1px solid var(--linie);border-radius:4px}}
+input[type=text],input[type=number],input[type=password]{{width:100%;padding:6px;box-sizing:border-box;background:var(--feld);color:var(--text);border:1px solid var(--linie);border-radius:4px}}
 fieldset{{border:1px solid var(--linie);border-radius:8px;margin:0 0 16px;padding:8px 16px 14px}}
 legend{{font-weight:700;padding:0 6px}}
 select{{padding:6px;background:var(--feld);color:var(--text);border:1px solid var(--linie);border-radius:4px}}
@@ -2535,11 +3030,11 @@ svg .leise{{fill:var(--leise)}} svg .text{{fill:var(--text)}}
 SPRACH_JS = """<script>function spracheWechseln(c){fetch('/sprache',{method:'POST',
 headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'sprache='+encodeURIComponent(c)}).then(function(){
 var p=location.pathname,e=p.split('/').pop(),z={telegram:'einstellungen',neuberechnen:'einstellungen',
-speicher:'einstellungen',messbilder_loeschen:'einstellungen',netzwerk:'einstellungen',fortsetzen:'grows',grow_loeschen:'grows'}[e];
+speicher:'einstellungen',messbilder_loeschen:'einstellungen',netzwerk:'einstellungen',kamera_vertrauen:'einstellungen',zugang:'einstellungen',abmelden_alle:'einstellungen',fortsetzen:'grows',grow_loeschen:'grows'}[e];
 if(z)p=p.slice(0,-e.length)+z;location.href=p})}</script>"""
 
 
-def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv=""):
+def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=False):
     """Gemeinsamer Rahmen aller Seiten inkl. Hell/Dunkel- und Sprachauswahl.
     Auf Kameraseiten bekommen alle Links/Formulare die Adresse der Kamera vorangestellt.
     aktiv: hervorgehobener Menüpunkt ("start", "einstellungen", "alle")."""
@@ -2547,7 +3042,15 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv=""):
     neu = "<script>setTimeout(()=>location.reload(),300000)</script>" if nachladen else ""
     kam = _aktuell.get()
     akt = lambda t: ' class="aktiv"' if aktiv == t else ""
-    if kam:
+    if not TLS["an"]:
+        inhalt = f'<div class="karte" style="border:3px solid var(--gefahr)"><p>⚠ {T("zugang.tls_aus")}</p></div>' + inhalt
+    abmelden = ("" if oeffentlich else
+                f'<form method="post" action="/abmelden" style="margin:0"><button '
+                f'style="background:transparent;border:1px solid var(--kopf-link);border-radius:6px;padding:4px 8px;margin-left:6px;color:#fff;cursor:pointer">'
+                f'{T("zugang.abmelden")}</button></form>')
+    if oeffentlich:
+        menue = ""
+    elif kam:
         if hinweise:
             inhalt = (speicher_hinweis() + ausfall_hinweis() + grow_hinweis() + pause_hinweis()
                       + warn_hinweis() + inhalt)
@@ -2576,7 +3079,7 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv=""):
             menue += "<i></i>" + "".join(f'<a href="{k.basis}/">📷 {html.escape(kamera_name(k))}</a>' for k in kams)
         menue += "</nav>"
     wahl = ""
-    if len(sprachen()) > 1:
+    if len(sprachen()) > 1 and not oeffentlich:
         optionen = "".join(f'<option value="{html.escape(c)}"{" selected" if c == SPRACHE["code"] else ""}>'
                            f'{html.escape(n)}</option>' for c, n in sprachen())
         wahl = (f'<select id="sprache" title="{T("kopf.sprache")}" style="margin-left:auto" '
@@ -2587,7 +3090,7 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv=""):
 <title>{titel}</title><style>{CSS}</style></head><body>
 <header><h1>🌱 Planty healthcare</h1>{menue}{wahl}
 <select id="thema" title="{T("kopf.darstellung")}" {"" if wahl else 'style="margin-left:auto" '}onchange="localStorage.setItem('planty-thema',this.value);document.documentElement.dataset.thema=this.value">
-<option value="auto">{T("kopf.thema_auto")}</option><option value="hell">{T("kopf.thema_hell")}</option><option value="dunkel">{T("kopf.thema_dunkel")}</option></select></header>
+<option value="auto">{T("kopf.thema_auto")}</option><option value="hell">{T("kopf.thema_hell")}</option><option value="dunkel">{T("kopf.thema_dunkel")}</option></select>{abmelden}</header>
 <script>document.getElementById("thema").value=document.documentElement.dataset.thema</script>
 <main>{inhalt}</main>{neu}</body></html>"""
 
@@ -2614,7 +3117,7 @@ def ausfall_hinweis():
     return f"""<div class="karte" style="border:3px solid var(--gefahr)">
 <h3 style="margin-top:0">{T("ausfall.titel", seit=f"{seit:%d.%m. %H:%M}", dauer=dauer)}</h3>
 <p>{T("ausfall.text")}</p>
-<p>{T("ausfall.pruefen", link=f'<a href="{kurl}" target="_blank">{kurl}</a>')}</p>
+<p>{T("ausfall.pruefen", link=f'<code>{kurl}</code>')}</p>
 <p class="klein">{T("ausfall.fehler")} {html.escape(fehler)}</p></div>"""
 
 
@@ -2679,10 +3182,9 @@ def pause_hinweis():
     c = lade_config()
     seit = datetime.fromisoformat(pause["seit"])
     ende = seit + timedelta(minutes=PAUSE_MAX_MIN)
-    kurl = html.escape(c["kamera_url"])
     return f"""<div class="karte" style="border:3px solid var(--gefahr)">
 <h3 style="margin-top:0">{T("pause.titel", seit=f"{seit:%H:%M}")}</h3>
-<p>{T("pause.text", link=f'<a href="{kurl}" target="_blank">{kurl}</a>', n=SERIE)}</p>
+<p>{T("pause.text", n=SERIE)}</p>{live_html()}
 <p><a href="/ausrichten"><button type="button">{T("pause.fertig")}</button></a></p>
 <form method="post" action="/umhaengen/abbrechen" style="margin:0"
  onsubmit="return confirm({html.escape(json.dumps(T("pause.abbrechen_frage")))})">
@@ -3275,6 +3777,29 @@ def seite_umhaengen():
 </div>""")
 
 
+def kamera_sicherheit_html(c):
+    """Zeile in den Einstellungen: Ist die Verbindung zur Kamera verschlüsselt, welches Zertifikat ist gemerkt?"""
+    if not c["kamera_url"].startswith("https://"):
+        return f'<p class="klein minus">⚠ {T("kamera.unverschluesselt")}</p>'
+    if not c.get("kamera_zertifikat"):
+        return f'<p class="klein">🔒 {T("kamera.verschluesselt_neu")}</p>'
+    return (f'<p class="klein">🔒 {T("kamera.verschluesselt", fp=fingerabdruck_kurz(c["kamera_zertifikat"]))} '
+            f'<button type="submit" formaction="/kamera_vertrauen" formnovalidate class="tb-knopf" '
+            f'onclick="return confirm({html.escape(json.dumps(T("kamera.vertrauen_frage")))})">'
+            f'{T("kamera.vertrauen")}</button></p>')
+
+
+def live_html():
+    """Knopf „Livebild“: zeigt laufend frische Bilder der Kamera (zum Ausrichten), nur solange eingeschaltet."""
+    return (f'<p><button type="button" id="live-knopf" onclick="liveUmschalten()">📹 {T("live.an")}</button></p>'
+            '<img id="live" alt="" style="max-width:100%;border-radius:8px;display:none">'
+            '<script>var liveLauf=false;function liveUmschalten(){liveLauf=!liveLauf;var b=document.getElementById("live"),'
+            'k=document.getElementById("live-knopf");k.textContent=liveLauf?' + json.dumps("⏹ " + T("live.aus")) + ':'
+            + json.dumps("📹 " + T("live.an")) + ';b.style.display=liveLauf?"block":"none";if(liveLauf)liveNeu()}'
+            'function liveNeu(){if(!liveLauf)return;var n=new Image();n.onload=function(){document.getElementById("live").src=n.src;'
+            'setTimeout(liveNeu,300)};n.onerror=function(){setTimeout(liveNeu,3000)};n.src="live.jpg?t="+Date.now()}</script>')
+
+
 def formular(c, abschnitte, anzahl_waehlbar=False, schritte=False, loeschen=False):
     """Eingabefelder für Einrichtung und Einstellungen – dieselben Felder an beiden Stellen.
     loeschen=True (nur Einstellungen): Knöpfe zum Löschen der Messbilder bei der Aufbewahrung."""
@@ -3294,7 +3819,11 @@ def formular(c, abschnitte, anzahl_waehlbar=False, schritte=False, loeschen=Fals
                       feld("name", T("form.kamera_name"), c["name"],
                            extra=f'required maxlength="60" placeholder="{T("form.kamera_name_bsp")}"')
                       + feld("kamera_url", T("form.kamera_url"), c["kamera_url"],
-                             extra='required placeholder="http://esp32cam.local"', hilfe=T("form.kamera_url_hilfe"))))
+                             extra='required placeholder="https://esp32cam.local"', hilfe=T("form.kamera_url_hilfe"))
+                      + f'<label>{T("form.kamera_passwort")}</label><input type="password" name="kamera_passwort" '
+                        f'autocomplete="new-password" placeholder="{e(T("form.kamera_passwort_gespeichert") if c.get("kamera_passwort") else "")}">'
+                      + f'<div class="klein">{T("form.kamera_passwort_hilfe")}</div>'
+                      + (kamera_sicherheit_html(c) if loeschen else "")))
     if "pflanzen" in abschnitte:
         n = len(c["pflanzen"])
         inhalt = feld("grow_name", T("form.grow_name"), c["grow_name"],
@@ -3427,6 +3956,31 @@ lichtInfo()</script>""")
                       + feld("archiv_ordner", T("form.archiv_ordner"), c["archiv_ordner"],
                              extra=f'placeholder="{e(T("form.archiv_ordner_leer"))}"')
                       + f'<label>{T("form.datumsformat")}</label><select name="datumsformat">{fmt}</select>'))
+    if "belichtung" in abschnitte:
+        manuell = c.get("belichtung") == "manuell"
+        korr = "".join(f'<option value="{v}"{" selected" if int(c.get("helligkeit_korrektur") or 0) == v else ""}>'
+                       f'{v:+d}</option>' for v in range(-2, 3))
+        test = (f'<p><button type="button" onclick="testfoto()">📷 {T("form.testfoto")}</button> '
+                f'<span class="klein" id="testinfo"></span></p><img id="testbild" alt="" '
+                f'style="max-width:100%;border-radius:8px;display:none">'
+                '<script>function testfoto(){var f=document.querySelector("[name=belichtung]").form,q=new URLSearchParams();'
+                '["belichtung","helligkeit_korrektur","belichtungszeit","verstaerkung"].forEach(function(n){q.set(n,f.elements[n].value)});'
+                'var b=document.getElementById("testbild"),i=document.getElementById("testinfo");i.textContent=' + json.dumps(T("form.testfoto_laeuft")) + ';'
+                'b.onload=function(){i.textContent="";b.style.display="block"};b.onerror=function(){i.textContent=' + json.dumps(T("ausrichten.kamera_weg")) + '};'
+                'b.src="vorschau.jpg?"+q+"&t="+Date.now()}</script>') if loeschen else ""
+        teile.append((T("form.belichtung"),
+                      f'<label>{T("form.belichtung_modus")}</label><select name="belichtung" onchange="belichtungZeigen(this.value)">'
+                      f'<option value="auto"{"" if manuell else " selected"}>{T("form.belichtung_auto")}</option>'
+                      f'<option value="manuell"{" selected" if manuell else ""}>{T("form.belichtung_manuell")}</option></select>'
+                      f'<div id="bel-auto"{" style=display:none" if manuell else ""}><label>{T("form.helligkeit_korrektur")}</label>'
+                      f'<select name="helligkeit_korrektur">{korr}</select></div>'
+                      f'<div id="bel-manuell"{"" if manuell else " style=display:none"}>'
+                      + feld("belichtungszeit", T("form.belichtungszeit"), c.get("belichtungszeit", 300), "number",
+                             'min="1" max="1200"')
+                      + feld("verstaerkung", T("form.verstaerkung"), c.get("verstaerkung", 0), "number", 'min="0" max="30"')
+                      + '</div><script>function belichtungZeigen(m){document.getElementById("bel-auto").style.display=m=="auto"?"":"none";'
+                        'document.getElementById("bel-manuell").style.display=m=="manuell"?"":"none"}</script>'
+                      + f'<div class="klein">{T("form.belichtung_hilfe")}</div>' + test))
     if "aufbewahrung" in abschnitte:
         teile.append((T("form.aufbewahrung"),
                       feld("arbeitsfotos_tage", T("form.arbeitsfotos_tage"), c["arbeitsfotos_tage"], "number",
@@ -3510,6 +4064,18 @@ def formular_lesen(form, c, abschnitte, anzahl_waehlbar=False, kamera_id=None):
         if not url.startswith(("http://", "https://")):
             raise ValueError(T("fehler.kamera_url"))
         neu["kamera_url"] = url
+        pw = form.get("kamera_passwort", [""])[0]
+        if pw:
+            if not re.fullmatch(r"[!-~]{1,100}", pw):
+                raise ValueError(T("fehler.kamera_passwort"))
+            neu["kamera_passwort"] = pw
+        if url != c.get("kamera_url"):
+            neu["kamera_zertifikat"] = ""      # neue Adresse: Zertifikat beim nächsten Kontakt neu merken
+    if "belichtung" in abschnitte:
+        neu["belichtung"] = "manuell" if wert("belichtung") == "manuell" else "auto"
+        neu["helligkeit_korrektur"] = zahl("helligkeit_korrektur", int, -2, 2, T("form.helligkeit_korrektur"))
+        neu["belichtungszeit"] = zahl("belichtungszeit", int, 1, 1200, T("form.belichtungszeit"))
+        neu["verstaerkung"] = zahl("verstaerkung", int, 0, 30, T("form.verstaerkung"))
     if "pflanzen" in abschnitte:
         n = zahl("anzahl", int, 1, MAX_PFLANZEN, T("feld.anzahl")) if anzahl_waehlbar else len(c["pflanzen"])
         neu["pflanzen"] = []
@@ -3691,7 +4257,6 @@ def seite_ausrichten(meldung=""):
     else:
         return seite(T("seite.markieren"), f'<div class="karte"><p>{T("ausrichten.kein_grow")} '
                      f'<a href="/einrichten">{T("hinweis.kein_grow.knopf")}</a></p></div>', hinweise=False)
-    kurl = html.escape(c["kamera_url"])
     titel = {"start": T("ausrichten.titel_start"), "umhaengen": T("ausrichten.titel_umhaengen"),
              "korrigieren": T("ausrichten.titel_korrigieren")}[modus]
     knopf = {"start": T("ausrichten.knopf_start"), "umhaengen": T("ausrichten.knopf_umhaengen"),
@@ -3711,7 +4276,7 @@ def seite_ausrichten(meldung=""):
                 "holen": T("ausrichten.foto_holen"), "weg": T("ausrichten.kamera_weg")})
     return seite(T("seite.markieren"), f"""<div class="karte"><h2 style="margin-top:0">{titel}</h2>
 {f'<p class="minus"><b>{html.escape(meldung)}</b></p>' if meldung else ""}
-<p>{T("ausrichten.anleitung", link=f'<a href="{kurl}" target="_blank">{kurl}</a>')} {erklaerung}</p>
+<p>{T("ausrichten.anleitung")} {erklaerung}</p>{live_html()}
 <p><button type="button" onclick="neuesFoto()">{T("ausrichten.neues_foto")}</button>
 <button type="button" class="gefahr" onclick="pts=[];zeichnen()">{T("ausrichten.loeschen")}</button>
 <b id="ansage" style="margin-left:10px"></b></p>
@@ -3836,8 +4401,7 @@ def telegram_karte(meldung="", fehler=False):
 <p class="klein">{T("telegram.erklaerung")}</p>
 <ol class="klein">{T("telegram.schritte")}</ol>
 <form method="post" action="/telegram#telegram">
-<label>{T("telegram.token")}</label><input type="password" name="token" autocomplete="off" placeholder="{e(platzhalter)}"
- style="width:100%;padding:6px;box-sizing:border-box;background:var(--feld);color:var(--text);border:1px solid var(--linie);border-radius:4px">
+<label>{T("telegram.token")}</label><input type="password" name="token" autocomplete="off" placeholder="{e(platzhalter)}">
 <label>{T("telegram.chat_id")}</label>
 <input type="text" name="chat_id" value="{e(tg["chat_id"])}" placeholder="{e(T("telegram.chat_id_leer"))}">
 <div class="klein">{T("telegram.chat_id_hilfe")}</div>
@@ -3972,7 +4536,8 @@ def netz_karte(meldung=""):
 <p><button>{T("knopf.speichern")}</button></p></form></div>"""
 
 
-def seite_einstellungen(meldung="", form=None, telegram=("", False), speicher=("", False), netz=""):
+def seite_einstellungen(meldung="", form=None, telegram=("", False), speicher=("", False), netz="",
+                        zugang=("", False)):
     c = lade_config()
     if form:
         c = form_werte(c, form)
@@ -4001,6 +4566,7 @@ def seite_einstellungen(meldung="", form=None, telegram=("", False), speicher=("
 <p class="klein">{T("einstellungen.neu_messen_hilfe")}</p></div>
 {telegram_karte(*telegram)}
 {speicher_karte(*speicher)}
+{zugang_karte(*zugang)}
 {netz_karte(netz)}
 <div class="karte"><h3 style="margin-top:0">{T("abschluss.titel")}</h3>
 {abschluss or kein_grow}
@@ -4079,10 +4645,14 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
-    def senden(self, inhalt, typ="text/html; charset=utf-8", code=200):
+    timeout = 60                                   # hängende Verbindungen nicht ewig offen halten
+
+    def senden(self, inhalt, typ="text/html; charset=utf-8", code=200, kopf=()):
         if isinstance(inhalt, str):
             inhalt = inhalt.encode()
         self.send_response(code)
+        for k, v in kopf:
+            self.send_header(k, v)
         self.send_header("Content-Type", typ)
         self.send_header("Content-Length", str(len(inhalt)))
         self.send_header("Cache-Control", "no-store")
@@ -4115,6 +4685,93 @@ class Handler(BaseHTTPRequestHandler):
                                 pass                    # inzwischen gelöscht
         except (BrokenPipeError, ConnectionResetError):
             melde(f"Download „{dateiname}“ abgebrochen")
+
+    def umleiten(self, ziel, cookie=None):
+        """303 ohne Kamera-Präfix (für Login/Abmelden)."""
+        self.send_response(303)
+        if cookie is not None:
+            self.send_header("Set-Cookie", cookie)
+        self.send_header("Location", ziel)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def token(self):
+        from http.cookies import CookieError, SimpleCookie
+        c = SimpleCookie()
+        try:
+            c.load(self.headers.get("Cookie") or "")
+        except CookieError:
+            return ""
+        m = c.get(SITZUNG_COOKIE)
+        return m.value if m else ""
+
+    def tor(self):
+        """Nur mit Anmeldung weiter. True = angemeldet; sonst ist die Antwort schon verschickt."""
+        if not lade_zugang():
+            self.umleiten("/zugang-einrichten")
+            return False
+        if sitzung_pruefen(self.token()):
+            return True
+        if self.command == "GET":
+            self.umleiten("/login?weiter=" + urllib.parse.quote(self.path))
+        else:
+            self.senden(T("zugang.abgelaufen"), "text/plain; charset=utf-8", 401)
+        return False
+
+    def oeffentlich_get(self, u):
+        """Login und Ersteinrichtung des Zugangs (ohne Anmeldung erreichbar). True = beantwortet."""
+        q = urllib.parse.parse_qs(u.query)
+        if u.path == "/login":
+            if not lade_zugang():
+                self.umleiten("/zugang-einrichten")
+            elif sitzung_pruefen(self.token()):
+                self.umleiten(sicheres_ziel(q.get("weiter", ["/"])[0]))
+            else:
+                self.senden(seite_login(weiter=sicheres_ziel(q.get("weiter", ["/"])[0])))
+            return True
+        if u.path == "/zugang-einrichten":
+            if lade_zugang():
+                self.umleiten("/")
+            else:
+                self.senden(seite_zugang_einrichten())
+            return True
+        return False
+
+    def oeffentlich_post(self, pfad, form):
+        wert = lambda k: form.get(k, [""])[0]
+        ip = self.client_address[0]
+        if pfad == "/login":
+            weiter = sicheres_ziel(wert("weiter"))
+            warte = login_wartezeit(ip)
+            if warte:
+                return self.senden(seite_login(T("zugang.gesperrt", s=warte), weiter, wert("benutzer")))
+            z = lade_zugang()
+            if not z:
+                return self.umleiten("/zugang-einrichten")
+            name_ok = hmac.compare_digest(wert("benutzer").strip().encode(), z["benutzer"].encode())
+            pw_ok = passwort_pruefen(wert("passwort"), z["hash"])
+            if not (name_ok and pw_ok):
+                login_fehlschlag(ip, wert("benutzer"))
+                return self.senden(seite_login(T("zugang.falsch"), weiter, wert("benutzer")))
+            login_erfolg(ip)
+            merken = "merken" in form
+            melde(f"Angemeldet: {z['benutzer']} von {ip}" + (" (angemeldet bleiben)" if merken else ""))
+            return self.umleiten(weiter, cookie_text(sitzung_neu(z["benutzer"], merken, ip), merken))
+        if pfad == "/zugang-einrichten":
+            if lade_zugang():
+                return self.umleiten("/")
+            try:
+                benutzer = zugang_eingabe(wert("benutzer"), wert("passwort"), wert("passwort2"))
+            except ValueError as e:
+                return self.senden(seite_zugang_einrichten(str(e), wert("benutzer")))
+            zugang_setzen(benutzer, wert("passwort"))
+            melde(f"Zugang eingerichtet (Benutzer „{benutzer}“, von {ip})")
+            cookie = cookie_text(sitzung_neu(benutzer, False, ip))
+            gruende = schwaechen_text(schwaechen(benutzer, wert("passwort")))
+            if gruende:
+                return self.senden(seite_unsicher(gruende), kopf=[("Set-Cookie", cookie)])
+            return self.umleiten("/", cookie)
+        return None
 
     def weiter(self, ziel="/"):
         kam = _aktuell.get()
@@ -4167,6 +4824,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.senden(T("http.verboten"), "text/plain; charset=utf-8", 403)
         u = urllib.parse.urlparse(self.path)
         try:
+            if self.oeffentlich_get(u) or not self.tor():
+                return
             pfad = self.kamera_waehlen()
             if pfad is False:
                 return self.senden(T("http.kamera_unbekannt"), "text/plain; charset=utf-8", 404)
@@ -4206,10 +4865,25 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError:
                     punkte = punkte_fuer()
                 return self.senden(overlay(datei, lade_config(), punkte), "image/jpeg")
+            if pfad == "/live.jpg":
+                try:
+                    return self.senden(livebild(lade_config()), "image/jpeg")
+                except Exception as e:
+                    return self.senden(T("http.kamera_weg", fehler=e), "text/plain; charset=utf-8", 502)
             if pfad == "/vorschau.jpg":
+                cfg = lade_config()
+                q = urllib.parse.parse_qs(u.query)
+                if "belichtung" in q:            # Testfoto mit den Werten aus dem Formular (noch nicht gespeichert)
+                    try:
+                        zahl = lambda k, a, b: min(b, max(a, int(q.get(k, ["0"])[0])))
+                        cfg.update(belichtung="manuell" if q["belichtung"][0] == "manuell" else "auto",
+                                   helligkeit_korrektur=zahl("helligkeit_korrektur", -2, 2),
+                                   belichtungszeit=zahl("belichtungszeit", 1, 1200), verstaerkung=zahl("verstaerkung", 0, 30))
+                    except ValueError:
+                        pass
                 try:
                     with P().foto_sperre:
-                        daten = foto_machen(lade_config(), 1)[0][1]
+                        daten = foto_machen(cfg, 1)[0][1]
                 except Exception as e:
                     return self.senden(T("http.kamera_weg", fehler=e), "text/plain; charset=utf-8", 502)
                 puffer = io.BytesIO()
@@ -4254,7 +4928,13 @@ class Handler(BaseHTTPRequestHandler):
                 pass
 
     def post(self):
+        roh_pfad = urllib.parse.urlparse(self.path).path
+        oeffentlich = roh_pfad in ("/login", "/zugang-einrichten")
+        if not oeffentlich and not self.tor():      # erst anmelden, dann (große) Daten annehmen
+            return
         laenge = int(self.headers.get("Content-Length", 0))
+        if oeffentlich and laenge > 10_000:
+            return self.senden(T("http.zu_gross"), "text/plain; charset=utf-8", 413)
         if laenge > 60_000_000:
             return self.senden(T("http.zu_gross"), "text/plain; charset=utf-8", 413)
         roh = self.rfile.read(laenge)
@@ -4265,6 +4945,15 @@ class Handler(BaseHTTPRequestHandler):
         else:
             form = urllib.parse.parse_qs(roh.decode())
         wert = lambda k: form.get(k, [""])[0].strip()
+        if oeffentlich:
+            return self.oeffentlich_post(roh_pfad, form)
+        if roh_pfad == "/abmelden" or re.fullmatch(r"/k/[^/]+/abmelden", roh_pfad):
+            with sitzungs_sperre:
+                d = json_lesen(SITZUNGEN, {})
+                d.pop(token_schluessel(self.token()), None)
+                json_schreiben(SITZUNGEN, d)
+            melde("Abgemeldet")
+            return self.umleiten("/login", cookie_text(""))
         pfad = self.kamera_waehlen()
         if pfad is False:
             return self.senden(T("http.kamera_unbekannt"), "text/plain; charset=utf-8", 404)
@@ -4376,6 +5065,49 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as e:
                 antwort = (str(e), True)
             return self.senden(seite_einstellungen(telegram=antwort))
+        if pfad == "/zugang":
+            z = lade_zugang()
+            ip = self.client_address[0]
+            if login_wartezeit(ip):
+                return self.senden(seite_einstellungen(zugang=(T("zugang.gesperrt", s=login_wartezeit(ip)), True)))
+            if not passwort_pruefen(form.get("aktuell", [""])[0], z["hash"]):
+                login_fehlschlag(ip, z["benutzer"])
+                return self.senden(seite_einstellungen(zugang=(T("zugang.aktuell_falsch"), True)))
+            neues_pw = form.get("passwort", [""])[0]
+            try:
+                if neues_pw or form.get("passwort2", [""])[0]:
+                    benutzer = zugang_eingabe(wert("benutzer"), neues_pw, form.get("passwort2", [""])[0])
+                else:
+                    benutzer = zugang_eingabe(wert("benutzer"), "x", "x")
+            except ValueError as e:
+                return self.senden(seite_einstellungen(zugang=(str(e), True)))
+            if neues_pw:
+                zugang_setzen(benutzer, neues_pw)
+            else:                                    # nur der Name ändert sich
+                with config_sperre:
+                    roh = lade_gesamt()
+                    roh["zugang"]["benutzer"] = benutzer
+                    roh["zugang"]["schwach"] = [k for k in (roh["zugang"].get("schwach") or [])
+                                                if k not in ("benutzer", "name")] + \
+                                               (["benutzer"] if benutzer.lower() in EINFACHE_NAMEN else [])
+                    speichere_gesamt(roh)
+            weg = sitzungen_beenden(ausser=self.token(), benutzer=benutzer)
+            melde(f"Zugang geändert (Benutzer „{benutzer}“) – {weg} andere Sitzung(en) abgemeldet")
+            gruende = schwaechen_text(lade_zugang().get("schwach") or [])
+            text = T("zugang.geaendert", n=weg) + (" " + T("zugang.unsicher_kurz") + " " + " · ".join(gruende) if gruende else "")
+            return self.senden(seite_einstellungen(zugang=(text, bool(gruende))))
+        if pfad == "/abmelden_alle":
+            weg = sitzungen_beenden(ausser=self.token())
+            melde(f"Alle anderen Geräte abgemeldet ({weg})")
+            return self.senden(seite_einstellungen(zugang=(T("zugang.alle_abgemeldet", n=weg), False)))
+        if pfad == "/kamera_vertrauen":
+            cfg["kamera_zertifikat"] = ""
+            speichere_config(cfg)
+            zustand("zertifikat_fremd", "")
+            warnungen_erledigen(lambda w: w["art"] == "zertifikat", "neuem Zertifikat vertraut")
+            melde("Kamera-Zertifikat zurückgesetzt – das nächste wird gemerkt")
+            P().jetzt_foto.set()
+            return self.senden(seite_einstellungen(T("kamera.vertrauen_ok")))
         if pfad == "/speicher":
             try:
                 antwort = (speicher_formular(form), False)
@@ -4501,7 +5233,8 @@ def oeffnen(cfg):
             if laeuft_schon(cfg):
                 break
     adr = "localhost" if cfg["web_adresse"] in ("0.0.0.0", "127.0.0.1") else cfg["web_adresse"]
-    webbrowser.open(f"http://{adr}:{cfg['web_port']}/")
+    art = "https" if (TLS_ORDNER / "zertifikat.pem").exists() else "http"
+    webbrowser.open(f"{art}://{adr}:{cfg['web_port']}/")
 
 
 def main():
@@ -4519,6 +5252,9 @@ def main():
     if "--oeffnen" in sys.argv:
         oeffnen(cfg)
         return
+    if "--zugang-zuruecksetzen" in sys.argv:
+        zugang_cli()
+        return
     if laeuft_schon(cfg):
         print(f"Planty healthcare läuft schon auf Port {cfg['web_port']}.")
         return
@@ -4534,8 +5270,9 @@ def main():
     for e in lade_gesamt()["kameras"]:
         kamera_starten(e["id"])
     threading.Thread(target=speicher_waechter, daemon=True, name="speicher").start()
-    srv = ThreadingHTTPServer((cfg["web_adresse"], cfg["web_port"]), Handler)
-    melde(f"Weboberfläche: http://{cfg['web_adresse']}:{cfg['web_port']} – "
+    srv = PlantyServer((cfg["web_adresse"], cfg["web_port"]), Handler)
+    tls_starten(srv)
+    melde(f"Weboberfläche: {'https' if TLS['an'] else 'http'}://{cfg['web_adresse']}:{cfg['web_port']} – "
           f"{len(KAMERAS)} Kamera(s): {', '.join(KAMERAS) or 'noch keine – Einrichtung im Browser'}")
     srv.serve_forever()
 

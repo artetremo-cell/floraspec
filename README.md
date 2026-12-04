@@ -41,14 +41,16 @@ Planty takes a top-down photo every 30 minutes, measures the visible leaf area a
 - **Grow abschließen** (finish grow) button: saves the current grow completely in its own folders (nothing is deleted), then you set up the next grow
 - Light, dark or automatic theme (follows the system setting), chosen in the page header
 - **Choice of language** (German, English) in the page header – also used for warnings and Telegram. All texts live in language files, so adding your own language is easy (see [Your own language](#your-own-language))
-- No cloud, no account, everything stays on your computer
+- **Protected**: login with your own username and password (freely chosen, Planty warns about insecure ones), web interface over HTTPS, lockout after failed attempts. The connection to the camera is encrypted too and secured with a camera password (see [Security](#security))
+- **Exposure** automatic (with brighter/darker correction) or manual with fixed values, with a test photo; **live view** for aligning the camera right inside Planty
+- No cloud, no account with anyone, everything stays on your computer
 
 ## Hardware requirements
 
 | Part | Notes |
 |---|---|
 | **ESP32 camera module** with Wi-Fi | Tested with an **ESP32-S3 CAM (N16R8, 16 MB flash, 8 MB PSRAM) with OV3660 sensor**. Other ESP32-CAM boards (e.g. AI-Thinker ESP32-CAM with OV2640) should work too. PSRAM is needed for high resolutions. |
-| **Firmware** | The Planty firmware from this repository (recommended) or Espressif's *CameraWebServer* example. Planty uses the HTTP endpoints `/capture`, `/status` and `/control`. See below. |
+| **Firmware** | The Planty firmware from this repository (encrypted, with camera password). Espressif's *CameraWebServer* example works in a pinch, but unencrypted. See below. |
 | **USB power supply** for the camera | 5 V, at least 1 A recommended. Use a short, thick cable: thin or long cables can let the voltage drop during photos and Wi-Fi peaks, and the ESP32 then hangs. |
 | **Holder** | The camera must be mounted **fixed, straight above the plant**. If it moves, the measurement jumps. |
 | **Computer** in the same Wi-Fi/LAN | Runs Planty. Linux (tested on Linux Mint 22); for Windows see below, `install.sh` is Linux-specific. A Raspberry Pi works too, see [Raspberry Pi](#raspberry-pi). |
@@ -57,33 +59,35 @@ Planty takes a top-down photo every 30 minutes, measures the visible leaf area a
 ### Software
 
 - Python 3.8 or newer
+- openssl (almost always already there on Linux; for HTTPS and the camera certificates)
 - Pillow: `sudo apt install python3-pil` (Windows: `py -m pip install pillow`)
 - Nothing else: no OpenCV, no numpy, no web framework.
 
 ### Setting up the camera
 
-**Recommended: the Planty firmware** in [`firmware/PlantyCam`](firmware/PlantyCam). It is Espressif's *CameraWebServer* example with a few additions:
+**Recommended: the Planty firmware** in [`firmware/PlantyCam`](firmware/PlantyCam). It is based on Espressif's *CameraWebServer* example and tailored to Planty:
 
-- fixed network name, so the camera is reachable as `http://esp32cam.local`
+- **encrypted**: the camera only speaks HTTPS, every camera gets its own certificate when it is built. Planty remembers its fingerprint on first contact and later refuses any other device at that address
+- **camera password**: without the (randomly generated) password the camera delivers neither photos nor settings. There is **no web page and no live stream on the camera** any more – live view and brightness are in Planty
+- fixed network name, so the camera is reachable as `https://esp32cam.local`
 - **self-healing**: a watchdog restarts the camera if it hangs, and it restarts after 60 s without Wi-Fi (instead of hanging until you unplug it)
 - **restart diagnosis**: `/status` also reports uptime and the reason of the last restart. Planty writes every restart to its log, e.g. "Grund: Spannungseinbruch" (brownout = power supply or cable too weak)
-- the LEDs can be switched off (`-DLEDS_AUS=1`)
+- the LEDs can be switched off (`--leds-aus`)
 
 1. Install `arduino-cli` (or the Arduino IDE) with the **esp32** board package from Espressif (tested with 4.0.0).
 2. Copy `firmware/PlantyCam/wlan_daten.beispiel.h` to `wlan_daten.h` in the same folder and enter your Wi-Fi name and password. This file is ignored by git.
 3. In `board_config.h` select your camera model (for the ESP32-S3 CAM: `CAMERA_MODEL_ESP32S3_EYE`, already set).
-4. Connect the camera with a **data cable** (pure charging cables don't work) and upload:
+4. Connect the camera with a **data cable** (pure charging cables don't work), then build and upload:
    ```bash
-   cd firmware/PlantyCam
-   arduino-cli compile --fqbn esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,CDCOnBoot=cdc,PartitionScheme=huge_app --build-path build .
-   arduino-cli upload  --fqbn esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,CDCOnBoot=cdc,PartitionScheme=huge_app --build-path build -p /dev/ttyACM0 .
+   python3 firmware/kamera.py bauen esp32cam --hochladen /dev/ttyACM0
    ```
-   If the upload doesn't start, hold **BOOT**, press **RST**, release BOOT and try again. Other name than `esp32cam`: add `--build-property 'compiler.cpp.extra_flags=-DCAM_NAME="mycam"'` to `compile`.
-5. Open `http://esp32cam.local` in a browser and check that the picture shows your plant.
+   The first time, a key, a certificate and the camera password are created in `firmware/geheim/esp32cam/` (ignored by git, **do not share**). Later builds reuse them, so the camera keeps its password and fingerprint. At the end the address and camera password are printed (again later: `python3 firmware/kamera.py zeigen esp32cam`).
+   Another camera: use another name, e.g. `bauen esp32cam2`. LEDs off: add `--leds-aus`. If the upload doesn't start, hold **BOOT**, press **RST**, release BOOT and try again. No permission for `/dev/ttyACM0`: `sudo usermod -aG dialout $USER` and log in again.
+5. In Planty, enter the camera's address (`https://esp32cam.local`) and the **camera password**. Use **📹 Live view** (during setup and when moving the camera) to check that the camera sees the plant.
 
 The firmware is based on Espressif's example and is licensed under the **Apache License 2.0** ([`firmware/LICENSE-APACHE-2.0.txt`](firmware/LICENSE-APACHE-2.0.txt)), not under the license of the rest of Planty. The changes are listed at the top of `PlantyCam.ino` and `app_httpd.cpp`.
 
-**Alternative:** Espressif's unchanged *CameraWebServer* example (*File → Examples → ESP32 → Camera → CameraWebServer*) works too. Then you use the camera's IP address, and there is no self-healing or restart diagnosis.
+**Old firmware or Espressif's example:** cameras with an `http://…` address keep working, but unencrypted and without a password – the settings then show a warning. To switch, reflash the camera as above, change the address in Planty to `https://…` and enter the camera password.
 
 ## Installation
 
@@ -94,9 +98,11 @@ cd planty-healthcare
 ./install.sh --autostart   # optional: also run in the background after every login
 ```
 
-Double-click **Planty healthcare** on the desktop. Planty starts (if not already running) and opens **http://localhost:8090** in your browser.
+Double-click **Planty healthcare** on the desktop. Planty starts (if not already running) and opens **https://localhost:8090** in your browser.
 
-Without the installer: `python3 planty.py`, then open http://localhost:8090.
+Without the installer: `python3 planty.py`, then open https://localhost:8090.
+
+On the first visit the browser warns that the connection is not secure. That's because Planty issues its own certificate (in a home network there is nobody who could vouch for it). Once **Advanced → Accept the risk and continue** (Firefox) or **Advanced → Proceed to localhost** (Chrome), and that's it. The connection is encrypted all the same. Then you choose a **username and password** (see [Security](#security)).
 
 > Planty only measures while it is running. Without `--autostart` it runs from the double-click until you log out or restart.
 
@@ -108,7 +114,9 @@ Planty itself is plain Python and also runs on Windows (so far it has only been 
 2. In a command prompt: `py -m pip install pillow`
 3. In the Planty folder: `py planty.py --oeffnen` – starts Planty and opens the browser.
 
-To start it automatically, put a shortcut to `pythonw.exe "C:\path\to\planty.py"` into the startup folder (`Win+R`, `shell:startup`); `pythonw` runs without a console window. There are no desktop notifications on Windows; warnings show up on the web page and in the log. The camera address `http://esp32cam.local` usually works on Windows 10/11; if not, enter the camera's IP address (see your router).
+For HTTPS, Planty on Windows needs `openssl` (e.g. from Git for Windows) or the Python package `cryptography` (`py -m pip install cryptography`). Without either, the web interface runs unencrypted and Planty shows a warning.
+
+To start it automatically, put a shortcut to `pythonw.exe "C:\path\to\planty.py"` into the startup folder (`Win+R`, `shell:startup`); `pythonw` runs without a console window. There are no desktop notifications on Windows; warnings show up on the web page and in the log. The camera address `https://esp32cam.local` usually works on Windows 10/11; if not, enter the camera's IP address (see your router).
 
 ### Raspberry Pi
 
@@ -133,7 +141,7 @@ cd planty-healthcare
 echo '{"web_adresse": "0.0.0.0", "kameras": []}' > config.json
 ```
 
-If Planty is already running, it's easier in the web page under **Settings → 📶 Wi-Fi access** (or set `"web_adresse"` to `"0.0.0.0"` in `config.json` and restart Planty). The page is then at **http://raspberrypi.local:8090** (or `http://<name-of-the-pi>.local:8090` or `http://<ip-address>:8090`). There is **no password**, so only use it in your home network and do **not** forward a port in your router. Telegram still works, it only sends outwards.
+If Planty is already running, it's easier in the web page under **Settings → 📶 Wi-Fi access** (or set `"web_adresse"` to `"0.0.0.0"` in `config.json` and restart Planty). The page is then at **https://raspberrypi.local:8090** (or `https://<name-of-the-pi>.local:8090` or `https://<ip-address>:8090`), with login. Still, only use it in your home network and do **not** forward a port in your router. Telegram still works, it only sends outwards.
 
 **3. Start automatically.**
 
@@ -163,7 +171,7 @@ cd ~/planty-healthcare && git pull && systemctl --user restart planty-healthcare
 - **Storage:** One measurement photo is about 100 KB, that's roughly 4–5 MB per day and camera (with a photo every 30 min), so about 400 MB for a 3-month grow, plus one daily photo per day. The [storage warning](#storage-space) tells you in time. Under **Settings → Keeping photos** you can delete old measurement photos automatically or with a button.
 - **Without a desktop** there are no desktop notifications: set up [Telegram](#warnings-on-your-phone-telegram) for warnings on your phone.
 - Without a desktop the daily photos go to `~/Pictures/Planty healthcare/<camera name>` (can be changed in the settings).
-- The camera address `http://esp32cam.local` works out of the box on Raspberry Pi OS.
+- The camera address `https://esp32cam.local` works out of the box on Raspberry Pi OS.
 
 ## Usage
 
@@ -196,14 +204,14 @@ Once two plants have grown so far that their leaves touch in the picture, Planty
 
 ### Several cameras
 
-The start page shows all cameras. **＋ Kamera einrichten** starts the wizard for another camera (with the Planty firmware give every camera its own name: `-DCAM_NAME=\"esp32cam2\"`, see above). Every camera has its own settings, grows, log and daily photo folder. Data of `kamera-2` lives in `daten/kameras/kamera-2/`.
+The start page shows all cameras. **＋ Kamera einrichten** starts the wizard for another camera (with the Planty firmware give every camera its own name: `python3 firmware/kamera.py bauen esp32cam2`, see above). Every camera has its own settings, grows, log and daily photo folder. Data of `kamera-2` lives in `daten/kameras/kamera-2/`.
 
 ### Moving the camera
 
 As the plant grows, the camera has to go higher at some point. After that the plant looks smaller in the picture, and the curve would drop. To avoid this:
 
 1. **Before touching the camera**, press **📷 Kamera umhängen** on the overview page and then **Umhängen starten**. Planty takes 3 photos from the old position and pauses the automatic photos.
-2. Move and align the camera (check the live image on the camera's web page). While the camera is being moved, a notice is shown at the top of every page.
+2. Move and align the camera (check it with **📹 Live view** on the page). While the camera is being moved, a notice is shown at the top of every page.
 3. Press **Fertig** in that notice, mark the plants again on the fresh photo and press **Fertig – Kamera umgehängt**. You can add a note, e.g. "20 cm higher", and reset the measuring area. Planty takes 3 photos from the new position and compares them with the 3 photos from before (median each). The ratio is the scale factor. All later values are multiplied by it, so they stay comparable with camera position 1. Automatic photos continue.
 
 Changed your mind? **Abbrechen – nicht umgehängt** simply resumes. If you forget to press "Fertig", Planty finishes the move automatically after 2 hours (if the camera was not moved, the scale factor is simply about ×1.0).
@@ -234,7 +242,7 @@ Under **📦 Grows**, press **Fortsetzen** (resume) next to the grow. Planty mov
 - **Fortsetzen** (resume) brings a finished grow back (see above).
 - **🗑 Delete** removes a finished grow **permanently**: measurements, measurement photos, diary and its daily photos. You get a warning first, because gone is gone. Best download it as ZIP before. The running grow can't be deleted here.
 
-**Downloading to your phone or laptop over Wi-Fi:** tick the box under **Settings → 📶 Wi-Fi access** and save. Planty restarts briefly and is then reachable in your whole home network, e.g. at `http://<computer-name>.local:8090` or `http://<ip-address>:8090` (both are shown on the page). There is **no password**: anyone on your Wi-Fi can open Planty. So only use it in your home network and don't forward a port in your router. If you don't want this permanently, switch it off again after downloading. If the computer runs a firewall (e.g. `ufw`), port 8090 must be allowed in the home network.
+**Downloading to your phone or laptop over Wi-Fi:** tick the box under **Settings → 📶 Wi-Fi access** and save. Planty restarts briefly and is then reachable in your whole home network, e.g. at `https://<computer-name>.local:8090` or `https://<ip-address>:8090` (both are shown on the page). Only someone who knows the username and password gets in. Still, only use it in your home network and don't forward a port in your router. On the phone you get the same certificate warning as above on the first visit. If you don't want this permanently, switch it off again after downloading. If the computer runs a firewall (e.g. `ufw`), port 8090 must be allowed in the home network.
 
 ### Warnings on your phone (Telegram)
 
@@ -269,14 +277,33 @@ All texts of the web page, the warnings and the Telegram messages are in `sprach
 
 If a text is missing in a pack, Planty uses the English one, then the German one. The log (`planty.log`) stays German, it is meant for troubleshooting. New language packs are welcome as pull requests. Language files contain HTML, so only use packs from a trusted source.
 
+### Exposure
+
+Under **Settings → Exposure**: **Automatic** lets the camera adjust itself, with a correction from −2 (darker) to +2 (brighter). **Manual** fixes the exposure time (1–1200) and gain (0–30) – worth it if photos under the grow light are too bright or too dark or vary from photo to photo, because fixed values make the measurements more consistent. **📷 Test photo with these values** shows the result before you save. Planty sets the camera accordingly before every photo.
+
+### Security
+
+- **Login:** on first start you choose a username and password. Both are free to choose, even simple combinations like `admin`/`0000` – but then Planty warns clearly and keeps showing the warning in the settings. Change them under **Settings → 🔐 Access** (enter the current password; all other devices are logged out).
+- **Stay logged in:** without the box the login ends when the browser is closed (at the latest after 12 hours of no use). With the box you stay logged in, but **at most 7 days**, then you have to log in again in any case. **Log out** at the top right, **Log out all other devices** in the settings.
+- **Failed attempts:** after 5 wrong logins Planty waits 30 s, then longer and longer (up to 15 min). After 10 failed attempts you get a notification (desktop and Telegram). Every failed attempt is logged with its IP address.
+- **Forgot the password:** on the computer running Planty, run `python3 planty.py --zugang-zuruecksetzen` and enter new details (logs out all devices).
+- **HTTPS:** the web interface is encrypted (certificate in `daten/tls/`, created on first start). Anyone opening `http://` is redirected.
+- **Camera:** with the Planty firmware the connection to the camera is encrypted too and protected by the camera password. If a device with a different certificate answers at the camera address, Planty stops taking photos and warns. If you reflashed or replaced the camera yourself (with a new certificate), press **Trust new certificate** at the camera in the settings.
+- Password hash, camera passwords and Telegram token are stored in `config.json`, which only your user can read. Of the login password only a hash (scrypt) is stored, not the password itself.
+
 ### Settings
 
-All settings are in the web page and are stored in `config.json` (created on first start, not part of the repository). They apply per camera, except `web_adresse`, `web_port`, `sprache`, `telegram` and `speicher`.
+All settings are in the web page and are stored in `config.json` (created on first start, not part of the repository). They apply per camera, except `web_adresse`, `web_port`, `sprache`, `telegram`, `speicher` and `zugang`.
 
 | Setting | Default | Meaning |
 |---|---|---|
 | `name` | `Kamera 1` | Name of the camera or place |
-| `kamera_url` | `http://esp32cam.local` | Address of the camera |
+| `kamera_url` | `https://esp32cam.local` | Address of the camera (`http://` only for old firmware, unencrypted) |
+| `kamera_passwort` | empty | Camera password (from `firmware/kamera.py`) |
+| `kamera_zertifikat` | empty | Fingerprint of the camera certificate, remembered on first contact |
+| `belichtung` | `auto` | `auto` or `manuell` (manual) |
+| `helligkeit_korrektur` | `0` | Automatic: −2 (darker) to +2 (brighter) |
+| `belichtungszeit`, `verstaerkung` | `300`, `0` | Manual exposure: 1–1200 and 0–30 |
 | `pflanzen` | one | Names of the 1–4 plants of this grow, per plant `art` (species, empty = `Cannabis`), `typ` (`photo`, `auto` or empty – cannabis only), `sorte` (strain, free text), `keimung` (seed planting date `YYYY-MM-DD`, seeds only) and `herkunft`: `samen` (seed), `steckling` (cutting) or empty (the number can only change with a new grow) |
 | `grow_name` | empty | Name of the current grow (becomes the folder name when finished) |
 | `intervall_minuten` | `30` | Minutes between photos |
@@ -301,11 +328,12 @@ All settings are in the web page and are stored in `config.json` (created on fir
 | `nur_groesste_pflanze` | `true` | One plant without a mark: only measure the largest connected green area |
 | `gelb_ausblenden` | `true` | Don't count yellow things (sticky traps, labels): green must exceed red by 10 %. Very yellowed leaves then count less, too |
 | `datumsformat` | `iso` | Date format in the folder name of a finished grow: `iso` = 2026-12-03, `de` = 03.12.2026 |
-| `foto_aufloesung` | `15` | Camera *framesize* used for photos. 15 = UXGA 1600×1200 with the current esp32-camera driver; older drivers number differently (check the camera's web page). Only in `config.json` |
-| `web_adresse` | `127.0.0.1` | `0.0.0.0` makes the page reachable from other devices in your network (there is **no password**). Switch under Settings → Wi-Fi access |
+| `foto_aufloesung` | `15` | Camera *framesize* used for photos. 15 = UXGA 1600×1200 with the current esp32-camera driver; older drivers number differently. Only in `config.json` |
+| `web_adresse` | `127.0.0.1` | `0.0.0.0` makes the page reachable from other devices in your network (with login). Switch under Settings → Wi-Fi access |
 | `web_port` | `8090` | Port of the web page. Only in `config.json` |
 | `sprache` | system language | `de`, `en` or your own language pack (selector in the page header) |
 | `telegram` | off | Bot token, chat ID and on/off for warnings on your phone (all cameras) |
+| `zugang` | – | Username and password hash for the login (all cameras). Change in the web page or with `--zugang-zuruecksetzen` |
 | `speicher` | on, 2 GB, on | Storage warning for all cameras: `warnen` (low), `grenze_gb`, `voll_warnen` (below 200 MB) |
 
 ### Files
@@ -321,6 +349,9 @@ All settings are in the web page and are stored in `config.json` (created on fir
 | `daten/kameras/<id>/tagebuch.json`, `tagebuch/` | Diary of the running grow and its photos (finished grows: in their folder) |
 | `daten/kameras/<id>/warnungen.json` | All warnings, open and dismissed |
 | `daten/kameras/<id>/planty.log` | Permanent log: every photo with leaf area, skipped dark photos, errors, settings changes |
+| `daten/sitzungen.json` | Logged-in devices (only hashes of the login tokens) |
+| `daten/tls/` | Certificate and key for HTTPS |
+| `firmware/geheim/<name>/` | Certificate, key and password of every camera (do not share, not in the repository) |
 | `daten/speicher.json` | Last level of the storage warning (ok, low, full) |
 | `….kaputt` | A broken state file Planty put aside (e.g. after a power cut). Can be deleted |
 | `sprachen/<code>.json` | Language packs (all texts of the web page, warnings and Telegram) |

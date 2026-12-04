@@ -7,6 +7,8 @@
 //   - Selbstheilung: Wachhund (enableLoopWDT), Neustart nach 60 s ohne WLAN,
 //     höchstens 30 s Warten aufs WLAN beim Start
 //   - Grund des letzten Neustarts für /status (letzterResetGrund)
+//   - Sicherheit: nur noch HTTPS mit Kamera-Passwort, keine Kamera-Webseite und kein Livestream
+//     (siehe app_httpd.cpp); Zertifikat und Passwort erzeugt kamera.py in kamera_geheim.h
 
 #include <Arduino.h>
 #include "esp_camera.h"
@@ -126,9 +128,9 @@ void setup() {
     s->set_brightness(s, 1);   // up the brightness just a bit
     s->set_saturation(s, -2);  // lower the saturation
   }
-  // drop down frame size for higher initial frame rate
+  // Startauflösung VGA: reicht fürs Livebild in Planty, Planty schaltet für Fotos selbst um
   if (config.pixel_format == PIXFORMAT_JPEG) {
-    s->set_framesize(s, FRAMESIZE_QVGA);
+    s->set_framesize(s, FRAMESIZE_VGA);
   }
 
 #if defined(CAMERA_MODEL_M5STACK_WIDE) || defined(CAMERA_MODEL_M5STACK_ESP32CAM)
@@ -163,13 +165,13 @@ void setup() {
   Serial.println("");
   Serial.println("WiFi connected");
 
-  if (MDNS.begin(CAM_NAME)) MDNS.addService("http", "tcp", 80);
+  if (MDNS.begin(CAM_NAME)) MDNS.addService("https", "tcp", 443);
   startCameraServer();
   if (LEDS_AUS) ledsAus();
 
-  Serial.print("Camera Ready! Use 'http://");
+  Serial.print("Kamera bereit: https://");
   Serial.print(WiFi.localIP());
-  Serial.println("' to connect");
+  Serial.println(" (nur für Planty, mit Kamera-Passwort)");
 
   // Wachhund: hängt das System, kommt loop() nicht mehr dran → automatischer Neustart
   enableLoopWDT();

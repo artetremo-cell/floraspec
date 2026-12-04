@@ -51,4 +51,4 @@ UNIT
     systemctl --user enable --now planty-healthcare.service
     echo "→ Autostart eingerichtet (systemctl --user status planty-healthcare)."
 fi
-echo "Fertig. Weboberfläche: http://localhost:8090"
+echo "Fertig. Weboberfläche: https://localhost:8090"

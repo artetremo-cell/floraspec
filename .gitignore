@@ -4,3 +4,5 @@ __pycache__/
 *.tmp
 firmware/*/wlan_daten.h
 firmware/*/build/
+firmware/geheim/
+firmware/*/kamera_geheim.h

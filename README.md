@@ -19,7 +19,7 @@ Planty takes a top-down photo every 30 minutes, measures the visible leaf area a
 - One daily photo (closest to a time you choose, default 12:00) in full resolution, saved to your own folder as `YYYY-MM-DD.jpg`
 - Photos taken with the light off are detected and skipped
 - Warning at the top of the page if the camera does not answer for a while (default 60 min); Planty retries every 5 minutes and continues by itself
-- **Warnings** at the top of the page, in the log and as a desktop notification (each can be switched off):
+- **Warnings** at the top of the page, in the log, as a desktop notification and **on your phone via Telegram** with the current photo (each can be switched off):
   - Leaf area jumps by more than 25 % from one photo to the next (hand, label or sticky trap in the picture, camera moved)
   - Calibration after moving the camera looks wrong (photos don't match or unusual scale)
   - More than 10 % of the plant is yellow (hint of deficiency or stress; marked orange in the overlay)
@@ -162,9 +162,20 @@ Nothing is deleted. Earlier grows are listed on the settings page with a CSV dow
 
 Press **Fortsetzen** (resume) next to the grow in the list. Planty moves its measurements, working photos, daily photos, warnings, plants and light schedule back and keeps measuring. Measurements taken since the grow was finished are appended. If there are two daily photos for one day, the one closer to the daily photo time stays; the other is renamed `YYYY-MM-DD (ersetzt).jpg`.
 
+### Warnings on your phone (Telegram)
+
+Planty can send every warning to your phone through your own Telegram bot, together with the photo it is about (e.g. "12 % of the plants are yellow – please take a look"). It also reports when the camera stops responding and when it is back. This works **outbound only**: Planty sends the message to Telegram, Telegram delivers it. Planty stays unreachable from outside, nothing needs to be opened in your router.
+
+1. In Telegram, open **@BotFather**, send `/newbot`, choose a name and a username (ending in "bot"). BotFather replies with a **token**.
+2. In Planty, enter the token under **Einstellungen → Warnungen aufs Handy (Telegram)** and save.
+3. Open your new bot in Telegram and tap **Start**. Then press **Chat-ID suchen** (find chat ID) in Planty.
+4. **Testnachricht senden** (send test message): it arrives with the camera's latest photo.
+
+The setting applies to all cameras. Token and chat ID are stored only in `config.json` (under `telegram`). If the internet is briefly down, Planty retries three more times (over about 12 minutes).
+
 ### Settings
 
-All settings are in the web page and are stored in `config.json` (created on first start, not part of the repository). They apply per camera, except `web_adresse` and `web_port`.
+All settings are in the web page and are stored in `config.json` (created on first start, not part of the repository). They apply per camera, except `web_adresse`, `web_port` and `telegram`.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -192,6 +203,7 @@ All settings are in the web page and are stored in `config.json` (created on fir
 | `foto_aufloesung` | `15` | Camera *framesize* used for photos. 15 = UXGA 1600×1200 with the current esp32-camera driver; older drivers number differently (check the camera's web page). Only in `config.json` |
 | `web_adresse` | `127.0.0.1` | `0.0.0.0` makes the page reachable from other devices in your network (there is **no password**). Only in `config.json` |
 | `web_port` | `8090` | Port of the web page. Only in `config.json` |
+| `telegram` | off | Bot token, chat ID and on/off for warnings on your phone (all cameras) |
 
 ### Files
 

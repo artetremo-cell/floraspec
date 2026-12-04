@@ -12,6 +12,7 @@ import csv
 import html
 import io
 import json
+import math
 import os
 import shutil
 import statistics
@@ -28,7 +29,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections import deque
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -66,6 +67,7 @@ STANDARD = {
     "standort": "innen",            # "innen" (Zelt, Raum) oder "aussen" (Garten, Balkon)
     "licht_art": "kunstlicht",      # "kunstlicht", "tageslicht" (kein Lichtplan) oder "beides" (Lichtplan freiwillig)
     "lampe": "",                    # verwendete Lampe, Freitext (nur zur Info)
+    "koordinaten": "",              # "Breite, Länge" – bei Tageslicht: nachts keine Fotos (Sonnenzeiten berechnet)
     "licht_an": "",                 # Lampe an um "HH:MM" (leer = unbekannt)
     "licht_stunden": None,          # Stunden Licht pro Tag, 6–24 (24 = Dauerlicht)
     "licht_aus": "",                # ergibt sich aus an + Stunden (ältere Einstellungen: von Hand)
@@ -1221,6 +1223,9 @@ def licht_text(cfg):
     plan = licht_plan(cfg)
     if not plan:
         art = cfg.get("licht_art", "kunstlicht")
+        s = sonnenzeiten(cfg)
+        if s is not None:
+            return T("licht.text_tageslicht") + ", " + sonne_text(s)
         return {"tageslicht": T("licht.text_tageslicht"), "beides": T("licht.text_beides")}.get(art, T("licht.unbekannt"))
     st = licht_stunden(cfg)
     if st == 24:
@@ -1229,8 +1234,67 @@ def licht_text(cfg):
     return T("licht.text", plan=f"{st:g}/{24 - st:g}", an=z(plan[0]), aus=z(plan[1]))
 
 
+def koordinaten_lesen(text):
+    """„52.52, 13.40“, „52,5 13,4“ (Google Maps, deutsches Komma) → (breite, laenge); ValueError sonst."""
+    zahlen = re.findall(r"-?\d+(?:[.,]\d+)?", text or "")
+    if len(zahlen) != 2:
+        raise ValueError
+    breite, laenge = (float(z.replace(",", ".")) for z in zahlen)
+    if not (-90 <= breite <= 90 and -180 <= laenge <= 180):
+        raise ValueError
+    return breite, laenge
+
+
+def sonne(breite, laenge, tag):
+    """Sonnenauf- und -untergang (Ortszeit, Minuten seit Mitternacht) nach der NOAA-Näherung, auf 1–2 Min. genau.
+    "tag" = Sonne geht nicht unter (Polartag), "nacht" = geht nicht auf. Ganz ohne Internet."""
+    g = 2 * math.pi / 365 * (tag.timetuple().tm_yday - 1)
+    zeitgl = 229.18 * (0.000075 + 0.001868 * math.cos(g) - 0.032077 * math.sin(g)
+                       - 0.014615 * math.cos(2 * g) - 0.040849 * math.sin(2 * g))
+    dekl = (0.006918 - 0.399912 * math.cos(g) + 0.070257 * math.sin(g) - 0.006758 * math.cos(2 * g)
+            + 0.000907 * math.sin(2 * g) - 0.002697 * math.cos(3 * g) + 0.00148 * math.sin(3 * g))
+    b = math.radians(breite)
+    x = math.cos(math.radians(90.833)) / (math.cos(b) * math.cos(dekl)) - math.tan(b) * math.tan(dekl)
+    if x < -1:
+        return "tag"
+    if x > 1:
+        return "nacht"
+    w = math.degrees(math.acos(x))
+    mitternacht = datetime(tag.year, tag.month, tag.day, tzinfo=timezone.utc)
+    def ortszeit(utc_min):
+        lokal = (mitternacht + timedelta(minutes=utc_min)).astimezone()
+        return (lokal.date() - tag).days * 1440 + lokal.hour * 60 + lokal.minute + lokal.second / 60
+    return ortszeit(720 - 4 * (laenge + w) - zeitgl), ortszeit(720 - 4 * (laenge - w) - zeitgl)
+
+
+def sonnenzeiten(cfg, tag=None):
+    """Sonne für diese Kamera (nur bei Tageslicht mit Koordinaten), sonst None."""
+    if cfg.get("licht_art") != "tageslicht" or not cfg.get("koordinaten"):
+        return None
+    try:
+        return sonne(*koordinaten_lesen(cfg["koordinaten"]), tag or date.today())
+    except ValueError:
+        return None
+
+
+def sonne_text(s):
+    if s == "tag":
+        return T("sonne.polartag")
+    if s == "nacht":
+        return T("sonne.polarnacht")
+    z = lambda m: f"{int(m) % 1440 // 60:02d}:{int(m) % 60:02d}"
+    return T("sonne.zeiten", auf=z(s[0]), unter=z(s[1]))
+
+
 def im_dunkeln(cfg, t):
-    """True, wenn t zwischen „aus“ und „an“ + LICHT_KONTROLLE liegt (dann kein Foto)."""
+    """True, wenn t zwischen „aus“ und „an“ + LICHT_KONTROLLE liegt (dann kein Foto).
+    Bei Tageslicht mit Koordinaten: zwischen Sonnenuntergang und -aufgang."""
+    s = sonnenzeiten(cfg, t.date())
+    if s is not None:
+        if s in ("tag", "nacht"):
+            return s == "nacht"
+        m = t.hour * 60 + t.minute + t.second / 60
+        return not (s[0] <= m < s[1])
     plan = licht_plan(cfg)
     if not plan or plan[0] == plan[1]:
         return False
@@ -1650,7 +1714,7 @@ def grow_fortsetzen(name):
     if not cfg["grow_laeuft"]:
         # Es lief kein Grow: Pflanzen, Lichtplan und Name des alten Grows wieder übernehmen
         for k in ("pflanzen", "grow_name", "grow_start", "licht_an", "licht_aus", "licht_stunden",
-                  "standort", "licht_art", "lampe"):
+                  "standort", "licht_art", "lampe", "koordinaten"):
             if k in schnappschuss:
                 cfg[k] = schnappschuss[k]
         cfg.update(grow_laeuft=True, einrichtung="")
@@ -2087,6 +2151,9 @@ def licht_jetzt(cfg, jetzt=None):
     plan = licht_plan(cfg)
     if not plan:
         art = cfg.get("licht_art", "kunstlicht")
+        s = sonnenzeiten(cfg)
+        if s is not None:
+            return "☀ " + sonne_text(s)
         return {"tageslicht": T("licht.jetzt_tageslicht"), "beides": T("licht.jetzt_beides")}.get(art, T("licht.fehlt"))
     an, aus = plan
     if an == aus:
@@ -2240,7 +2307,7 @@ def seite_start():
         infos_k.append(lampe_text(cfg))
     if not cfg["grow_laeuft"]:
         infos_k.append(T("start.kein_grow_aktiv"))
-    elif licht_plan(cfg) or cfg.get("licht_art", "kunstlicht") == "kunstlicht":
+    elif licht_plan(cfg) or sonnenzeiten(cfg) is not None or cfg.get("licht_art", "kunstlicht") == "kunstlicht":
         infos_k.append(licht_jetzt(cfg))      # Tageslicht ohne Lichtplan steht schon beim Standort
     infos_k.append(T("start.intervall", n=cfg["intervall_minuten"]))
     if letzte:
@@ -2412,7 +2479,9 @@ def formular(c, abschnitte, anzahl_waehlbar=False, schritte=False):
                   + auswahl("licht_art", LICHTARTEN, art, "lichtartGewaehlt()")
                   + '</div></div><div id="lampe_feld">'
                   + feld("lampe", T("form.lampe"), c.get("lampe", ""), extra=f'maxlength="80" placeholder="{T("form.lampe_bsp")}"')
-                  + f'</div><div class="klein" id="licht_tag" style="margin-top:10px">{T("form.lichtplan_tageslicht")}</div>'
+                  + f'</div><div id="licht_tag"><div class="klein" style="margin-top:10px">{T("form.lichtplan_tageslicht")}</div>'
+                  + feld("koordinaten", T("form.koordinaten"), c.get("koordinaten", ""),
+                         extra='maxlength="40" placeholder="52.5, 13.4"', hilfe=T("form.koordinaten_hilfe")) + '</div>'
                   + f'<div id="lichtplan"><div class="klein" id="licht_frei" style="margin-top:10px">{T("form.lichtplan_beides")}</div>'
                   + '<div class="zwei"><div>'
                   + feld("licht_an", T("form.licht_an"), an, "time", 'oninput="lichtInfo()"')
@@ -2525,6 +2594,14 @@ def formular_lesen(form, c, abschnitte, anzahl_waehlbar=False, kamera_id=None):
         art = wert("licht_art") if wert("licht_art") in LICHTARTEN else "kunstlicht"
         neu.update(standort=wert("standort") if wert("standort") in STANDORTE else "innen",
                    licht_art=art, lampe=wert("lampe")[:80])
+        if wert("koordinaten"):
+            try:
+                breite, laenge = koordinaten_lesen(wert("koordinaten"))
+            except ValueError:
+                raise ValueError(T("fehler.koordinaten")) from None
+            neu["koordinaten"] = f"{breite:.2f}, {laenge:.2f}"     # auf ~1 km genug, mehr braucht es nicht
+        else:
+            neu["koordinaten"] = ""
         if art == "tageslicht" or (art == "beides" and not wert("licht_stunden")):
             neu.update(licht_an="", licht_stunden=None, licht_aus="")      # kein Lichtplan
         else:
@@ -2601,6 +2678,7 @@ def startprotokoll(c):
                         for i, p in enumerate(c["pflanzen"], 1))
             + f"; Standort {c.get('standort', 'innen')}, {c.get('licht_art', 'kunstlicht')}"
             + (f", Lampe {c['lampe']}" if c.get("lampe") else "")
+            + (f", Koordinaten {c['koordinaten']}" if c.get("koordinaten") and c.get("licht_art") == "tageslicht" else "")
             + f"; Licht {licht_text(c)}; Kamera {c['kamera_url']}, Foto alle {c['intervall_minuten']} Min.; "
             f"Tagesfoto {c['archiv_uhrzeit']} → {c['archiv_ordner']}; Arbeitsfotos {tage(c['arbeitsfotos_tage'])}, "
             f"Tagesfotos {tage(c['tagesfotos_tage'])}; Warnungen: Kamera nach {c['kamera_warnung_minuten']} Min., "

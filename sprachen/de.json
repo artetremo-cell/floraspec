@@ -329,7 +329,7 @@
   "form.licht_art.beides": "🌤 Tageslicht + Lampe (z. B. Gewächshaus)",
   "form.lampe": "Verwendete Lampe (optional)",
   "form.lampe_bsp": "z. B. LED 150 W, Vollspektrum",
-  "form.lichtplan_tageslicht": "Bei Tageslicht gibt es keinen Lichtplan: Planty fotografiert weiter, misst nur helle Fotos und warnt nicht, wenn es nachts dunkel ist.",
+  "form.lichtplan_tageslicht": "Bei Tageslicht gibt es keinen Lichtplan und keine Lichtwarnungen. Mit Standort macht Planty nur von Sonnenaufgang bis Sonnenuntergang Fotos, ohne misst es nur die hellen.",
   "form.lichtplan_beides": "Lichtplan der Lampe – freiwillig. Leer lassen, wenn die Lampe nur ab und zu zugeschaltet wird; dann gibt es keine Lichtwarnungen.",
   "form.herkunft": "Samen oder Steckling",
   "herkunft.leer": "– keine Angabe –",
@@ -348,5 +348,11 @@
   "form.art": "Art",
   "form.sorte": "Sorte (optional)",
   "form.sorte_bsp": "z. B. AK-48 Auto (Zamnesia)",
-  "form.art_vorschlaege": "Cannabis, Tomate, Gurke, Paprika, Chili, Salat, Erdbeere, Basilikum, Kräuter, Zimmerpflanze"
+  "form.art_vorschlaege": "Cannabis, Tomate, Gurke, Paprika, Chili, Salat, Erdbeere, Basilikum, Kräuter, Zimmerpflanze",
+  "form.koordinaten": "Standort für Sonnenauf- und -untergang (optional)",
+  "form.koordinaten_hilfe": "Breite, Länge – z. B. <code>52.5, 13.4</code> für Berlin. In Google Maps: Rechtsklick auf den Ort, dann auf die Zahlen klicken (kopiert sie). Eine Stelle hinter dem Komma reicht, die genaue Adresse braucht es nicht. Planty berechnet Sonnenauf- und -untergang selbst (ohne Internet) und macht nachts keine Fotos.",
+  "fehler.koordinaten": "Standort: bitte Breite und Länge angeben, z. B. 52.5, 13.4",
+  "sonne.zeiten": "Sonne {auf}–{unter}",
+  "sonne.polartag": "Sonne geht heute nicht unter",
+  "sonne.polarnacht": "Sonne geht heute nicht auf"
 }

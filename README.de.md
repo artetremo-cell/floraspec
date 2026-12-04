@@ -9,7 +9,7 @@ Planty macht alle 30 Minuten ein Foto von oben, misst die sichtbare Blattfläche
 
 - **Einrichtungsassistent** beim ersten Start und für jeden neuen Grow: Schritt für Schritt Kamera, Pflanzen, Lichtplan, Fotos, Aufbewahrung, Warnungen und Erkennung einstellen. Zum Schluss die Pflanzen im Bild anklicken, dann startet die Messung. Alles wird als **Startprotokoll** ins Protokoll geschrieben
 - **Bis zu 4 Pflanzen pro Kamera**: Jede Pflanze wird per Klick im Bild markiert und einzeln gemessen, solange sie getrennt steht. Wachsen Pflanzen zusammen, misst Planty für sie nur noch die **gemeinsame Blattfläche (Gesamtmasse)** und sagt einmal Bescheid. Trennen sie sich wieder, gibt es automatisch wieder Einzelwerte
-- **Standort und Herkunft**: je Kamera innen/außen, Kunstlicht, Tageslicht oder beides (z. B. Gewächshaus) und die verwendete Lampe, je Pflanze Art (leer = Cannabis), Sorte (z. B. „AK-48 Auto (Zamnesia)“) und Samen oder Steckling – steht in der Übersicht. Bei Tageslicht gibt es keinen Lichtplan und keine Lichtwarnungen (draußen ist es nachts eben dunkel), dunkle Fotos werden einfach nicht gemessen
+- **Standort und Herkunft**: je Kamera innen/außen, Kunstlicht, Tageslicht oder beides (z. B. Gewächshaus) und die verwendete Lampe, je Pflanze Art (leer = Cannabis), Sorte (z. B. „AK-48 Auto (Zamnesia)“) und Samen oder Steckling – steht in der Übersicht. Bei Tageslicht gibt es keinen Lichtplan und keine Lichtwarnungen (draußen ist es nachts eben dunkel), dunkle Fotos werden einfach nicht gemessen. Mit eingetragenem Standort (Breite, Länge) berechnet Planty Sonnenauf- und -untergang selbst – ohne Internet – und macht nachts gar keine Fotos
 - **Mehrere Kameras**: Übersicht aller Kameras, für jede eigene Einstellungen, Messwerte, Grows, Protokoll und Tagesfoto-Ordner
 - Automatische Fotos in festem Abstand (Standard alle 30 Min., jeweils zur vollen und halben Stunde)
 - Erkennung der Blattfläche (grüne Pixel) mit Vorschau, was gemessen wird
@@ -200,6 +200,7 @@ Alle Einstellungen gibt es auf der Webseite. Sie werden in `config.json` gespeic
 | `standort` | `innen` | `innen` oder `aussen` (nur zur Info) |
 | `licht_art` | `kunstlicht` | `kunstlicht`, `tageslicht` (kein Lichtplan, keine Lichtwarnungen) oder `beides` (Lichtplan freiwillig) |
 | `lampe` | leer | Verwendete Lampe, Freitext (nur zur Info) |
+| `koordinaten` | leer | Nur bei Tageslicht: `Breite, Länge` (z. B. `52.5, 13.4`) – Fotos nur zwischen Sonnenauf- und -untergang, lokal berechnet |
 | `licht_an`, `licht_stunden` | – | Lichtplan: Licht an um HH:MM, so viele Stunden an (6–24, 24 = Dauerlicht). `licht_aus` wird daraus berechnet |
 | `licht_ueberwachen` | `true` | Lichtkontrolle 10 Min. nach dem Einschalten, Warnung bei Licht aus in der Lichtphase |
 | `gelb_warnung_prozent` | `10` | Warnung, wenn so viel % der Blattfläche gelb sind (Median der letzten 3 Fotos; 0 = keine) |

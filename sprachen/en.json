@@ -329,7 +329,7 @@
   "form.licht_art.beides": "🌤 Daylight + lamp (e.g. greenhouse)",
   "form.lampe": "Lamp used (optional)",
   "form.lampe_bsp": "e.g. LED 150 W, full spectrum",
-  "form.lichtplan_tageslicht": "With daylight there is no light schedule: Planty keeps taking photos, only measures bright ones and does not warn when it is dark at night.",
+  "form.lichtplan_tageslicht": "With daylight there is no light schedule and no light warnings. With a location, Planty only takes photos from sunrise to sunset; without one it only measures the bright ones.",
   "form.lichtplan_beides": "Light schedule of the lamp – optional. Leave empty if the lamp is only switched on now and then; there are no light warnings then.",
   "form.herkunft": "Seed or cutting",
   "herkunft.leer": "– not specified –",
@@ -348,5 +348,11 @@
   "form.art": "Species",
   "form.sorte": "Strain / variety (optional)",
   "form.sorte_bsp": "e.g. AK-48 Auto (Zamnesia)",
-  "form.art_vorschlaege": "Cannabis, Tomato, Cucumber, Pepper, Chili, Lettuce, Strawberry, Basil, Herbs, Houseplant"
+  "form.art_vorschlaege": "Cannabis, Tomato, Cucumber, Pepper, Chili, Lettuce, Strawberry, Basil, Herbs, Houseplant",
+  "form.koordinaten": "Location for sunrise and sunset (optional)",
+  "form.koordinaten_hilfe": "Latitude, longitude – e.g. <code>51.5, -0.1</code> for London. In Google Maps: right-click the place, then click the numbers (copies them). One decimal place is enough, no exact address needed. Planty calculates sunrise and sunset itself (no internet) and takes no photos at night.",
+  "fehler.koordinaten": "Location: please enter latitude and longitude, e.g. 51.5, -0.1",
+  "sonne.zeiten": "sun {auf}–{unter}",
+  "sonne.polartag": "the sun does not set today",
+  "sonne.polarnacht": "the sun does not rise today"
 }

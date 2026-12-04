@@ -21,6 +21,7 @@ import threading
 import time
 import contextvars
 import copy
+import functools
 import re
 import socket
 import ipaddress
@@ -273,13 +274,15 @@ def sprachen_pruefen():
 
 
 # ---------------------------------------------------------------- Konfiguration
+@functools.lru_cache(maxsize=1)
 def bilder_ordner():
+    """Bilder-Ordner des Benutzers (einmal ermittelt – lade_config() ruft das sehr oft auf)."""
     try:
-        import subprocess
-        p = subprocess.run(["xdg-user-dir", "PICTURES"], capture_output=True, text=True).stdout.strip()
+        p = subprocess.run(["xdg-user-dir", "PICTURES"], capture_output=True, text=True,
+                           timeout=5).stdout.strip()
         if p and p != str(Path.home()):
             return Path(p)
-    except OSError:
+    except (OSError, subprocess.SubprocessError):
         pass
     return Path.home() / "Pictures"
 
@@ -291,9 +294,40 @@ def lade_gesamt():
 
 
 def speichere_gesamt(roh):
-    tmp = CONFIG.with_suffix(".tmp")
-    tmp.write_text(json.dumps(roh, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    tmp.replace(CONFIG)
+    json_schreiben(CONFIG, roh)
+
+
+def json_schreiben(pfad, daten, einrueckung=2):
+    """Schreibt JSON sicher: erst in eine Hilfsdatei, dann umbenennen. Fällt mitten im Schreiben
+    der Strom aus (z. B. beim Raspberry Pi), bleibt die alte Datei vollständig erhalten."""
+    tmp = pfad.with_name(f".{pfad.name}.{threading.get_ident()}.tmp")
+    with tmp.open("w", encoding="utf-8") as f:
+        f.write(json.dumps(daten, indent=einrueckung, ensure_ascii=False) + "\n")
+        f.flush()
+        os.fsync(f.fileno())
+    tmp.replace(pfad)
+
+
+def json_lesen(pfad, standard):
+    """Liest eine Zustandsdatei; fehlt sie → standard. Ist sie kaputt (z. B. leer nach einem
+    Stromausfall), wird sie als „<name>.kaputt“ beiseitegelegt und standard genommen – sonst
+    blieben Fotos und Weboberfläche stehen, bis jemand die Datei von Hand löscht."""
+    try:
+        daten = json.loads(pfad.read_text(encoding="utf-8"))
+        if isinstance(standard, dict) and not isinstance(daten, dict):
+            raise ValueError("kein JSON-Objekt")
+        return daten
+    except FileNotFoundError:
+        return standard
+    except ValueError as e:                     # auch UnicodeDecodeError
+        kaputt = freier_name(pfad.with_name(pfad.name + ".kaputt"))
+        try:
+            pfad.replace(kaputt)
+        except OSError:
+            pass
+        melde(f"WARNUNG: {pfad.name} war beschädigt ({e}) – beiseitegelegt als {kaputt.name}, "
+              f"Planty macht ohne weiter")
+        return standard
 
 
 def web_config():
@@ -330,13 +364,13 @@ def speichere_config(cfg):
 
 
 def lade_status():
-    if P().status.exists():
-        return json.loads(P().status.read_text(encoding="utf-8"))
-    return {"archiv": {}}
+    st = json_lesen(P().status, {})
+    st.setdefault("archiv", {})
+    return st
 
 
 def speichere_status(st):
-    P().status.write_text(json.dumps(st, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    json_schreiben(P().status, st)
 
 
 # ---------------------------------------------------------------- Kamera
@@ -360,13 +394,11 @@ def neustart_pruefen(status):
     if "uptime_s" not in status:
         return
     jetzt = int(status["uptime_s"])
-    vorher = None
-    if P().laufzeit.exists():
-        vorher = json.loads(P().laufzeit.read_text(encoding="utf-8")).get("uptime_s")
-    P().laufzeit.write_text(json.dumps({"uptime_s": jetzt, "reset_grund": status.get("reset_grund")}), encoding="utf-8")
+    vorher = json_lesen(P().laufzeit, {}).get("uptime_s")
+    json_schreiben(P().laufzeit, {"uptime_s": jetzt, "reset_grund": status.get("reset_grund")})
     if vorher is not None and jetzt < vorher:
         grund = status.get("reset_grund")
-        text = NEUSTART_GRUENDE.get(grund, f"Code {grund}")
+        text = NEUSTART_GRUENDE.get(grund, f"Code {grund}" if grund is not None else "unbekannt")
         melde(f"Kamera wurde neu gestartet (vor {jetzt // 60} Min.) – Grund: {text}")
 
 
@@ -595,7 +627,10 @@ def overlay(pfad, cfg, punkte=None):
             x, y = p[0] * w, p[1] * h
             zeichnen.ellipse([x - 13, y - 13, x + 13, y + 13], fill=FARBEN[(i - 1) % len(FARBEN)],
                              outline=(255, 255, 255), width=2)
-            zeichnen.text((x, y), str(i), fill=(255, 255, 255), font=schrift, anchor="mm")
+            try:
+                zeichnen.text((x, y), str(i), fill=(255, 255, 255), font=schrift, anchor="mm")
+            except ValueError:                 # ältere Pillow (z. B. Raspberry Pi OS): Bitmap-Schrift ohne anchor
+                zeichnen.text((x - 3, y - 6), str(i), fill=(255, 255, 255), font=schrift)
     puffer = io.BytesIO()
     ergebnis.save(puffer, "JPEG", quality=85)
     return puffer.getvalue()
@@ -606,7 +641,18 @@ def lese_messungen():
     if not P().mess_csv.exists():
         return []
     with P().mess_csv.open(newline="", encoding="utf-8") as f:
-        return list(csv.DictReader(f))
+        return [z for z in csv.DictReader(f) if zeile_ok(z)]
+
+
+def zeile_ok(z):
+    """Vollständige Messzeile? Ein Stromausfall mitten im Schreiben kann eine halbe Zeile hinterlassen."""
+    try:
+        datetime.fromisoformat(z.get("zeit") or "")
+        float(z.get("flaeche_prozent") or "")
+        float(z.get("helligkeit") or "")
+    except ValueError:
+        return False
+    return z.get("gemessen") in ("0", "1") and bool(z.get("datei"))
 
 
 def csv_spalten_pruefen():
@@ -628,14 +674,11 @@ def schreibe_messungen(zeilen):
 
 
 def lade_ausschluss(pfad=None):
-    pfad = pfad or P().ausschluss
-    if pfad.exists():
-        return set(json.loads(pfad.read_text(encoding="utf-8")).get("zeiten", []))
-    return set()
+    return set(json_lesen(pfad or P().ausschluss, {}).get("zeiten", []))
 
 
 def speichere_ausschluss(zeiten, pfad=None):
-    (pfad or P().ausschluss).write_text(json.dumps({"zeiten": sorted(zeiten)}, indent=2) + "\n", encoding="utf-8")
+    json_schreiben(pfad or P().ausschluss, {"zeiten": sorted(zeiten)})
 
 
 def foto_werten(zeit, werten):
@@ -652,10 +695,7 @@ def foto_werten(zeit, werten):
 def lade_kamera_json(pfad=None):
     """kamera.json: Umhängungen der Kamera ("positionen") und die Markierungen der Pflanzen
     ("start_punkte" für Position 1, "punkte" in jeder späteren Position)."""
-    pfad = pfad or P().kamera
-    if pfad.exists():
-        return json.loads(pfad.read_text(encoding="utf-8"))
-    return {}
+    return json_lesen(pfad or P().kamera, {})
 
 
 def lade_positionen(pfad=None):
@@ -669,7 +709,7 @@ def speichere_positionen(pos, pfad=None, start_punkte=False):
     d["positionen"] = sorted(pos, key=lambda p: p["seit"])
     if start_punkte is not False:
         d["start_punkte"] = start_punkte
-    pfad.write_text(json.dumps(d, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    json_schreiben(pfad, d)
 
 
 def punkte_fuer(zeit=None, kj=None):
@@ -809,9 +849,7 @@ def archiv_pruefen(cfg, st, zeit, quelle):
 
 
 def erreichbarkeit():
-    if P().erreichbar.exists():
-        return json.loads(P().erreichbar.read_text(encoding="utf-8"))
-    return {}
+    return json_lesen(P().erreichbar, {})
 
 
 def erreichbarkeit_merken(ok, fehler=""):
@@ -836,7 +874,7 @@ def erreichbarkeit_merken(ok, fehler=""):
             melde(f"WARNUNG: Kamera seit {dauer:.0f} Min. nicht erreichbar – bitte prüfen "
                   f"(Strom, Kabel, WLAN; notfalls kurz ab- und wieder anstecken)")
             benachrichtigen(T("kamera_weg.titel", minuten=f"{dauer:.0f}"), T("kamera_weg.text"))
-    P().erreichbar.write_text(json.dumps(e, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    json_schreiben(P().erreichbar, e)
 
 
 def kamera_ausfall():
@@ -890,6 +928,14 @@ def auswerten(cfg, zeit, daten):
     with P().sperre:
         csv_spalten_pruefen()
         neu = not P().mess_csv.exists()
+        if not neu:
+            with P().mess_csv.open("rb") as f:          # letzte Zeile abgerissen? → neue Zeile beginnen
+                f.seek(0, os.SEEK_END)
+                if f.tell():
+                    f.seek(-1, os.SEEK_END)
+                    if f.read(1) != b"\n":
+                        with P().mess_csv.open("ab") as g:
+                            g.write(b"\r\n")
         with P().mess_csv.open("a", newline="", encoding="utf-8") as f:
             wr = csv.DictWriter(f, FELDER, restval="")
             if neu:
@@ -957,15 +1003,14 @@ def einmessen_melden():
 
 # ---------------------------------------------------------------- Warnungen
 def lade_warnungen():
-    if P().warnungen.exists():
-        return json.loads(P().warnungen.read_text(encoding="utf-8"))
-    return {"liste": [], "zustand": {}}
+    w = json_lesen(P().warnungen, {})
+    w.setdefault("liste", [])
+    w.setdefault("zustand", {})
+    return w
 
 
 def speichere_warnungen(w):
-    tmp = P().warnungen.with_suffix(".tmp")
-    tmp.write_text(json.dumps(w, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    tmp.replace(P().warnungen)
+    json_schreiben(P().warnungen, w)
 
 
 def offene_warnungen():
@@ -1391,7 +1436,7 @@ def licht_kontrolle(cfg):
     try:
         jetzt_f = felder(neu["datei"])
         ref_f = [statistics.median(sp) for sp in zip(*(felder(m["datei"]) for m in ref))]
-        abweichung = max(abs(a / b - 1) for a, b in zip(jetzt_f, ref_f))
+        abweichung = max((abs(a / b - 1) for a, b in zip(jetzt_f, ref_f) if b > 0.01), default=0)
     except OSError:
         abweichung = 0
     if hell < ref_hell * 0.7 or abweichung > 0.25:
@@ -1402,9 +1447,7 @@ def licht_kontrolle(cfg):
 
 
 def pause_info():
-    if P().pause.exists():
-        return json.loads(P().pause.read_text(encoding="utf-8"))
-    return None
+    return json_lesen(P().pause, None)
 
 
 def serie(grund):
@@ -1422,7 +1465,7 @@ def umhaengen_starten():
     if pause_info() or not lade_config()["grow_laeuft"]:
         return
     ok = serie("vorher")
-    P().pause.write_text(json.dumps({"seit": datetime.now().replace(microsecond=0).isoformat()}), encoding="utf-8")
+    json_schreiben(P().pause, {"seit": datetime.now().replace(microsecond=0).isoformat()})
     if ok:
         melde(f"Kamera umhängen gestartet: {ok} Fotos von der alten Position gemacht, "
               f"automatische Aufnahme pausiert")
@@ -1625,8 +1668,7 @@ def grow_abschliessen(name="", datumsformat=None):
             # Einstellungen des Grows mitsichern (Pflanzen, Lichtplan …) – für „Fortsetzen“
             schnappschuss = {k: v for k, v in cfg.items() if k not in STANDARD_GLOBAL}
             schnappschuss["grow_ende"] = datetime.now().replace(microsecond=0).isoformat()
-            (ziel / "grow.json").write_text(json.dumps(schnappschuss, indent=2, ensure_ascii=False) + "\n",
-                                            encoding="utf-8")
+            json_schreiben(ziel / "grow.json", schnappschuss)
             P().fotos.mkdir(parents=True, exist_ok=True)
             # Tagesfotos im Archivordner in einen Unterordner verschieben
             archiv = Path(os.path.expanduser(cfg["archiv_ordner"]))
@@ -1815,9 +1857,7 @@ def lade_tagebuch(ordner=None):
 def speichere_tagebuch(eintraege, ordner=None):
     datei = (ordner or P().ordner) / "tagebuch.json"
     eintraege.sort(key=lambda e: e["zeit"])
-    tmp = datei.with_name(".tagebuch.tmp")
-    tmp.write_text(json.dumps({"eintraege": eintraege}, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
-    tmp.replace(datei)
+    json_schreiben(datei, {"eintraege": eintraege}, einrueckung=1)
 
 
 def tagebuch_bild_lesen(daten):
@@ -1989,8 +2029,21 @@ def fruehere_grows():
 
 
 def aufnahme_schleife(kam):
+    """Läuft für immer: Ein unerwarteter Fehler (volle Festplatte, kaputte Datei …) darf die Fotos
+    nicht still und dauerhaft beenden – die Weboberfläche liefe sonst weiter, als wäre alles gut."""
     _aktuell.set(kam)
     log_laden(kam.log, kam.logdatei)
+    while True:
+        try:
+            _aufnahme(kam)
+        except Exception as e:
+            melde(f"Fehler in der Aufnahme: {e!r} – neuer Versuch in 1 Minute")
+            import traceback
+            traceback.print_exc()
+            time.sleep(60)
+
+
+def _aufnahme(kam):
     kontrolle = nur_planen = nach_pause = False
     while True:
         if not lade_config()["grow_laeuft"]:

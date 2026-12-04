@@ -168,7 +168,7 @@ Planty can send every warning to your phone through your own Telegram bot, toget
 
 1. In Telegram, open **@BotFather**, send `/newbot`, choose a name and a username (ending in "bot"). BotFather replies with a **token**.
 2. In Planty, enter the token under **Einstellungen → Warnungen aufs Handy (Telegram)** and save.
-3. Open your new bot in Telegram and tap **Start**. Then press **Chat-ID suchen** (find chat ID) in Planty.
+3. Planty now shows your bot as a link: open it in Telegram and tap **Start**. You do not need to enter the chat ID, Planty finds it itself.
 4. **Testnachricht senden** (send test message): it arrives with the camera's latest photo.
 
 The setting applies to all cameras. Token and chat ID are stored only in `config.json` (under `telegram`). If the internet is briefly down, Planty retries three more times (over about 12 minutes).

@@ -908,7 +908,7 @@ TELEGRAM_TOKEN_MUSTER = re.compile(r"^\d{5,}:[A-Za-z0-9_-]{30,}$")
 def lade_telegram():
     t = lade_gesamt().get("telegram") or {}
     return {"token": t.get("token", ""), "chat_id": str(t.get("chat_id", "")), "an": bool(t.get("an")),
-            "chat_name": t.get("chat_name", "")}
+            "chat_name": t.get("chat_name", ""), "bot_name": t.get("bot_name", "")}
 
 
 def speichere_telegram(tg):
@@ -2590,78 +2590,99 @@ FORTSETZEN_HILFE = """<p class="klein"><b>Aus Versehen abgeschlossen?</b> „For
 Messwerten und Fotos zurück und lässt ihn weiterlaufen. Was seit dem Abschluss gemessen wurde, wird angehängt.</p>"""
 
 
-def telegram_karte():
-    """Einstellungen für Warnungen aufs Handy (gilt für alle Kameras)."""
+def telegram_karte(meldung="", fehler=False):
+    """Einstellungen für Warnungen aufs Handy (gilt für alle Kameras). meldung erscheint direkt in der Karte."""
     tg = lade_telegram()
     e = html.escape
+    bot = tg["bot_name"]
+    bot_link = (f'<a href="https://t.me/{e(bot)}" target="_blank"><b>@{e(bot)}</b></a>' if bot else "deinen Bot")
     if tg["token"] and tg["chat_id"]:
-        stand = (f'✅ Eingerichtet – Nachrichten gehen an {e(tg["chat_name"] or "Chat " + tg["chat_id"])}'
-                 + ("" if tg["an"] else " (gerade <b>ausgeschaltet</b>)"))
+        stand = (f'✅ Eingerichtet – {bot_link} schickt Warnungen an {e(tg["chat_name"] or "Chat " + tg["chat_id"])}.'
+                 + ("" if tg["an"] else " Der Versand ist gerade <b>ausgeschaltet</b>."))
     elif tg["token"]:
-        stand = "Schritt 2 fehlt noch: dem Bot schreiben, dann „Chat-ID suchen“."
+        stand = (f"Fast fertig: Öffne {bot_link} in Telegram und tippe auf <b>Start</b> (oder schreib ihm „hallo“). "
+                 "Dann hier auf <b>Testnachricht senden</b> – Planty findet deinen Chat dabei selbst.")
     else:
         stand = "Noch nicht eingerichtet."
+    if meldung:
+        farbe = "var(--gefahr)" if fehler else "var(--plus)"
+        meldung = (f'<p style="border-left:4px solid {farbe};padding:6px 10px;background:var(--bg)">'
+                   f'<b>{e(meldung)}</b></p>')
     platzhalter = "gespeichert – leer lassen, um ihn zu behalten" if tg["token"] else "z. B. 123456789:AAH…"
-    return f"""<div class="karte"><h3 style="margin-top:0">📱 Warnungen aufs Handy (Telegram)</h3>
-<p>{stand}</p>
+    return f"""<div class="karte" id="telegram"><h3 style="margin-top:0">📱 Warnungen aufs Handy (Telegram)</h3>
+{meldung}<p>{stand}</p>
 <p class="klein">Planty schickt jede Warnung (Gelb, Sprung, Licht, Kamera nicht erreichbar …) mit dem aktuellen Foto
 an deinen eigenen Telegram-Bot. Das läuft nur <b>nach außen</b>: Planty bleibt von außen unerreichbar, es muss kein
 Port im Router geöffnet werden. Gilt für alle Kameras.</p>
 <ol class="klein"><li>In Telegram <b>@BotFather</b> öffnen, <code>/newbot</code> schicken, einen Namen und einen
 Benutzernamen (endet auf „bot“) wählen. BotFather antwortet mit einem <b>Token</b> – hier eintragen, Speichern.</li>
-<li>Deinen neuen Bot in Telegram öffnen und auf <b>Start</b> tippen (oder ihm „hallo“ schreiben).
-Dann hier <b>Chat-ID suchen</b>.</li>
-<li><b>Testnachricht senden</b> – sie kommt mit dem letzten Foto dieser Kamera.</li></ol>
-<form method="post" action="/telegram">
-<label>Bot-Token</label><input type="password" name="token" autocomplete="off" placeholder="{platzhalter}"
+<li>Deinen Bot in Telegram öffnen (Link erscheint nach dem Speichern hier oben) und auf <b>Start</b> tippen.</li>
+<li><b>Testnachricht senden</b> – Planty sucht dabei deinen Chat und schickt das letzte Foto dieser Kamera.</li></ol>
+<form method="post" action="/telegram#telegram">
+<label>Bot-Token (von BotFather)</label><input type="password" name="token" autocomplete="off" placeholder="{platzhalter}"
  style="width:100%;padding:6px;box-sizing:border-box;background:var(--feld);color:var(--text);border:1px solid var(--linie);border-radius:4px">
-<label>Chat-ID (wird von „Chat-ID suchen“ eingetragen)</label>
-<input type="text" name="chat_id" value="{e(tg["chat_id"])}">
+<label>Chat-ID – wird automatisch eingetragen, nicht von Hand nötig</label>
+<input type="text" name="chat_id" value="{e(tg["chat_id"])}" placeholder="leer lassen – Planty findet sie selbst">
+<div class="klein">Eine Zahl, kein Name und kein @Name. Nur zum Ändern, z. B. für eine Gruppe (beginnt mit Minus).</div>
 <label><input type="checkbox" name="an" {"checked" if tg["an"] or not tg["token"] else ""}> Warnungen über Telegram schicken</label>
 <p style="display:flex;gap:8px;flex-wrap:wrap"><button name="aktion" value="speichern">Speichern</button>
-<button name="aktion" value="chat">Chat-ID suchen</button>
 <button name="aktion" value="test">Testnachricht senden</button></p></form>
 <p class="klein">Token und Chat-ID stehen nur in <code>config.json</code> auf diesem Rechner (nicht im Repository).
 Wer den Token kennt, kann über deinen Bot Nachrichten schicken – also nicht weitergeben.</p></div>"""
 
 
 def telegram_formular(form):
-    """POST /telegram: speichern, Chat-ID suchen oder Testnachricht. Gibt die Meldung für die Seite zurück."""
+    """POST /telegram: speichern oder Testnachricht. Prüft den Token bei Telegram (Bot-Name) und sucht
+    die Chat-ID selbst, solange keine eingetragen ist. Gibt die Meldung zurück, Fehler → ValueError."""
     wert = lambda k: form.get(k, [""])[0].strip()
     tg = lade_telegram()
-    token = wert("token") or tg["token"]
-    if token and not TELEGRAM_TOKEN_MUSTER.match(token):
-        raise ValueError("Das sieht nicht wie ein Bot-Token aus (Form 123456789:AAH…) – bitte aus BotFather kopieren")
+    neuer_token = wert("token")
+    if neuer_token:
+        if not TELEGRAM_TOKEN_MUSTER.match(neuer_token):
+            raise ValueError("Das sieht nicht wie ein Bot-Token aus (Form 123456789:AAH…) – bitte komplett aus "
+                             "der Nachricht von BotFather kopieren")
+        if neuer_token != tg["token"]:
+            tg.update(token=neuer_token, chat_id="", chat_name="", bot_name="")
+    if not tg["token"]:
+        raise ValueError("Bitte zuerst den Bot-Token von BotFather eintragen")
     chat_id = wert("chat_id")
     if chat_id and not re.fullmatch(r"-?\d{1,20}", chat_id):
-        raise ValueError("Chat-ID besteht nur aus Ziffern (bei Gruppen mit Minus davor)")
+        raise ValueError(f"„{chat_id}“ ist keine Chat-ID – die ist eine Zahl. Feld einfach leer lassen, "
+                         "Planty findet sie selbst.")
     if chat_id != tg["chat_id"]:
-        tg["chat_name"] = ""
-    tg.update(token=token, chat_id=chat_id, an="an" in form)
-    aktion = wert("aktion")
-    meldung = "Telegram-Einstellungen gespeichert."
-    if aktion == "chat":
-        if not token:
-            raise ValueError("Zuerst den Bot-Token eintragen")
-        tg["chat_id"], tg["chat_name"] = telegram_chat_suchen(token)
-        meldung = f"Chat gefunden: {tg['chat_name'] or tg['chat_id']} – jetzt „Testnachricht senden“."
-    speichere_telegram(tg)
-    if aktion == "test":
-        if not (token and tg["chat_id"]):
-            raise ValueError("Für die Testnachricht braucht es Token und Chat-ID")
-        cfg = lade_config()
-        letzte = next((m for m in reversed(lese_messungen()) if m.get("datei")), None)
-        foto = P().fotos / letzte["datei"] if letzte else None
-        telegram_senden(tg, telegram_text(cfg["name"], "Testnachricht",
-                                          "Wenn du das liest, kommen Planty-Warnungen bei dir an. 🎉 "
-                                          "So sieht es gerade bei dieser Kamera aus.", nachsehen=False), foto)
-        meldung = "Testnachricht verschickt – schau aufs Handy."
-    melde("Telegram: " + {"chat": "Chat-ID gefunden", "test": "Testnachricht verschickt"}.get(aktion, "Einstellungen gespeichert")
-          + ("" if tg["an"] else " (Versand ausgeschaltet)"))
-    return meldung
+        tg.update(chat_id=chat_id, chat_name="")
+    tg["an"] = "an" in form
+    if not tg["bot_name"]:
+        ich = telegram_api(tg["token"], "getMe", {})
+        tg["bot_name"] = ich.get("username", "")
+    speichere_telegram(tg)              # Token bleibt gespeichert, auch wenn danach etwas fehlt
+    bot = f"@{tg['bot_name']}"
+    if not tg["chat_id"]:
+        try:
+            tg["chat_id"], tg["chat_name"] = telegram_chat_suchen(tg["token"])
+        except ValueError:
+            if wert("aktion") == "test":
+                raise ValueError(f"Token stimmt, aber {bot} hat noch keine Nachricht von dir bekommen. Öffne {bot} "
+                                 "in Telegram (Link oben), tippe auf „Start“ und drück dann nochmal "
+                                 "„Testnachricht senden“.") from None
+            melde(f"Telegram: Token gespeichert ({bot}), Chat noch nicht gefunden")
+            return f"Token gespeichert – dein Bot ist {bot}. Jetzt in Telegram öffnen, „Start“ tippen, dann „Testnachricht senden“."
+        speichere_telegram(tg)
+        melde(f"Telegram: Chat gefunden ({tg['chat_name'] or tg['chat_id']})")
+    if wert("aktion") != "test":
+        melde("Telegram: Einstellungen gespeichert" + ("" if tg["an"] else " (Versand ausgeschaltet)"))
+        return "Gespeichert." + ("" if tg["an"] else " Der Versand ist ausgeschaltet.")
+    cfg = lade_config()
+    letzte = next((m for m in reversed(lese_messungen()) if m.get("datei")), None)
+    foto = P().fotos / letzte["datei"] if letzte else None
+    telegram_senden(tg, telegram_text(cfg["name"], "Testnachricht",
+                                      "Wenn du das liest, kommen Planty-Warnungen bei dir an. 🎉 "
+                                      "So sieht es gerade bei dieser Kamera aus.", nachsehen=False), foto)
+    melde("Telegram: Testnachricht verschickt")
+    return f"Testnachricht an {tg['chat_name'] or tg['chat_id']} verschickt – schau aufs Handy."
 
 
-def seite_einstellungen(meldung="", form=None):
+def seite_einstellungen(meldung="", form=None, telegram=("", False)):
     c = lade_config()
     if form:
         c = form_werte(c, form)
@@ -2697,7 +2718,7 @@ z. B. „Sämlinge – 2026-12-03 bis 2027-02-15“</label>
 <form method="post" action="/neuberechnen"><button>Alle Fotos mit diesen Einstellungen neu messen</button></form>
 <p class="klein">Nach Änderungen an Messbereich, Schwelle oder Markierungen neu messen, sonst passen alte und neue
 Werte nicht zusammen. Das Ergebnis siehst du im Overlay auf der Übersicht.</p></div>
-{telegram_karte()}
+{telegram_karte(*telegram)}
 <div class="karte"><h3 style="margin-top:0">Grow abschließen</h3>
 {abschluss or "<p>Es läuft gerade kein Grow. <a href='/einrichten'>Neuen Grow einrichten</a></p>"}
 {"<h4>Frühere Grows</h4><table><tr><th>Name</th><th>Tage</th><th>Messungen</th><th></th><th></th></tr>" + grows + "</table>" if grows else ""}
@@ -2953,10 +2974,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.weiter("/einrichten")
         if pfad == "/telegram":
             try:
-                meldung = telegram_formular(form)
+                antwort = (telegram_formular(form), False)
             except ValueError as e:
-                meldung = f"Nicht ausgeführt: {e}"
-            return self.senden(seite_einstellungen(meldung))
+                antwort = (str(e), True)
+            return self.senden(seite_einstellungen(telegram=antwort))
         if pfad == "/neuberechnen":
             if P().rechnet.locked():
                 return self.senden(seite_einstellungen("Neu messen läuft schon – Fortschritt im Protokoll."))

@@ -2895,11 +2895,48 @@ def neu_starten():
              + [a for a in sys.argv[1:] if a != "--oeffnen"])
 
 
+_uhr = {"geprueft": False, "sperre": threading.Lock()}
+UHR_WARTEN_MIN = 10
+
+
+def uhr_synchron():
+    """True/False laut systemd (timedatectl), None = unbekannt (kein systemd, Windows) oder keine Zeit-Synchronisierung
+    eingeschaltet – dann wird nicht gewartet."""
+    try:
+        aus = subprocess.run(["timedatectl", "show", "-p", "NTP", "-p", "NTPSynchronized"],
+                             capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    werte = dict(z.split("=", 1) for z in aus.splitlines() if "=" in z)
+    if werte.get("NTP") != "yes":
+        return None
+    return werte.get("NTPSynchronized") == "yes"
+
+
+def uhr_abwarten():
+    """Ein Raspberry Pi hat (ohne Uhr-Batterie) keine laufende Uhr: Nach dem Einschalten steht sie auf dem letzten
+    Herunterfahren, bis sie übers Netz gestellt ist. Ein Foto in dieser Zeit bekäme eine falsche Uhrzeit (falscher
+    Tag, Lichtplan passt nicht → falsche Warnung „Licht aus“). Darum vor dem ersten Foto kurz warten –
+    höchstens UHR_WARTEN_MIN Minuten, danach geht es trotzdem los. Gilt einmal für alle Kameras."""
+    with _uhr["sperre"]:
+        if _uhr["geprueft"]:
+            return
+        if uhr_synchron() is False:
+            melde(f"Uhrzeit noch nicht aus dem Netz gestellt – erstes Foto erst danach (höchstens {UHR_WARTEN_MIN} Min.)")
+            ende = time.monotonic() + UHR_WARTEN_MIN * 60
+            while time.monotonic() < ende and uhr_synchron() is False:
+                time.sleep(5)
+            melde("Uhrzeit gestellt – Aufnahme startet" if uhr_synchron() is not False else
+                  f"Uhrzeit nach {UHR_WARTEN_MIN} Min. immer noch nicht gestellt – Aufnahme startet trotzdem")
+        _uhr["geprueft"] = True
+
+
 def aufnahme_schleife(kam):
     """Läuft für immer: Ein unerwarteter Fehler (volle Festplatte, kaputte Datei …) darf die Fotos
     nicht still und dauerhaft beenden – die Weboberfläche liefe sonst weiter, als wäre alles gut."""
     _aktuell.set(kam)
     log_laden(kam.log, kam.logdatei)
+    uhr_abwarten()
     while True:
         try:
             _aufnahme(kam)

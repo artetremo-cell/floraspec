@@ -133,9 +133,9 @@ Für den Autostart eine Verknüpfung auf `pythonw.exe "C:\Pfad\zu\planty.py"` in
 
 Planty braucht nur Python und Pillow und läuft gut auf einem Raspberry Pi – z. B. als stiller Dauerläufer neben dem Zelt.
 
-**Welcher Pi?** Pi 4 oder Pi 5 sind ideal, ein Pi 3B+ oder Zero 2 W reicht auch. 1 GB Arbeitsspeicher genügt (Planty braucht um die 40 MB). Das Auswerten eines Fotos dauert auf einem Pi 4 grob geschätzt etwa eine Sekunde, bei einem Foto alle 30 Minuten spielt das keine Rolle. „Alle Fotos neu messen“ dauert bei mehreren Tausend Fotos ein paar Minuten (läuft im Hintergrund). Den allerersten Pi und den ersten Pi Zero empfehlen wir nicht, die sind zu langsam.
+**Welcher Pi?** Pi 4 oder Pi 5 sind ideal, ein Pi 3B+ oder Zero 2 W reicht auch. 512 MB Arbeitsspeicher genügen (Planty braucht um die 60–70 MB). Das Auswerten eines Fotos dauert auf einem schnellen PC etwa 0,2 s, auf einem Pi 4 also grob 1–1,5 s und auf einem Pi 3B+ / Zero 2 W 2–4 s (geschätzt) – bei einem Foto alle 30 Minuten kein Problem. „Alle Fotos neu messen“ dauert entsprechend länger: bei einem Grow von 3 Monaten (rund 4300 Fotos) auf einem Pi 4 etwa 1–2 Stunden. Das läuft im Hintergrund, Fotos und Weboberfläche gehen dabei weiter. Den allerersten Pi und den ersten Pi Zero empfehlen wir nicht, die sind zu langsam.
 
-**Betriebssystem:** Raspberry Pi OS (mit oder ohne Desktop). Python 3.11 ist schon dabei.
+**Betriebssystem:** Raspberry Pi OS (mit oder ohne Desktop), „Bookworm“ (Python 3.11) oder „Trixie“ (Python 3.13) – Python ist schon dabei. Für HTTPS braucht Planty `openssl`, das ist vorinstalliert.
 
 **1. Installieren** (im Terminal bzw. per SSH):
 
@@ -184,6 +184,7 @@ cd ~/planty-healthcare && git pull && systemctl --user restart planty-healthcare
 - **Ohne Desktop** gibt es keine Desktop-Benachrichtigungen: Für Warnungen aufs Handy [Telegram](#warnungen-aufs-handy-telegram) einrichten.
 - Die Tagesfotos landen ohne Desktop in `~/Pictures/Planty healthcare/<Name der Kamera>` (in den Einstellungen änderbar).
 - Die Kamera-Adresse `https://planty-cam1.local` funktioniert auf Raspberry Pi OS ohne Weiteres.
+- **Uhrzeit:** Ein Pi hat keine Uhr mit Batterie. Nach dem Einschalten wartet Planty mit dem ersten Foto, bis die Uhrzeit aus dem Internet gestellt ist (höchstens 10 Minuten), damit kein Foto eine falsche Zeit bekommt. Die Weboberfläche ist sofort erreichbar.
 
 ## Bedienung
 

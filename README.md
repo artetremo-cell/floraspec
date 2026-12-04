@@ -135,9 +135,9 @@ To start it automatically, put a shortcut to `pythonw.exe "C:\path\to\planty.py"
 
 Planty only needs Python and Pillow and runs well on a Raspberry Pi – e.g. as a quiet always-on box next to the tent.
 
-**Which Pi?** A Pi 4 or Pi 5 is ideal, a Pi 3B+ or Zero 2 W is enough too. 1 GB of RAM is plenty (Planty uses about 40 MB). Analysing one photo takes roughly a second on a Pi 4 (rough estimate), which doesn't matter with one photo every 30 minutes. "Re-measure all photos" takes a few minutes with several thousand photos (it runs in the background). We don't recommend the very first Pi or the first Pi Zero, they are too slow.
+**Which Pi?** A Pi 4 or Pi 5 is ideal, a Pi 3B+ or Zero 2 W is enough too. 512 MB of RAM is enough (Planty uses about 60–70 MB). Analysing one photo takes about 0.2 s on a fast PC, so roughly 1–1.5 s on a Pi 4 and 2–4 s on a Pi 3B+ / Zero 2 W (estimated) – no problem with one photo every 30 minutes. "Re-measure all photos" takes correspondingly longer: for a 3-month grow (about 4,300 photos) about 1–2 hours on a Pi 4 – it runs in the background, photos and the web interface keep working. We don't recommend the very first Pi or the first Pi Zero, they are too slow.
 
-**Operating system:** Raspberry Pi OS (with or without desktop). Python 3.11 is already included.
+**Operating system:** Raspberry Pi OS (with or without desktop), "Bookworm" (Python 3.11) or "Trixie" (Python 3.13) – Python is already included. HTTPS needs `openssl`, which is preinstalled.
 
 **1. Install** (in a terminal or via SSH):
 
@@ -186,6 +186,7 @@ cd ~/planty-healthcare && git pull && systemctl --user restart planty-healthcare
 - **Without a desktop** there are no desktop notifications: set up [Telegram](#warnings-on-your-phone-telegram) for warnings on your phone.
 - Without a desktop the daily photos go to `~/Pictures/Planty healthcare/<camera name>` (can be changed in the settings).
 - The camera address `https://planty-cam1.local` works out of the box on Raspberry Pi OS.
+- **Clock:** a Pi has no battery-backed clock. After switching on, Planty waits for the time to be set from the internet before the first photo (at most 10 minutes) so photos don't get a wrong time. The web interface is available right away.
 
 ## Usage
 

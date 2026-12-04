@@ -196,7 +196,8 @@ def durchklicken(b, start="/"):
         gesehen.add(pfad)
         code, url, inhalt = b.get(pfad)
         if code != 200:
-            probleme.append(f"{code} {pfad}")
+            text = re.sub(r"<[^>]+>", " ", inhalt.decode("utf-8", "replace")) if code >= 500 else ""
+            probleme.append(f"{code} {pfad}" + (f" ({' '.join(text.split())[-200:]})" if text else ""))
             continue
         if not inhalt[:300].lstrip().lower().startswith(b"<!doctype"):
             continue
@@ -337,6 +338,18 @@ def main():
         ok(code == 200, "Pflanze markiert, Grow gestartet")
         hat_foto = warten(lambda: b.get("/k/kamera-1/daten.csv")[2].count(b"\n") >= 2, 90, 1)
         ok(hat_foto, "erstes Foto gemacht und gemessen")
+
+        # Zweite Kamera mit 15 Pflanzen (z. B. eine Aussaat in einem Topf)
+        code, url, text = abschicken(b, "/einrichten", "/einrichten",
+                                     {"kamera_url": f"http://127.0.0.1:{kamport}", "name": "Aussaat",
+                                      "licht_an": "00:00", "licht_stunden": "24", "anzahl": "15"})
+        ok(code == 200 and "/k/kamera-2/ausrichten" in url, f"Kamera mit 15 Pflanzen angelegt (→ {url})")
+        punkte = ";".join(f"{0.3 + 0.1 * (i % 5):.4f},{0.35 + 0.12 * (i // 5):.4f}" for i in range(15))
+        code, url, text = b.post("/k/kamera-2/ausrichten", {"punkte": punkte})
+        ok(code == 200 and "ausrichten" not in url, "15 Pflanzen markiert, Grow gestartet")
+        csv2 = lambda: b.get("/k/kamera-2/daten.csv")[2].decode("utf-8", "replace")
+        ok(warten(lambda: csv2().count("\n") >= 2, 90, 1) and "pflanze15_prozent" in csv2(),
+           "15 Pflanzen gemessen (Spalten bis pflanze15_prozent)")
 
         # Alles aufrufen
         anzahl, probleme = durchklicken(b)

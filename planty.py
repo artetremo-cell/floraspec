@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Planty healthcare – misst das Wachstum von Pflanzen mit ESP32-Kameras (je Kamera 1–4 Pflanzen).
+"""Planty healthcare – misst das Wachstum von Pflanzen mit ESP32-Kameras (je Kamera 1–16 Pflanzen).
 
 Läuft als Dienst: macht in festen Abständen ein Foto, zählt die grünen
 Pixel (sichtbare Blattfläche von oben), berechnet daraus das Wachstum
@@ -92,7 +92,7 @@ STANDARD = {
     "helligkeit_korrektur": 0,      # Automatik: -5 (dunkler) … +5 (heller)
     "belichtungszeit": 300,         # manuell: 0–1536 (Belichtungszeit der Kamera)
     "verstaerkung": 0,              # manuell: 0–64 (Verstärkung, macht heller, aber körniger)
-    "pflanzen": [{"name": "Pflanze 1"}],   # 1–4 Pflanzen im Bild dieser Kamera (je Grow)
+    "pflanzen": [{"name": "Pflanze 1"}],   # 1–16 Pflanzen im Bild dieser Kamera (je Grow)
     "grow_laeuft": False,           # False = kein Grow eingerichtet → keine Fotos
     "einrichtung": "",              # "ausrichten" = Einrichtung fast fertig, Pflanzen noch markieren
     "grow_name": "",
@@ -130,7 +130,7 @@ STANDARD = {
 FREI_INTERVALLE = (0, 1, 2, 5, 10, 15, 30, 60, 120, 180, 240, 360, 480, 720, 1440)
 FREI_DATEI = re.compile(r"\d{2}-\d{2}-\d{2}(?: \(\d+\))?\.jpg")     # von der Freecam gemachte Fotos
 TAG_ORDNER = re.compile(r"\d{4}-\d{2}-\d{2}")
-MAX_PFLANZEN = 4
+MAX_PFLANZEN = 16                       # mehr lassen sich auf einem Foto kaum noch getrennt erkennen
 STANDORTE = ("innen", "aussen")
 LICHTARTEN = ("kunstlicht", "tageslicht", "beides")
 HERKUNFT = ("", "samen", "steckling")   # je Pflanze: "" = keine Angabe
@@ -139,8 +139,17 @@ CANNABIS_NAMEN = ("cannabis", "hanf", "hemp", "marihuana", "marijuana")   # dann
 CANNABIS_TYPEN = ("", "photo", "auto")
 KEIMUNG_MAX_TAGE = 365                  # Saatdatum höchstens so lange zurück
 LICHT_MIN_STUNDEN = 6               # Lichtplan von 6/18 bis 24/0 (Dauerlicht)
-FARBEN = [(255, 0, 255), (0, 190, 255), (255, 60, 60), (60, 100, 255)]   # je Pflanze (Overlay)
-FARBEN_CSS = ["#d61fd6", "#0aa2dc", "#e04040", "#4064ff"]                 # je Pflanze (Diagramm)
+# je Pflanze (Overlay / Diagramm) – kein Grün (Pflanzen), Orange (gelbe Blätter) oder Gelb (Messbereich);
+# ab der 9. Pflanze wiederholen sich die Farben, die Nummer unterscheidet sie
+FARBEN = [(255, 0, 255), (0, 190, 255), (255, 60, 60), (60, 100, 255),
+          (150, 70, 255), (255, 110, 180), (255, 255, 255), (120, 20, 80)]
+FARBEN_CSS = ["#d61fd6", "#0aa2dc", "#e04040", "#4064ff", "#9646ff", "#ff5fae", "#8c97a3", "#8a2a64"]
+
+
+def pflanzen_farbe(i, css=True):
+    """Farbe der Pflanze Nr. i (ab 1)."""
+    liste = FARBEN_CSS if css else FARBEN
+    return liste[(i - 1) % len(liste)]
 ABSCHNITTE = ("kamera", "pflanzen", "licht", "fotos", "belichtung", "aufbewahrung", "warnungen", "erkennung")
 EINSTELLUNGEN = ABSCHNITTE          # Einstellungsseite: alles (Anzahl der Pflanzen nur per neuem Grow)
 GROB = (200, 150)                   # Raster für zusammenhängende Flächen
@@ -914,7 +923,7 @@ def komponenten(maske):
     return label, groessen
 
 
-def naechste_komponente(label, punkt):
+def naechste_komponente(label, punkt, radius=SUCHRADIUS):
     """Die Fläche unter der Markierung einer Pflanze – oder die nächstgelegene im Umkreis
     (die Markierung muss nicht genau auf dem Stängel sitzen). 0 = nichts gefunden."""
     kw, kh = GROB
@@ -922,7 +931,7 @@ def naechste_komponente(label, punkt):
     y = min(kh - 1, max(0, int(punkt[1] * kh)))
     if label[y * kw + x]:
         return label[y * kw + x]
-    beste, abstand = 0, SUCHRADIUS ** 2
+    beste, abstand = 0, radius ** 2
     for i, l in enumerate(label):
         if l:
             yy, xx = divmod(i, kw)
@@ -930,6 +939,19 @@ def naechste_komponente(label, punkt):
             if d < abstand:
                 beste, abstand = l, d
     return beste
+
+
+def suchradien(punkte):
+    """Wie weit jede Markierung neben ihrer Pflanze liegen darf: höchstens SUCHRADIUS, bei eng stehenden
+    Pflanzen (z. B. 15 Keimlinge in einem Topf) nur bis zur halben Entfernung zur nächsten Markierung –
+    sonst „findet“ eine Markierung, deren Pflanze gerade nicht zu sehen ist, die Nachbarpflanze."""
+    kw, kh = GROB
+    pts = [(p[0] * kw, p[1] * kh) if p else None for p in punkte]
+    erg = []
+    for i, a in enumerate(pts):
+        andere = [math.dist(a, b) for j, b in enumerate(pts) if a and b and j != i]
+        erg.append(max(3, min(SUCHRADIUS, int(min(andere) / 2))) if andere else SUCHRADIUS)
+    return erg
 
 
 def komponenten_maske(maske, label, ids):
@@ -967,9 +989,10 @@ def messen(bild, cfg, punkte=None):
         return erg
     label, _ = komponenten(maske)
     zu = {}                                   # Fläche → Nummern der Pflanzen darauf
+    radien = suchradien(punkte)
     for i, p in enumerate(punkte, 1):
         if p:
-            k = naechste_komponente(label, p)
+            k = naechste_komponente(label, p, radien[i - 1])
             if k:
                 zu.setdefault(k, []).append(i)
     gesamt = Image.new("L", maske.size, 0)
@@ -1036,7 +1059,7 @@ def overlay(pfad, cfg, punkte=None):
     _, gelb = gelb_anteil(bild, erg["maske"])
     farbig = bild.copy()
     for m, nrn in erg["teile"]:
-        farbig.paste(FARBEN[(nrn[0] - 1) % len(FARBEN)], mask=m)
+        farbig.paste(pflanzen_farbe(nrn[0], css=False), mask=m)
     farbig.paste((255, 140, 0), mask=gelb)
     ergebnis = Image.blend(bild, farbig, 0.55)
     zeichnen = ImageDraw.Draw(ergebnis)
@@ -1044,19 +1067,22 @@ def overlay(pfad, cfg, punkte=None):
     x1, y1, x2, y2 = cfg["roi"]
     if (x1, y1, x2, y2) != (0, 0, 1, 1):      # Messbereich einzeichnen
         zeichnen.rectangle([x1 * w, y1 * h, x2 * w - 1, y2 * h - 1], outline=(255, 220, 0), width=3)
+    viele = len(punkte or []) > 4               # viele Pflanzen: kleinere Markierungen
+    rm = 11 if viele else 13
     try:
-        schrift = ImageFont.load_default(size=18)
+        schrift = ImageFont.load_default(size=14 if viele else 18)
     except TypeError:                          # Pillow < 10.1
         schrift = ImageFont.load_default()
     for i, p in enumerate(punkte or [], 1):    # Markierungen der Pflanzen
         if p:
             x, y = p[0] * w, p[1] * h
-            zeichnen.ellipse([x - 13, y - 13, x + 13, y + 13], fill=FARBEN[(i - 1) % len(FARBEN)],
-                             outline=(255, 255, 255), width=2)
+            hell = pflanzen_farbe(i, css=False) == (255, 255, 255)
+            schrift_farbe, rand = ((0, 0, 0), (0, 0, 0)) if hell else ((255, 255, 255), (255, 255, 255))
+            zeichnen.ellipse([x - rm, y - rm, x + rm, y + rm], fill=pflanzen_farbe(i, css=False), outline=rand, width=2)
             try:
-                zeichnen.text((x, y), str(i), fill=(255, 255, 255), font=schrift, anchor="mm")
+                zeichnen.text((x, y), str(i), fill=schrift_farbe, font=schrift, anchor="mm")
             except ValueError:                 # ältere Pillow (z. B. Raspberry Pi OS): Bitmap-Schrift ohne anchor
-                zeichnen.text((x - 3, y - 6), str(i), fill=(255, 255, 255), font=schrift)
+                zeichnen.text((x - 3 * len(str(i)), y - 6), str(i), fill=schrift_farbe, font=schrift)
     puffer = io.BytesIO()
     ergebnis.save(puffer, "JPEG", quality=85)
     return puffer.getvalue()
@@ -1388,10 +1414,15 @@ def auswerten(cfg, zeit, daten):
         einzeln = ""
         if len(cfg["pflanzen"]) > 1:
             verbunden = {nr for g in erg["verbunden"].split(",") for nr in g.split("+") if nr}
-            einzeln = " – " + ", ".join(
-                f"{p['name']}: " + (f"{v:.2f} %" if v is not None else
-                                    "zusammen" if str(i) in verbunden else "nicht gefunden")
-                for i, (p, v) in enumerate(zip(cfg["pflanzen"], erg["einzeln"]), 1))
+            if len(cfg["pflanzen"]) <= 4:
+                einzeln = " – " + ", ".join(
+                    f"{p['name']}: " + (f"{v:.2f} %" if v is not None else
+                                        "zusammen" if str(i) in verbunden else "nicht gefunden")
+                    for i, (p, v) in enumerate(zip(cfg["pflanzen"], erg["einzeln"]), 1))
+            else:                                   # viele Pflanzen: nur zählen (Einzelwerte stehen in der CSV)
+                e_, z_ = sum(v is not None for v in erg["einzeln"]), len(verbunden)
+                einzeln = (f" – {len(cfg['pflanzen'])} Pflanzen: {e_} einzeln, {z_} zusammen, "
+                           f"{len(cfg['pflanzen']) - e_ - z_} nicht gefunden")
         melde(f"Foto: Blattfläche {flaeche:.2f} % (Helligkeit {helligkeit:.0f})" + einzeln
               + (f", davon gelb {gelb:.1f} %" if gelb >= 1 else ""))
         einmessen_melden()
@@ -1409,10 +1440,11 @@ def zusammenwachsen_melden(cfg, erg):
     namen = [p["name"] for p in cfg["pflanzen"]]
     bekannt = set(zustand("verbunden_gemeldet") or [])
     neu = [g for g in erg["verbunden"].split(",") if g and g not in bekannt]
-    for g in neu:
-        wer = T("wort.und").join(namen[int(i) - 1] for i in g.split("+"))
+    if neu:                                         # eine Warnung je Foto, auch wenn mehrere Gruppen neu sind
+        nrn = sorted({int(i) for g in neu for i in g.split("+")})
+        wer = (T("wort.und").join(namen[i - 1] for i in nrn) if len(nrn) <= 4
+               else T("warn.verbunden_viele", n=len(nrn), nummern=", ".join(map(str, nrn))))
         warnen("verbunden", "warn.verbunden", {"wer": wer})
-    if neu:
         zustand("verbunden_gemeldet", sorted(bekannt | set(neu)))
 
 
@@ -5471,7 +5503,7 @@ def pflanzen_chips(cfg, messungen, tage, mini=False):
     n = len(cfg["pflanzen"])
     if n == 1:
         h = tage[-1] if tage and tage[-1]["laeuft"] else None
-        werte = [(cfg["pflanzen"][0]["name"], FARBEN_CSS[0], h, "")]
+        werte = [(cfg["pflanzen"][0]["name"], pflanzen_farbe(1), h, "")]
     else:
         werte = []
         for name, farbe, t, st, art in pflanzen_status(cfg, messungen):
@@ -5584,12 +5616,14 @@ def pflanzen_status(cfg, messungen):
             art, status = "keine", T("status.keine_messung")
         elif gruppe:
             art = "verbunden"
-            status = T("status.verbunden", mit=T("wort.und").join(namen[int(g) - 1] for g in gruppe if g != nr))
+            andere = [namen[int(g) - 1] for g in gruppe if g != nr]
+            status = (T("status.verbunden", mit=T("wort.und").join(andere)) if len(andere) <= 3
+                      else T("status.verbunden_viele", n=len(andere)))
         elif i >= len(letzte["werte"]) or letzte["werte"][i] is None:
             art, status = "fehlt", T("status.nicht_gefunden")
         else:
             art, status = "einzeln", T("status.einzeln")
-        erg.append((name, FARBEN_CSS[i % len(FARBEN_CSS)], tageswerte(messungen, pflanzen_wert(i)), status, art))
+        erg.append((name, pflanzen_farbe(i + 1), tageswerte(messungen, pflanzen_wert(i)), status, art))
     return erg
 
 
@@ -5764,7 +5798,7 @@ def tagebuch_eintrag_html(e, grow, pflanzen, start, knoepfe=True):
     arten = {"notiz": T("tagebuch.art.notiz"), "beobachtung": T("tagebuch.art.beobachtung"),
              "pflege": T("tagebuch.art.pflege").split(" (")[0], "problem": T("tagebuch.art.problem")}
     g = urllib.parse.quote(grow)
-    pfl = "".join(f' <span style="color:{FARBEN_CSS[n - 1]}">●</span> {html.escape(pflanzen[n - 1]["name"])}'
+    pfl = "".join(f' <span style="color:{pflanzen_farbe(n)}">●</span> {html.escape(pflanzen[n - 1]["name"])}'
                   for n in e.get("pflanzen", []) if 1 <= n <= len(pflanzen))
     fotos = "".join(f'<a href="/tagebuch.jpg?grow={g}&f={urllib.parse.quote(f)}" target="_blank">'
                     f'<img src="/tagebuch.jpg?grow={g}&f={urllib.parse.quote(f)}" alt="" loading="lazy"></a>'
@@ -5836,7 +5870,7 @@ def seite_tagebuch(grow="", bearbeiten="", meldung="", form=None):
     if len(pflanzen) > 1:
         pfl = (f'<label>{T("tagebuch.pflanzen")}</label><div>' + "".join(
             f'<label style="display:inline;margin-right:14px"><input type="checkbox" name="pflanze" value="{i}"'
-            f'{" checked" if str(i) in gewaehlt else ""}> <span style="color:{FARBEN_CSS[i - 1]}">●</span> {e(x["name"])}</label>'
+            f'{" checked" if str(i) in gewaehlt else ""}> <span style="color:{pflanzen_farbe(i)}">●</span> {e(x["name"])}</label>'
             for i, x in enumerate(pflanzen, 1)) + '</div>')
     vorhanden = ""
     if alt and alt.get("fotos"):
@@ -6095,7 +6129,7 @@ def formular(c, abschnitte, anzahl_waehlbar=False, schritte=False, loeschen=Fals
                          for h in HERKUNFT)
             inhalt += (f'<div class="pfl" data-nr="{i}"{"" if i <= n else " style=display:none"}>'
                        '<div style="display:grid;grid-template-columns:1fr auto;gap:0 10px;align-items:end"><div>'
-                       + feld(f"pflanze{i}", f'<span style="color:{FARBEN_CSS[i - 1]}">●</span> '
+                       + feld(f"pflanze{i}", f'<span style="color:{pflanzen_farbe(i)}">●</span> '
                               + T("form.pflanze_name", nr=i), name, extra='maxlength="40"')
                        + f'</div><div><label>{T("form.herkunft")}</label><select name="herkunft{i}" '
                        f'onchange="pflanzeExtras({i})">{hk}</select></div></div>'
@@ -6122,9 +6156,17 @@ def formular(c, abschnitte, anzahl_waehlbar=False, schritte=False, loeschen=Fals
                    "k.style.display=h.value=='samen'?'':'none';"
                    "t.style.display=cannabisNamen.includes((a.value.trim()||" + json.dumps(ART_STANDARD) + ").toLowerCase())?'':'none'}"
                    f"for(let i=1;i<={MAX_PFLANZEN};i++)pflanzeExtras(i)</script>")
+        # viele gleiche Pflanzen (z. B. eine Aussaat): Angaben von Pflanze 1 auf alle übertragen
+        inhalt += (f'<p id="wie1"{"" if n > 1 or anzahl_waehlbar else " hidden"}><button type="button" onclick="wieEins()">'
+                   f'{T("form.wie_pflanze1")}</button></p>'
+                   "<script>function wieEins(){const s=document.querySelector('[name=anzahl]'),"
+                   f"n=s?+s.value:{n};for(let i=2;i<=n;i++){{for(const f of ['art','sorte','herkunft','keimung','typ'])"
+                   "{const q=document.querySelector('[name='+f+'1]'),z=document.querySelector('[name='+f+i+']');"
+                   "if(q&&z)z.value=q.value}pflanzeExtras(i)}}</script>")
         if anzahl_waehlbar:
             inhalt += ('<script>function pflanzenZeigen(n){document.querySelectorAll(".pfl").forEach('
-                       'd=>d.style.display=+d.dataset.nr<=+n?"":"none")}</script>')
+                       'd=>d.style.display=+d.dataset.nr<=+n?"":"none");'
+                       'document.getElementById("wie1").hidden=+n<2}pflanzenZeigen(document.querySelector("[name=anzahl]").value)</script>')
         else:
             inhalt += f'<div class="klein">{T("form.anzahl_fest")}</div>'
         teile.append((T("form.pflanzen"), inhalt))
@@ -6524,7 +6566,7 @@ def seite_ausrichten(meldung=""):
 {f'<p class="minus"><b>{html.escape(meldung)}</b></p>' if meldung else ""}
 <p>{T("ausrichten.anleitung")} {erklaerung}</p>{live_html()}
 <p><button type="button" onclick="neuesFoto()">{T("ausrichten.neues_foto")}</button>
-<button type="button" class="gefahr" onclick="pts=[];zeichnen()">{T("ausrichten.loeschen")}</button>
+{f'<button type="button" onclick="pts.pop();zeichnen()">{T("ausrichten.letzte_weg")}</button> ' if n > 1 else ""}<button type="button" class="gefahr" onclick="pts=[];zeichnen()">{T("ausrichten.loeschen")}</button>
 <b id="ansage" style="margin-left:10px"></b></p>
 <div style="position:relative;max-width:800px">
 <img id="bild" src="/vorschau.jpg" style="width:100%;border-radius:8px;cursor:crosshair;display:block;min-height:120px;background:var(--bg)"
@@ -6534,15 +6576,15 @@ def seite_ausrichten(meldung=""):
 <input type="hidden" name="punkte" id="punkte">{zusatz}
 <p><button>{knopf}</button> <a href="/">{T("knopf.abbrechen")}</a></p></form></div>
 <script>
-const n={n}, namen={namen}, farben={json.dumps(FARBEN_CSS)}, texte={texte};
+const n={n}, gr=n>4?22:28, namen={namen}, farben={json.dumps([pflanzen_farbe(i) for i in range(1, MAX_PFLANZEN + 1)])}, texte={texte};
 let pts={json.dumps([p for p in alt if p])};
 const bild=document.getElementById('bild');
 bild.alt=texte.holen;
 function neuesFoto(){{bild.alt=texte.holen;bild.src=bild.src.split('?')[0]+'?t='+Date.now()}}
 function zeichnen(){{
  document.getElementById('marken').innerHTML=pts.map((p,i)=>`<div style="position:absolute;left:${{p[0]*100}}%;top:${{p[1]*100}}%;
- transform:translate(-50%,-50%);width:28px;height:28px;border-radius:50%;background:${{farben[i]}};border:2px solid #fff;
- color:#fff;font-weight:700;text-align:center;line-height:28px;box-shadow:0 0 4px #000">${{i+1}}</div>`).join('');
+ transform:translate(-50%,-50%);width:${{gr}}px;height:${{gr}}px;border-radius:50%;background:${{farben[i]}};border:2px solid #fff;
+ color:${{farben[i]=='#8c97a3'?'#000':'#fff'}};font-weight:700;font-size:${{n>4?12:16}}px;text-align:center;line-height:${{gr}}px;box-shadow:0 0 4px #000">${{i+1}}</div>`).join('');
  document.getElementById('punkte').value=pts.map(p=>p[0].toFixed(4)+','+p[1].toFixed(4)).join(';');
  document.getElementById('ansage').textContent=pts.length<n?
   texte.klick.replace('{{name}}',namen[pts.length]).replace('{{nr}}',pts.length+1).replace('{{n}}',n):

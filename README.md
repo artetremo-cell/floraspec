@@ -203,7 +203,7 @@ cd ~/planty-healthcare && git pull && systemctl --user restart planty-healthcare
 Then the **setup wizard** opens and goes through all settings once:
 
 1. **Camera**: name (e.g. "Tent left") and address
-2. **Grow and plants**: how many plants the camera sees (1–4) and their names
+2. **Grow and plants**: how many plants the camera sees (1–16) and their names
 3. **Light**: when the light switches on and for how many hours (24/0 to 6/18)
 4. **Photos**: interval, time and folder of the daily photos
 5. **Retention**: after how many days working photos and daily photos are deleted (0 = never)
@@ -375,7 +375,7 @@ All settings are in the web page and are stored in `config.json` (created on fir
 | `helligkeit_korrektur` | `0` | Automatic: darker (−) to brighter (+), range depends on the sensor |
 | `belichtungszeit`, `verstaerkung` | `300`, `0` | Manual exposure (range depends on the sensor) |
 | `bild_…` | camera start values | Image sliders: `bild_helligkeit`, `bild_kontrast`, `bild_saettigung`, `bild_schaerfe`, `bild_entrauschen`, `bild_qualitaet`, `bild_nachtmodus`, `bild_verstaerkung_max`, `bild_weissabgleich`, `bild_wb_verstaerkung`, `bild_wb_modus`, `bild_effekt`, `bild_spiegeln`, `bild_kopfueber`, `bild_linse`, `bild_gamma`, `bild_bpc`, `bild_wpc`, `bild_dcw` |
-| `pflanzen` | one | Names of the 1–4 plants of this grow, per plant `art` (species, empty = `Cannabis`), `typ` (`photo`, `auto` or empty – cannabis only), `sorte` (strain, free text), `keimung` (seed planting date `YYYY-MM-DD`, seeds only) and `herkunft`: `samen` (seed), `steckling` (cutting) or empty (the number can only change with a new grow) |
+| `pflanzen` | one | Names of the 1–16 plants of this grow, per plant `art` (species, empty = `Cannabis`), `typ` (`photo`, `auto` or empty – cannabis only), `sorte` (strain, free text), `keimung` (seed planting date `YYYY-MM-DD`, seeds only) and `herkunft`: `samen` (seed), `steckling` (cutting) or empty (the number can only change with a new grow) |
 | `grow_name` | empty | Name of the current grow (becomes the folder name when finished) |
 | `intervall_minuten` | `30` | Minutes between photos |
 | `archiv_ordner` | `<Pictures>/Planty healthcare/<name>` | Folder for the daily photos (one per camera) |

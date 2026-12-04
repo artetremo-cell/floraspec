@@ -201,7 +201,7 @@ cd ~/planty-healthcare && git pull && systemctl --user restart planty-healthcare
 Danach öffnet sich der **Einrichtungsassistent**. Er geht alle Einstellungen einmal durch:
 
 1. **Kamera**: Name (z. B. „Zelt links“) und Adresse
-2. **Grow und Pflanzen**: wie viele Pflanzen die Kamera sieht (1–4) und wie sie heißen
+2. **Grow und Pflanzen**: wie viele Pflanzen die Kamera sieht (1–16) und wie sie heißen
 3. **Licht**: wann das Licht angeht und wie viele Stunden es an ist (24/0 bis 6/18)
 4. **Fotos**: Abstand, Uhrzeit und Ordner der Tagesfotos
 5. **Aufbewahrung**: nach wie vielen Tagen Arbeitsfotos und Tagesfotos gelöscht werden (0 = nie)
@@ -373,7 +373,7 @@ Alle Einstellungen gibt es auf der Webseite. Sie werden in `config.json` gespeic
 | `helligkeit_korrektur` | `0` | Bei Automatik: dunkler (−) bis heller (+), Bereich je nach Sensor |
 | `belichtungszeit`, `verstaerkung` | `300`, `0` | Bei manueller Belichtung (Bereich je nach Sensor) |
 | `bild_…` | Startwerte der Kamera | Bildregler: `bild_helligkeit`, `bild_kontrast`, `bild_saettigung`, `bild_schaerfe`, `bild_entrauschen`, `bild_qualitaet`, `bild_nachtmodus`, `bild_verstaerkung_max`, `bild_weissabgleich`, `bild_wb_verstaerkung`, `bild_wb_modus`, `bild_effekt`, `bild_spiegeln`, `bild_kopfueber`, `bild_linse`, `bild_gamma`, `bild_bpc`, `bild_wpc`, `bild_dcw` |
-| `pflanzen` | eine | Namen der 1–4 Pflanzen dieses Grows, je Pflanze `art` (leer = `Cannabis`), `typ` (`photo`, `auto` oder leer – nur bei Cannabis), `sorte` (Freitext), `herkunft`: `samen`, `steckling` oder leer, und `keimung` (Saatdatum `JJJJ-MM-TT`, nur bei Samen) (Anzahl nur mit neuem Grow änderbar) |
+| `pflanzen` | eine | Namen der 1–16 Pflanzen dieses Grows, je Pflanze `art` (leer = `Cannabis`), `typ` (`photo`, `auto` oder leer – nur bei Cannabis), `sorte` (Freitext), `herkunft`: `samen`, `steckling` oder leer, und `keimung` (Saatdatum `JJJJ-MM-TT`, nur bei Samen) (Anzahl nur mit neuem Grow änderbar) |
 | `grow_name` | leer | Name des laufenden Grows (wird beim Abschließen zum Ordnernamen) |
 | `intervall_minuten` | `30` | Minuten zwischen zwei Fotos |
 | `archiv_ordner` | `<Bilder>/Planty healthcare/<Name>` | Ordner für die Tagesfotos (je Kamera ein eigener) |

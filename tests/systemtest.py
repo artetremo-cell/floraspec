@@ -176,6 +176,17 @@ class Browser:
     def post(self, pfad, daten):
         return self._auf(urllib.request.Request(self.basis + pfad, urllib.parse.urlencode(daten, doseq=True).encode()))
 
+    def post_datei(self, pfad, daten, feld, dateiname, inhalt):
+        """Formular mit Datei (multipart/form-data) – wie ein Upload im Browser."""
+        grenze = "----planty-test-grenze"
+        teile = [f'--{grenze}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode() for k, v in daten.items()]
+        teile.append(f'--{grenze}\r\nContent-Disposition: form-data; name="{feld}"; filename="{dateiname}"\r\n'
+                     f'Content-Type: image/png\r\n\r\n'.encode() + inhalt + b"\r\n")
+        koerper = b"".join(teile) + f"--{grenze}--\r\n".encode()
+        anfrage = urllib.request.Request(self.basis + pfad, koerper,
+                                         headers={"Content-Type": f"multipart/form-data; boundary={grenze}"})
+        return self._auf(anfrage)
+
 
 class Formulare(HTMLParser):
     """Liest Formulare samt aktueller Werte – zum unveränderten Abschicken."""
@@ -491,6 +502,32 @@ def main():
            "Anzeige: bei jedem Foto abgelesen und unter Klima eingetragen")
         ok(w.get("/k/kamera-1/anzeige")[0] != 200 or "anzeige_temp" not in w.get("/k/kamera-1/anzeige")[2].decode("utf-8", "replace"),
            "Anzeige: Einrichtung nicht für Wächter")
+
+        # Logo: Planty-Logo auf der Anmeldeseite und als Tab-Symbol, runder Rahmen oben links (eigenes Bild, aus)
+        anon = Browser(f"https://127.0.0.1:{port}")
+        t = anon.get("/login")[2].decode("utf-8", "replace")
+        ok("/marke/planty-logo-quer.svg" in t and 'rel="icon"' in t and 'class="eigenlogo"' in t,
+           "Logo: Anmeldeseite mit Planty-Logo, Tab-Symbol und Rahmen")
+        ok(anon.get("/marke/planty-app-icon.svg")[0] == 200, "Logo: Dateien ohne Anmeldung abrufbar")
+        from PIL import Image
+        puffer = io.BytesIO()
+        Image.new("RGB", (900, 700), (60, 160, 70)).save(puffer, "PNG")
+        b.post_datei("/k/kamera-1/logo", {"aktion": "speichern", "logo_an": "on"}, "logo", "pflanze.png", puffer.getvalue())
+        t = b.get("/k/kamera-1/")[2].decode("utf-8", "replace")
+        m = re.search(r'src="(/logo/logo-[0-9a-f]{8}\.(?:jpg|png))"', t)
+        ok(m is not None and 'class="titel-zeichen"' in t, "Logo: eigenes Bild im Rahmen, Planty-Zeichen dann im Titel")
+        if m:
+            code, _, bild = b.get(m.group(1))
+            groesse = Image.open(io.BytesIO(bild)).size if code == 200 else (0, 0)
+            ok(code == 200 and max(groesse) <= 512, f"Logo: eigenes Bild verkleinert ({groesse[0]}×{groesse[1]})")
+            ok(w.get(m.group(1))[0] == 200, "Logo: Wächter sieht das eigene Bild")
+            ok(m.group(1) not in anon.get("/login")[2].decode("utf-8", "replace"), "Logo: eigenes Bild nicht auf der Anmeldeseite")
+        b.post_datei("/k/kamera-1/logo", {"aktion": "speichern"}, "logo", "", b"")
+        t = b.get("/k/kamera-1/")[2].decode("utf-8", "replace")
+        ok('class="eigenlogo' not in t and 'class="titel-zeichen"' in t, "Logo: Rahmen ausschaltbar")
+        b.post("/k/kamera-1/logo", {"aktion": "loeschen"})
+        b.post("/k/kamera-1/logo", {"aktion": "speichern", "logo_an": "on"})
+        ok("/marke/planty-icon.svg" in b.get("/k/kamera-1/")[2].decode("utf-8", "replace"), "Logo: zurück zum Planty-Logo")
 
         # Rauch-/Flammenverdacht (Prüfabstand im Test 2 s): Flamme wird gemeldet, ausgeschaltet keine Prüfbilder mehr
         b.post("/k/kamera-1/brand", {"brand_an": "on"})

@@ -4329,6 +4329,7 @@ def seite_login(meldung="", weiter="/", benutzer="", code_meldung=""):
             meldung = f'<p class="minus"><b>{T("zugang.erst_abgelaufen", min=ERST_FENSTER_MIN)}</b></p>' + meldung
     code_meldung = f'<p class="minus"><b>{e(code_meldung)}</b></p>' if code_meldung else ""
     return seite(T("seite.login"), f"""<div class="karte" style="max-width:420px;margin:30px auto">
+<img class="login-logo hell" src="/marke/planty-logo-quer.svg" alt="Planty healthcare"><img class="login-logo dunkel" src="/marke/planty-logo-quer-hell.svg" alt="Planty healthcare">
 <h2 style="margin-top:0">🔐 {T("zugang.login_titel")}{hilfe_knopf("login")}</h2>{meldung}
 <form method="post" action="/login"><input type="hidden" name="weiter" value="{e(weiter)}">
 <label>{T("zugang.benutzer")}</label><input type="text" name="benutzer" value="{e(benutzer)}" autocomplete="username" required autofocus>
@@ -4377,6 +4378,7 @@ def seite_zugang_einrichten(meldung="", benutzer="", k=None, profil=""):
         frist, knopf = T("konten.pflicht_frist", min=PFLICHT_MIN), T("konten.knopf_speichern")
         benutzer = benutzer or k.get("name", "")
     return seite(T("seite.zugang"), f"""<div class="karte" style="max-width:520px;margin:30px auto">
+<img class="login-logo hell" src="/marke/planty-logo-quer.svg" alt="Planty healthcare"><img class="login-logo dunkel" src="/marke/planty-logo-quer-hell.svg" alt="Planty healthcare">
 <h2 style="margin-top:0">🔐 {titel}{hilfe_knopf("zugang")}</h2>
 <p>{text}</p><p class="klein">{frist}</p>{meldung}
 <form method="post" action="/zugang-einrichten">
@@ -4499,7 +4501,7 @@ WAECHTER_SEITEN = {"/", "/foto", "/overlay", "/live.jpg", "/freifoto", "/tagebuc
 def waechter_darf(pfad, roh_pfad):
     """Was ein Wächter abrufen darf: Bilder und Infos – keine Einstellungen, Einrichtung, Downloads."""
     if pfad is None:
-        return roh_pfad == "/" or roh_pfad.startswith("/hintergrund/")
+        return roh_pfad == "/" or roh_pfad.startswith(("/hintergrund/", "/logo/"))
     return pfad in WAECHTER_SEITEN
 
 
@@ -5165,7 +5167,11 @@ def lade_darstellung():
     erg = {"art": d.get("art") if d.get("art") in HINTERGRUND_ARTEN else "planty",
            "anordnung": d.get("anordnung") if d.get("anordnung") in HINTERGRUND_ANORDNUNG else "fuellen",
            "staerke": d.get("staerke") if isinstance(d.get("staerke"), int) and 5 <= d.get("staerke") <= 100 else 20,
-           "bild": d.get("bild") or ""}
+           "bild": d.get("bild") or "",
+           "logo_an": d.get("logo_an", True) is not False, "logo_bild": d.get("logo_bild") or ""}
+    if erg["logo_bild"] and not (re.fullmatch(r"logo-[0-9a-f]{8}\.(jpg|png)", erg["logo_bild"])
+                                 and (HINTERGRUND_ORDNER / erg["logo_bild"]).is_file()):
+        erg["logo_bild"] = ""
     if erg["bild"] and not (re.fullmatch(r"hintergrund-[0-9a-f]{8}\.(jpg|png)", erg["bild"])
                             and (HINTERGRUND_ORDNER / erg["bild"]).is_file()):
         erg["bild"] = ""
@@ -5179,7 +5185,7 @@ def hintergrund_css(oeffentlich=False):
     try:
         d = lade_darstellung()
     except Exception:
-        d = {"art": "planty", "staerke": 20, "anordnung": "fuellen", "bild": ""}
+        d = {"art": "planty", "staerke": 20, "anordnung": "fuellen", "bild": "", "logo_an": True, "logo_bild": ""}
     art = "planty" if oeffentlich and d["art"] == "bild" else d["art"]
     if art == "aus":
         return ""
@@ -5221,6 +5227,34 @@ def hintergrund_karte(meldung="", fehler=False):
 <p><button name="aktion" value="speichern">{T("knopf.speichern")}</button> {jetzt}</p></form></div>"""
 
 
+def bild_hochladen(daten, art, max_pixel):
+    """Hochgeladenes Bild prüfen, verkleinern und ohne Metadaten (Ort, Kamera …) neu speichern →
+    Dateiname „<art>-xxxxxxxx.png/jpg“ in HINTERGRUND_ORDNER. Ältere Bilder dieser Art werden ersetzt."""
+    if len(daten) > HINTERGRUND_MAX_MB * 1024 * 1024:
+        raise ValueError(T("hg.zu_gross", mb=HINTERGRUND_MAX_MB))
+    try:
+        bild = Image.open(io.BytesIO(daten))
+        if bild.width * bild.height > 60_000_000:
+            raise ValueError
+        bild = ImageOps.exif_transpose(bild)
+        bild.thumbnail((max_pixel, max_pixel), Image.LANCZOS)
+    except Exception:
+        raise ValueError(T("hg.kein_bild")) from None
+    durchsichtig = bild.mode in ("RGBA", "LA") or (bild.mode == "P" and "transparency" in bild.info)
+    HINTERGRUND_ORDNER.mkdir(parents=True, exist_ok=True)
+    name = f"{art}-{secrets.token_hex(4)}.{'png' if durchsichtig else 'jpg'}"
+    tmp = HINTERGRUND_ORDNER / f".{name}.tmp"
+    if durchsichtig:                            # Logo mit durchsichtigem Rand: als PNG behalten
+        bild.convert("RGBA").save(tmp, "PNG", optimize=True)
+    else:
+        bild.convert("RGB").save(tmp, "JPEG", quality=85, optimize=True)
+    ersetzen(tmp, HINTERGRUND_ORDNER / name)
+    for f in HINTERGRUND_ORDNER.glob(f"{art}-*"):
+        if f.name != name:
+            f.unlink(missing_ok=True)
+    return name
+
+
 def hintergrund_speichern(form, dateien):
     """Speichert die Auswahl; ein hochgeladenes Bild wird geprüft, verkleinert und ohne Metadaten
     (Ort, Kamera …) neu gespeichert. Gibt die Meldung zurück, Fehler → ValueError."""
@@ -5239,30 +5273,7 @@ def hintergrund_speichern(form, dateien):
         except ValueError:
             pass
         if dateien:
-            daten = dateien[0][1]
-            if len(daten) > HINTERGRUND_MAX_MB * 1024 * 1024:
-                raise ValueError(T("hg.zu_gross", mb=HINTERGRUND_MAX_MB))
-            try:
-                bild = Image.open(io.BytesIO(daten))
-                if bild.width * bild.height > 60_000_000:
-                    raise ValueError
-                bild = ImageOps.exif_transpose(bild)
-                bild.thumbnail((HINTERGRUND_MAX_PIXEL, HINTERGRUND_MAX_PIXEL), Image.LANCZOS)
-            except Exception:
-                raise ValueError(T("hg.kein_bild")) from None
-            durchsichtig = bild.mode in ("RGBA", "LA") or (bild.mode == "P" and "transparency" in bild.info)
-            HINTERGRUND_ORDNER.mkdir(parents=True, exist_ok=True)
-            name = f"hintergrund-{secrets.token_hex(4)}.{'png' if durchsichtig else 'jpg'}"
-            tmp = HINTERGRUND_ORDNER / f".{name}.tmp"
-            if durchsichtig:                    # Logo mit durchsichtigem Rand: als PNG behalten
-                bild.convert("RGBA").save(tmp, "PNG", optimize=True)
-            else:
-                bild.convert("RGB").save(tmp, "JPEG", quality=85, optimize=True)
-            ersetzen(tmp, HINTERGRUND_ORDNER / name)
-            for f in HINTERGRUND_ORDNER.glob("hintergrund-*"):
-                if f.name != name:
-                    f.unlink(missing_ok=True)
-            d["bild"] = name
+            d["bild"] = bild_hochladen(dateien[0][1], "hintergrund", HINTERGRUND_MAX_PIXEL)
             if wert("art") != "aus":
                 d["art"] = "bild"           # neues Bild hochgeladen → auch anzeigen
         if d["art"] == "bild" and not d["bild"]:
@@ -5276,11 +5287,74 @@ def hintergrund_speichern(form, dateien):
     return meldung
 
 
+# ---------------------------------------------------------------- Eigenes Logo (runder Rahmen oben links)
+# Standard: das Planty-Zeichen. Wahlweise ein eigenes Bild (Pflanzenfoto, Vereinslogo …) oder ganz aus.
+# Das eigene Bild erscheint nur nach der Anmeldung – auf der Anmeldeseite immer das Planty-Zeichen.
+LOGO_MAX_PIXEL = 512
+
+
+def logo_rahmen_html(oeffentlich=False):
+    d = lade_darstellung()
+    if not d["logo_an"]:
+        return ""
+    if d["logo_bild"] and not oeffentlich:
+        return (f'<a class="eigenlogo eigen" href="/" title="{html.escape(T("logo.start"))}">'
+                f'<img src="/logo/{html.escape(d["logo_bild"])}" alt=""></a>')
+    return (f'<a class="eigenlogo" href="/" title="Planty healthcare">'
+            f'<img src="/marke/planty-icon.svg" alt="Planty healthcare"></a>')
+
+
+def logo_karte(meldung="", fehler=False):
+    d = lade_darstellung()
+    e = html.escape
+    if meldung:
+        farbe = "var(--gefahr)" if fehler else "var(--plus)"
+        meldung = f'<p style="border-left:4px solid {farbe};padding:6px 10px;background:var(--bg)"><b>{e(meldung)}</b></p>'
+    vorschau = (f'/logo/{e(d["logo_bild"])}' if d["logo_bild"] else "/marke/planty-icon.svg")
+    loeschen = (f' <button type="submit" name="aktion" value="loeschen" class="gefahr" formnovalidate>{T("logo.zuruecksetzen")}</button>'
+                if d["logo_bild"] else "")
+    return f"""<div class="karte" id="logo"><h3 style="margin-top:0">⭕ {T("logo.titel")}{hilfe_knopf("hintergrund")}</h3>{meldung}
+<div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">
+<span class="eigenlogo-vorschau{" eigen" if d["logo_bild"] else ""}"><img src="{vorschau}" alt=""></span>
+<p style="flex:1;min-width:220px;margin:0">{T("logo.text")}</p></div>
+<form method="post" action="/logo#hintergrund" enctype="multipart/form-data">
+<label><input type="checkbox" name="logo_an"{" checked" if d["logo_an"] else ""}> {T("logo.an")}</label>
+<label>{T("logo.datei")}</label><input type="file" name="logo" accept="image/jpeg,image/png,image/webp,image/gif">
+<div class="klein">{T("logo.datei_hilfe", mb=HINTERGRUND_MAX_MB)}</div>
+<p><button name="aktion" value="speichern">{T("knopf.speichern")}</button>{loeschen}</p></form></div>"""
+
+
+def logo_speichern(form, dateien):
+    wert = lambda k: (form.get(k) or [""])[0].strip()
+    d = lade_darstellung()
+    if wert("aktion") == "loeschen":
+        for f in HINTERGRUND_ORDNER.glob("logo-*"):
+            f.unlink(missing_ok=True)
+        d["logo_bild"] = ""
+        meldung = T("logo.zurueckgesetzt")
+    else:
+        d["logo_an"] = "logo_an" in form
+        if dateien:
+            d["logo_bild"] = bild_hochladen(dateien[0][1], "logo", LOGO_MAX_PIXEL)
+            d["logo_an"] = True                 # neues Bild hochgeladen → auch anzeigen
+        meldung = T("logo.gespeichert") if d["logo_an"] else T("logo.aus")
+    with config_sperre:
+        roh = lade_gesamt()
+        roh["darstellung"] = d
+        speichere_gesamt(roh)
+    melde(f"Logo-Rahmen: {'aus' if not d['logo_an'] else ('eigenes Bild' if d['logo_bild'] else 'Planty')}")
+    return meldung
+
+
 # ---------------------------------------------------------------- Abzeichen und Link zum Repository
 # Fest im Code (keine Einstellung): unten rechts wir beide – yingasamo und Claude – mit „vibecoding is cool“
 # (Handschrift: Schrift „Caveat“, SIL Open Font License, als Bild), unten links der Link zum Quellcode.
 MARKE_ORDNER = BASIS / "marke"
-MARKE_DATEIEN = {"du.png": "image/png", "claude.svg": "image/svg+xml", "vibecoding.png": "image/png"}
+MARKE_DATEIEN = {"du.png": "image/png", "claude.svg": "image/svg+xml", "vibecoding.png": "image/png",
+                 # Planty-Logo: Zeichen (durchsichtig), App-Symbol (Browser-Tab), Schriftzug für helle/dunkle Flächen
+                 "planty-icon.svg": "image/svg+xml", "planty-app-icon.svg": "image/svg+xml",
+                 "planty-app-icon-180.png": "image/png", "planty-logo-quer.svg": "image/svg+xml",
+                 "planty-logo-quer-hell.svg": "image/svg+xml"}
 GITHUB_ZEICHEN = ('<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 '
                   '3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48'
                   '-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64'
@@ -5428,6 +5502,21 @@ speicher:'einstellungen',messbilder_loeschen:'einstellungen',netzwerk:'einstellu
 if(z)p=p.slice(0,-e.length)+z;if(p.indexOf('/konto')==0)p='/konto';location.href=p})}</script>"""
 
 
+LOGO_CSS = """
+.eigenlogo,.eigenlogo-vorschau{width:64px;height:64px;border-radius:50%;background:#fff;border:3px solid var(--karte);
+ box-shadow:0 1px 6px var(--schatten);overflow:hidden;display:flex;align-items:center;justify-content:center;flex:none}
+.eigenlogo{position:absolute;top:10px;left:12px;z-index:6}
+.eigenlogo img,.eigenlogo-vorschau img{width:80%;height:80%;object-fit:contain}
+.eigenlogo.eigen img,.eigenlogo-vorschau.eigen img{width:100%;height:100%;object-fit:cover}
+.eigenlogo-vorschau{width:96px;height:96px;position:static}
+body.mit-logo header{padding-left:96px}
+h1 .titel-zeichen{height:1.35em;vertical-align:-.32em;margin-right:8px;border-radius:24%}
+.login-logo{display:block;width:min(300px,80%);margin:4px auto 14px}
+.login-logo.dunkel{display:none}
+html[data-thema=dunkel] .login-logo.hell{display:none} html[data-thema=dunkel] .login-logo.dunkel{display:block}
+@media(prefers-color-scheme:dark){html[data-thema=auto] .login-logo.hell{display:none} html[data-thema=auto] .login-logo.dunkel{display:block}}
+@media(max-width:600px){.eigenlogo{width:46px;height:46px;top:7px;left:7px} body.mit-logo header{padding-left:64px}}
+"""
 KACHEL_CSS = (".kacheln{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;margin-bottom:16px}"
               ".kachel{display:flex;flex-direction:column;gap:4px;padding:14px;border-radius:12px;background:var(--karte);"
               "border:1px solid var(--linie);text-decoration:none;color:inherit;box-shadow:0 1px 4px var(--schatten)}"
@@ -5464,7 +5553,7 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
                       + warn_hinweis() + inhalt)
         # /usb, /wlan, /werksreset und /konto gibt es nur einmal (nicht je Kamera): nicht mit dem Kamera-Präfix versehen
         # nur echte HTML-Attribute (mit Leerraum davor) – nicht location.href="/…" oder bild.src="/…" im JavaScript
-        inhalt = re.sub(r'(?<=\s)(href|formaction|action|src)="/(?!/|usb\b|wlan\b|werksreset\b|hintergrund/|konto\b|fehlerbericht\b|update\b|sicherung\.zip|aenderungen\b|profil\b)', lambda m: f'{m.group(1)}="{kam.basis}/', inhalt)
+        inhalt = re.sub(r'(?<=\s)(href|formaction|action|src)="/(?!/|usb\b|wlan\b|werksreset\b|hintergrund/|konto\b|fehlerbericht\b|update\b|sicherung\.zip|aenderungen\b|profil\b|logo/|marke/)', lambda m: f'{m.group(1)}="{kam.basis}/', inhalt)
         name = html.escape(kc["name"])
         grow_menue = ("" if frei else
                       f'<em><a href="{kam.basis}/tagebuch"{akt("tagebuch")}>{T("nav.tagebuch")}</a>{hilfe_knopf("tagebuch")}</em>'
@@ -5505,11 +5594,17 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
                            f'{html.escape(n)}</option>' for c, n in sprachen())
         wahl = (f'<select id="sprache" title="{T("kopf.sprache")}" style="margin-left:auto" '
                 f'onchange="spracheWechseln(this.value)">{optionen}</select>' + SPRACH_JS)
+    rahmen = logo_rahmen_html(oeffentlich)
+    # Planty-Zeichen im Titel, wenn der Rahmen es nicht schon zeigt (aus oder eigenes Bild)
+    titel_zeichen = ("" if rahmen and 'eigen"' not in rahmen.split(">")[0]
+                     else '<img class="titel-zeichen" src="/marke/planty-app-icon.svg" alt="">')
     return f"""<!DOCTYPE html><html lang="{html.escape(SPRACHE["code"])}" data-thema="auto"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <script>document.documentElement.dataset.thema=localStorage.getItem("planty-thema")||"auto"</script>
-<title>{titel}</title><style>{CSS}{KACHEL_CSS}{hintergrund_css(oeffentlich)}</style></head><body>
-<header><h1>🌱 Planty healthcare</h1>{menue}{wahl}
+<title>{titel}</title><link rel="icon" href="/marke/planty-app-icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/marke/planty-app-icon-180.png">
+<style>{CSS}{KACHEL_CSS}{LOGO_CSS}{hintergrund_css(oeffentlich)}</style></head><body{' class="mit-logo"' if rahmen else ''}>
+{rahmen}<header><h1>{titel_zeichen}Planty healthcare</h1>{menue}{wahl}
 <select id="thema" title="{T("kopf.darstellung")}" {"" if wahl else 'style="margin-left:auto" '}onchange="localStorage.setItem('planty-thema',this.value);document.documentElement.dataset.thema=this.value">
 <option value="auto">{T("kopf.thema_auto")}</option><option value="hell">{T("kopf.thema_hell")}</option><option value="dunkel">{T("kopf.thema_dunkel")}</option></select>{abmelden}</header>
 <script>document.getElementById("thema").value=document.documentElement.dataset.thema</script>
@@ -7941,7 +8036,8 @@ document.addEventListener("invalid",function(ev){{var b=ev.target.closest("[data
 
 
 def seite_einstellungen(meldung="", form=None, telegram=("", False), speicher=("", False), netz="",
-                        wlan=("", False), reset="", hintergrund=("", False), profil=("", False), brand=("", False)):
+                        wlan=("", False), reset="", hintergrund=("", False), profil=("", False), brand=("", False),
+                        logo=("", False)):
     c = lade_config()
     if form:
         c = form_werte(c, form)
@@ -7951,7 +8047,7 @@ def seite_einstellungen(meldung="", form=None, telegram=("", False), speicher=("
 <p>{T("usb.neu_text")}</p><p><a href="/usb?kamera={e(P().id)}"><button type="button">🔌 {T("usb.knopf")}</button></a></p></div>"""
     gemeinsam = (b("usb", usb_karte) + b("kamera_wlan", wlan_karte(*wlan, zurueck=P().basis + "/einstellungen"))
                  + b("telegram", telegram_karte(*telegram)) + b("konten", profil_karte(*profil) + konto_verweis())
-                 + b("netz", netz_karte(netz)) + b("hintergrund", hintergrund_karte(*hintergrund))
+                 + b("netz", netz_karte(netz)) + b("hintergrund", logo_karte(*logo) + hintergrund_karte(*hintergrund))
                  + b("speicher", speicher_karte(*speicher)) + b("brand", brand_karte(*brand)) + b("update", update_karte())
                  + b("protokoll", aenderungen_karte()) + b("werksreset", werksreset_karte(_client_ip.get(), reset)))
     kacheln_gemeinsam = [("usb", "🔌"), ("kamera_wlan", "📡"), ("telegram", "📨"), ("konten", "👥"), ("netz", "📶"),
@@ -9357,6 +9453,18 @@ class Handler(BaseHTTPRequestHandler):
                     return self.senden(seite_usb(kamera_id=urllib.parse.parse_qs(u.query).get("kamera", [""])[0]))
                 if u.path == "/usb/geraete":
                     return self.senden(usb_geraete_html())
+                if u.path.startswith("/logo/"):
+                    d = lade_darstellung()
+                    if not d["logo_bild"] or u.path != f"/logo/{d['logo_bild']}":
+                        return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
+                    daten = (HINTERGRUND_ORDNER / d["logo_bild"]).read_bytes()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "image/png" if d["logo_bild"].endswith(".png") else "image/jpeg")
+                    self.send_header("Content-Length", str(len(daten)))
+                    self.send_header("Cache-Control", "private, max-age=31536000, immutable")
+                    self.end_headers()
+                    self.wfile.write(daten)
+                    return
                 if u.path.startswith("/hintergrund/"):
                     d = lade_darstellung()
                     if not d["bild"] or u.path != f"/hintergrund/{d['bild']}":
@@ -9677,7 +9785,7 @@ class Handler(BaseHTTPRequestHandler):
         cfg = lade_config()
         if cfg.get("modus") == "frei" and pfad not in (
                 "/einstellungen", "/modus", "/telegram", "/speicher", "/kamera_vertrauen",
-                "/netzwerk", "/hintergrund"):
+                "/netzwerk", "/hintergrund", "/logo"):
             return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
         if pfad == "/modus":
             try:
@@ -9722,12 +9830,10 @@ class Handler(BaseHTTPRequestHandler):
             aktion = wert("aktion") if wert("aktion") in ("testen", "speichern") else "testen"
             try:
                 neu, erg = anzeige_speichern(form, aktion)
-            except KameraFehler as e:
-                return self.senden(seite_anzeige(str(e), True, anzeige_einstellungen_lesen(form)))
-            except ValueError as e:
-                return self.senden(seite_anzeige(str(e), True, anzeige_einstellungen_lesen(form)))
+            except (KameraFehler, ValueError) as e:
+                return self.senden(seite_anzeige(str(e), True))     # Formular kann kaputt sein: gespeicherte Werte zeigen
             except Exception as e:
-                return self.senden(seite_anzeige(T("http.kamera_weg", fehler=e), True, anzeige_einstellungen_lesen(form)))
+                return self.senden(seite_anzeige(T("http.kamera_weg", fehler=e), True))
             if aktion == "speichern":
                 return self.senden(seite_anzeige(T("anzeige.gespeichert"), False, None, erg))
             return self.senden(seite_anzeige("", False, neu, erg))
@@ -9823,6 +9929,12 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as e:
                 antwort = (str(e), True)
             return self.senden(seite_einstellungen(hintergrund=antwort))
+        if pfad == "/logo":
+            try:
+                antwort = (logo_speichern(form, dateien), False)
+            except ValueError as e:
+                antwort = (str(e), True)
+            return self.senden(seite_einstellungen(logo=antwort))
         if pfad == "/speicher":
             try:
                 antwort = (speicher_formular(form), False)

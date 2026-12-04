@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512"><defs><linearGradient id="lg" x1="0" y1="1" x2="0" y2="0" gradientUnits="objectBoundingBox">
+<stop offset="0" stop-color="#2f9e4a"/><stop offset="1" stop-color="#8ee06a"/></linearGradient></defs><path d="M48,150 V78 Q48,48 78,48 H150" fill="none" stroke="#173f26" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/><path d="M362,48 H434 Q464,48 464,78 V150" fill="none" stroke="#173f26" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/><path d="M464,362 V434 Q464,464 434,464 H362" fill="none" stroke="#173f26" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/><path d="M150,464 H78 Q48,464 48,434 V362" fill="none" stroke="#173f26" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/><g transform="rotate(45 256 256)">
+      <path d="M256,446 L256,402" stroke="#173f26" stroke-width="22" stroke-linecap="round"/>
+      <path d="M256,410 C140,320 142,175 256,66 C370,175 372,320 256,410 Z" fill="url(#lg)"/>
+      <polyline points="256,372 226,300 272,262 236,196 256,132" fill="none" stroke="#ffffff"
+        stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M226,148 L256,108 L286,148" fill="none" stroke="#ffffff" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+    </g><circle cx="112" cy="112" r="20" fill="#c6f36b"/></svg>

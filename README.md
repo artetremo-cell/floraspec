@@ -1,4 +1,6 @@
-# 🌱 Planty healthcare
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="marke/planty-logo-quer-hell.svg"><img src="marke/planty-logo-quer.svg" alt="Planty healthcare" width="420"></picture></p>
+
+# Planty healthcare
 
 **[🇩🇪 Deutsche Version](README.de.md)**
 
@@ -256,9 +258,11 @@ If a camera breaks (or you want a better one), press **🔁 Kamera tauschen** on
 
 A camera without a grow: just the **live view** and, if you like, **scheduled photos** (every minute up to once a day), e.g. as a surveillance camera. Choose it when connecting a camera via USB ("What is the new camera used for?") or on the "New grow" page of a camera without a running grow. The photos (full resolution) are stored in the chosen folder, one subfolder per day (`YYYY-MM-DD/HH-MM-SS.jpg`). They are only deleted if you set "Delete photos after … days". If the camera stops responding, Planty warns you like for any camera. Switching back to a plant camera is in the settings.
 
-### Background
+### Logo and background
 
-Under **Einstellungen → Background**: the Planty pattern (default), your own picture (fill, tiled or once in the middle, e.g. a logo) or no background, plus the strength. Uploaded pictures may be at most 15 MB. Planty shrinks them to at most 2560 pixels and stores them without location data or other metadata. Your own picture is only visible after logging in.
+**Own logo:** at the top left of every page there is a round frame – with the Planty logo by default. Under **Settings → Logo & background** you can put your own picture in it (a photo of your plant, a club logo …; cropped round, shrunk to 512 pixels and stored without metadata), go back to the Planty logo or switch the frame off completely. Your own picture is only visible after logging in.
+
+**Background:** Under **Einstellungen → Background**: the Planty pattern (default), your own picture (fill, tiled or once in the middle, e.g. a logo) or no background, plus the strength. Uploaded pictures may be at most 15 MB. Planty shrinks them to at most 2560 pixels and stores them without location data or other metadata. Your own picture is only visible after logging in.
 
 ### Finishing a grow and starting a new one
 

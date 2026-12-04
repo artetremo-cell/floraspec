@@ -1059,8 +1059,8 @@
   "kachel.konten_text": "Einzel-, Wächter- oder Megagrow, Zugang",
   "kachel.netz": "Zugriff im WLAN",
   "kachel.netz_text": "Planty vom Handy oder Laptop öffnen",
-  "kachel.hintergrund": "Hintergrund",
-  "kachel.hintergrund_text": "Muster oder eigenes Bild",
+  "kachel.hintergrund": "Logo & Hintergrund",
+  "kachel.hintergrund_text": "Runder Rahmen oben links, Muster oder eigenes Bild",
   "kachel.speicher": "Speicherplatz",
   "kachel.speicher_text": "Warnung bei voller Platte",
   "kachel.update": "Update & Sicherung",
@@ -1189,5 +1189,15 @@
   "warnung.brand_rauch.titel": "💨 RAUCHVERDACHT",
   "warnung.brand_rauch.text": "Das Kamerabild ist seit mehreren Minuten plötzlich dunstig (viel weniger Kanten und Farbe) – möglicherweise Rauch, z. B. von einem Ventilator oder Kabel. Sofort nachsehen!",
   "hilfe.brand.titel": "Rauch- und Flammenverdacht",
-  "hilfe.brand.text": "<p><b>Nur ein Zusatz – kein Rauchmelder!</b> Ein richtiger Rauchmelder (gern vernetzt) im oder am Zelt ist Pflicht.</p><ul><li><b>Wie:</b> alle 2 Minuten ein kleines Bild in der Livebild-Auflösung (ohne umzuschalten), verglichen mit den letzten unauffälligen Bildern.</li><li><b>Flammen:</b> neue, sehr helle, warm gefärbte Flecken, die vorher nicht da waren – auch bei ausgeschaltetem Licht.</li><li><b>Rauch:</b> das Bild wird dunstig (Kanten und Farben verschwinden) bei ähnlicher Helligkeit. Im Dunkeln nicht erkennbar.</li><li><b>Gegen Fehlalarme:</b> jeder Verdacht wird nach 4 Sekunden mit einem zweiten Bild geprüft, Rauch zusätzlich 2 Minuten später. Licht an/aus wird erkannt und nicht gemeldet. Bei anhaltendem Verdacht höchstens alle 30 Minuten eine neue Meldung.</li><li><b>Meldung:</b> oben auf der Seite, auf dem Bildschirm und per Telegram mit Foto an <b>alle</b> verbundenen Konten – unabhängig davon, welche Nachrichten sie sonst bekommen. Das Foto bleibt in <code>daten/kameras/&lt;id&gt;/brand/</code>.</li><li><b>Aus</b> heißt aus: dann holt Planty dafür keine Bilder.</li></ul>"
+  "hilfe.brand.text": "<p><b>Nur ein Zusatz – kein Rauchmelder!</b> Ein richtiger Rauchmelder (gern vernetzt) im oder am Zelt ist Pflicht.</p><ul><li><b>Wie:</b> alle 2 Minuten ein kleines Bild in der Livebild-Auflösung (ohne umzuschalten), verglichen mit den letzten unauffälligen Bildern.</li><li><b>Flammen:</b> neue, sehr helle, warm gefärbte Flecken, die vorher nicht da waren – auch bei ausgeschaltetem Licht.</li><li><b>Rauch:</b> das Bild wird dunstig (Kanten und Farben verschwinden) bei ähnlicher Helligkeit. Im Dunkeln nicht erkennbar.</li><li><b>Gegen Fehlalarme:</b> jeder Verdacht wird nach 4 Sekunden mit einem zweiten Bild geprüft, Rauch zusätzlich 2 Minuten später. Licht an/aus wird erkannt und nicht gemeldet. Bei anhaltendem Verdacht höchstens alle 30 Minuten eine neue Meldung.</li><li><b>Meldung:</b> oben auf der Seite, auf dem Bildschirm und per Telegram mit Foto an <b>alle</b> verbundenen Konten – unabhängig davon, welche Nachrichten sie sonst bekommen. Das Foto bleibt in <code>daten/kameras/&lt;id&gt;/brand/</code>.</li><li><b>Aus</b> heißt aus: dann holt Planty dafür keine Bilder.</li></ul>",
+  "logo.titel": "Eigenes Logo (runder Rahmen oben links)",
+  "logo.start": "Zur Startseite",
+  "logo.text": "Oben links auf jeder Seite sitzt ein runder Rahmen – standardmäßig mit dem Planty-Logo. Du kannst ein eigenes Bild hineinsetzen (ein schönes Foto deiner Pflanze, ein Vereinslogo …) oder den Rahmen ganz ausschalten. Das eigene Bild sieht man erst nach der Anmeldung; auf der Anmeldeseite steht immer das Planty-Logo.",
+  "logo.an": "Rahmen oben links anzeigen",
+  "logo.datei": "Eigenes Bild (wird rund zugeschnitten)",
+  "logo.datei_hilfe": "JPG, PNG, WebP oder GIF, bis {mb} MB. Planty verkleinert es auf 512 Pixel und entfernt Metadaten (Ort, Kamera …). Am schönsten: ein quadratisches Bild mit dem Motiv in der Mitte.",
+  "logo.zuruecksetzen": "Wieder Planty-Logo",
+  "logo.zurueckgesetzt": "Der Rahmen zeigt wieder das Planty-Logo.",
+  "logo.gespeichert": "Gespeichert.",
+  "logo.aus": "Der Rahmen oben links ist ausgeschaltet."
 }

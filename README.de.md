@@ -1,4 +1,6 @@
-# 🌱 Planty healthcare
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="marke/planty-logo-quer-hell.svg"><img src="marke/planty-logo-quer.svg" alt="Planty healthcare" width="420"></picture></p>
+
+# Planty healthcare
 
 **[🇬🇧 English version](README.md)**
 
@@ -254,9 +256,11 @@ Ist eine Kamera kaputt (oder soll eine bessere her), auf der Übersicht **🔁 K
 
 Eine Kamera ohne Grow: nur **Livebild** und auf Wunsch **Fotos nach Zeitplan** (jede Minute bis einmal am Tag), z. B. als Überwachungskamera. Wählbar beim Einbinden per USB („Wofür wird die neue Kamera genutzt?“) oder auf der Seite „Neuer Grow“ einer Kamera ohne laufenden Grow. Die Fotos (volle Auflösung) landen im eingestellten Ordner, je Tag ein Unterordner (`JJJJ-MM-TT/HH-MM-SS.jpg`). Gelöscht wird nur, wenn du „Fotos löschen nach … Tagen“ einstellst. Antwortet die Kamera nicht, warnt Planty wie bei jeder Kamera. Zurück zur Pflanzenkamera geht es in den Einstellungen.
 
-### Hintergrund
+### Logo und Hintergrund
 
-Unter **Einstellungen → Hintergrund**: das Planty-Muster (Standard), ein eigenes Bild (füllend, gekachelt oder einmal in der Mitte, z. B. ein Logo) oder kein Hintergrund, dazu die Stärke. Hochgeladene Bilder dürfen höchstens 15 MB groß sein. Planty verkleinert sie auf höchstens 2560 Pixel und speichert sie ohne Ortsdaten und andere Metadaten. Das eigene Bild ist nur nach dem Anmelden zu sehen.
+**Eigenes Logo:** Oben links auf jeder Seite sitzt ein runder Rahmen – standardmäßig mit dem Planty-Logo. Unter **Einstellungen → Logo & Hintergrund** kannst du ein eigenes Bild hineinsetzen (Foto deiner Pflanze, Vereinslogo …; wird rund zugeschnitten, auf 512 Pixel verkleinert und ohne Metadaten gespeichert), zum Planty-Logo zurückkehren oder den Rahmen ganz ausschalten. Das eigene Bild ist nur nach dem Anmelden zu sehen.
+
+**Hintergrund:** Unter **Einstellungen → Hintergrund**: das Planty-Muster (Standard), ein eigenes Bild (füllend, gekachelt oder einmal in der Mitte, z. B. ein Logo) oder kein Hintergrund, dazu die Stärke. Hochgeladene Bilder dürfen höchstens 15 MB groß sein. Planty verkleinert sie auf höchstens 2560 Pixel und speichert sie ohne Ortsdaten und andere Metadaten. Das eigene Bild ist nur nach dem Anmelden zu sehen.
 
 ### Grow abschließen und neuen Grow beginnen
 

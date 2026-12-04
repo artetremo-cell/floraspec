@@ -1059,8 +1059,8 @@
   "kachel.konten_text": "Single, watcher or mega grow, login",
   "kachel.netz": "Wi-Fi access",
   "kachel.netz_text": "Open Planty from phone or laptop",
-  "kachel.hintergrund": "Background",
-  "kachel.hintergrund_text": "Pattern or own picture",
+  "kachel.hintergrund": "Logo & background",
+  "kachel.hintergrund_text": "Round frame at the top left, pattern or own picture",
   "kachel.speicher": "Storage",
   "kachel.speicher_text": "Warning when the disk fills up",
   "kachel.update": "Update & backup",
@@ -1189,5 +1189,15 @@
   "warnung.brand_rauch.titel": "💨 SMOKE SUSPICION",
   "warnung.brand_rauch.text": "The camera picture has suddenly been hazy for several minutes (far fewer edges and colours) – possibly smoke, e.g. from a fan or cable. Check immediately!",
   "hilfe.brand.titel": "Smoke and flame suspicion",
-  "hilfe.brand.text": "<p><b>Only an extra – not a smoke alarm!</b> A real smoke alarm (ideally connected) in or at the tent is a must.</p><ul><li><b>How:</b> every 2 minutes a small picture at live-view resolution (without switching), compared with the last unremarkable pictures.</li><li><b>Flames:</b> new, very bright, warm-coloured spots that weren't there before – also with the light off.</li><li><b>Smoke:</b> the picture gets hazy (edges and colours vanish) at similar brightness. Not detectable in the dark.</li><li><b>Against false alarms:</b> every suspicion is checked with a second picture after 4 seconds, smoke also 2 minutes later. Light on/off is recognised and not reported. With a lasting suspicion at most one new message every 30 minutes.</li><li><b>Message:</b> at the top of the page, on screen and via Telegram with photo to <b>all</b> linked accounts – no matter which messages they get otherwise. The photo stays in <code>daten/kameras/&lt;id&gt;/brand/</code>.</li><li><b>Off</b> means off: Planty then takes no pictures for this.</li></ul>"
+  "hilfe.brand.text": "<p><b>Only an extra – not a smoke alarm!</b> A real smoke alarm (ideally connected) in or at the tent is a must.</p><ul><li><b>How:</b> every 2 minutes a small picture at live-view resolution (without switching), compared with the last unremarkable pictures.</li><li><b>Flames:</b> new, very bright, warm-coloured spots that weren't there before – also with the light off.</li><li><b>Smoke:</b> the picture gets hazy (edges and colours vanish) at similar brightness. Not detectable in the dark.</li><li><b>Against false alarms:</b> every suspicion is checked with a second picture after 4 seconds, smoke also 2 minutes later. Light on/off is recognised and not reported. With a lasting suspicion at most one new message every 30 minutes.</li><li><b>Message:</b> at the top of the page, on screen and via Telegram with photo to <b>all</b> linked accounts – no matter which messages they get otherwise. The photo stays in <code>daten/kameras/&lt;id&gt;/brand/</code>.</li><li><b>Off</b> means off: Planty then takes no pictures for this.</li></ul>",
+  "logo.titel": "Own logo (round frame at the top left)",
+  "logo.start": "To the start page",
+  "logo.text": "At the top left of every page there is a round frame – with the Planty logo by default. You can put your own picture in it (a nice photo of your plant, a club logo …) or switch the frame off completely. Your own picture only shows after logging in; the login page always shows the Planty logo.",
+  "logo.an": "Show the frame at the top left",
+  "logo.datei": "Own picture (cropped round)",
+  "logo.datei_hilfe": "JPG, PNG, WebP or GIF, up to {mb} MB. Planty shrinks it to 512 pixels and removes metadata (location, camera …). Looks best: a square picture with the subject in the middle.",
+  "logo.zuruecksetzen": "Back to the Planty logo",
+  "logo.zurueckgesetzt": "The frame shows the Planty logo again.",
+  "logo.gespeichert": "Saved.",
+  "logo.aus": "The frame at the top left is switched off."
 }

@@ -217,6 +217,17 @@ def warten(bedingung, sekunden, schritt=0.5):
     return False
 
 
+def eigene_ipv4():
+    """Die Netzwerkadresse dieses Rechners (wie ein Handy im WLAN sie aufruft), sonst None."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("10.254.254.254", 1))
+            ip = s.getsockname()[0]
+        return None if ip.startswith("127.") else ip
+    except OSError:
+        return None
+
+
 def erreichbar(port):
     try:
         socket.create_connection(("127.0.0.1", port), timeout=1).close()
@@ -328,8 +339,17 @@ def main():
         starts = lambda: protokoll.read_text(encoding="utf-8", errors="replace").count("Weboberfläche:")
         for an in (True, False):
             vorher = starts()
-            b.post("/k/kamera-1/netzwerk", {"wlan": "on"} if an else {})
+            code, url, seite = b.post("/k/kamera-1/netzwerk", {"wlan": "on"} if an else {})
+            ziel = re.search(r'location\.href="([^"#]+)', seite.decode("utf-8", "replace"))
             neu = warten(lambda: starts() > vorher and erreichbar(port), 90, 1)
+            if ziel and neu:
+                code, _, _ = b.get(ziel.group(1))
+                ok(code == 200, f"Neustart-Seite leitet auf eine gültige Seite weiter ({ziel.group(1)} → {code})")
+            if an and neu:
+                for adresse in ("[::1]", eigene_ipv4()):
+                    if adresse:
+                        c = Browser(f"https://{adresse}:{port}").get("/login")[0]
+                        ok(c == 200, f"mit Zugriff im WLAN erreichbar über {adresse} ({c})")
             if not ok(neu, f"Neustart nach „Zugriff im WLAN {'an' if an else 'aus'}“"):
                 print("---- Ende von daten/planty.log ----\n" + "\n".join(
                     protokoll.read_text(encoding="utf-8", errors="replace").splitlines()[-15:]))

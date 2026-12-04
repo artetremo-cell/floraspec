@@ -3928,10 +3928,20 @@ class PlantyServer(ThreadingHTTPServer):
     oder abgebrochener Browser hält so niemanden auf); unverschlüsselte Anfragen werden umgeleitet."""
     daemon_threads = True
     tls_kontext = None
+
+    def __init__(self, adresse, handler):
+        # „Zugriff im WLAN“: auf IPv4 UND IPv6 lauschen. Handys fragen nach <rechner>.local und bekommen oft nur
+        # IPv6-Adressen – mit reinem IPv4 (0.0.0.0) liefe der Aufruf dann ins Leere.
+        if adresse[0] in ("0.0.0.0", "::") and socket.has_dualstack_ipv6():
+            self.address_family = socket.AF_INET6
+            adresse = ("::", adresse[1])
+        super().__init__(adresse, handler)
     # Unter Windows heißt SO_REUSEADDR „Port teilen“: ein zweites Programm könnte sich still danebensetzen
     allow_reuse_address = os.name != "nt"
 
     def server_bind(self):
+        if self.address_family == socket.AF_INET6:
+            self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)     # IPv4 kommt als ::ffff:… mit
         if os.name == "nt" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
         super().server_bind()
@@ -5090,7 +5100,8 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
             inhalt = (speicher_hinweis() + ausfall_hinweis() + ("" if frei else grow_hinweis() + pause_hinweis())
                       + warn_hinweis() + inhalt)
         # /usb, /wlan, /werksreset und /konto gibt es nur einmal (nicht je Kamera): nicht mit dem Kamera-Präfix versehen
-        inhalt = re.sub(r'(href|formaction|action|src)="/(?!/|usb\b|wlan\b|werksreset\b|hintergrund/|konto\b)', lambda m: f'{m.group(1)}="{kam.basis}/', inhalt)
+        # nur echte HTML-Attribute (mit Leerraum davor) – nicht location.href="/…" oder bild.src="/…" im JavaScript
+        inhalt = re.sub(r'(?<=\s)(href|formaction|action|src)="/(?!/|usb\b|wlan\b|werksreset\b|hintergrund/|konto\b)', lambda m: f'{m.group(1)}="{kam.basis}/', inhalt)
         name = html.escape(kc["name"])
         grow_menue = ("" if frei else
                       f'<em><a href="{kam.basis}/tagebuch"{akt("tagebuch")}>{T("nav.tagebuch")}</a>{hilfe_knopf("tagebuch")}</em>'
@@ -6926,6 +6937,12 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     timeout = 60                                   # hängende Verbindungen nicht ewig offen halten
+
+    def setup(self):
+        super().setup()
+        ip = self.client_address[0]
+        if ip.startswith("::ffff:") and "." in ip:        # IPv4 über den IPv6-Anschluss → wie gewohnt 192.168.…
+            self.client_address = (ip[7:],) + tuple(self.client_address[1:])
 
     def senden(self, inhalt, typ="text/html; charset=utf-8", code=200, kopf=()):
         if isinstance(inhalt, str):

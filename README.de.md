@@ -420,6 +420,8 @@ Die Blattfläche von oben hängt gut mit der Pflanzenmasse zusammen, besonders b
 
 Planty healthcare ist zusammen mit **Claude** (KI-Assistent von Anthropic) in [Claude Code](https://claude.com/claude-code) entstanden. Ich habe beschrieben, was ich brauche, Claude hat bestehende Ansätze recherchiert, das Programm geschrieben und mit meiner Kamera getestet, und ich habe es ausprobiert und Rückmeldung gegeben.
 
+Unten rechts auf jeder Seite sind wir beide zu sehen – *vibecoding is cool*. Der Schriftzug ist in der Schrift [Caveat](https://github.com/googlefonts/caveat) gesetzt (SIL Open Font License), das Muster im Hintergrund hat Claude gezeichnet.
+
 ## Lizenz
 
 **[PolyForm Noncommercial 1.0.0](LICENSE.md)** (außer der Firmware in `firmware/`, siehe oben): Nutzen, Ändern und Weitergeben ist für **nicht-kommerzielle** Zwecke frei. Bei der Weitergabe den Lizenztext (oder dessen URL) und die Zeile `Required Notice` beilegen.

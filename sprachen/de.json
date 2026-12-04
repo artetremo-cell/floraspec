@@ -827,5 +827,7 @@
   "hg.kein_bild": "Die Datei ist kein lesbares Bild (oder hat mehr als 60 Megapixel).",
   "hg.bild_fehlt": "Für „Eigenes Bild“ bitte erst ein Bild hochladen.",
   "hilfe.hintergrund.titel": "Hintergrund",
-  "hilfe.hintergrund.text": "<p>Hinter den Karten liegt ein Hintergrund – standardmäßig ein fein gezeichnetes Muster aus Blättern und Blüten, das sich an Hell/Dunkel anpasst.</p><p><b>Eigenes Bild:</b> z. B. das Vereinslogo („Einmal in der Mitte“) oder ein Foto („Füllend“). Kleine Bilder wiederholen sich mit „Gekachelt“. Mit <b>Stärke</b> stellst du ein, wie deutlich es durchscheint – die Karten bleiben immer gut lesbar.</p><p>Das Bild liegt nur auf diesem Rechner (daten/hintergrund/) und ist nur nach dem Anmelden zu sehen; die Anmeldeseite zeigt das Planty-Muster.</p>"
+  "hilfe.hintergrund.text": "<p>Hinter den Karten liegt ein Hintergrund – standardmäßig ein fein gezeichnetes Muster aus Blättern und Blüten, das sich an Hell/Dunkel anpasst.</p><p><b>Eigenes Bild:</b> z. B. das Vereinslogo („Einmal in der Mitte“) oder ein Foto („Füllend“). Kleine Bilder wiederholen sich mit „Gekachelt“. Mit <b>Stärke</b> stellst du ein, wie deutlich es durchscheint – die Karten bleiben immer gut lesbar.</p><p>Das Bild liegt nur auf diesem Rechner (daten/hintergrund/) und ist nur nach dem Anmelden zu sehen; die Anmeldeseite zeigt das Planty-Muster.</p>",
+  "marke.repo": "Planty auf GitHub",
+  "marke.repo_titel": "Quellcode von Planty healthcare – öffnet einen neuen Tab"
 }

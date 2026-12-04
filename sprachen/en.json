@@ -827,5 +827,7 @@
   "hg.kein_bild": "The file is not a readable picture (or has more than 60 megapixels).",
   "hg.bild_fehlt": "Please upload a picture first for “Own picture”.",
   "hilfe.hintergrund.titel": "Background",
-  "hilfe.hintergrund.text": "<p>Behind the cards there is a background – by default a finely drawn pattern of leaves and flowers that adapts to light/dark mode.</p><p><b>Own picture:</b> e.g. the club logo (“Once in the middle”) or a photo (“Fill the screen”). Small pictures repeat with “Tiled”. <b>Strength</b> sets how clearly it shows through – the cards always stay readable.</p><p>The picture is stored only on this computer (daten/hintergrund/) and is only visible after logging in; the login page shows the Planty pattern.</p>"
+  "hilfe.hintergrund.text": "<p>Behind the cards there is a background – by default a finely drawn pattern of leaves and flowers that adapts to light/dark mode.</p><p><b>Own picture:</b> e.g. the club logo (“Once in the middle”) or a photo (“Fill the screen”). Small pictures repeat with “Tiled”. <b>Strength</b> sets how clearly it shows through – the cards always stay readable.</p><p>The picture is stored only on this computer (daten/hintergrund/) and is only visible after logging in; the login page shows the Planty pattern.</p>",
+  "marke.repo": "Planty on GitHub",
+  "marke.repo_titel": "Source code of Planty healthcare – opens a new tab"
 }

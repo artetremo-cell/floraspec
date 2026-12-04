@@ -1882,6 +1882,7 @@ def sonne(breite, laenge, tag):
     return ortszeit(720 - 4 * (laenge + w) - zeitgl), ortszeit(720 - 4 * (laenge - w) - zeitgl)
 
 
+REPO_URL = "https://github.com/artetremo-cell/planty-healthcare"
 ORT_SUCHE = "https://nominatim.openstreetmap.org/search"
 
 
@@ -1892,7 +1893,7 @@ def ort_suchen(name):
     url = ORT_SUCHE + "?" + urllib.parse.urlencode({"q": name, "format": "jsonv2", "limit": 5,
                                                     "addressdetails": 1, "featureType": "settlement"})
     anfrage = urllib.request.Request(url, headers={
-        "User-Agent": "planty-healthcare (https://github.com/artetremo-cell/planty-healthcare)",
+        "User-Agent": f"planty-healthcare ({REPO_URL})",
         "Accept-Language": f"{SPRACHE['code']},en"})
     try:
         with urllib.request.urlopen(anfrage, timeout=10) as r:
@@ -4340,6 +4341,27 @@ def hintergrund_speichern(form, dateien):
     return meldung
 
 
+# ---------------------------------------------------------------- Abzeichen und Link zum Repository
+# Fest im Code (keine Einstellung): unten rechts wir beide – yingasamo und Claude – mit „vibecoding is cool“
+# (Handschrift: Schrift „Caveat“, SIL Open Font License, als Bild), unten links der Link zum Quellcode.
+MARKE_ORDNER = BASIS / "marke"
+MARKE_DATEIEN = {"du.png": "image/png", "claude.svg": "image/svg+xml", "vibecoding.png": "image/png"}
+GITHUB_ZEICHEN = ('<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 '
+                  '3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48'
+                  '-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64'
+                  '-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27'
+                  ' 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0'
+                  ' 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>')
+
+
+def marke_html():
+    return (f'<a class="repo" href="{REPO_URL}" target="_blank" rel="noopener noreferrer" title="{html.escape(T("marke.repo_titel"))}">'
+            f'{GITHUB_ZEICHEN}<span>{T("marke.repo")}</span></a>'
+            '<div class="marke" title="yingasamo &amp; Claude"><div class="koepfe">'
+            '<img src="/marke/du.png" alt="yingasamo"><img src="/marke/claude.svg" alt="Claude"></div>'
+            '<span class="vibe" role="img" aria-label="vibecoding is cool"></span></div>')
+
+
 # ---------------------------------------------------------------- Hilfe
 # Kleine ?-Knöpfe überall auf den Seiten öffnen ein Fenster mit der Hilfe zum Thema. Die Texte stehen in
 # den Sprachpaketen (hilfe.<thema>.titel / .text). [[thema]] im Text wird zum Link auf ein anderes Thema.
@@ -4453,6 +4475,13 @@ textarea{{min-height:110px;resize:vertical}}
 .tb-filter button{{background:var(--chip);color:var(--text);border:1px solid var(--linie);margin:2px}} .tb-filter button.an{{background:var(--akzent);color:#fff}}
 input[type=time]{{padding:6px;background:var(--feld);color:var(--text);border:1px solid var(--linie);border-radius:4px}}
 pre{{font-size:12px;max-height:220px;overflow:auto;background:var(--bg);padding:8px}}
+main{{padding-bottom:84px}}
+.repo,.marke{{position:fixed;bottom:8px;z-index:5;background:var(--karte);box-shadow:0 1px 4px var(--schatten);opacity:.92}}
+.repo{{left:10px;display:flex;gap:6px;align-items:center;font-size:12px;padding:5px 10px;border-radius:999px;color:var(--text);text-decoration:none}}
+.repo:hover{{opacity:1;color:var(--akzent)}}
+.marke{{right:10px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:5px 8px 3px;border-radius:12px;pointer-events:none}}
+.marke .koepfe{{display:flex}} .marke img{{width:24px;height:24px;border-radius:50%;border:2px solid var(--karte)}} .marke img+img{{margin-left:-7px}}
+.marke .vibe{{display:block;width:90px;height:16px;background:var(--text);-webkit-mask:url(/marke/vibecoding.png) center/contain no-repeat;mask:url(/marke/vibecoding.png) center/contain no-repeat}}
 svg .leise{{fill:var(--leise)}} svg .text{{fill:var(--text)}}
 """
 
@@ -4528,7 +4557,7 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
 <select id="thema" title="{T("kopf.darstellung")}" {"" if wahl else 'style="margin-left:auto" '}onchange="localStorage.setItem('planty-thema',this.value);document.documentElement.dataset.thema=this.value">
 <option value="auto">{T("kopf.thema_auto")}</option><option value="hell">{T("kopf.thema_hell")}</option><option value="dunkel">{T("kopf.thema_dunkel")}</option></select>{abmelden}</header>
 <script>document.getElementById("thema").value=document.documentElement.dataset.thema</script>
-<main>{inhalt}</main>{hilfe_rahmen()}{neu}</body></html>"""
+<main>{inhalt}</main>{marke_html()}{hilfe_rahmen()}{neu}</body></html>"""
 
 
 def kamera_modus(kam):
@@ -6304,6 +6333,15 @@ class Handler(BaseHTTPRequestHandler):
     def oeffentlich_get(self, u):
         """Login und Ersteinrichtung des Zugangs (ohne Anmeldung erreichbar). True = beantwortet."""
         q = urllib.parse.parse_qs(u.query)
+        if u.path.startswith("/marke/") and u.path[7:] in MARKE_DATEIEN:
+            daten = (MARKE_ORDNER / u.path[7:]).read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", MARKE_DATEIEN[u.path[7:]])
+            self.send_header("Content-Length", str(len(daten)))
+            self.send_header("Cache-Control", "public, max-age=86400")
+            self.end_headers()
+            self.wfile.write(daten)
+            return True
         if u.path == "/muster.svg":
             self.send_response(200)
             daten = (BASIS / "muster.svg").read_bytes()

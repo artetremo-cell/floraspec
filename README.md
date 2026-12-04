@@ -422,6 +422,8 @@ The top-view leaf area correlates well with plant biomass, especially for young 
 
 Planty healthcare was built together with **Claude** (Anthropic's AI assistant) in [Claude Code](https://claude.com/claude-code). I described what I needed, Claude researched existing approaches, wrote the program and tested it with my camera, and I tried it out and gave feedback.
 
+In the bottom right corner of every page you can see the two of us – *vibecoding is cool*. The lettering is set in the [Caveat](https://github.com/googlefonts/caveat) font (SIL Open Font License); the background pattern was drawn by Claude.
+
 ## License
 
 **[PolyForm Noncommercial 1.0.0](LICENSE.md)** (except the firmware in `firmware/`, see above): free to use, modify and share for any **non-commercial** purpose. When you pass it on, include the license text (or its URL) and the `Required Notice` line.

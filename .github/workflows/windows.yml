@@ -117,7 +117,7 @@ jobs:
           if (-not (Test-Path (Join-Path $env:LOCALAPPDATA "Planty healthcare\config.json"))) { throw "Daten ungefragt gelöscht" }
           "Deinstallation sauber, Daten behalten"
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: Planty-healthcare-Setup
           path: build/*.exe

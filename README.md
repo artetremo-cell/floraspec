@@ -188,7 +188,9 @@ cd ~/planty-healthcare && git pull && systemctl --user restart planty-healthcare
 
 ### First start
 
-On first start the **setup wizard** opens and goes through all settings once:
+**First your own login:** log in with user `admin` and password `admin` – this works only once, only for 60 minutes after the start and only until you immediately set **your own username and password**. Nothing else works before that, no Wi-Fi and no camera. So do it right after the start, so nobody on the network beats you to it.
+
+Then the **setup wizard** opens and goes through all settings once:
 
 1. **Camera**: name (e.g. "Tent left") and address
 2. **Grow and plants**: how many plants the camera sees (1–4) and their names
@@ -305,10 +307,11 @@ Next to the menu items and at almost every section there is a small **?**. It op
 
 ### Security
 
-- **Login:** on first start you choose a username and password. Both are free to choose, even simple combinations like `admin`/`0000` – but then Planty warns clearly and keeps showing the warning in the settings. Change them under **Settings → 🔐 Access** (enter the current password; all other devices are logged out).
+- **First login `admin`/`admin`:** only works as long as no own login is set up (new installation or after a reset), only for 60 minutes after the start or reset, and allows nothing but setting your own login. While someone is setting up, Planty does not accept `admin`/`admin` from any other device; afterwards it is gone. `admin` as the new password is refused. If someone beats you to it (admin/admin no longer works although you set nothing up): reset on the computer – that only works there, not over the network.
+- **Login:** after that you log in with your own details. Both are free to choose, even simple combinations like `admin`/`0000` – but then Planty warns clearly and keeps showing the warning in the settings. Change them under **Settings → 🔐 Access** (enter the current password; all other devices are logged out).
 - **Stay logged in:** without the box the login ends when the browser is closed (at the latest after 12 hours of no use). With the box you stay logged in, but **at most 7 days**, then you have to log in again in any case. **Log out** at the top right, **Log out all other devices** in the settings.
 - **Failed attempts:** after 5 wrong logins Planty waits 30 s, then longer and longer (up to 15 min). After 10 failed attempts you get a notification (desktop and Telegram). Every failed attempt is logged with its IP address.
-- **Forgot the password:** on the computer running Planty, run `python3 planty.py --zugang-zuruecksetzen` and enter new details (logs out all devices).
+- **Forgot the password:** on the computer running Planty, run `python3 planty.py --zugang-zuruecksetzen`: Enter = back to the first login `admin`/`admin`, or enter new details right away (logs out all devices).
 - **HTTPS:** the web interface is encrypted (certificate in `daten/tls/`, created on first start). Anyone opening `http://` is redirected.
 - **Camera:** with the Planty firmware the connection to the camera is encrypted too and protected by the camera password. If a device with a different certificate answers at the camera address, Planty stops taking photos and warns. When connecting via USB, Planty records the new fingerprint itself. Only if the camera was flashed outside Planty: press **Trust new certificate** at the camera in the settings.
 - **Connection to the camera:** TLS 1.2 with ECDHE (forward secrecy) and AES-256-GCM, certificate pinned by fingerprint, camera password with 256 bits of randomness. Anyone listening on the Wi-Fi only sees encrypted data; a device posing as the camera is refused.

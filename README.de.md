@@ -186,7 +186,9 @@ cd ~/planty-healthcare && git pull && systemctl --user restart planty-healthcare
 
 ### Erster Start
 
-Beim ersten Start öffnet sich der **Einrichtungsassistent**. Er geht alle Einstellungen einmal durch:
+**Zuerst der eigene Zugang:** Mit Benutzer `admin` und Passwort `admin` anmelden – das gilt nur einmal, nur 60 Minuten nach dem Start und nur, bis du sofort danach **eigenen Benutzernamen und eigenes Passwort** festlegst. Vorher geht nichts anderes, auch kein WLAN und keine Kamera. Also gleich nach dem Start erledigen, damit dir niemand im Netz zuvorkommt.
+
+Danach öffnet sich der **Einrichtungsassistent**. Er geht alle Einstellungen einmal durch:
 
 1. **Kamera**: Name (z. B. „Zelt links“) und Adresse
 2. **Grow und Pflanzen**: wie viele Pflanzen die Kamera sieht (1–4) und wie sie heißen
@@ -303,10 +305,11 @@ Neben den Menüpunkten und an fast jedem Abschnitt steht ein kleines **?**. Es �
 
 ### Sicherheit
 
-- **Anmeldung:** Beim ersten Start legst du Benutzername und Passwort fest. Beides ist frei wählbar, auch einfache Kombinationen wie `admin`/`0000` – Planty warnt dann aber deutlich und zeigt die Warnung dauerhaft in den Einstellungen. Ändern unter **Einstellungen → 🔐 Zugang** (dafür das aktuelle Passwort eingeben; alle anderen Geräte werden dabei abgemeldet).
+- **Erstanmeldung `admin`/`admin`:** gilt nur, solange noch kein eigener Zugang eingerichtet ist (neue Installation oder nach dem Zurücksetzen), nur 60 Minuten nach dem Start bzw. Zurücksetzen, und erlaubt nichts außer dem Festlegen eigener Zugangsdaten. Solange jemand einrichtet, nimmt Planty `admin`/`admin` von keinem anderen Gerät an; danach ist es weg. `admin` als neues Passwort wird abgelehnt. Kommt dir jemand zuvor (admin/admin geht nicht mehr, obwohl du nichts eingerichtet hast): am Rechner zurücksetzen – das geht nur dort, nicht übers Netz.
+- **Anmeldung:** Danach meldest du dich mit deinen eigenen Daten an. Beides ist frei wählbar, auch einfache Kombinationen wie `admin`/`0000` – Planty warnt dann aber deutlich und zeigt die Warnung dauerhaft in den Einstellungen. Ändern unter **Einstellungen → 🔐 Zugang** (dafür das aktuelle Passwort eingeben; alle anderen Geräte werden dabei abgemeldet).
 - **Angemeldet bleiben:** Ohne Haken endet die Anmeldung, wenn der Browser geschlossen wird (spätestens nach 12 Std. ohne Benutzung). Mit Haken bleibt man angemeldet, aber **höchstens 7 Tage**, danach muss man sich in jedem Fall neu anmelden. Oben rechts **Abmelden**, in den Einstellungen **Alle anderen Geräte abmelden**.
 - **Fehlversuche:** Nach 5 falschen Anmeldungen wartet Planty 30 s, danach immer länger (bis 15 Min.). Nach 10 Fehlversuchen kommt eine Benachrichtigung (Desktop und Telegram). Jeder Fehlversuch steht mit IP-Adresse im Protokoll.
-- **Passwort vergessen:** Am Rechner, auf dem Planty läuft, `python3 planty.py --zugang-zuruecksetzen` ausführen und neue Daten eingeben (meldet alle Geräte ab).
+- **Passwort vergessen:** Am Rechner, auf dem Planty läuft, `python3 planty.py --zugang-zuruecksetzen` ausführen: Enter = zurück auf die Erstanmeldung `admin`/`admin`, oder gleich neue Daten eingeben (meldet alle Geräte ab).
 - **HTTPS:** Die Weboberfläche ist verschlüsselt (Zertifikat in `daten/tls/`, beim ersten Start erzeugt). Wer `http://` aufruft, wird umgeleitet.
 - **Kamera:** Mit der Planty-Firmware ist auch die Verbindung zur Kamera verschlüsselt und durch das Kamera-Passwort geschützt. Meldet sich unter der Kamera-Adresse ein Gerät mit anderem Zertifikat, macht Planty keine Fotos mehr und warnt. Beim Einbinden per USB trägt Planty den neuen Fingerabdruck selbst ein. Nur wenn die Kamera außerhalb von Planty neu bespielt wurde: in den Einstellungen bei der Kamera **Neuem Zertifikat vertrauen** drücken.
 - **Verbindung zur Kamera:** TLS 1.2 mit ECDHE (Forward Secrecy) und AES-256-GCM, Zertifikat per Fingerabdruck fest gemerkt, Kamera-Passwort mit 256 Bit Zufall. Wer im WLAN mithört, sieht nur verschlüsselte Daten; ein Gerät, das sich als Kamera ausgibt, wird abgelehnt.

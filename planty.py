@@ -2957,6 +2957,8 @@ def zugang_eingabe(benutzer, pw, pw2):
         raise ValueError(T("zugang.fehler_leer"))
     if pw != pw2:
         raise ValueError(T("zugang.fehler_gleich"))
+    if pw.lower() == ERST_PASSWORT:
+        raise ValueError(T("zugang.fehler_erstpasswort"))
     return benutzer
 
 
@@ -2983,6 +2985,51 @@ def zugang_setzen(benutzer=None, pw=None, bekanntes_pw=None):
                          "geaendert": datetime.now().replace(microsecond=0).isoformat()}
         speichere_gesamt(roh)
     return version
+
+
+# ---- Erstanmeldung: admin / admin, nur solange noch kein eigener Zugang eingerichtet ist
+# Sicherungen, damit niemand zuvorkommt: gilt nur ERST_FENSTER_MIN nach dem Start bzw. Zurücksetzen; nach dem
+# Anmelden ist nur das Festlegen eigener Zugangsdaten möglich (kein WLAN, keine Kameras); solange diese
+# Einrichtungs-Sitzung läuft, nimmt Planty admin/admin von keinem anderen Gerät an; danach ist admin/admin weg.
+ERST_BENUTZER = ERST_PASSWORT = "admin"
+ERST_FENSTER_MIN = 60
+EINRICHTUNG_MIN = 30
+EINRICHTUNG = {"token": "", "bis": 0.0, "ip": ""}
+PROZESS_START = time.time()
+
+
+def erst_fenster_bis():
+    """Bis wann admin/admin gilt (0 = gar nicht, weil schon ein Zugang eingerichtet ist)."""
+    if lade_zugang():
+        return 0
+    z = lade_gesamt().get("zugang")
+    beginn = PROZESS_START
+    if isinstance(z, dict) and z.get("zurueckgesetzt"):
+        try:
+            beginn = max(beginn, datetime.fromisoformat(z["zurueckgesetzt"]).timestamp())
+        except ValueError:
+            pass
+    return beginn + ERST_FENSTER_MIN * 60
+
+
+def einrichtung_aktiv(token=None):
+    """Läuft eine Einrichtungs-Sitzung (optional: genau diese)?"""
+    with sitzungs_sperre:
+        if EINRICHTUNG["bis"] < time.time():
+            EINRICHTUNG.update(token="", bis=0.0, ip="")
+            return False
+        if token is None:
+            return True
+        return bool(token) and hmac.compare_digest(EINRICHTUNG["token"], token_schluessel(token))
+
+
+def zugang_zuruecksetzen():
+    """Eigener Zugang weg, alle abgemeldet – danach gilt wieder die Erstanmeldung admin/admin."""
+    with config_sperre:
+        roh = lade_gesamt()
+        roh["zugang"] = {"zurueckgesetzt": datetime.now().replace(microsecond=0).isoformat()}
+        speichere_gesamt(roh)
+    json_schreiben(SITZUNGEN, {})
 
 
 def token_schluessel(token):
@@ -3205,6 +3252,13 @@ class PlantyServer(ThreadingHTTPServer):
 def seite_login(meldung="", weiter="/", benutzer=""):
     e = html.escape
     meldung = f'<p class="minus"><b>{e(meldung)}</b></p>' if meldung else ""
+    if not lade_zugang():
+        bis = erst_fenster_bis()
+        if bis > time.time():
+            meldung = (f'<div style="border-left:4px solid #e69500;padding:6px 10px;background:var(--bg)">'
+                       f'{T("zugang.erst_hinweis", min=max(1, int((bis - time.time()) // 60)))}</div>' + meldung)
+        else:
+            meldung = f'<p class="minus"><b>{T("zugang.erst_abgelaufen", min=ERST_FENSTER_MIN)}</b></p>' + meldung
     return seite(T("seite.login"), f"""<div class="karte" style="max-width:420px;margin:30px auto">
 <h2 style="margin-top:0">🔐 {T("zugang.login_titel")}{hilfe_knopf("login")}</h2>{meldung}
 <form method="post" action="/login"><input type="hidden" name="weiter" value="{e(weiter)}">
@@ -3235,7 +3289,7 @@ def seite_zugang_einrichten(meldung="", benutzer=""):
     meldung = f'<p class="minus"><b>{e(meldung)}</b></p>' if meldung else ""
     return seite(T("seite.zugang"), f"""<div class="karte" style="max-width:520px;margin:30px auto">
 <h2 style="margin-top:0">🔐 {T("zugang.einrichten_titel")}{hilfe_knopf("zugang")}</h2>
-<p>{T("zugang.einrichten_text")}</p>{meldung}
+<p>{T("zugang.einrichten_text")}</p><p class="klein">{T("zugang.einrichten_frist", min=EINRICHTUNG_MIN)}</p>{meldung}
 <form method="post" action="/zugang-einrichten">
 <label>{T("zugang.benutzer")}</label><input type="text" name="benutzer" value="{e(benutzer)}" autocomplete="username" required autofocus>
 {passwort_felder()}
@@ -3284,8 +3338,14 @@ def zugang_karte(meldung="", fehler=False):
 def zugang_cli():
     """planty.py --zugang-zuruecksetzen: Benutzername und Passwort am Rechner neu setzen (Passwort vergessen)."""
     import getpass
-    print("Neue Zugangsdaten für Planty healthcare (alle Geräte werden abgemeldet).")
-    benutzer = input("Benutzername: ")
+    print("Zugang von Planty healthcare zurücksetzen (alle Geräte werden abgemeldet).")
+    print("Enter = auf Erstanmeldung admin/admin zurücksetzen (im Browser dann eigene Daten festlegen,")
+    print(f"        innerhalb von {ERST_FENSTER_MIN} Minuten), oder gleich neue Daten eingeben.")
+    benutzer = input("Benutzername (leer = admin/admin): ")
+    if not benutzer.strip():
+        zugang_zuruecksetzen()
+        print(f"Zurückgesetzt. Im Browser mit admin / admin anmelden – innerhalb von {ERST_FENSTER_MIN} Minuten.")
+        return
     pw = getpass.getpass("Passwort: ")
     pw2 = getpass.getpass("Passwort wiederholen: ")
     try:
@@ -5673,7 +5733,11 @@ class Handler(BaseHTTPRequestHandler):
     def tor(self):
         """Nur mit Anmeldung weiter. True = angemeldet; sonst ist die Antwort schon verschickt."""
         if not lade_zugang():
-            self.umleiten("/zugang-einrichten")
+            # noch kein eigener Zugang: nur die Einrichtungs-Sitzung darf weiter – und nur zu den eigenen Zugangsdaten
+            if self.command == "GET":
+                self.umleiten("/zugang-einrichten" if einrichtung_aktiv(self.token()) else "/login")
+            else:
+                self.senden(T("zugang.abgelaufen"), "text/plain; charset=utf-8", 401)
             return False
         if sitzung_pruefen(self.token()):
             return True
@@ -5690,9 +5754,9 @@ class Handler(BaseHTTPRequestHandler):
             self.senden(json.dumps(hilfe_json(q.get("t", [""])[0]), ensure_ascii=False), "application/json; charset=utf-8")
             return True
         if u.path == "/login":
-            if not lade_zugang():
+            if not lade_zugang() and einrichtung_aktiv(self.token()):
                 self.umleiten("/zugang-einrichten")
-            elif sitzung_pruefen(self.token()):
+            elif lade_zugang() and sitzung_pruefen(self.token()):
                 self.umleiten(sicheres_ziel(q.get("weiter", ["/"])[0]))
             else:
                 self.senden(seite_login(weiter=sicheres_ziel(q.get("weiter", ["/"])[0])))
@@ -5700,6 +5764,8 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/zugang-einrichten":
             if lade_zugang():
                 self.umleiten("/")
+            elif not einrichtung_aktiv(self.token()):
+                self.umleiten("/login")
             else:
                 self.senden(seite_zugang_einrichten())
             return True
@@ -5715,7 +5781,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.senden(seite_login(T("zugang.gesperrt", s=warte), weiter, wert("benutzer")))
             z = lade_zugang()
             if not z:
-                return self.umleiten("/zugang-einrichten")
+                return self.erstanmeldung(ip, wert("benutzer").strip(), wert("passwort"))
             name_ok = passwort_pruefen(wert("benutzer").strip(), z["benutzer_hash"])
             pw_ok = passwort_pruefen(wert("passwort"), z["hash"])
             if not (name_ok and pw_ok):
@@ -5728,18 +5794,40 @@ class Handler(BaseHTTPRequestHandler):
         if pfad == "/zugang-einrichten":
             if lade_zugang():
                 return self.umleiten("/")
+            if not einrichtung_aktiv(self.token()):
+                return self.umleiten("/login")
             try:
                 benutzer = zugang_eingabe(wert("benutzer"), wert("passwort"), wert("passwort2"))
             except ValueError as e:
                 return self.senden(seite_zugang_einrichten(str(e), wert("benutzer")))
             zugang_setzen(benutzer, wert("passwort"))
-            melde(f"Zugang eingerichtet (von {ip})")
+            with sitzungs_sperre:
+                EINRICHTUNG.update(token="", bis=0.0, ip="")     # admin/admin ist ab jetzt weg
+            melde(f"Zugang eingerichtet (von {ip}) – Erstanmeldung admin/admin abgeschaltet")
+            benachrichtigen_allgemein(T("zugang.eingerichtet_titel"), T("zugang.eingerichtet_meldung", ip=ip))
             cookie = cookie_text(sitzung_neu(False, ip))
             gruende = schwaechen_text(schwaechen(benutzer, wert("passwort")))
             if gruende:
                 return self.senden(seite_unsicher(gruende), kopf=[("Set-Cookie", cookie)])
             return self.umleiten("/", cookie)
         return None
+
+    def erstanmeldung(self, ip, benutzer, pw):
+        """Anmeldung mit admin/admin, solange kein eigener Zugang existiert."""
+        if time.time() > erst_fenster_bis():
+            return self.senden(seite_login(T("zugang.erst_abgelaufen", min=ERST_FENSTER_MIN)))
+        if not (hmac.compare_digest(benutzer.lower(), ERST_BENUTZER) and hmac.compare_digest(pw, ERST_PASSWORT)):
+            login_fehlschlag(ip)
+            return self.senden(seite_login(T("zugang.falsch"), "/", benutzer))
+        if einrichtung_aktiv():
+            melde(f"Erstanmeldung von {ip} abgelehnt – Einrichtung läuft schon auf einem anderen Gerät")
+            return self.senden(seite_login(T("zugang.erst_belegt", min=EINRICHTUNG_MIN)))
+        login_erfolg(ip)
+        token = secrets.token_urlsafe(32)
+        with sitzungs_sperre:
+            EINRICHTUNG.update(token=token_schluessel(token), bis=time.time() + EINRICHTUNG_MIN * 60, ip=ip)
+        melde(f"Erstanmeldung mit admin/admin von {ip} – jetzt eigene Zugangsdaten festlegen")
+        return self.umleiten("/zugang-einrichten", cookie_text(token))
 
     def weiter(self, ziel="/"):
         kam = _aktuell.get()
@@ -5897,9 +5985,12 @@ class Handler(BaseHTTPRequestHandler):
     def post(self):
         roh_pfad = urllib.parse.urlparse(self.path).path
         oeffentlich = roh_pfad in ("/login", "/zugang-einrichten")
-        if not oeffentlich and not self.tor():      # erst anmelden, dann (große) Daten annehmen
-            return
         laenge = int(self.headers.get("Content-Length", 0))
+        if not oeffentlich and not self.tor():      # erst anmelden, dann (große) Daten annehmen
+            if 0 < laenge <= 10_000:
+                self.rfile.read(laenge)             # kleine Formulare lesen, damit die Ablehnung sauber ankommt
+            self.close_connection = True
+            return
         if oeffentlich and laenge > 10_000:
             return self.senden(T("http.zu_gross"), "text/plain; charset=utf-8", 413)
         if laenge > 60_000_000:

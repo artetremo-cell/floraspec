@@ -37,7 +37,9 @@ Planty macht alle 30 Minuten ein Foto von oben, misst die sichtbare Blattfläche
 - Knopf **Kamera umhängen**: Hängst du die Kamera höher, weil die Pflanze wächst, misst Planty neu ein und die Wachstumskurve läuft ohne Sprung weiter. Jedes Umhängen wird im Protokoll vermerkt und im Diagramm mit 📷 markiert
 - **Grows herunterladen und löschen**: Liste aller Grows (sortierbar), jeder Grow oder alles auf einmal als ZIP – auf Wunsch auch auf Handy oder Laptop im WLAN – und alte Grows endgültig löschen
 - Knopf **Grow abschließen**: sichert den laufenden Grow komplett in eigene Ordner (nichts wird gelöscht), danach richtest du den nächsten Grow ein
-- Helles, dunkles oder automatisches Design (richtet sich nach der Systemeinstellung), wählbar oben rechts
+- **Kamera tauschen**: Geht eine Kamera kaputt, kommt eine neue per USB an ihren Platz – der Grow läuft ohne Sprung weiter
+- **Freecam**: eine Kamera ohne Grow – nur Livebild und Fotos nach Zeitplan (jede Minute bis einmal am Tag), z. B. als Überwachungskamera
+- Helles, dunkles oder automatisches Design (richtet sich nach der Systemeinstellung), wählbar oben rechts; Hintergrund mit fein gezeichneten Blättern und Blüten oder einem eigenen Bild (Vereinslogo, Katzenfoto …)
 - **Sprache wählbar** (Deutsch, Englisch) oben rechts – gilt auch für Warnungen und Telegram. Alle Texte stehen in Sprachdateien, eigene Sprachen lassen sich einfach dazupacken (siehe [Eigene Sprache](#eigene-sprache))
 - **Geschützt**: Anmeldung mit eigenem Benutzernamen und Passwort (frei wählbar, bei unsicheren Daten warnt Planty), Weboberfläche über HTTPS, Sperre nach Fehlversuchen. Die Verbindung zur Kamera ist ebenfalls verschlüsselt und mit Kamera-Passwort gesichert (siehe [Sicherheit](#sicherheit))
 - **Kamera per USB einbinden**: Planty spielt die Firmware selbst auf (auch vom Raspberry Pi) und gibt jeder Kamera eigene Schlüssel und ein eigenes Passwort, das niemand zu sehen bekommt;
@@ -228,6 +230,18 @@ Wächst die Pflanze, muss die Kamera irgendwann höher. Danach wirkt die Pflanze
 Doch nicht umgehängt? **Abbrechen – nicht umgehängt** setzt die Aufnahme einfach fort. Wer „Fertig“ vergisst: Nach 2 Stunden schließt Planty das Umhängen automatisch ab (wurde die Kamera nicht bewegt, ergibt sich einfach ein Maßstab von etwa ×1,0).
 
 Der Grow läuft dabei weiter. Die Rohwerte in `messungen.csv` werden nie verändert. Der CSV-Download enthält zwei zusätzliche Spalten, `kamera_position` und `flaeche_umgerechnet`. Ist beim Umhängen das Licht aus, misst Planty mit den nächsten hellen Fotos ein. Du kannst die Kamera beliebig oft umhängen. Die Seite listet alle Positionen mit ihrem Maßstab auf.
+
+### Kamera tauschen
+
+Ist eine Kamera kaputt (oder soll eine bessere her), auf der Übersicht **🔁 Kamera tauschen** drücken. Planty pausiert die Aufnahme und öffnet **Kamera per USB einbinden** mit dieser Kamera als Ziel. Die neue Kamera übernimmt den Platz der alten. Danach wie beim Umhängen: aufhängen, ausrichten, **Fertig**, Pflanzen markieren. Planty misst den Maßstab der neuen Kamera ein, und die Kurve läuft ohne Sprung weiter. Bis die neue Kamera eingebunden ist, wartet Planty ohne Zeitlimit. Lieferte die alte Kamera zuletzt nur noch unbrauchbare Fotos (0 % Blattfläche), bleibt der bisherige Maßstab.
+
+### Freecam
+
+Eine Kamera ohne Grow: nur **Livebild** und auf Wunsch **Fotos nach Zeitplan** (jede Minute bis einmal am Tag), z. B. als Überwachungskamera. Wählbar beim Einbinden per USB („Wofür wird die neue Kamera genutzt?“) oder auf der Seite „Neuer Grow“ einer Kamera ohne laufenden Grow. Die Fotos (volle Auflösung) landen im eingestellten Ordner, je Tag ein Unterordner (`JJJJ-MM-TT/HH-MM-SS.jpg`). Gelöscht wird nur, wenn du „Fotos löschen nach … Tagen“ einstellst. Antwortet die Kamera nicht, warnt Planty wie bei jeder Kamera. Zurück zur Pflanzenkamera geht es in den Einstellungen.
+
+### Hintergrund
+
+Unter **Einstellungen → Hintergrund**: das Planty-Muster (Standard), ein eigenes Bild (füllend, gekachelt oder einmal in der Mitte, z. B. ein Logo) oder kein Hintergrund, dazu die Stärke. Hochgeladene Bilder dürfen höchstens 15 MB groß sein. Planty verkleinert sie auf höchstens 2560 Pixel und speichert sie ohne Ortsdaten und andere Metadaten. Das eigene Bild ist nur nach dem Anmelden zu sehen.
 
 ### Grow abschließen und neuen Grow beginnen
 

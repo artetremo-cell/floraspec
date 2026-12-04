@@ -93,7 +93,13 @@ STANDARD = {
     "gelb_warnung_prozent": 10,     # Warnung, wenn so viel der Pflanzen gelb ist (0 = aus)
     "sprung_warnung_prozent": 25,   # Warnung, wenn die Blattfläche von Foto zu Foto so stark springt (0 = aus)
     "benachrichtigen": True,        # Warnungen auch als Desktop-Benachrichtigung
+    "modus": "pflanzen",            # "pflanzen" (Grow, Wachstum messen) oder "frei" (Freecam: Livebild + Fotos nach Plan)
+    "frei_intervall": 60,           # Freecam: alle so viele Minuten ein Foto (0 = keine automatischen Fotos)
+    "frei_tage": 0,                 # Freecam: Fotos nach so vielen Tagen löschen (0 = nie)
 }
+FREI_INTERVALLE = (0, 1, 2, 5, 10, 15, 30, 60, 120, 180, 240, 360, 480, 720, 1440)
+FREI_DATEI = re.compile(r"\d{2}-\d{2}-\d{2}(?: \(\d+\))?\.jpg")     # von der Freecam gemachte Fotos
+TAG_ORDNER = re.compile(r"\d{4}-\d{2}-\d{2}")
 MAX_PFLANZEN = 4
 STANDORTE = ("innen", "aussen")
 LICHTARTEN = ("kunstlicht", "tageslicht", "beides")
@@ -1121,7 +1127,8 @@ def korrigiere(messungen, positionen=None, ausschluss=None):
             vorher = [m["wert"] for m in alte]
             nachher = [float(m["flaeche_prozent"]) for m in eigene][:EINMESS_FOTOS]
             faktor = infos[nr - 2]["faktor"]
-            if vorher and nachher and statistics.median(nachher) > 0:
+            # vorher 0 % (z. B. kaputte Kamera vor dem Tausch): kein Maßstab ×0 – dann bleibt der bisherige
+            if vorher and nachher and statistics.median(nachher) > 0 and statistics.median(vorher) > 0:
                 info["vorher"] = statistics.median(vorher)
                 info["nachher"] = statistics.median(nachher)
                 info["vorher_roh"] = statistics.median(float(m["flaeche_prozent"]) for m in alte)
@@ -1225,7 +1232,8 @@ def kamera_ausfall():
     """Liefert (seit, Minuten, Fehler), wenn die Kamera länger als erlaubt nicht antwortet."""
     e = erreichbarkeit()
     cfg = lade_config()
-    if not e.get("fehler_seit") or pause_info() or not cfg["grow_laeuft"]:
+    aktiv = cfg.get("frei_intervall") if cfg.get("modus") == "frei" else cfg["grow_laeuft"]
+    if not e.get("fehler_seit") or pause_info() or not aktiv:
         return None
     seit = datetime.fromisoformat(e["fehler_seit"])
     minuten = (datetime.now() - seit).total_seconds() / 60
@@ -2015,13 +2023,20 @@ def serie(grund):
         return 0
 
 
-def umhaengen_starten():
-    """Schritt 1: Fotos von der alten Position machen, dann Aufnahme pausieren."""
+def umhaengen_starten(tausch=False):
+    """Schritt 1: Fotos von der alten Position machen, dann Aufnahme pausieren.
+    tausch=True: Die Kamera wird gegen eine neue getauscht (kaputt?) – ist sie schon weg, keine Fotos versuchen."""
     if pause_info() or not lade_config()["grow_laeuft"]:
         return
-    ok = serie("vorher")
-    json_schreiben(P().pause, {"seit": datetime.now().replace(microsecond=0).isoformat()})
-    if ok:
+    ok = 0 if tausch and erreichbarkeit().get("fehler_seit") else serie("vorher")
+    pause = {"seit": datetime.now().replace(microsecond=0).isoformat()}
+    if tausch:
+        pause["tausch"] = True
+    json_schreiben(P().pause, pause)
+    if tausch:
+        melde(f"Kamera tauschen gestartet ({ok} Fotos von der alten Kamera) – automatische Aufnahme pausiert, "
+              f"bis die neue Kamera eingebunden und ausgerichtet ist")
+    elif ok:
         melde(f"Kamera umhängen gestartet: {ok} Fotos von der alten Position gemacht, "
               f"automatische Aufnahme pausiert")
     else:
@@ -2743,6 +2758,10 @@ def aufnahme_schleife(kam):
 def _aufnahme(kam):
     kontrolle = nur_planen = nach_pause = False
     while True:
+        if lade_config().get("modus") == "frei":
+            frei_warten_und_fotografieren()
+            nach_pause = True           # zurück im Pflanzenmodus: kein Foto außer der Reihe
+            continue
         if not lade_config()["grow_laeuft"]:
             # Kein Grow (noch nicht eingerichtet oder abgeschlossen): keine Fotos
             nach_pause = True
@@ -2756,8 +2775,10 @@ def _aufnahme(kam):
             P().nur_planen = False
             # Kamera wird gerade umgehängt: nicht fotografieren. Wer das Abschließen
             # vergisst, bekommt es nach PAUSE_MAX_MIN automatisch erledigt.
-            alter = (datetime.now() - datetime.fromisoformat(pause["seit"])).total_seconds()
-            if alter >= PAUSE_MAX_MIN * 60:
+            # Beim Kamera-Tausch läuft die Frist erst, wenn die neue Kamera eingebunden ist
+            beginn = pause.get("eingebunden") or pause["seit"]
+            alter = (datetime.now() - datetime.fromisoformat(beginn)).total_seconds()
+            if alter >= PAUSE_MAX_MIN * 60 and not (pause.get("tausch") and not pause.get("eingebunden")):
                 try:
                     umhaengen_fertig(automatisch=True)
                 except Exception as e:
@@ -2807,6 +2828,230 @@ def _aufnahme(kam):
         if P().jetzt_foto.is_set():      # vorzeitig geweckt (z. B. Einstellungen) → normales Foto
             kontrolle = False
         P().jetzt_foto.clear()
+
+
+# ---------------------------------------------------------------- Freecam
+# Eine Kamera ohne Grow: nur Livebild und – wenn gewünscht – Fotos nach festem Zeitplan (z. B. als Überwachungs-
+# kamera). Fotos in voller Auflösung: <Ordner>/JJJJ-MM-TT/HH-MM-SS.jpg. Keine Messung, keine Pflanzen.
+def frei_ordner(cfg):
+    return Path(os.path.expanduser(cfg["archiv_ordner"]))
+
+
+def intervall_text(minuten):
+    if not minuten:
+        return T("frei.intervall_aus")
+    if minuten == 1:
+        return T("frei.jede_minute")
+    if minuten < 60:
+        return T("frei.alle_minuten", n=minuten)
+    if minuten == 60:
+        return T("frei.jede_stunde")
+    if minuten == 1440:
+        return T("frei.einmal_am_tag")
+    return T("frei.alle_stunden", n=f"{minuten / 60:g}")
+
+
+def frei_tage(cfg):
+    """Tage (Ordner JJJJ-MM-TT) mit Freecam-Fotos, neueste zuerst."""
+    o = frei_ordner(cfg)
+    if not o.is_dir():
+        return []
+    return sorted((d.name for d in o.iterdir() if d.is_dir() and TAG_ORDNER.fullmatch(d.name)), reverse=True)
+
+
+def frei_fotos(cfg, tag):
+    """Fotos eines Tages, älteste zuerst (nur von Planty gemachte)."""
+    d = frei_ordner(cfg) / tag
+    if not TAG_ORDNER.fullmatch(tag) or not d.is_dir():
+        return []
+    return sorted(f.name for f in d.iterdir() if f.is_file() and FREI_DATEI.fullmatch(f.name))
+
+
+def frei_foto():
+    """Ein Foto in voller Auflösung speichern – ohne Auswertung."""
+    cfg = lade_config()
+    with P().foto_sperre:
+        try:
+            zeit, daten = foto_machen(cfg, 1)[0]
+        except Exception as e:
+            erreichbarkeit_merken(False, str(e))
+            raise
+    erreichbarkeit_merken(True)
+    ordner = frei_ordner(cfg) / zeit.strftime("%Y-%m-%d")
+    ordner.mkdir(parents=True, exist_ok=True)
+    ziel = freier_name(ordner / zeit.strftime("%H-%M-%S.jpg"))
+    tmp = ordner / f".{ziel.name}.tmp"
+    tmp.write_bytes(daten)
+    tmp.replace(ziel)
+    frei_aufraeumen(cfg)
+    return ziel
+
+
+def frei_aufraeumen(cfg):
+    """Löscht Freecam-Fotos, die älter sind als eingestellt (0 = nie) – nur Planty-eigene Dateien."""
+    tage = int(cfg.get("frei_tage") or 0)
+    if not tage:
+        return
+    grenze = (date.today() - timedelta(days=tage)).isoformat()
+    n = 0
+    for tag in frei_tage(cfg):
+        if tag >= grenze:
+            continue
+        d = frei_ordner(cfg) / tag
+        for name in frei_fotos(cfg, tag):
+            (d / name).unlink(missing_ok=True)
+            n += 1
+        try:
+            d.rmdir()                       # nur, wenn nichts anderes drin liegt
+        except OSError:
+            pass
+    if n:
+        melde(f"Aufgeräumt: {n} Freecam-Fotos gelöscht (älter als {tage} Tage)")
+
+
+def frei_warten_und_fotografieren():
+    """Wartet bis zum nächsten Termin (festes Raster ab Mitternacht) und macht dann ein Foto.
+    Werden die Einstellungen geändert, kommt es ohne Foto zurück und plant neu."""
+    cfg = lade_config()
+    P().nur_planen = False
+    iv = int(cfg.get("frei_intervall") or 0) * 60
+    if not iv:
+        P().jetzt_foto.wait(30)
+        P().jetzt_foto.clear()
+        return
+    if erreichbarkeit().get("fehler_seit"):
+        iv = min(iv, 300)                   # Kamera weg: alle 5 Min. nachsehen, ob sie wieder da ist
+    jetzt = datetime.now()
+    mitternacht = jetzt.replace(hour=0, minute=0, second=0, microsecond=0)
+    s = (jetzt - mitternacht).total_seconds()
+    ziel = (mitternacht + timedelta(seconds=s + iv - s % iv)).timestamp()
+    geweckt = P().jetzt_foto.wait(max(0, ziel - time.time()))
+    P().jetzt_foto.clear()
+    if geweckt or lade_config().get("modus") != "frei":
+        return
+    try:
+        frei_foto()
+    except Exception as e:
+        melde(f"Fehler beim Foto: {e}")
+
+
+def frei_felder(c):
+    """Eigene Einstellungen der Freecam (Teil des Einstellungsformulars)."""
+    e = html.escape
+    wahl = "".join(f'<option value="{m}"{" selected" if str(m) == str(c.get("frei_intervall")) else ""}>'
+                   f'{e(intervall_text(m))}</option>' for m in FREI_INTERVALLE)
+    an = c["benachrichtigen"] not in (False, "", None)
+    return (f'<fieldset><legend>📹 {T("frei.titel")}{hilfe_knopf("freecam")}</legend>'
+            f'<label>{T("frei.feld_intervall")}</label><select name="frei_intervall">{wahl}</select>'
+            f'<label>{T("frei.feld_ordner")}</label><input type="text" name="archiv_ordner" value="{e(str(c["archiv_ordner"] or ""))}" '
+            f'placeholder="{e(T("form.archiv_ordner_leer"))}">'
+            f'<label>{T("frei.feld_tage")}</label><input type="number" name="frei_tage" value="{e(str(c.get("frei_tage", 0)))}" '
+            f'required min="0" max="365"><div class="klein">{T("frei.tage_hilfe")}</div>'
+            f'<label>{T("form.kamera_warnung")}</label><input type="number" name="kamera_warnung_minuten" '
+            f'value="{e(str(c["kamera_warnung_minuten"]))}" required min="10" max="1440">'
+            f'<label><input type="checkbox" name="benachrichtigen" {"checked" if an else ""}> {T("form.desktop")}</label>'
+            f'</fieldset>')
+
+
+def frei_lesen(form, c, kamera_id):
+    wert = lambda k: form.get(k, [""])[0].strip()
+    neu = {}
+    try:
+        neu["frei_intervall"] = int(wert("frei_intervall"))
+    except ValueError:
+        neu["frei_intervall"] = -1
+    if neu["frei_intervall"] not in FREI_INTERVALLE:
+        raise ValueError(T("fehler.frei_intervall"))
+    for k, lo, hi, titel in (("frei_tage", 0, 365, T("frei.feld_tage")),
+                             ("kamera_warnung_minuten", 10, 1440, T("feld.kamera_warnung"))):
+        try:
+            v = int(wert(k))
+        except ValueError:
+            raise ValueError(T("fehler.zahl", feld=titel)) from None
+        if not lo <= v <= hi:
+            raise ValueError(T("fehler.bereich", feld=titel, von=lo, bis=hi))
+        neu[k] = v
+    neu["archiv_ordner"] = archiv_ordner_lesen(wert("archiv_ordner"), c["name"], kamera_id)
+    neu["benachrichtigen"] = "benachrichtigen" in form
+    return neu
+
+
+def modus_setzen(modus):
+    """Pflanzenkamera ↔ Freecam. Nur ohne laufenden Grow; Fotos und Daten bleiben, wo sie sind."""
+    cfg = lade_config()
+    if modus not in ("frei", "pflanzen"):
+        raise ValueError(T("http.nicht_gefunden"))
+    if modus == cfg.get("modus", "pflanzen"):
+        return
+    if cfg["grow_laeuft"] or pause_info():
+        raise ValueError(T("frei.erst_abschliessen"))
+    cfg.update(modus=modus, grow_laeuft=False, einrichtung="")
+    speichere_config(cfg)
+    melde("Kamera wird jetzt als Freecam genutzt (Livebild und Fotos nach Plan)" if modus == "frei"
+          else "Kamera wird wieder als Pflanzenkamera genutzt – neuen Grow einrichten")
+    P().jetzt_foto.set()
+
+
+def seite_frei(tag=""):
+    """Übersicht der Freecam: Livebild, letztes Foto, Fotos eines Tages."""
+    cfg = lade_config()
+    e = html.escape
+    tage = frei_tage(cfg)
+    tag = tag if tag in tage else (tage[0] if tage else "")
+    fotos = frei_fotos(cfg, tag) if tag else []
+    neuestes = ""
+    if tage:
+        letzte = frei_fotos(cfg, tage[0])
+        if letzte:
+            neuestes = f"{tage[0]}/{letzte[-1]}"
+    infos = [T("frei.plan", plan=intervall_text(int(cfg.get("frei_intervall") or 0)))]
+    if neuestes:
+        infos.append(T("frei.letztes", zeit=f"{neuestes[:10]} {neuestes[11:19].replace('-', ':')}"))
+    held = f"""<div class="karte"><div class="klein">📹 {e(cfg["name"])} · {T("frei.titel")}</div>
+<h2 style="margin:4px 0 8px">{e(cfg["name"])}{hilfe_knopf("freecam")}</h2>
+<div class="infos">{"".join(f'<span class="info">{e(t)}</span>' for t in infos)}</div>
+{live_html()}
+{f'<p class="klein">{T("frei.neuestes")}</p><a href="/freifoto?f={urllib.parse.quote(neuestes)}" target="_blank">'
+ f'<img class="foto" src="/freifoto?f={urllib.parse.quote(neuestes)}" alt=""></a>' if neuestes else ""}</div>"""
+    if not tage:
+        galerie = f'<p>{T("frei.keine")}</p>'
+    else:
+        wahl = "".join(f'<option value="{t}"{" selected" if t == tag else ""}>{t}</option>' for t in tage)
+        zeigen = list(reversed(fotos))[:60]
+        bilder = "".join(
+            f'<a href="/freifoto?f={urllib.parse.quote(tag + "/" + f)}" target="_blank" title="{e(f[:8].replace("-", ":"))}">'
+            f'<img src="/freifoto?f={urllib.parse.quote(tag + "/" + f)}&amp;klein=1" alt="" loading="lazy" '
+            f'style="width:100%;border-radius:6px"><div class="klein" style="text-align:center">{e(f[:8].replace("-", ":"))}</div></a>'
+            for f in zeigen)
+        galerie = (f'<form method="get" action="/" style="margin:0 0 10px"><label>{T("frei.tag")}</label>'
+                   f'<select name="tag" onchange="this.form.submit()">{wahl}</select></form>'
+                   f'<p class="klein">{T("frei.anzahl", n=len(fotos))}'
+                   + (" " + T("frei.nur_neueste", n=len(zeigen)) if len(fotos) > len(zeigen) else "")
+                   + f'<br>{T("frei.ordner", pfad=e(str(frei_ordner(cfg))))}</p>'
+                   f'<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px">{bilder}</div>')
+    return seite(T("seite.uebersicht"), held + f'<div class="karte"><h3 style="margin-top:0">🖼 {T("frei.fotos")}</h3>{galerie}</div>'
+                 + f"""<div class="karte"><h3 style="margin-top:0">{T("start.protokoll")}{hilfe_knopf("protokoll")}</h3>
+<pre>{e(chr(10).join(reversed(P().log)))}</pre></div>""", nachladen=True, aktiv="start")
+
+
+def frei_karte(kam):
+    """Karte einer Freecam auf „Alle Kameras“."""
+    token = _aktuell.set(kam)
+    try:
+        cfg = lade_config()
+        e = html.escape
+        tage = frei_tage(cfg)
+        letzte = frei_fotos(cfg, tage[0]) if tage else []
+        bild = (f'<img class="foto" src="{kam.basis}/freifoto?f={urllib.parse.quote(tage[0] + "/" + letzte[-1])}&amp;klein=1">'
+                if letzte else "")
+        hinweis = T("alle.ausfall") if kamera_ausfall() else ""
+        return f"""<a href="{kam.basis}/" style="text-decoration:none;color:inherit">
+<div class="karte kamkarte"><div class="oben">📹 {e(cfg["name"])}</div>
+<h3 style="margin:2px 0 10px">{T("frei.titel")}</h3>{bild}
+{f'<p style="color:var(--minus)"><b>{e(hinweis)}</b></p>' if hinweis else ""}
+<p class="klein">{e(T("frei.plan", plan=intervall_text(int(cfg.get("frei_intervall") or 0))))}<br>{e(cfg["kamera_url"])}</p></div></a>"""
+    finally:
+        _aktuell.reset(token)
 
 
 # ---------------------------------------------------------------- Zugang (Login) und HTTPS
@@ -3645,7 +3890,7 @@ def freier_kameraname(ausser_id=None):
     return f"planty-cam{n}"
 
 
-def flash_job(port, mac, ziel, name, platz, ssid, wlan_pw, leds_aus):
+def flash_job(port, mac, ziel, name, platz, ssid, wlan_pw, leds_aus, modus="pflanzen"):
     """Läuft im Hintergrund: prüfen, Geheimnisse erzeugen, löschen, bespielen, in Planty eintragen, warten."""
     def schritt(text, prozent=None):
         with flash_sperre:
@@ -3712,7 +3957,7 @@ def flash_job(port, mac, ziel, name, platz, ssid, wlan_pw, leds_aus):
                     n += 1
                 kid = f"kamera-{n}"
                 roh["kameras"].append({"id": kid, "name": platz or name, "kamera_url": url, "kamera_passwort": passwort,
-                                       "kamera_zertifikat": fp, "grow_laeuft": False})
+                                       "kamera_zertifikat": fp, "grow_laeuft": False, "modus": modus})
                 speichere_gesamt(roh)
             kamera_starten(kid)
         else:
@@ -3724,10 +3969,17 @@ def flash_job(port, mac, ziel, name, platz, ssid, wlan_pw, leds_aus):
                         e.update(kamera_url=url, kamera_passwort=passwort, kamera_zertifikat=fp)
                 speichere_gesamt(roh)
         token = _aktuell.set(KAMERAS[kid])
+        tausch = False
         try:
             melde(f"Kamera per USB eingebunden: {name} (MAC {mac}, Firmware {fw.get('version')}, "
                   f"Fingerabdruck {fingerabdruck_kurz(fp)})")
             zustand("zertifikat_fremd", "")
+            pause = pause_info()
+            if pause and pause.get("tausch"):     # Kamera-Tausch: ab jetzt läuft die Frist fürs Ausrichten
+                pause["eingebunden"] = datetime.now().replace(microsecond=0).isoformat()
+                json_schreiben(P().pause, pause)
+                tausch = True
+            P().jetzt_foto.set()                  # Aufnahme neu planen (Freecam: gleich mit der neuen Kamera)
         finally:
             _aktuell.reset(token)
         passwort_kopie, passwort = passwort, None
@@ -3748,7 +4000,8 @@ def flash_job(port, mac, ziel, name, platz, ssid, wlan_pw, leds_aus):
                 _aktuell.reset(token)
         with flash_sperre:
             FLASH.update(ergebnis={"kamera": kid, "name": name, "online": bool(status), "sensor": (status or {}).get("sensor", ""),
-                                   "rssi": (status or {}).get("rssi"), "neu": ziel == "neu"},
+                                   "rssi": (status or {}).get("rssi"), "neu": ziel == "neu",
+                                   "tausch": tausch, "frei": kamera_modus(KAMERAS[kid]) == "frei"},
                          schritt=T("usb.fertig") if status else T("usb.fertig_offline"), prozent=100)
     except Exception as e:
         melde(f"Kamera einbinden fehlgeschlagen: {e}")
@@ -3798,8 +4051,9 @@ def usb_einbinden(form, ip):
         raise ValueError(T("wlan.fehlt"))
     with flash_sperre:
         FLASH.update(laeuft=True, schritt=T("usb.schritt_start"), prozent=0, log=[], ergebnis=None, fehler="")
+    modus = "frei" if wert("verwendung") == "frei" else "pflanzen"
     threading.Thread(target=flash_job, args=(g["port"], g["mac"], ziel, name, platz, ssid, wlan_pw,
-                                             "leds_aus" in form), daemon=True, name="flashen").start()
+                                             "leds_aus" in form, modus), daemon=True, name="flashen").start()
 
 
 def usb_geraete_html():
@@ -3889,8 +4143,15 @@ def seite_usb(meldung="", fehler=False, kamera_id=None, wlan=("", False)):
     if zustand_["laeuft"] or zustand_["ergebnis"] or zustand_["fehler"]:
         if zustand_["ergebnis"]:
             r = zustand_["ergebnis"]
-            weiter = (f'<a href="/k/{e(r["kamera"])}/einrichten"><button type="button">{T("usb.weiter_grow")}</button></a>'
-                      if r["neu"] else f'<a href="/k/{e(r["kamera"])}/einstellungen"><button type="button">{T("usb.weiter_einstellungen")}</button></a>')
+            if r.get("frei"):
+                ziel_, knopf = "/", T("usb.weiter_frei")
+            elif r.get("tausch"):
+                ziel_, knopf = "/", T("usb.weiter_tausch")
+            elif r["neu"]:
+                ziel_, knopf = "/einrichten", T("usb.weiter_grow")
+            else:
+                ziel_, knopf = "/einstellungen", T("usb.weiter_einstellungen")
+            weiter = f'<a href="/k/{e(r["kamera"])}{ziel_}"><button type="button">{knopf}</button></a>'
             text = (T("usb.ergebnis_online", name=e(r["name"]), sensor=e(r["sensor"] or "?")) if r["online"]
                     else T("usb.ergebnis_offline", name=e(r["name"])))
             ende = f'<p>✅ {text}</p><form method="post" action="/usb/fertig" style="margin:0"><p>{weiter} <button type="submit">{T("usb.weitere")}</button></p></form>'
@@ -3930,7 +4191,10 @@ def seite_usb(meldung="", fehler=False, kamera_id=None, wlan=("", False)):
                 form = f"""<div class="karte"><h3 style="margin-top:0">{T("usb.geprueft_titel")}</h3>
 <p>✅ <b>{e(g["chip"])}</b> · {e(g["flash"])} Flash{" · PSRAM " + e(g["psram"]) if g["psram"] else ""} · MAC <code>{e(g["mac"])}</code> · <code>{e(g["port"])}</code></p>
 <form method="post" action="/usb/einbinden"><input type="hidden" name="port" value="{e(g["port"])}"><input type="hidden" name="mac" value="{e(g["mac"])}">
-<label>{T("usb.ziel")}</label><select name="ziel">{optionen}</select>
+<label>{T("usb.ziel")}</label><select name="ziel" onchange="document.getElementById('verwendung').style.display=this.value=='neu'?'':'none'">{optionen}</select>
+<div id="verwendung"{"" if vorwahl == "neu" else ' style="display:none"'}><label>{T("usb.verwendung")}</label>
+<label><input type="radio" name="verwendung" value="pflanzen" checked> {T("usb.verwendung_pflanzen")}</label>
+<label><input type="radio" name="verwendung" value="frei"> {T("usb.verwendung_frei")}</label></div>
 <label>{T("usb.platz")}</label><input type="text" name="platz" maxlength="60" placeholder="{e(T("form.kamera_name_bsp"))}">
 <div class="klein">{T("usb.platz_hilfe")}</div>
 <label>{T("usb.name")}</label><input type="text" name="name" value="{e(name)}" required pattern="[a-z0-9][a-z0-9\\-]{{0,30}}">
@@ -3948,13 +4212,142 @@ def seite_usb(meldung="", fehler=False, kamera_id=None, wlan=("", False)):
     return seite(T("seite.usb"), kopf + form + liste + wlan_karte(*wlan, zurueck="/usb"), hinweise=False)
 
 
+# ---------------------------------------------------------------- Hintergrund
+# Standard: feines Muster aus Blättern und Blüten (muster.svg, als Maske – passt sich Hell/Dunkel an).
+# Wahlweise ein eigenes Bild (Vereinslogo, Katzenfoto …) oder gar keiner. Gilt für alle Kameras.
+HINTERGRUND_ORDNER = DATEN / "hintergrund"
+HINTERGRUND_ARTEN = ("planty", "bild", "aus")
+HINTERGRUND_ANORDNUNG = ("fuellen", "kacheln", "mitte")
+HINTERGRUND_MAX_MB = 15                   # größer wird nicht angenommen
+HINTERGRUND_MAX_PIXEL = 2560              # längste Seite des gespeicherten Bildes
+MUSTER_GROESSE = 900                      # Kachelgröße von muster.svg
+
+
+def lade_darstellung():
+    d = lade_gesamt().get("darstellung")
+    d = d if isinstance(d, dict) else {}
+    erg = {"art": d.get("art") if d.get("art") in HINTERGRUND_ARTEN else "planty",
+           "anordnung": d.get("anordnung") if d.get("anordnung") in HINTERGRUND_ANORDNUNG else "fuellen",
+           "staerke": d.get("staerke") if isinstance(d.get("staerke"), int) and 5 <= d.get("staerke") <= 100 else 20,
+           "bild": d.get("bild") or ""}
+    if erg["bild"] and not (re.fullmatch(r"hintergrund-[0-9a-f]{8}\.(jpg|png)", erg["bild"])
+                            and (HINTERGRUND_ORDNER / erg["bild"]).is_file()):
+        erg["bild"] = ""
+    if erg["art"] == "bild" and not erg["bild"]:
+        erg["art"] = "planty"
+    return erg
+
+
+def hintergrund_css(oeffentlich=False):
+    """CSS für die Hintergrund-Ebene. Ohne Anmeldung (Login-Seite) nie das eigene Bild – das bleibt privat."""
+    try:
+        d = lade_darstellung()
+    except Exception:
+        d = {"art": "planty", "staerke": 20, "anordnung": "fuellen", "bild": ""}
+    art = "planty" if oeffentlich and d["art"] == "bild" else d["art"]
+    if art == "aus":
+        return ""
+    ebene = f"body::before{{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:{d['staerke'] / 100:g};"
+    if art == "planty":
+        maske = f"url(/muster.svg) 0 0/{MUSTER_GROESSE}px {MUSTER_GROESSE}px repeat"
+        return ebene + f"background:var(--muster);-webkit-mask:{maske};mask:{maske}}}"
+    lage = {"fuellen": "center/cover no-repeat", "kacheln": "0 0/auto repeat",
+            "mitte": "center/min(60vw,60vh) auto no-repeat"}[d["anordnung"]]
+    return ebene + f"background:url(/hintergrund/{d['bild']}) {lage}}}"
+
+
+def hintergrund_karte(meldung="", fehler=False):
+    d = lade_darstellung()
+    e = html.escape
+    if meldung:
+        farbe = "var(--gefahr)" if fehler else "var(--plus)"
+        meldung = f'<p style="border-left:4px solid {farbe};padding:6px 10px;background:var(--bg)"><b>{e(meldung)}</b></p>'
+    arten = {"planty": T("hg.art_planty"), "bild": T("hg.art_bild"), "aus": T("hg.art_aus")}
+    wahl = "".join(f'<label><input type="radio" name="art" value="{k}"{" checked" if d["art"] == k else ""}> {v}</label>'
+                   for k, v in arten.items())
+    anordnung = {"fuellen": T("hg.fuellen"), "kacheln": T("hg.kacheln"), "mitte": T("hg.mitte")}
+    anordnung = "".join(f'<option value="{k}"{" selected" if d["anordnung"] == k else ""}>{v}</option>'
+                        for k, v in anordnung.items())
+    jetzt = ""
+    if d["bild"]:
+        jetzt = (f'<p class="klein">{T("hg.aktuell")}<br><img src="/hintergrund/{e(d["bild"])}" alt="" '
+                 f'style="max-width:220px;max-height:140px;border-radius:8px;margin-top:4px"></p>'
+                 f'<button type="submit" name="aktion" value="loeschen" class="gefahr" formnovalidate>{T("hg.loeschen")}</button>')
+    return f"""<div class="karte" id="hintergrund"><h3 style="margin-top:0">🎨 {T("hg.titel")}{hilfe_knopf("hintergrund")}</h3>{meldung}
+<p>{T("hg.text")}</p>
+<form method="post" action="/hintergrund#hintergrund" enctype="multipart/form-data">{wahl}
+<label>{T("hg.datei")}</label><input type="file" name="bild" accept="image/jpeg,image/png,image/webp,image/gif">
+<div class="klein">{T("hg.datei_hilfe", mb=HINTERGRUND_MAX_MB, px=HINTERGRUND_MAX_PIXEL)}</div>
+<label>{T("hg.anordnung")}</label><select name="anordnung">{anordnung}</select>
+<label>{T("hg.staerke")} <output id="hg-wert">{d["staerke"]} %</output></label>
+<input type="range" name="staerke" min="5" max="100" step="5" value="{d["staerke"]}"
+ oninput="document.getElementById('hg-wert').textContent=this.value+' %'">
+<p><button name="aktion" value="speichern">{T("knopf.speichern")}</button> {jetzt}</p></form></div>"""
+
+
+def hintergrund_speichern(form, dateien):
+    """Speichert die Auswahl; ein hochgeladenes Bild wird geprüft, verkleinert und ohne Metadaten
+    (Ort, Kamera …) neu gespeichert. Gibt die Meldung zurück, Fehler → ValueError."""
+    wert = lambda k: (form.get(k) or [""])[0].strip()
+    d = lade_darstellung()
+    if wert("aktion") == "loeschen":
+        for f in HINTERGRUND_ORDNER.glob("hintergrund-*"):
+            f.unlink(missing_ok=True)
+        d.update(bild="", art="planty" if d["art"] == "bild" else d["art"])
+        meldung = T("hg.geloescht")
+    else:
+        d["art"] = wert("art") if wert("art") in HINTERGRUND_ARTEN else d["art"]
+        d["anordnung"] = wert("anordnung") if wert("anordnung") in HINTERGRUND_ANORDNUNG else d["anordnung"]
+        try:
+            d["staerke"] = min(100, max(5, int(wert("staerke"))))
+        except ValueError:
+            pass
+        if dateien:
+            daten = dateien[0][1]
+            if len(daten) > HINTERGRUND_MAX_MB * 1024 * 1024:
+                raise ValueError(T("hg.zu_gross", mb=HINTERGRUND_MAX_MB))
+            try:
+                bild = Image.open(io.BytesIO(daten))
+                if bild.width * bild.height > 60_000_000:
+                    raise ValueError
+                bild = ImageOps.exif_transpose(bild)
+                bild.thumbnail((HINTERGRUND_MAX_PIXEL, HINTERGRUND_MAX_PIXEL), Image.LANCZOS)
+            except Exception:
+                raise ValueError(T("hg.kein_bild")) from None
+            durchsichtig = bild.mode in ("RGBA", "LA") or (bild.mode == "P" and "transparency" in bild.info)
+            HINTERGRUND_ORDNER.mkdir(parents=True, exist_ok=True)
+            name = f"hintergrund-{secrets.token_hex(4)}.{'png' if durchsichtig else 'jpg'}"
+            tmp = HINTERGRUND_ORDNER / f".{name}.tmp"
+            if durchsichtig:                    # Logo mit durchsichtigem Rand: als PNG behalten
+                bild.convert("RGBA").save(tmp, "PNG", optimize=True)
+            else:
+                bild.convert("RGB").save(tmp, "JPEG", quality=85, optimize=True)
+            tmp.replace(HINTERGRUND_ORDNER / name)
+            for f in HINTERGRUND_ORDNER.glob("hintergrund-*"):
+                if f.name != name:
+                    f.unlink(missing_ok=True)
+            d["bild"] = name
+            if wert("art") != "aus":
+                d["art"] = "bild"           # neues Bild hochgeladen → auch anzeigen
+        if d["art"] == "bild" and not d["bild"]:
+            raise ValueError(T("hg.bild_fehlt"))
+        meldung = T("hg.gespeichert")
+    with config_sperre:
+        roh = lade_gesamt()
+        roh["darstellung"] = d
+        speichere_gesamt(roh)
+    melde(f"Hintergrund: {d['art']}" + (f" ({d['anordnung']}, {d['staerke']} %)" if d["art"] == "bild" else ""))
+    return meldung
+
+
 # ---------------------------------------------------------------- Hilfe
 # Kleine ?-Knöpfe überall auf den Seiten öffnen ein Fenster mit der Hilfe zum Thema. Die Texte stehen in
 # den Sprachpaketen (hilfe.<thema>.titel / .text). [[thema]] im Text wird zum Link auf ein anderes Thema.
 HILFE_THEMEN = ["uebersicht", "werte", "protokoll", "warnung", "kamera_weg", "tagebuch", "grows", "alle",
                 "einstellungen", "kamera", "pflanzen", "licht", "fotos", "bild", "belichtung", "bildwerte", "farbe",
                 "experte", "aufbewahrung", "warnungen", "erkennung", "neu_messen", "telegram", "speicher", "zugang",
-                "netz", "abschliessen", "umhaengen", "ausrichten", "livebild", "einrichten", "login", "flashen", "wlan", "werksreset"]
+                "netz", "abschliessen", "umhaengen", "ausrichten", "livebild", "einrichten", "login", "flashen", "wlan", "werksreset",
+                "freecam", "hintergrund"]
 
 
 def hilfe_knopf(thema):
@@ -3990,10 +4383,10 @@ def hilfe_rahmen():
 # ---------------------------------------------------------------- Weboberfläche
 HELL = ("--bg:#f4f6f2;--karte:#fff;--text:#1d2a1d;--leise:#667;--linie:#e3e7e0;--kopf:#2f5d34;"
         "--kopf2:#4f8a3c;--kopf-link:#d9efd9;--held1:#e3f1dc;--held2:#f6fbf2;--chip:#eef4ea;--akzent:#2f5d34;--punkt:#9cc79f;--plus:#23802f;--minus:#b3261e;"
-        "--balken:#3f8f47;--balken-neg:#c0504d;--achse:#999;--feld:#fff;--schatten:#0002;--gefahr:#b3261e")
+        "--balken:#3f8f47;--balken-neg:#c0504d;--achse:#999;--feld:#fff;--schatten:#0002;--gefahr:#b3261e;--muster:#2f5d34")
 DUNKEL = ("--bg:#111611;--karte:#1b221b;--text:#e2ece2;--leise:#9aa89a;--linie:#2c372c;--kopf:#1d3a21;"
           "--kopf2:#2c5a2a;--kopf-link:#b9e2bc;--held1:#1f3320;--held2:#1a231a;--chip:#243024;--akzent:#4f9a57;--punkt:#62a069;--plus:#72d27d;--minus:#ff8a80;"
-          "--balken:#58b062;--balken-neg:#e07470;--achse:#5c6b5c;--feld:#232c23;--schatten:#0008;--gefahr:#d9534f")
+          "--balken:#58b062;--balken-neg:#e07470;--achse:#5c6b5c;--feld:#232c23;--schatten:#0008;--gefahr:#d9534f;--muster:#8fbf93")
 CSS = f"""
 :root{{{HELL};color-scheme:light}}
 html[data-thema=dunkel]{{{DUNKEL};color-scheme:dark}}
@@ -4067,7 +4460,7 @@ svg .leise{{fill:var(--leise)}} svg .text{{fill:var(--text)}}
 SPRACH_JS = """<script>function spracheWechseln(c){fetch('/sprache',{method:'POST',
 headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'sprache='+encodeURIComponent(c)}).then(function(){
 var p=location.pathname,e=p.split('/').pop(),z={telegram:'einstellungen',neuberechnen:'einstellungen',
-speicher:'einstellungen',messbilder_loeschen:'einstellungen',netzwerk:'einstellungen',kamera_vertrauen:'einstellungen',zugang:'einstellungen',abmelden_alle:'einstellungen',fortsetzen:'grows',grow_loeschen:'grows'}[e];
+speicher:'einstellungen',messbilder_loeschen:'einstellungen',netzwerk:'einstellungen',kamera_vertrauen:'einstellungen',zugang:'einstellungen',abmelden_alle:'einstellungen',hintergrund:'einstellungen',fortsetzen:'grows',grow_loeschen:'grows'}[e];
 if(z)p=p.slice(0,-e.length)+z;location.href=p})}</script>"""
 
 
@@ -4088,15 +4481,20 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
     if oeffentlich:
         menue = ""
     elif kam:
+        kc = lade_config()
+        frei = kc.get("modus") == "frei"
         if hinweise:
-            inhalt = (speicher_hinweis() + ausfall_hinweis() + grow_hinweis() + pause_hinweis()
+            inhalt = (speicher_hinweis() + ausfall_hinweis() + ("" if frei else grow_hinweis() + pause_hinweis())
                       + warn_hinweis() + inhalt)
-        inhalt = re.sub(r'(href|formaction|action|src)="/(?!/)', lambda m: f'{m.group(1)}="{kam.basis}/', inhalt)
-        name = html.escape(lade_config()["name"])
+        # /usb, /wlan und /werksreset gibt es nur einmal (nicht je Kamera): nicht mit dem Kamera-Präfix versehen
+        inhalt = re.sub(r'(href|formaction|action|src)="/(?!/|usb\b|wlan\b|werksreset\b|hintergrund/)', lambda m: f'{m.group(1)}="{kam.basis}/', inhalt)
+        name = html.escape(kc["name"])
+        grow_menue = ("" if frei else
+                      f'<em><a href="{kam.basis}/tagebuch"{akt("tagebuch")}>{T("nav.tagebuch")}</a>{hilfe_knopf("tagebuch")}</em>'
+                      f'<em><a href="{kam.basis}/grows"{akt("grows")}>{T("nav.grows")}</a>{hilfe_knopf("grows")}</em>')
         menue = (f'<nav><em><a href="{kam.basis}/"{akt("start")}>{T("nav.uebersicht")}</a>{hilfe_knopf("uebersicht")}</em>'
-                 f'<em><a href="{kam.basis}/tagebuch"{akt("tagebuch")}>{T("nav.tagebuch")}</a>{hilfe_knopf("tagebuch")}</em>'
-                 f'<em><a href="{kam.basis}/grows"{akt("grows")}>{T("nav.grows")}</a>{hilfe_knopf("grows")}</em>'
-                 f'<em><a href="/">{T("nav.alle")}</a>{hilfe_knopf("alle")}</em><i></i><span>📷 {name}</span>'
+                 + grow_menue +
+                 f'<em><a href="/">{T("nav.alle")}</a>{hilfe_knopf("alle")}</em><i></i><span>{"📹" if frei else "📷"} {name}</span>'
                  f'<em><a href="{kam.basis}/einstellungen"{akt("einstellungen")}>{T("nav.einstellungen")}</a>'
                  f'{hilfe_knopf("einstellungen")}</em></nav>'
                  f'<script>localStorage.setItem("planty-kamera","{kam.basis}")</script>')
@@ -4125,12 +4523,20 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
     return f"""<!DOCTYPE html><html lang="{html.escape(SPRACHE["code"])}" data-thema="auto"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <script>document.documentElement.dataset.thema=localStorage.getItem("planty-thema")||"auto"</script>
-<title>{titel}</title><style>{CSS}</style></head><body>
+<title>{titel}</title><style>{CSS}{hintergrund_css(oeffentlich)}</style></head><body>
 <header><h1>🌱 Planty healthcare</h1>{menue}{wahl}
 <select id="thema" title="{T("kopf.darstellung")}" {"" if wahl else 'style="margin-left:auto" '}onchange="localStorage.setItem('planty-thema',this.value);document.documentElement.dataset.thema=this.value">
 <option value="auto">{T("kopf.thema_auto")}</option><option value="hell">{T("kopf.thema_hell")}</option><option value="dunkel">{T("kopf.thema_dunkel")}</option></select>{abmelden}</header>
 <script>document.getElementById("thema").value=document.documentElement.dataset.thema</script>
 <main>{inhalt}</main>{hilfe_rahmen()}{neu}</body></html>"""
+
+
+def kamera_modus(kam):
+    token = _aktuell.set(kam)
+    try:
+        return lade_config().get("modus", "pflanzen")
+    finally:
+        _aktuell.reset(token)
 
 
 def kamera_name(kam):
@@ -4217,17 +4623,25 @@ def pause_hinweis():
     pause = pause_info()
     if not pause:
         return ""
-    c = lade_config()
     seit = datetime.fromisoformat(pause["seit"])
-    ende = seit + timedelta(minutes=PAUSE_MAX_MIN)
+    ende = datetime.fromisoformat(pause.get("eingebunden") or pause["seit"]) + timedelta(minutes=PAUSE_MAX_MIN)
+    if pause.get("tausch"):
+        titel = T("pause.tausch_titel", seit=f"{seit:%H:%M}")
+        text = (f'<p>{T("pause.tausch_text")}</p><p><a href="/usb?kamera={html.escape(P().id)}"><button type="button">'
+                f'🔌 {T("pause.tausch_usb")}</button></a></p>')
+        auto = T("pause.automatisch", ende=f"{ende:%H:%M}") if pause.get("eingebunden") else T("pause.tausch_wartet")
+    else:
+        titel = T("pause.titel", seit=f"{seit:%H:%M}")
+        text = f'<p>{T("pause.text", n=SERIE)}</p>'
+        auto = T("pause.automatisch", ende=f"{ende:%H:%M}")
     return f"""<div class="karte" style="border:3px solid var(--gefahr)">
-<h3 style="margin-top:0">{T("pause.titel", seit=f"{seit:%H:%M}")}{hilfe_knopf("umhaengen")}</h3>
-<p>{T("pause.text", n=SERIE)}</p>{live_html()}
+<h3 style="margin-top:0">{titel}{hilfe_knopf("umhaengen")}</h3>
+{text}{live_html()}
 <p><a href="/ausrichten"><button type="button">{T("pause.fertig")}</button></a></p>
 <form method="post" action="/umhaengen/abbrechen" style="margin:0"
  onsubmit="return confirm({html.escape(json.dumps(T("pause.abbrechen_frage")))})">
 <button class="gefahr">{T("pause.abbrechen")}</button>
-<span class="klein">{T("pause.automatisch", ende=f"{ende:%H:%M}")}</span></form>
+<span class="klein">{auto}</span></form>
 </div>"""
 
 
@@ -4501,8 +4915,10 @@ def tagebuch_karte():
                if eintraege else f'<p class="klein">{T("tagebuch.leer_kurz")}</p>') + '</div>')
 
 
-def seite_start():
+def seite_start(tag=""):
     cfg = lade_config()
+    if cfg.get("modus") == "frei":
+        return seite_frei(tag)
     messungen = lese_messungen()
     if not cfg["grow_laeuft"] and not messungen:
         grows = fruehere_grows()
@@ -4614,6 +5030,8 @@ def seite_start():
         knoepfe = f"""<div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
 <form method="post" action="/jetzt" style="margin:0"><button>{T("start.jetzt_foto")}</button></form>
 <a href="/umhaengen"><button type="button">{T("start.umhaengen")}</button></a>
+<form method="post" action="/tauschen" style="margin:0" onsubmit="return confirm({html.escape(json.dumps(T("start.tauschen_frage")))})">
+<button title="{html.escape(T("start.tauschen_hilfe"))}">{T("start.tauschen")}</button></form>
 <span class="klein">{T("start.foto_licht", n=cfg["intervall_minuten"], licht=html.escape(licht_text(cfg)))}</span></div>"""
     return seite(T("seite.uebersicht"), f"""
 {held}
@@ -5249,16 +5667,7 @@ def formular_lesen(form, c, abschnitte, anzahl_waehlbar=False, kamera_id=None):
     if "fotos" in abschnitte:
         neu["intervall_minuten"] = zahl("intervall_minuten", int, 5, 1440, T("feld.intervall"))
         neu["archiv_uhrzeit"] = uhrzeit("archiv_uhrzeit", T("feld.archiv_uhrzeit"))
-        ordner = wert("archiv_ordner")
-        ordner = Path(os.path.expanduser(ordner)) if ordner else standard_archiv(neu.get("name", c["name"]))
-        if not ordner.is_absolute():
-            raise ValueError(T("fehler.ordner_absolut"))
-        for e in lade_gesamt()["kameras"]:
-            anderer = e.get("archiv_ordner") or str(standard_archiv(e.get("name", "")))
-            if e["id"] != kamera_id and Path(anderer).resolve() == ordner.resolve():
-                raise ValueError(T("fehler.ordner_belegt", kamera=e.get("name")))
-        ordner.mkdir(parents=True, exist_ok=True)
-        neu["archiv_ordner"] = str(ordner)
+        neu["archiv_ordner"] = archiv_ordner_lesen(wert("archiv_ordner"), neu.get("name", c["name"]), kamera_id)
         neu["datumsformat"] = wert("datumsformat") if wert("datumsformat") in DATUMSFORMATE else "iso"
     if "aufbewahrung" in abschnitte:
         neu["arbeitsfotos_tage"] = zahl("arbeitsfotos_tage", int, 0, 90, T("feld.arbeitsfotos"))
@@ -5282,6 +5691,19 @@ def formular_lesen(form, c, abschnitte, anzahl_waehlbar=False, kamera_id=None):
         neu["nur_groesste_pflanze"] = "nur_groesste_pflanze" in form
         neu["gelb_ausblenden"] = "gelb_ausblenden" in form
     return neu
+
+
+def archiv_ordner_lesen(text, name, kamera_id):
+    """Ordner für Tages- bzw. Freecam-Fotos prüfen und anlegen (leer = Standardordner)."""
+    ordner = Path(os.path.expanduser(text)) if text else standard_archiv(name)
+    if not ordner.is_absolute():
+        raise ValueError(T("fehler.ordner_absolut"))
+    for e in lade_gesamt()["kameras"]:
+        anderer = e.get("archiv_ordner") or str(standard_archiv(e.get("name", "")))
+        if e["id"] != kamera_id and Path(anderer).resolve() == ordner.resolve():
+            raise ValueError(T("fehler.ordner_belegt", kamera=e.get("name")))
+    ordner.mkdir(parents=True, exist_ok=True)
+    return str(ordner)
 
 
 def form_werte(c, form):
@@ -5362,10 +5784,15 @@ def seite_einrichten(meldung="", form=None):
     if form:
         c = form_werte(c, form)
     gemerkt = tagebuch_gemerkt_html(mit_knopf=False) if kam else ""
+    frei = ""
+    if kam:
+        frei = f"""<div class="karte"><h3 style="margin-top:0">📹 {T("frei.statt_titel")}{hilfe_knopf("freecam")}</h3>
+<p>{T("frei.statt_text")}</p><form method="post" action="/modus" style="margin:0"><input type="hidden" name="modus" value="frei">
+<button>📹 {T("frei.statt_knopf")}</button></form></div>"""
     return seite(titel, gemerkt + f"""<div class="karte"><h2 style="margin-top:0">{titel}{hilfe_knopf("einrichten")}</h2>{intro}
 {f'<p class="minus"><b>{html.escape(meldung)}</b></p>' if meldung else ""}
 <form method="post" action="/einrichten">{formular(c, abschnitte, anzahl_waehlbar=True, schritte=True)}
-<p><button>{T("einrichten.weiter")}</button></p></form></div>""", hinweise=False)
+<p><button>{T("einrichten.weiter")}</button></p></form></div>{frei}""", hinweise=False)
 
 
 def seite_ausrichten(meldung=""):
@@ -5661,11 +6088,31 @@ def netz_karte(meldung=""):
 
 
 def seite_einstellungen(meldung="", form=None, telegram=("", False), speicher=("", False), netz="",
-                        zugang=("", False), wlan=("", False), reset=""):
+                        zugang=("", False), wlan=("", False), reset="", hintergrund=("", False)):
     c = lade_config()
     if form:
         c = form_werte(c, form)
     e = html.escape
+    usb_karte = f"""<div class="karte"><h3 style="margin-top:0">🔌 {T("usb.neu_titel")}{hilfe_knopf("flashen")}</h3>
+<p>{T("usb.neu_text")}</p><p><a href="/usb?kamera={e(P().id)}"><button type="button">🔌 {T("usb.knopf")}</button></a></p></div>"""
+    if c.get("modus") == "frei":
+        return seite(T("seite.einstellungen"), f"""<div class="karte">{f'<p><b>{e(meldung)}</b></p>' if meldung else ""}
+<form method="post" action="/einstellungen">
+{frei_felder(c)}
+{formular(c, ("kamera", "belichtung"), loeschen=True)}
+<p><input type="submit" value="{T("knopf.speichern")}"></p></form></div>
+{usb_karte}
+{wlan_karte(*wlan, zurueck=P().basis + "/einstellungen")}
+{hintergrund_karte(*hintergrund)}
+{telegram_karte(*telegram)}
+{speicher_karte(*speicher)}
+{zugang_karte(*zugang)}
+{netz_karte(netz)}
+<div class="karte"><h3 style="margin-top:0">🌱 {T("frei.zurueck_titel")}</h3><p>{T("frei.zurueck_text")}</p>
+<form method="post" action="/modus" onsubmit="return confirm({e(json.dumps(T("frei.zurueck_frage")))})">
+<input type="hidden" name="modus" value="pflanzen"><button>🌱 {T("frei.zurueck_knopf")}</button></form></div>
+{werksreset_karte(_client_ip.get(), reset)}
+""", aktiv="einstellungen")
     abschluss = ""
     if c["grow_laeuft"] or c["einrichtung"]:
         abschluss = f"""<p>{T("abschluss.text", pfad=f"daten/kameras/{P().id}/grows/&lt;Name&gt;")}</p>
@@ -5688,9 +6135,9 @@ def seite_einstellungen(meldung="", form=None, telegram=("", False), speicher=("
 {markieren}
 <form method="post" action="/neuberechnen"><button>{T("einstellungen.neu_messen")}</button>{hilfe_knopf("neu_messen")}</form>
 <p class="klein">{T("einstellungen.neu_messen_hilfe")}</p></div>
-<div class="karte"><h3 style="margin-top:0">🔌 {T("usb.neu_titel")}{hilfe_knopf("flashen")}</h3>
-<p>{T("usb.neu_text")}</p><p><a href="/usb?kamera={e(P().id)}"><button type="button">🔌 {T("usb.knopf")}</button></a></p></div>
+{usb_karte}
 {wlan_karte(*wlan, zurueck=P().basis + "/einstellungen")}
+{hintergrund_karte(*hintergrund)}
 {telegram_karte(*telegram)}
 {speicher_karte(*speicher)}
 {zugang_karte(*zugang)}
@@ -5732,6 +6179,9 @@ def kamera_kurz(kam):
 def seite_alle(meldung=""):
     karten = []
     for kam in KAMERAS.values():
+        if kamera_modus(kam) == "frei":
+            karten.append(frei_karte(kam))
+            continue
         k = kamera_kurz(kam)
         c = k["cfg"]
         bild = ""
@@ -5854,6 +6304,15 @@ class Handler(BaseHTTPRequestHandler):
     def oeffentlich_get(self, u):
         """Login und Ersteinrichtung des Zugangs (ohne Anmeldung erreichbar). True = beantwortet."""
         q = urllib.parse.parse_qs(u.query)
+        if u.path == "/muster.svg":
+            self.send_response(200)
+            daten = (BASIS / "muster.svg").read_bytes()
+            self.send_header("Content-Type", "image/svg+xml")
+            self.send_header("Content-Length", str(len(daten)))
+            self.send_header("Cache-Control", "public, max-age=86400")
+            self.end_headers()
+            self.wfile.write(daten)
+            return True
         if u.path == "/hilfe":
             self.senden(json.dumps(hilfe_json(q.get("t", [""])[0]), ensure_ascii=False), "application/json; charset=utf-8")
             return True
@@ -6000,10 +6459,44 @@ class Handler(BaseHTTPRequestHandler):
                     return self.senden(seite_usb(kamera_id=urllib.parse.parse_qs(u.query).get("kamera", [""])[0]))
                 if u.path == "/usb/geraete":
                     return self.senden(usb_geraete_html())
+                if u.path.startswith("/hintergrund/"):
+                    d = lade_darstellung()
+                    if not d["bild"] or u.path != f"/hintergrund/{d['bild']}":
+                        return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
+                    daten = (HINTERGRUND_ORDNER / d["bild"]).read_bytes()
+                    self.send_response(200)       # Name ändert sich mit jedem neuen Bild → darf zwischengespeichert werden
+                    self.send_header("Content-Type", "image/png" if d["bild"].endswith(".png") else "image/jpeg")
+                    self.send_header("Content-Length", str(len(daten)))
+                    self.send_header("Cache-Control", "private, max-age=31536000, immutable")
+                    self.end_headers()
+                    self.wfile.write(daten)
+                    return
                 if u.path.startswith("/p/"):        # Adressen von vor Dezember 2026
                     return self.weiter("/")
                 return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
-            seiten = {"/": seite_start, "/einstellungen": seite_einstellungen, "/umhaengen": seite_umhaengen,
+            frei = lade_config().get("modus") == "frei"
+            if frei and pfad in ("/umhaengen", "/einrichten", "/ausrichten", "/tagebuch", "/grows", "/foto",
+                                 "/overlay", "/grow.zip", "/alle_grows.zip", "/grow.csv", "/daten.csv"):
+                return self.weiter("/")
+            if pfad == "/":
+                return self.senden(seite_start(urllib.parse.parse_qs(u.query).get("tag", [""])[0]))
+            if pfad == "/freifoto":
+                q = urllib.parse.parse_qs(u.query)
+                basis = frei_ordner(lade_config()).resolve()
+                datei = (basis / q.get("f", [""])[0]).resolve()
+                if (datei.parent.parent != basis or not TAG_ORDNER.fullmatch(datei.parent.name)
+                        or not FREI_DATEI.fullmatch(datei.name) or not datei.is_file()):
+                    return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
+                if "klein" in q:
+                    puffer = io.BytesIO()
+                    with Image.open(datei) as b:
+                        b.draft("RGB", (480, 360))
+                        b = b.convert("RGB")
+                        b.thumbnail((480, 360))
+                        b.save(puffer, "JPEG", quality=80)
+                    return self.senden(puffer.getvalue(), "image/jpeg")
+                return self.senden(datei.read_bytes(), "image/jpeg")
+            seiten = {"/einstellungen": seite_einstellungen, "/umhaengen": seite_umhaengen,
                       "/einrichten": seite_einrichten, "/ausrichten": seite_ausrichten}
             if pfad in seiten:
                 return self.senden(seiten[pfad]())
@@ -6223,6 +6716,19 @@ class Handler(BaseHTTPRequestHandler):
                     return self.senden(seite_einrichten(T("meldung.korrigieren", fehler=e), form))
             return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
         cfg = lade_config()
+        if cfg.get("modus") == "frei" and pfad not in (
+                "/einstellungen", "/modus", "/telegram", "/speicher", "/zugang", "/abmelden_alle", "/kamera_vertrauen",
+                "/netzwerk", "/hintergrund"):
+            return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
+        if pfad == "/modus":
+            try:
+                modus_setzen(wert("modus"))
+            except ValueError as e:
+                return self.senden(seite_einstellungen(str(e)))
+            return self.weiter("/" if wert("modus") == "frei" else "/einrichten")
+        if pfad == "/tauschen":
+            umhaengen_starten(tausch=True)
+            return self.umleiten(f"/usb?kamera={urllib.parse.quote(P().id)}")
         if pfad == "/jetzt":
             if cfg["grow_laeuft"] and not pause_info():
                 try:
@@ -6348,6 +6854,12 @@ class Handler(BaseHTTPRequestHandler):
             melde("Kamera-Zertifikat zurückgesetzt – das nächste wird gemerkt")
             P().jetzt_foto.set()
             return self.senden(seite_einstellungen(T("kamera.vertrauen_ok")))
+        if pfad == "/hintergrund":
+            try:
+                antwort = (hintergrund_speichern(form, dateien), False)
+            except ValueError as e:
+                antwort = (str(e), True)
+            return self.senden(seite_einstellungen(hintergrund=antwort))
         if pfad == "/speicher":
             try:
                 antwort = (speicher_formular(form), False)
@@ -6368,7 +6880,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.senden(seite_einstellungen(T("meldung.neu_messen_gestartet")))
         if pfad == "/einstellungen":
             try:
-                cfg.update(formular_lesen(form, cfg, EINSTELLUNGEN, kamera_id=P().id))
+                if cfg.get("modus") == "frei":
+                    cfg.update(formular_lesen(form, cfg, ("kamera", "belichtung"), kamera_id=P().id))
+                    cfg.update(frei_lesen(form, cfg, P().id))
+                else:
+                    cfg.update(formular_lesen(form, cfg, EINSTELLUNGEN, kamera_id=P().id))
             except ValueError as e:
                 return self.senden(seite_einstellungen(T("meldung.nicht_gespeichert", fehler=e), form))
             speichere_config(cfg)

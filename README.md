@@ -39,7 +39,9 @@ Planty takes a top-down photo every 30 minutes, measures the visible leaf area a
 - **Kamera umhängen** (move camera) button: when you hang the camera higher as the plant grows, Planty re-calibrates and the growth curve continues without a jump. Every move is noted in the log and marked 📷 in the chart
 - **Download and delete grows**: list of all grows (sortable), each grow or everything at once as ZIP – also to your phone or laptop over Wi-Fi if you like – and delete old grows permanently
 - **Grow abschließen** (finish grow) button: saves the current grow completely in its own folders (nothing is deleted), then you set up the next grow
-- Light, dark or automatic theme (follows the system setting), chosen in the page header
+- **Replace a camera**: if a camera breaks, a new one takes its place via USB – the grow continues without a jump
+- **Freecam**: a camera without a grow – just live view and scheduled photos (every minute up to once a day), e.g. as a surveillance camera
+- Light, dark or automatic theme (follows the system setting), chosen in the page header; background with finely drawn leaves and flowers or your own picture (club logo, cat photo …)
 - **Choice of language** (German, English) in the page header – also used for warnings and Telegram. All texts live in language files, so adding your own language is easy (see [Your own language](#your-own-language))
 - **Protected**: login with your own username and password (freely chosen, Planty warns about insecure ones), web interface over HTTPS, lockout after failed attempts. The connection to the camera is encrypted too and secured with a camera password (see [Security](#security))
 - **Connect cameras via USB**: Planty flashes the firmware itself (from a Raspberry Pi too) and gives every camera its own keys and its own password that nobody ever sees;
@@ -230,6 +232,18 @@ As the plant grows, the camera has to go higher at some point. After that the pl
 Changed your mind? **Abbrechen – nicht umgehängt** simply resumes. If you forget to press "Fertig", Planty finishes the move automatically after 2 hours (if the camera was not moved, the scale factor is simply about ×1.0).
 
 The grow keeps running. The raw values in `messungen.csv` are never changed. The CSV download contains two extra columns, `kamera_position` and `flaeche_umgerechnet`. If the light is off when you move the camera, Planty calibrates with the next photos taken with the light on. You can move the camera as often as you like. The page lists all positions with their scale factor.
+
+### Replacing a camera
+
+If a camera breaks (or you want a better one), press **🔁 Kamera tauschen** on the overview page. Planty pauses the automatic photos and opens **Connect camera via USB** with this camera as the target. The new camera takes the place of the old one. Then continue as when moving the camera: mount, align, **Fertig**, mark the plants. Planty calibrates the scale of the new camera and the curve continues without a jump. Until the new camera is connected, Planty waits without a time limit. If the old camera only delivered unusable photos at the end (0 % leaf area), the previous scale is kept.
+
+### Freecam
+
+A camera without a grow: just the **live view** and, if you like, **scheduled photos** (every minute up to once a day), e.g. as a surveillance camera. Choose it when connecting a camera via USB ("What is the new camera used for?") or on the "New grow" page of a camera without a running grow. The photos (full resolution) are stored in the chosen folder, one subfolder per day (`YYYY-MM-DD/HH-MM-SS.jpg`). They are only deleted if you set "Delete photos after … days". If the camera stops responding, Planty warns you like for any camera. Switching back to a plant camera is in the settings.
+
+### Background
+
+Under **Einstellungen → Background**: the Planty pattern (default), your own picture (fill, tiled or once in the middle, e.g. a logo) or no background, plus the strength. Uploaded pictures may be at most 15 MB. Planty shrinks them to at most 2560 pixels and stores them without location data or other metadata. Your own picture is only visible after logging in.
 
 ### Finishing a grow and starting a new one
 

@@ -18,6 +18,7 @@ import io
 import json
 import os
 import re
+import shutil
 import socket
 import ssl
 import subprocess
@@ -191,7 +192,7 @@ def durchklicken(b, start="/"):
     gesehen, offen, probleme = set(), [start], []
     while offen:
         pfad = offen.pop()
-        if pfad in gesehen or "abmelden" in pfad or pfad.endswith(".zip"):
+        if pfad in gesehen or "abmelden" in pfad or ".zip" in pfad:
             continue
         gesehen.add(pfad)
         code, url, inhalt = b.get(pfad)
@@ -294,6 +295,7 @@ def main():
     else:
         daten = Path(tempfile.mkdtemp(prefix="planty-test-"))
         umgebung["PLANTY_DATEN"] = str(daten)
+        umgebung["PLANTY_BILDER"] = str(daten / "bilder")     # Tagesfotos nicht in den echten Bilder-Ordner
     daten.mkdir(parents=True, exist_ok=True)
     roh = json.loads((daten / "config.json").read_text(encoding="utf-8")) if (daten / "config.json").exists() else {}
     roh.update(web_port=port)
@@ -376,6 +378,27 @@ def main():
         except zipfile.BadZipFile:
             namen = []
         ok(any(n.endswith("messungen.csv") for n in namen), f"ZIP-Download ({len(namen)} Dateien)")
+        # Update & Sicherung (ohne GitHub zu fragen: Suchen/Installieren nur auf Knopfdruck)
+        code, _, upd = b.get("/update")
+        upd = upd.decode("utf-8", "replace")
+        ok(code == 200 and 'action="/sicherung.zip"' in upd and "/k/kamera-1/update" not in b.get("/k/kamera-1/einstellungen")[2].decode("utf-8", "replace"),
+           "Update-Seite, Link aus den Einstellungen ohne Kamera-Präfix")
+        for komplett in (False, True):
+            code, url, inhalt = b.post("/sicherung.zip", {"login_passwort": pw, "komplett": "1" if komplett else "0"})
+            try:
+                namen = zipfile.ZipFile(io.BytesIO(inhalt)).namelist()
+            except zipfile.BadZipFile:
+                namen = []
+            fotos = [n for n in namen if "/fotos/" in n]
+            ok("config.json" in namen and "daten/geheim.key" in namen and "daten/sitzungen.json" not in namen
+               and any(n.endswith("messungen.csv") for n in namen) and bool(fotos) == komplett,
+               f"Sicherung{' komplett' if komplett else ''} ({len(namen)} Dateien, {len(fotos)} Messbilder)")
+        code, url, inhalt = b.post("/sicherung.zip", {"login_passwort": "falsch", "komplett": "1"})
+        ok(code == 200 and not inhalt.startswith(b"PK"), "Sicherung ohne richtiges Passwort abgelehnt")
+        code, url, text = b.post("/update/installieren", {"tag": "v99.0.0", "login_passwort": pw})
+        text = text.decode("utf-8", "replace")
+        ok(code == 200 and ("zuerst nach Updates" in text or "check for updates first" in text),
+           "Update installiert nichts, ohne vorher gesucht zu haben")
         code, url, text = b.post("/k/kamera-1/abschliessen", {"name": "Test-Grow"})
         ok(code == 200 and "/einrichten" in url, "Grow abgeschlossen")
         ziel, felder = formular(b, "/k/kamera-1/grows", "/fortsetzen")
@@ -436,6 +459,8 @@ def main():
         ausgabe = (daten / "systemtest-ausgabe.txt").read_text(encoding="utf-8", errors="replace")
         ok("Traceback" not in ausgabe, "keine Python-Fehler in der Ausgabe von Planty")
         print("---- Ausgabe von Planty ----\n" + ausgabe[-6000:])
+        if not args.ohne_datenordner and not FEHLER:
+            shutil.rmtree(daten, ignore_errors=True)               # Testordner nur bei Erfolg aufräumen
     print(f"\n{'ALLES OK' if not FEHLER else f'{len(FEHLER)} FEHLER: ' + '; '.join(FEHLER)}")
     sys.exit(1 if FEHLER else 0)
 

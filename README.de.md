@@ -37,6 +37,7 @@ Planty macht alle 30 Minuten ein Foto von oben, misst die sichtbare Blattfläche
 - Alle gespeicherten Fotos nach geänderten Einstellungen neu messen
 - **Dieses Foto nicht werten**: z. B. wenn eine Hand im Bild ist oder die Kamera nicht auf die Pflanze zeigt. Foto und Rohwert bleiben erhalten, fließen aber nicht in Kurve und Wachstum ein (rückgängig machbar)
 - Messwerte als CSV (Download-Link auf der Seite) und ein dauerhaftes Protokoll
+- **⬆ Update & Sicherung** (Einstellungen): neue Version direkt von GitHub – nur auf Knopfdruck, nie automatisch. Planty prüft, dass es das echte Repository ist (feste GitHub-Nummer, nur HTTPS zu GitHub, Prüfsumme bzw. Commit wie von GitHub genannt). Vorher eine Sicherung als ZIP herunterladen oder automatisch anlegen lassen
 - Knopf **🐞 Fehler melden** (beim Protokoll): Planty trägt System, Version und Kameras ein und hängt das Protokoll an – Persönliches (IP-/MAC-Adressen, Rechner- und Benutzernamen …) ist durch Platzhalter ersetzt. Du wählst, wohin der Bericht geht: das vorausgefüllte GitHub-Fehlerformular oder das Forum #bug-reports im Planty-Discord. Planty selbst verschickt nichts
 - Knopf **Kamera umhängen**: Hängst du die Kamera höher, weil die Pflanze wächst, misst Planty neu ein und die Wachstumskurve läuft ohne Sprung weiter. Jedes Umhängen wird im Protokoll vermerkt und im Diagramm mit 📷 markiert
 - **Grows herunterladen und löschen**: Liste aller Grows (sortierbar), jeder Grow oder alles auf einmal als ZIP – auf Wunsch auch auf Handy oder Laptop im WLAN – und alte Grows endgültig löschen
@@ -129,7 +130,7 @@ Beim ersten Aufruf warnt der Browser, die Verbindung sei nicht sicher. Das liegt
 - Der Installer fragt nach der **Sprache** (Deutsch/Englisch) und dem **Ordner**. Ohne Admin-Rechte installiert er nur für dich (`%LOCALAPPDATA%\Programs\Planty healthcare`), mit Admin-Rechten geht auch „für alle Benutzer“ (`Programme`).
 - Optionen: **Verknüpfung auf dem Desktop** und **bei der Anmeldung automatisch starten** (empfohlen – Planty fotografiert nur, solange es läuft). Im Startmenü: *Planty healthcare*, *Planty beenden*, *Planty-Datenordner*, *Zugang zurücksetzen* und *Deinstallieren*.
 - Deine **Daten** (Einstellungen, Zugang, Messwerte, Fotos, Grows) liegen in `%LOCALAPPDATA%\Planty healthcare`, getrennt vom Programm: Updates lassen sie in Ruhe. Beim Deinstallieren wirst du gefragt, ob sie mit weg sollen (Standard: behalten). Die Tagesfotos landen im Ordner *Bilder* (auch wenn der in OneDrive liegt).
-- **Update:** einfach den neueren Installer starten – ein laufendes Planty wird beendet und danach neu gestartet.
+- **Update:** in Planty unter *Einstellungen → ⬆ Update & Sicherung* (sucht nur auf Knopfdruck, prüft die Datei, startet danach neu) – oder den neueren Installer selbst starten. Ein laufendes Planty wird beendet und danach neu gestartet.
 - **Zugriff im WLAN** (Einstellungen → 📶): Beim Einschalten fragt Windows einmal, ob *Python* im Netzwerk kommunizieren darf – *private Netzwerke* erlauben.
 - Desktop-Benachrichtigungen erscheinen im Windows-Infobereich. Die Kamera-Adresse `https://planty-cam1.local` funktioniert unter Windows 10/11. Wenn nicht, die IP-Adresse der Kamera eintragen (steht in der Fritzbox bzw. im Router).
 - Passwort vergessen: Startmenü → *Planty – Zugang zurücksetzen*.
@@ -177,7 +178,7 @@ journalctl --user -u planty-healthcare -f      # Protokoll live ansehen (Strg+C 
 systemctl --user restart planty-healthcare     # neu starten
 ```
 
-**4. Aktualisieren:**
+**4. Aktualisieren:** im Browser unter *Einstellungen → ⬆ Update & Sicherung* (nur auf Knopfdruck, holt die geprüfte Version von GitHub und startet neu) – oder von Hand:
 
 ```bash
 cd ~/planty-healthcare && git pull && systemctl --user restart planty-healthcare
@@ -333,6 +334,15 @@ Unter **Einstellungen → Bild und Belichtung** gibt es alle Regler der frühere
 
 Oben steht, welche Kamera angeschlossen ist (Name, Sensor, Chip, WLAN-Stärke, Firmware). Regler und Bereiche passen sich dem Sensor an (OV2640, OV3660, OV5640). **📷 Testfoto mit diesen Werten** zeigt das Ergebnis vor dem Speichern, **↺ Alle auf Standard** stellt die Startwerte der Kamera wieder her.
 
+### Update & Sicherung
+
+*Einstellungen → ⬆ Update & Sicherung* (nur Admins):
+
+- **Nach Updates suchen** fragt GitHub nach der neuesten Version – nur wenn du klickst. Planty sucht und installiert nie von selbst.
+- **Echtheit:** Planty fragt über die feste Nummer des Original-Repositorys (ein Nachbau oder ein umgeleiteter Name hätte eine andere), nur per HTTPS mit geprüftem Zertifikat und nur bei GitHub-Adressen. Der Windows-Installer muss genau die SHA-256-Prüfsumme haben, die GitHub für ihn nennt, und vom Projekt hochgeladen sein. Bei einem `git clone` (Linux, Raspberry Pi) muss der geholte Stand genau der Commit sein, den GitHub für die Version meldet; es wird nur vorgespult – eigene Änderungen werden nie überschrieben.
+- **Installieren** braucht dein Planty-Passwort. Windows: der Installer läuft mit kleinem Fortschrittsfenster und startet Planty danach neu. Linux/Pi: Planty startet nach dem Update neu.
+- **Sicherung:** vor einem Update sinnvoll. Als ZIP herunterladen (ohne oder mit Messbildern) oder per Häkchen vor dem Update automatisch anlegen lassen (`<Datenordner>/sicherungen/`, wird nie automatisch gelöscht). Sie enthält Einstellungen, Konten, Kameras, WLAN, Messwerte, Tagebuch, Grows – auch verschlüsselte Passwörter samt Schlüssel, also gut aufbewahren. Zurückholen: Planty beenden, `config.json` und `daten/` aus dem ZIP in den Datenordner kopieren, starten.
+
 ### Hilfe
 
 Neben den Menüpunkten und an fast jedem Abschnitt steht ein kleines **?**. Es öffnet ein Fenster mit der Hilfe zum Thema – was es tut, wann man es braucht, worauf man achten sollte. Unten im Fenster führt **📖 Alle Hilfethemen** zum Verzeichnis. Die Texte stehen in den Sprachdateien (`hilfe.*`).
@@ -425,6 +435,8 @@ Die Pfade gelten ab dem Planty-Ordner. Mit dem Windows-Installer liegen `config.
 | `daten/tls/` | Zertifikat und Schlüssel für HTTPS |
 | `firmware/bin/` | Fertige Kamera-Firmware (ohne Geheimnisse), die Planty beim Einbinden aufspielt |
 | `daten/geheim.key` | Schlüssel, mit dem Kamera-Passwörter und Telegram-Token in `config.json` verschlüsselt sind |
+| `sicherungen/` | Sicherungen vor Updates (ZIP, nur wenn beim Update angehakt; werden nie automatisch gelöscht) |
+| `update/` | vom Update-Knopf heruntergeladener Windows-Installer (wird beim nächsten Start entfernt) |
 | `daten/kameras/<id>/kamera_info.json` | Was für eine Kamera zuletzt geantwortet hat (Name, Sensor, Chip, WLAN, Firmware) |
 | `daten/speicher.json` | Letzte Stufe der Speicherwarnung (ok, knapp, voll) |
 | `daten/kameras/<id>/status.json` | Welches Tagesfoto für welchen Tag archiviert wurde |

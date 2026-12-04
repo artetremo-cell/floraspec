@@ -39,6 +39,7 @@ Planty takes a top-down photo every 30 minutes, measures the visible leaf area a
 - Re-measure all stored photos after changing settings
 - **Dieses Foto nicht werten** (don't count this photo): e.g. if a hand is in the picture or the camera is not pointing at the plant. The photo and its raw value are kept, it is just left out of the curve and growth figures (and can be counted again)
 - Measurements as CSV (download link on the page) and a permanent log file
+- **⬆ Update & backup** (settings): new version straight from GitHub – only at the push of a button, never automatically. Planty checks it is the real repository (fixed GitHub number, HTTPS to GitHub only, checksum or commit as listed by GitHub). Download a backup ZIP first or let Planty make one automatically
 - **🐞 Report a bug** button (next to the log): Planty fills in system, version and cameras and adds the log with personal details (IP/MAC addresses, computer and user names …) replaced by placeholders. You choose where it goes: the prefilled GitHub bug form or the #bug-reports forum on the Planty Discord. Planty itself sends nothing
 - **Kamera umhängen** (move camera) button: when you hang the camera higher as the plant grows, Planty re-calibrates and the growth curve continues without a jump. Every move is noted in the log and marked 📷 in the chart
 - **Download and delete grows**: list of all grows (sortable), each grow or everything at once as ZIP – also to your phone or laptop over Wi-Fi if you like – and delete old grows permanently
@@ -131,7 +132,7 @@ On the first visit the browser warns that the connection is not secure. That's b
 - The installer asks for the **language** (German/English) and the **folder**. Without admin rights it installs for you only (`%LOCALAPPDATA%\Programs\Planty healthcare`); with admin rights you can choose "for all users" (`Program Files`).
 - Options: **desktop shortcut** and **start automatically at sign-in** (recommended – Planty only takes photos while it is running). The Start menu gets *Planty healthcare*, *Stop Planty*, *Planty data folder*, *reset login* and *uninstall*.
 - Your **data** (settings, login, measurements, photos, grows) lives in `%LOCALAPPDATA%\Planty healthcare`, separate from the program: updates keep it. On uninstall you are asked whether to delete it (default: keep). Daily photos go to your *Pictures* folder (also if it is in OneDrive).
-- **Update:** simply run the newer installer – a running Planty is stopped and started again.
+- **Update:** in Planty under *Settings → ⬆ Update & backup* (checks only when you click, verifies the file, restarts afterwards) – or run the newer installer yourself. A running Planty is stopped and started again.
 - **Wi-Fi access** (Settings → 📶): when you switch it on, Windows asks once whether *Python* may communicate on networks – allow *private networks*.
 - Desktop notifications appear in the Windows notification area. The camera address `https://planty-cam1.local` works on Windows 10/11; if not, enter the camera's IP address (see your router).
 - Forgot your password: Start menu → *Planty – reset login*.
@@ -179,7 +180,7 @@ journalctl --user -u planty-healthcare -f      # watch the log live (Ctrl+C to s
 systemctl --user restart planty-healthcare     # restart
 ```
 
-**4. Update:**
+**4. Update:** in the browser under *Settings → ⬆ Update & backup* (only at the push of a button, fetches the verified version from GitHub and restarts) – or by hand:
 
 ```bash
 cd ~/planty-healthcare && git pull && systemctl --user restart planty-healthcare
@@ -335,6 +336,15 @@ Under **Settings → Image and exposure** you find all the sliders of the camera
 
 At the top it shows which camera is connected (name, sensor, chip, Wi-Fi strength, firmware). Sliders and ranges adapt to the sensor (OV2640, OV3660, OV5640). **📷 Test photo with these values** shows the result before saving, **↺ All to default** restores the camera's start values.
 
+### Update & backup
+
+*Settings → ⬆ Update & backup* (admins only):
+
+- **Check for updates** asks GitHub for the newest version – only when you click. Planty never checks or installs anything by itself.
+- **Authenticity:** Planty asks via the fixed number of the original repository (a copy or a redirected name would have a different one), only via HTTPS with a verified certificate and only at GitHub addresses. The Windows installer must have exactly the SHA-256 checksum GitHub lists for it and must have been uploaded by the project. With a `git clone` (Linux, Raspberry Pi) the fetched version must be exactly the commit GitHub lists for the release; it only fast-forwards – own changes are never overwritten.
+- **Installing** needs your Planty password. Windows: the installer runs with a small progress window and restarts Planty afterwards. Linux/Pi: Planty restarts after the update.
+- **Backup:** a good idea before updating. Download it as a ZIP (with or without working photos) or tick the box to have one made automatically before the update (`<data folder>/sicherungen/`, never deleted automatically). It contains settings, accounts, cameras, Wi-Fi, measurements, diary, grows – including encrypted passwords with their key, so keep it safe. Restore: stop Planty, copy `config.json` and `daten/` from the ZIP into the data folder, start it.
+
 ### Help
 
 Next to the menu items and at almost every section there is a small **?**. It opens a window with help on the topic – what it does, when you need it, what to watch out for. **📖 All help topics** at the bottom of the window leads to the index. The texts live in the language files (`hilfe.*`).
@@ -427,6 +437,8 @@ Paths are relative to the Planty folder. With the Windows installer, `config.jso
 | `daten/tls/` | Certificate and key for HTTPS |
 | `firmware/bin/` | Ready-made camera firmware (without secrets) that Planty flashes when connecting a camera |
 | `daten/geheim.key` | Key used to encrypt camera passwords and the Telegram token in `config.json` |
+| `sicherungen/` | backups made before updates (ZIP, only if ticked when updating; never deleted automatically) |
+| `update/` | Windows installer downloaded by the update button (removed at the next start) |
 | `daten/kameras/<id>/kamera_info.json` | Which camera answered last (name, sensor, chip, Wi-Fi, firmware) |
 | `daten/speicher.json` | Last level of the storage warning (ok, low, full) |
 | `daten/kameras/<id>/status.json` | Which daily photo was archived for which day |

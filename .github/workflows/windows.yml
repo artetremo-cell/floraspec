@@ -89,10 +89,17 @@ jobs:
           Start-Process "C:\Test Pfad\Planty healthcare\python\pythonw.exe" -ArgumentList '"C:\Test Pfad\Planty healthcare\planty.py"'
           Start-Sleep 8
           $exe = (Get-ChildItem build -Filter *.exe | Select-Object -First 1).FullName
-          Start-Process $exe -Wait -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LANG=de','/DIR="C:\Test Pfad\Planty healthcare"','/LOG=update.log'
+          # wie der Update-Knopf in Planty: /PLANTYNEUSTART=1 → Planty läuft danach wieder
+          Start-Process $exe -Wait -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LANG=de','/PLANTYNEUSTART=1','/DIR="C:\Test Pfad\Planty healthcare"','/LOG=update.log'
           Get-Content update.log -Tail 10
           if ((Get-Content "C:\Test Pfad\Planty healthcare\installiert.json" -Raw) -notmatch '"sprache": "de"') { throw "Sprache nicht übernommen" }
           if (-not (Test-Path (Join-Path $env:LOCALAPPDATA "Planty healthcare\daten\kameras\kamera-1"))) { throw "Daten nach dem Update weg" }
+          $port = (Get-Content (Join-Path $env:LOCALAPPDATA "Planty healthcare\config.json") -Raw | ConvertFrom-Json).web_port
+          $ok = $false
+          for ($i = 0; $i -lt 60 -and -not $ok; $i++) { Start-Sleep 1; $ok = (Test-NetConnection 127.0.0.1 -Port $port -WarningAction SilentlyContinue).TcpTestSucceeded }
+          if (-not $ok) { throw "Planty läuft nach dem Update nicht wieder (/PLANTYNEUSTART=1)" }
+          & "C:\Test Pfad\Planty healthcare\python\python.exe" "C:\Test Pfad\Planty healthcare\planty.py" --beenden
+          if ($LASTEXITCODE -ne 0) { throw "--beenden nach dem Update fehlgeschlagen" }
 
       - name: Nach dem Update - Planty startet auf Deutsch, Daten noch da
         run: python tests/systemtest.py --planty "C:\Test Pfad\Planty healthcare\planty.py" --python "C:\Test Pfad\Planty healthcare\python\pythonw.exe" --ohne-datenordner --sprache de --nur-start

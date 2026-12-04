@@ -97,6 +97,8 @@ Name: "{userstartup}\Planty healthcare"; Filename: "{app}\python\pythonw.exe"; P
 
 [Run]
 Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\planty.py"" --oeffnen"; WorkingDir: "{app}"; Description: "{cm:Starten}"; Flags: postinstall nowait skipifsilent
+; Update aus Planty heraus (Knopf „Update“, /SILENT /PLANTYNEUSTART=1): danach Planty wieder starten
+Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\planty.py"""; WorkingDir: "{app}"; Flags: nowait runasoriginaluser; Check: PlantyNeustart
 
 [UninstallRun]
 Filename: "{app}\python\python.exe"; Parameters: """{app}\planty.py"" --beenden"; WorkingDir: "{app}"; Flags: runhidden waituntilterminated; RunOnceId: "PlantyBeenden"
@@ -115,6 +117,11 @@ begin
   if FileExists(ExpandConstant('{app}\python\python.exe')) and FileExists(ExpandConstant('{app}\planty.py')) then
     Exec(ExpandConstant('{app}\python\python.exe'), '"' + ExpandConstant('{app}\planty.py') + '" --beenden',
          ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Ergebnis);
+end;
+
+function PlantyNeustart(): Boolean;
+begin
+  Result := ExpandConstant('{param:PLANTYNEUSTART|0}') = '1';
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;

@@ -910,12 +910,13 @@ def messen(bild, cfg, punkte=None):
 
 
 def gelb_maske(bild):
-    """Gelbe Pixel: Rot und Grün etwa gleich, kaum Blau, nicht zu dunkel."""
+    """Gelbe Pixel: Rot und Grün etwa gleich, kaum Blau, nicht zu dunkel. Braune Erde, Holz und Karton
+    (Grün deutlich unter Rot bzw. zu blass/zu dunkel) zählen nicht – sie liegen oft direkt an der Pflanze."""
     w, h = bild.size
     out = bytearray(w * h)
     for i, (r, g, b) in enumerate(bild.getdata()):
         s = r + g + b
-        if s > 150 and r * 0.7 < g <= r * 1.1 and b < 0.75 * min(r, g) and (r + g - 2 * b) > 0.25 * s:
+        if s > 240 and r * 0.8 < g <= r * 1.1 and b < 0.75 * min(r, g) and (r + g - 2 * b) > 0.3 * s:
             out[i] = 255
     return Image.frombytes("L", (w, h), bytes(out))
 
@@ -1020,6 +1021,8 @@ def schreibe_messungen(zeilen):
         wr = csv.DictWriter(f, FELDER, extrasaction="ignore", restval="")
         wr.writeheader()
         wr.writerows(zeilen)
+        f.flush()
+        os.fsync(f.fileno())                    # wie json_schreiben: Stromausfall darf die Messwerte nicht leeren
     tmp.replace(P().mess_csv)
 
 
@@ -1278,6 +1281,17 @@ def auswerten(cfg, zeit, daten):
     for i, v in enumerate(erg["einzeln"], 1):
         zeile[f"pflanze{i}_prozent"] = "" if v is None or not gemessen else f"{v:.4f}"
     with P().sperre:
+        # Wurde der Grow abgeschlossen (oder auf Freecam umgestellt), während das Foto lief? Dann gehört es
+        # zu keinem Grow mehr – sonst stünde es als erste (falsche) Messung im nächsten Grow.
+        jetzt_cfg = lade_config()
+        if not jetzt_cfg["grow_laeuft"] or jetzt_cfg.get("modus") == "frei":
+            datei.unlink(missing_ok=True)
+            try:
+                ordner.rmdir()
+            except OSError:
+                pass
+            melde(f"Foto von {zeit:%H:%M:%S} verworfen – der Grow wurde inzwischen abgeschlossen")
+            return
         csv_spalten_pruefen()
         neu = not P().mess_csv.exists()
         if not neu:
@@ -2251,8 +2265,9 @@ def grow_abschliessen(name="", datumsformat=None):
                     shutil.move(str(f), str(unter / f.name))
         else:
             P().kamera.unlink(missing_ok=True)
-    cfg.update(grow_laeuft=False, einrichtung="", grow_name="", grow_start="")
-    speichere_config(cfg)
+        # noch unter der Sperre: ein Foto, das gerade ausgewertet wird, sieht danach „kein Grow“ (auswerten)
+        cfg.update(grow_laeuft=False, einrichtung="", grow_name="", grow_start="")
+        speichere_config(cfg)
     P().pause.unlink(missing_ok=True)
     if messungen:
         melde(f"Grow abgeschlossen ({len(messungen)} Messungen, {len(tagesfotos)} Tagesfotos) – "
@@ -3834,7 +3849,7 @@ def nur_ansehen(inhalt):
     """Für Wächter: Formulare zum Ändern und Links zu Verwaltungsseiten ausblenden (Planty lehnt sie ohnehin ab)."""
     inhalt = re.sub(r'<form\b[^>]*method="post".*?</form>', "", inhalt, flags=re.S | re.I)
     return re.sub(r'<a\b[^>]*href="[^"]*(?:/einstellungen|/einrichten|/umhaengen|/ausrichten|/usb|\.zip|\.csv|'
-                  r'bearbeiten=)[^"]*"[^>]*>.*?</a>', "", inhalt, flags=re.S)
+                  r'bearbeiten=|#formular)[^"]*"[^>]*>.*?</a>', "", inhalt, flags=re.S)
 
 
 def zugang_cli():
@@ -4042,7 +4057,7 @@ def esptool_lauf(argumente, timeout=600, fortschritt=None):
             break
         zeile += b
         while re.search(rb"[\r\n]", zeile):
-            teil, zeile = re.split(rb"[\r\n]", zeile, 1)
+            teil, zeile = re.split(rb"[\r\n]", zeile, maxsplit=1)
             text = ANSI.sub("", teil.decode(errors="replace")).strip()
             if text:
                 ausgabe.append(text)
@@ -5465,6 +5480,8 @@ def seite_tagebuch(grow="", bearbeiten="", meldung="", form=None):
 <p><button>{T("tagebuch.speichern")}</button>
 {f'<a href="/tagebuch?grow={urllib.parse.quote(grow)}" style="margin-left:12px">{T("tagebuch.abbrechen")}</a>' if alt else ""}</p>
 </form></div>"""
+    if not ist_admin():
+        formular_html = ""              # Wächter: nur lesen (die Karte bliebe sonst leer stehen)
     # Liste: neueste zuerst, nach Tagen gruppiert
     liste, tag_vorher = "", None
     for x in sorted(eintraege, key=lambda x: x["zeit"], reverse=True):
@@ -6859,6 +6876,9 @@ class Handler(BaseHTTPRequestHandler):
             pfad = self.kamera_waehlen()
             if pfad is False:
                 return self.senden(T("http.kamera_unbekannt"), "text/plain; charset=utf-8", 404)
+            if pfad is not None and u.path == P().basis:
+                # /k/<id> ohne „/“: relative Adressen (Livebild, Testfoto) zeigten sonst ins Leere
+                return self.umleiten(P().basis + "/" + (f"?{u.query}" if u.query else ""))
             if not ist_admin() and not waechter_darf(pfad, u.path):
                 return self.weiter("/") if pfad is not None else self.umleiten("/")
             if pfad is None:

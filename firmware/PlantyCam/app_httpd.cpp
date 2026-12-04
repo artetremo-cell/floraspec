@@ -31,7 +31,7 @@
 #include "SHA2Builder.h"
 #include "konfig.h"          // Name, Zertifikat, Schlüssel, Passwort-Hash – von Planty beim Einbinden geschrieben
 
-#define PLANTY_FIRMWARE "planty-4"
+#define PLANTY_FIRMWARE "planty-5"
 
 extern int letzterResetGrund;
 static httpd_handle_t planty_httpd = NULL;

@@ -8,6 +8,7 @@
 //   - Selbstheilung: Wachhund (enableLoopWDT), Neustart nach 60 s ohne WLAN,
 //     höchstens 30 s Warten aufs WLAN beim Start
 //   - Grund des letzten Neustarts für /status (letzterResetGrund)
+//   - Neustart, wenn der Kamerasensor beim Start nicht anspringt (statt still offline zu bleiben)
 //   - Sicherheit: nur noch HTTPS mit Kamera-Passwort, keine Kamera-Webseite und kein Livestream
 //     (siehe app_httpd.cpp); Zertifikat, Schlüssel und Passwort-Hash schreibt Planty beim Einbinden
 
@@ -115,8 +116,11 @@ void setup() {
   // camera init
   esp_err_t err = esp_camera_init(&config);
   if (err != ESP_OK) {
-    Serial.printf("Camera init failed with error 0x%x", err);
-    return;
+    // Selbstheilung: meist nur ein kurzer Spannungseinbruch oder Wackelkontakt am Kamerakabel.
+    // Ohne Neustart bliebe die Kamera bis zum Abstecken offline (kein WLAN, kein Server).
+    Serial.printf("Kamera-Start fehlgeschlagen (0x%x) – Neustart in 10 s\n", err);
+    delay(10000);
+    ESP.restart();
   }
 
   sensor_t *s = esp_camera_sensor_get();

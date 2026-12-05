@@ -23,6 +23,8 @@
 //   - planty-6: Fokusmotor (OV5640 „AF“) über /control?var=fokus&val=0…1023 – Linsenposition direkt im Sensor
 //     setzen (VCM-Register laut Datenblatt), ohne die Autofokus-Firmware des Herstellers; scharfgestellt wird in
 //     Planty (Kontrast-Autofokus). /status meldet "af" (1 = Sensor kann es) und "fokus" (-1 = noch nicht gesetzt)
+//   - planty-7: Fotospeicher (puffer.cpp) – /puffer/plan, /liste, /foto, /loeschen, /zeit; Kamerazugriffe über
+//     kameraSperre, damit eigene Fotos und Anfragen von Planty sich nicht in die Quere kommen; /status meldet "puffer"
 
 #include "Arduino.h"
 #include "esp_https_server.h"
@@ -33,8 +35,9 @@
 #include "board_config.h"
 #include "SHA2Builder.h"
 #include "konfig.h"          // Name, Zertifikat, Schlüssel, Passwort-Hash – von Planty beim Einbinden geschrieben
+#include "puffer.h"
 
-#define PLANTY_FIRMWARE "planty-6"
+#define PLANTY_FIRMWARE "planty-7"
 
 extern int letzterResetGrund;
 static httpd_handle_t planty_httpd = NULL;
@@ -65,10 +68,11 @@ static bool passwortRichtig(const char *pw) {
   return !unterschied;
 }
 
-static bool erlaubt(httpd_req_t *req) {
+bool plantyErlaubt(httpd_req_t *req) {
   char kopf[160];
   if (httpd_req_get_hdr_value_str(req, "Authorization", kopf, sizeof(kopf)) == ESP_OK
       && !strncmp(kopf, "Bearer ", 7) && passwortRichtig(kopf + 7)) {
+    pufferKontakt();              // Planty ist da: die Kamera muss nicht selbst fotografieren
     return true;
   }
   vTaskDelay(700 / portTICK_PERIOD_MS);   // Passwörter durchprobieren wird langsam
@@ -78,9 +82,11 @@ static bool erlaubt(httpd_req_t *req) {
 }
 
 static esp_err_t capture_handler(httpd_req_t *req) {
-  if (!erlaubt(req)) return ESP_OK;
+  if (!plantyErlaubt(req)) return ESP_OK;
+  if (xSemaphoreTake(kameraSperre, pdMS_TO_TICKS(20000)) != pdTRUE) return httpd_resp_send_500(req);
   camera_fb_t *fb = esp_camera_fb_get();
   if (!fb) {
+    xSemaphoreGive(kameraSperre);
     log_e("Camera capture failed");
     httpd_resp_send_500(req);
     return ESP_FAIL;
@@ -88,11 +94,12 @@ static esp_err_t capture_handler(httpd_req_t *req) {
   httpd_resp_set_type(req, "image/jpeg");
   esp_err_t res = httpd_resp_send(req, (const char *)fb->buf, fb->len);
   esp_camera_fb_return(fb);
+  xSemaphoreGive(kameraSperre);
   return res;
 }
 
 static esp_err_t cmd_handler(httpd_req_t *req) {
-  if (!erlaubt(req)) return ESP_OK;
+  if (!plantyErlaubt(req)) return ESP_OK;
   char buf[96], variable[32], value[16];
   if (httpd_req_get_url_query_str(req, buf, sizeof(buf)) != ESP_OK
       || httpd_query_key_value(buf, "var", variable, sizeof(variable)) != ESP_OK
@@ -103,6 +110,7 @@ static esp_err_t cmd_handler(httpd_req_t *req) {
   int val = atoi(value);
   sensor_t *s = esp_camera_sensor_get();
   int res = 0;
+  if (xSemaphoreTake(kameraSperre, pdMS_TO_TICKS(20000)) != pdTRUE) return httpd_resp_send_500(req);
   if (!strcmp(variable, "framesize")) {
     if (s->pixformat == PIXFORMAT_JPEG) res = s->set_framesize(s, (framesize_t)val);
   } else if (!strcmp(variable, "quality")) res = s->set_quality(s, val);
@@ -131,13 +139,14 @@ static esp_err_t cmd_handler(httpd_req_t *req) {
   else if (!strcmp(variable, "vflip")) res = s->set_vflip(s, val);
   else if (!strcmp(variable, "fokus")) res = fokusSetzen(s, val);
   else res = -1;
+  xSemaphoreGive(kameraSperre);
   if (res < 0) return httpd_resp_send_500(req);
   return httpd_resp_send(req, NULL, 0);
 }
 
 static esp_err_t status_handler(httpd_req_t *req) {
-  if (!erlaubt(req)) return ESP_OK;
-  char json[1100];
+  if (!plantyErlaubt(req)) return ESP_OK;
+  char json[1150];
   sensor_t *s = esp_camera_sensor_get();
   camera_sensor_info_t *info = esp_camera_sensor_get_info(&s->id);
   snprintf(json, sizeof(json),
@@ -147,7 +156,7 @@ static esp_err_t status_handler(httpd_req_t *req) {
            "\"awb\":%u,\"awb_gain\":%u,\"aec\":%u,\"aec2\":%u,\"ae_level\":%d,\"aec_value\":%u,"
            "\"agc\":%u,\"agc_gain\":%u,\"gainceiling\":%u,\"bpc\":%u,\"wpc\":%u,\"raw_gma\":%u,"
            "\"lenc\":%u,\"dcw\":%u,\"hmirror\":%u,\"vflip\":%u,\"uptime_s\":%lu,\"reset_grund\":%d,"
-           "\"af\":%d,\"fokus\":%d}",
+           "\"af\":%d,\"fokus\":%d,\"puffer\":\"%s\"}",
            konfig.name, info ? info->name : "?", (unsigned)s->id.PID, ESP.getChipModel(),
            (unsigned)(ESP.getPsramSize() / (1024 * 1024)), (int)WiFi.RSSI(),
            PLANTY_FIRMWARE, s->status.framesize, s->status.quality, s->status.brightness, s->status.contrast,
@@ -156,7 +165,7 @@ static esp_err_t status_handler(httpd_req_t *req) {
            s->status.ae_level, s->status.aec_value, s->status.agc, s->status.agc_gain, s->status.gainceiling,
            s->status.bpc, s->status.wpc, s->status.raw_gma, s->status.lenc, s->status.dcw, s->status.hmirror,
            s->status.vflip, (unsigned long)(esp_timer_get_time() / 1000000ULL), letzterResetGrund,
-           s->id.PID == OV5640_PID ? 1 : 0, fokusWert);
+           s->id.PID == OV5640_PID ? 1 : 0, fokusWert, pufferSpeicherArt());
   httpd_resp_set_type(req, "application/json");
   return httpd_resp_send(req, json, HTTPD_RESP_USE_STRLEN);
 }
@@ -170,7 +179,7 @@ void startCameraServer() {
   conf.httpd.stack_size = 12288;          // TLS braucht mehr Stapel als einfaches HTTP
   conf.httpd.max_open_sockets = 3;
   conf.httpd.lru_purge_enable = true;     // hängende Verbindungen machen Platz für neue
-  conf.httpd.max_uri_handlers = 4;
+  conf.httpd.max_uri_handlers = 10;
 
   httpd_uri_t status_uri = {.uri = "/status", .method = HTTP_GET, .handler = status_handler, .user_ctx = NULL};
   httpd_uri_t cmd_uri = {.uri = "/control", .method = HTTP_GET, .handler = cmd_handler, .user_ctx = NULL};
@@ -181,6 +190,7 @@ void startCameraServer() {
     httpd_register_uri_handler(planty_httpd, &status_uri);
     httpd_register_uri_handler(planty_httpd, &cmd_uri);
     httpd_register_uri_handler(planty_httpd, &capture_uri);
+    pufferHandlerRegistrieren(planty_httpd);
   } else {
     log_e("HTTPS-Server startet nicht");
   }

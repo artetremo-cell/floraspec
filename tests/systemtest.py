@@ -31,6 +31,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
+from datetime import datetime
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -116,7 +117,11 @@ def testbild_flamme():
 
 
 FAKE = {"bild": None, "abrufe": 0,      # Fake-Kamera: aktuelles Bild und Zahl der /capture-Abrufe
-        "af": False, "fokus": -1, "unscharf": {}}   # Fokusmotor (OV5640 AF): scharf bei Linsenposition 600
+        "af": False, "fokus": -1, "unscharf": {},   # Fokusmotor (OV5640 AF): scharf bei Linsenposition 600
+        "firmware": "planty-5",
+        # Fotospeicher (planty-7): Fotos {Name: Bytes}, Neustart-Nr., Startzeit (→ uptime), letzter Plan, Aufrufe
+        "puffer": {}, "boot": 3, "start": time.time() - 7200, "speicher": "intern", "plan": None, "zeit_aufrufe": [],
+        "naechste_nr": 1}
 FAKE_SCHARF_BEI = 600
 
 
@@ -133,6 +138,75 @@ def fake_bild():
     return FAKE["unscharf"][(FAKE["bild"], radius)]
 
 
+def puffer_kopf(boot, uptime, t, q, tz=0):
+    """Planty-EXIF-Kopf wie firmware/PlantyCam/puffer_exif.h (gleiche Bytes)."""
+    import struct
+    k = bytearray(186)
+    k[0:6] = b"\xff\xd8\xff\xe1" + struct.pack(">H", 182)
+    k[6:12] = b"Exif\0\0"
+    t0 = 12
+    k[t0:t0 + 8] = b"II*\0" + struct.pack("<I", 8)
+    eintrag = lambda tag, typ, n, wert: struct.pack("<HHII", tag, typ, n, wert)
+    k[t0 + 8:t0 + 50] = (struct.pack("<H", 3) + eintrag(0x010E, 2, 64, 50) + eintrag(0x0132, 2, 20, 114)
+                         + eintrag(0x8769, 4, 1, 134) + struct.pack("<I", 0))
+    k[t0 + 134:t0 + 152] = struct.pack("<H", 1) + eintrag(0x9003, 2, 20, 154) + struct.pack("<I", 0)
+    text = f"planty b={boot:05d} u={uptime:010d} t={t:010d} q={q}".encode().ljust(63) + b"\0"
+    k[62:126] = text
+    datum = (time.strftime("%Y:%m:%d %H:%M:%S", time.gmtime(t + tz)) if t else "0000:00:00 00:00:00").encode() + b"\0"
+    k[126:146] = k[166:186] = datum
+    return bytes(k)
+
+
+def puffer_foto(boot, uptime, t, q):
+    """Foto im Fotospeicher der Fake-Kamera ablegen (wie die Firmware: Kopf + JPEG ohne SOI)."""
+    name = f"F{FAKE['naechste_nr']:08d}.jpg"
+    FAKE["naechste_nr"] += 1
+    FAKE["puffer"][name] = puffer_kopf(boot, uptime, t, q) + FAKE["bild"][2:]
+    return name
+
+
+def fake_uptime():
+    return int(time.time() - FAKE["start"])
+
+
+def fake_puffer(pfad, q):
+    """/puffer/… der Fake-Kamera. Gibt (Daten, Typ) oder None (404) zurück."""
+    import re as _re
+    zustand = {"speicher": FAKE["speicher"], "id": "fakeid0123456789", "gesamt": 12_000_000, "frei": 9_000_000,
+               "voll": 0, "boot": FAKE["boot"], "uptime_s": fake_uptime(), "zeit": int(time.time()), "zeit_q": "p",
+               "an": int((FAKE["plan"] or {}).get("an", ["0"])[0]), "behalten": 0, "intervall": 30, "warten": 45,
+               "naechste_nr": FAKE["naechste_nr"], "fotos_seit_start": 0}
+    if pfad == "/puffer/plan":
+        FAKE["plan"] = q
+        return json.dumps(zustand).encode(), "application/json"
+    if pfad == "/puffer/liste":
+        ab, anzahl = int(q.get("ab", ["0"])[0]), int(q.get("max", ["50"])[0])
+        fotos = []
+        for n in sorted(FAKE["puffer"]):
+            if int(n[1:9]) >= ab and len(fotos) < anzahl:
+                m = _re.match(rb"planty b=(\d+) u=(\d+) t=(\d+) q=(.)", FAKE["puffer"][n][62:126])
+                fotos.append({"n": n, "g": len(FAKE["puffer"][n]), "b": int(m.group(1)), "u": int(m.group(2)),
+                              "t": int(m.group(3)), "q": m.group(4).decode()})
+        return json.dumps(dict(zustand, anzahl=len(FAKE["puffer"]), fotos=fotos)).encode(), "application/json"
+    n = q.get("n", [""])[0]
+    if pfad == "/puffer/loeschen":
+        weg = list(FAKE["puffer"]) if n == "alle" else [n] if n in FAKE["puffer"] else []
+        for x in weg:
+            del FAKE["puffer"][x]
+        return json.dumps({"geloescht": len(weg)}).encode(), "application/json"
+    if n not in FAKE["puffer"]:
+        return None
+    if pfad == "/puffer/foto":
+        return FAKE["puffer"][n], "image/jpeg"
+    if pfad == "/puffer/zeit":
+        alt = FAKE["puffer"][n]
+        m = _re.match(rb"planty b=(\d+) u=(\d+)", alt[62:126])
+        FAKE["zeit_aufrufe"].append((n, int(q["t"][0]), q["q"][0]))
+        FAKE["puffer"][n] = puffer_kopf(int(m.group(1)), int(m.group(2)), int(q["t"][0]), q["q"][0]) + alt[186:]
+        return b'{"ok":1}', "application/json"
+    return None
+
+
 def fake_kamera(port):
     FAKE["bild"] = testbild()
 
@@ -144,7 +218,7 @@ def fake_kamera(port):
             pfad = self.path.split("?")[0]
             if pfad == "/status":
                 daten, typ = json.dumps({"framesize": 13, "name": "fakecam", "sensor": "OV3660", "chip": "ESP32-S3",
-                                         "psram_mb": 8, "rssi": -55, "firmware": "planty-5", "uptime_s": 999999,
+                                         "psram_mb": 8, "rssi": -55, "firmware": FAKE["firmware"], "uptime_s": 999999,
                                          "reset_grund": 1, "temperatur": 24.5, "luftfeuchte": 58.0,
                                          "af": 1 if FAKE["af"] else 0, "fokus": FAKE["fokus"]}).encode(), "application/json"
             elif pfad == "/capture":
@@ -159,6 +233,13 @@ def fake_kamera(port):
                         return
                     FAKE["fokus"] = int(q["val"][0])
                 daten, typ = b"", "text/plain"
+            elif pfad.startswith("/puffer/") and FAKE["firmware"] == "planty-7":
+                erg = fake_puffer(pfad, urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query))
+                if erg is None:
+                    self.send_response(404)
+                    self.end_headers()
+                    return
+                daten, typ = erg
             else:
                 self.send_response(404)
                 self.end_headers()
@@ -391,6 +472,7 @@ def main():
     fake_kamera(kamport)
     umgebung = dict(os.environ, PYTHONIOENCODING="utf-8")
     umgebung["PLANTY_BRAND_SEKUNDEN"] = "2"            # Rauch-/Flammenprüfung im Test alle 2 s
+    umgebung["PLANTY_PUFFER_DOPPELT_S"] = "1"          # Fotospeicher: Fotos dürfen dicht an Planty-Fotos liegen
     if args.ohne_datenordner:
         if os.name == "nt":
             daten = Path(os.environ["LOCALAPPDATA"]) / "Planty healthcare"
@@ -716,6 +798,57 @@ def main():
         b.post("/k/kamera-1/fokus", {"aktion": "speichern", "fokus_modus": "aus", "fokus_wert": "300"})
         FAKE.update(af=False, fokus=-1)
         b.post("/k/kamera-1/jetzt", {})
+
+        # Fotospeicher der Kamera (planty-7): Fotos, die die Kamera ohne Planty gemacht hat, abholen und auswerten
+        FAKE["firmware"] = "planty-7"
+        b.post("/k/kamera-1/jetzt", {})                 # Planty merkt sich die neue Firmware
+        t = b.get("/k/kamera-1/einstellungen")[2].decode("utf-8", "replace")
+        ok('data-bereich="puffer"' in t and 'action="/k/kamera-1/puffer"' in t, "Karte „Fotospeicher in der Kamera“")
+        zeilen = lambda: [z.split(",")[0] for z in b.get("/k/kamera-1/daten.csv")[2].decode("utf-8").splitlines()[1:]]
+        belegt = {z[:19] for z in zeilen()}
+        jetzt, up = int(time.time()), fake_uptime()
+        frei = [s_ for s_ in range(40, 4, -3)
+                if time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(jetzt - s_)) not in belegt][:3]
+        # 1) aus diesem Start, Uhr nur geschätzt (falsch) → genau aus der Laufzeit
+        # 2) aus diesem Start, Uhr unbekannt → genau aus der Laufzeit
+        # 3) aus diesem Start mit Zeit von Planty
+        # 4) älterer Start, liegt (laut Laufzeit) vor dem Grow-Beginn → nicht gewertet, aber von der Kamera gelöscht
+        puffer_foto(FAKE["boot"], up - frei[0], jetzt - frei[0], "p")
+        puffer_foto(FAKE["boot"] - 1, 500, jetzt - frei[0], "e")
+        puffer_foto(FAKE["boot"], up - frei[1], jetzt - 86400, "e")
+        puffer_foto(FAKE["boot"], up - frei[2], 0, "u")
+        erwartet = [time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(jetzt - s_)) for s_ in frei]
+        code, _, t = b.post("/k/kamera-1/puffer", {"aktion": "abholen"})
+        neu = zeilen()
+        dazu = [datetime.fromisoformat(z).timestamp() for z in neu if z[:19] not in belegt]
+        ok(code == 200 and len(dazu) == 3 and all(any(abs(z - datetime.fromisoformat(e).timestamp()) <= 2 for z in dazu)
+                                                  for e in erwartet),
+           f"Fotos aus dem Kameraspeicher mit berichtigter Zeit ausgewertet ({erwartet} in CSV)")
+        ok(neu == sorted(neu), "Messreihe nach dem Nachtragen zeitlich sortiert")
+        ok(not FAKE["puffer"], "abgeholte Fotos auf der Kamera gelöscht")
+        # Automatisch: Planty schickt den Plan (Lebenszeichen) und holt dabei Neues ab
+        name = puffer_foto(FAKE["boot"], fake_uptime() - 3, 0, "u")
+        b.post("/k/kamera-1/puffer", {"aktion": "speichern", "puffer_an": "on"})
+        ok(warten(lambda: not FAKE["puffer"] and FAKE["plan"], 30), "Plan an die Kamera geschickt, neues Foto automatisch abgeholt")
+        plan = FAKE["plan"] or {}
+        ok(plan.get("an") == ["1"] and abs(int(plan.get("zeit", ["0"])[0]) - time.time()) < 60 and plan.get("iv")
+           and plan.get("fs"), f"Plan: an, Uhrzeit, Intervall, Auflösung ({ {k: v[0] for k, v in plan.items()} })")
+        # SD-Karte: behalten – nur die Zeit wird auf der Kamera berichtigt, nichts doppelt ausgewertet
+        FAKE["speicher"] = "sd"
+        b.post("/k/kamera-1/puffer", {"aktion": "speichern", "puffer_an": "on"})
+        warten(lambda: "SD" in b.get("/k/kamera-1/einstellungen")[2].decode("utf-8", "replace"), 20)
+        b.post("/k/kamera-1/puffer", {"aktion": "speichern", "puffer_an": "on", "puffer_behalten": "on"})
+        vorher = len(zeilen())
+        name = puffer_foto(FAKE["boot"], fake_uptime() - 20, 1000000000 + 7, "e")
+        b.post("/k/kamera-1/puffer", {"aktion": "abholen"})
+        ok(name in FAKE["puffer"] and len(zeilen()) == vorher + 1, "SD-Karte „behalten“: Foto bleibt auf der Kamera")
+        ok(FAKE["zeit_aufrufe"] and FAKE["zeit_aufrufe"][-1][0] == name and FAKE["zeit_aufrufe"][-1][2] == "p"
+           and abs(FAKE["zeit_aufrufe"][-1][1] - time.time()) < 30, "Aufnahmezeit auch auf der Kamera berichtigt")
+        b.post("/k/kamera-1/puffer", {"aktion": "abholen"})
+        ok(len(zeilen()) == vorher + 1, "behaltenes Foto wird nicht ein zweites Mal ausgewertet")
+        code, _, t = b.post("/k/kamera-1/puffer", {"aktion": "loeschen"})
+        ok(code == 200 and not FAKE["puffer"], "„Alle Fotos auf der Kamera löschen“")
+        b.post("/k/kamera-1/puffer", {"aktion": "speichern", "puffer_an": "on"})
 
         # Sicherheit: Kopfzeilen gegen Einbetten/fremde Skripte, fremde Seiten und fremde Namen werden abgewiesen
         kontext = kontext_ohne_pruefung()

@@ -354,6 +354,16 @@ Oben steht, welche Kamera angeschlossen ist (Name, Sensor, Chip, WLAN-Stärke, F
 - **Live-Messung:** Planty holt laufend Bilder und misst die Kantenschärfe im gelben Rahmen (um die markierten Pflanzen, sonst die Bildmitte). Großer Wert, Balken bis zum besten bisher gemessenen Wert und Trend (↑ schärfer / ↓ unschärfer) – damit lässt sich eine **feste Linse von Hand** genau einstellen. Schritt-für-Schritt-Anleitung in der **❓ FAQ**.
 - **Autofokus** (nur Kameras mit Fokusmotor, z. B. **OV5640 AF**, Kamera-Firmware **planty-6** oder neuer – ältere Kameras per USB neu einbinden): Planty fährt die Linse in Schritten durch, misst jeweils die Schärfe und nimmt die beste Stelle (Kontrast-Autofokus, ca. 30 s). Modi: **Automatisch** (einmal am Tag bei Licht neu scharfstellen), **Fest** (Position per Regler, bewegt die Linse sofort) oder **Aus**. Die Position wird vor jedem Foto gesetzt. Die Firmware stellt den Linsenmotor direkt über die Register des Sensors (ohne die Autofokus-Firmware des Herstellers). *Neu und erst mit simulierter Kamera getestet.*
 
+### Fotospeicher in der Kamera
+
+Kamera-Firmware **planty-7** oder neuer (ältere Kameras per USB neu einbinden). Ist Planty nicht erreichbar (PC aus, WLAN weg …), fotografiert die Kamera selbst weiter und lässt die Dunkelzeiten aus. Sie beginnt damit, wenn sich Planty ein Foto-Intervall plus 15 Minuten lang nicht gemeldet hat. Planty schickt ihr alle 5 Minuten den aktuellen Plan (Uhrzeit, Intervall, Auflösung, Lichtzeiten); das ist zugleich das Lebenszeichen.
+- **Mit microSD-Karte:** gleicher Takt wie Planty. Optional **„auf der SD-Karte behalten“**: Die Fotos bleiben dann auf der Karte, Planty holt jedes trotzdem nur einmal ab.
+- **Ohne Karte (Notfallmodus):** interner Speicher (12 MB), höchstens 1 Foto pro Stunde. Ab 80 % Belegung ersetzt jedes neue Foto das älteste, der Speicher läuft also nie über.
+- Ist Planty wieder da, holt es die Fotos ab, wertet sie wie eigene aus (ohne nachträgliche Warnungen), sortiert sie an der richtigen Stelle der Messreihe ein und löscht sie dann auf der Kamera.
+- **Uhrzeit:** Jedes Foto trägt die Neustart-Nummer und Laufzeit der Kamera im EXIF-Kopf. Nach einem Neustart rechnet Planty die echte Aufnahmezeit daraus zurück und berichtigt sie im Foto, bei „behalten“ auch auf der Karte. Geschätzte Zeiten stehen im Protokoll.
+- Knöpfe unter **Einstellungen → Fotospeicher der Kamera**: ein/aus, behalten, „Jetzt abholen“, „Alle Fotos auf der Kamera löschen“.
+- SD-Steckplatz: diymore/Freenove ESP32-S3 CAM (1-Bit-Modus, GPIO 39/38/40). *Neu und bisher nur mit simulierter Kamera getestet.*
+
 ### Update & Sicherung
 
 *Einstellungen → ⬆ Update & Sicherung* (nur Admins):

@@ -145,6 +145,8 @@ STANDARD = {
     "brand_an": False,              # Rauch-/Flammenverdacht alle 2 Min. prüfen (aus = keine Prüfbilder)
     "fokus_modus": "aus",           # Kameras mit Fokusmotor (OV5640 AF): "aus", "auto" (täglich scharfstellen), "manuell"
     "fokus_wert": 400,              # Linsenposition 0–1023 (wird vor jedem Foto gesetzt, außer bei „aus“)
+    "puffer_an": True,              # Kamera (ab planty-7) fotografiert selbst weiter, wenn Planty nicht erreichbar ist
+    "puffer_behalten": False,       # abgeholte Fotos auf der SD-Karte der Kamera lassen (sonst dort löschen)
 }
 FREI_INTERVALLE = (0, 1, 2, 5, 10, 15, 30, 60, 120, 180, 240, 360, 480, 720, 1440)
 FREI_DATEI = re.compile(r"\d{2}-\d{2}-\d{2}(?: \(\d+\))?\.jpg")     # von der Freecam gemachte Fotos
@@ -262,6 +264,7 @@ class Kamera:
         self.klima = self.ordner / "klima.json"         # Temperatur/Luftfeuchte des laufenden Grows
         self.klima_sperre = threading.Lock()
         self.anzeige_bild = None
+        self.puffer_wecken = threading.Event()          # Fotospeicher der Kamera sofort abgleichen
         self.brand_wecken = threading.Event()           # Rauch-/Flammenprüfung ein- oder ausgeschaltet                        # Foto zum Einrichten der Anzeige (volle Auflösung)
         self.basis = f"/k/{pid}"                      # Adresse in der Weboberfläche
         self.sperre = threading.Lock()
@@ -1658,7 +1661,9 @@ def eine_runde(anzahl=1):
     return len(fotos)
 
 
-def auswerten(cfg, zeit, daten):
+def auswerten(cfg, zeit, daten, nachtrag=False):
+    """nachtrag=True: Foto aus dem Fotospeicher der Kamera (aufgenommen, als Planty nicht erreichbar war) – wird
+    gemessen und archiviert, löst aber keine Prüfungen/Warnungen aus (die wären längst überholt)."""
     # Gemessen wird das gespeicherte Arbeitsfoto (800x600) – genau wie bei „Alle Fotos neu messen“,
     # damit live gemessene und neu gemessene Werte exakt übereinstimmen.
     ordner = P().fotos / zeit.strftime("%Y-%m-%d")
@@ -1706,7 +1711,7 @@ def auswerten(cfg, zeit, daten):
             wr.writerow(zeile)
         if gemessen:
             archiv_pruefen(cfg, lade_status(), zeit, daten)
-    if gemessen:
+    if gemessen and not nachtrag:
         try:
             anzeige_auswerten(cfg, zeit, daten)
         except Exception as e:
@@ -1724,12 +1729,18 @@ def auswerten(cfg, zeit, daten):
                 e_, z_ = sum(v is not None for v in erg["einzeln"]), len(verbunden)
                 einzeln = (f" – {len(cfg['pflanzen'])} Pflanzen: {e_} einzeln, {z_} zusammen, "
                            f"{len(cfg['pflanzen']) - e_ - z_} nicht gefunden")
-        melde(f"Foto: Blattfläche {flaeche:.2f} % (Helligkeit {helligkeit:.0f})" + einzeln
+        melde(("Foto aus dem Kameraspeicher " + f"({zeit:%d.%m. %H:%M})" if nachtrag else "Foto")
+              + f": Blattfläche {flaeche:.2f} % (Helligkeit {helligkeit:.0f})" + einzeln
               + (f", davon gelb {gelb:.1f} %" if gelb >= 1 else ""))
+        if nachtrag:
+            return
         einmessen_melden()
         zusammenwachsen_melden(cfg, erg)
     else:
-        melde(f"Foto zu dunkel (Helligkeit {helligkeit:.0f}) – nicht gemessen")
+        melde(f"Foto {f'aus dem Kameraspeicher ({zeit:%d.%m. %H:%M}) ' if nachtrag else ''}zu dunkel "
+              f"(Helligkeit {helligkeit:.0f}) – nicht gemessen")
+    if nachtrag:
+        return
     try:
         pruefen(cfg)
     except Exception as e:
@@ -2614,6 +2625,7 @@ def umhaengen_starten(tausch=False):
     if tausch:
         pause["tausch"] = True
     json_schreiben(P().pause, pause)
+    P().puffer_wecken.set()             # Kamera soll in der Pause nicht selbst fotografieren
     if tausch:
         melde(f"Kamera tauschen gestartet ({ok} Fotos von der alten Kamera) – automatische Aufnahme pausiert, "
               f"bis die neue Kamera eingebunden und ausgerichtet ist")
@@ -8940,7 +8952,7 @@ def update_karte():
 
 
 KACHEL_IDS = ("kamera", "pflanzen", "licht", "fotos", "bild", "aufbewahrung", "warnungen", "erkennung", "abschluss",
-              "frei", "modus", "usb", "kamera_wlan", "telegram", "konten", "netz", "hintergrund", "speicher", "brand", "update",
+              "frei", "modus", "usb", "kamera_wlan", "telegram", "konten", "netz", "hintergrund", "speicher", "brand", "update", "puffer",
               "protokoll", "werksreset")
 FORM_BEREICHE = ("kamera", "pflanzen", "licht", "fotos", "bild", "aufbewahrung", "warnungen", "erkennung", "frei")
 
@@ -8984,7 +8996,7 @@ document.addEventListener("invalid",function(ev){{var b=ev.target.closest("[data
 
 def seite_einstellungen(meldung="", form=None, telegram=("", False), speicher=("", False), netz="",
                         wlan=("", False), reset="", hintergrund=("", False), profil=("", False), brand=("", False),
-                        logo=("", False)):
+                        logo=("", False), puffer=("", False)):
     c = lade_config()
     if form:
         c = form_werte(c, form)
@@ -9013,6 +9025,7 @@ def seite_einstellungen(meldung="", form=None, telegram=("", False), speicher=("
 <input type="hidden" name="modus" value="pflanzen"><button>🌱 {T("frei.zurueck_knopf")}</button></form></div></div>"""
         kacheln = [("frei", "📹"), ("kamera", "📷"), ("bild", "🎨")] + kacheln_gemeinsam[:-1] + [("modus", "🌱"), ("werksreset", "🧨")]
         return seite(T("seite.einstellungen"), einstellungen_rahmen(kacheln, inhalt), aktiv="einstellungen")
+    gemeinsam = b("puffer", puffer_karte(*puffer)) + gemeinsam
     abschluss = ""
     if c["grow_laeuft"] or c["einrichtung"]:
         abschluss = f"""<p>{T("abschluss.text", pfad=f"daten/kameras/{P().id}/grows/&lt;Name&gt;")}</p>
@@ -9040,7 +9053,7 @@ def seite_einstellungen(meldung="", form=None, telegram=("", False), speicher=("
 {tabelle}
 </div></div>
 {gemeinsam}"""
-    kacheln = [("kamera", "📷"), ("pflanzen", "🌱"), ("licht", "💡"), ("fotos", "📸"), ("bild", "🎨"),
+    kacheln = [("kamera", "📷"), ("pflanzen", "🌱"), ("licht", "💡"), ("fotos", "📸"), ("puffer", "📥"), ("bild", "🎨"),
                ("aufbewahrung", "🗂"), ("warnungen", "⚠"), ("erkennung", "🔬"), ("abschluss", "📦")] + kacheln_gemeinsam
     return seite(T("seite.einstellungen"), einstellungen_rahmen(kacheln, inhalt), aktiv="einstellungen")
 
@@ -9973,10 +9986,323 @@ def brand_karte(meldung="", fehler=False):
 <p><button>{T("knopf.speichern")}</button></p></form></div>"""
 
 
+# ---------------------------------------------------------------- Fotospeicher der Kamera (Firmware ab planty-7)
+# Meldet sich Planty länger nicht bei der Kamera (PC aus, WLAN weg …), fotografiert sie nach dem zuletzt geschickten
+# Plan selbst weiter – auf die SD-Karte, ohne Karte in ihren internen Speicher (12 MB). Planty schickt den Plan alle
+# PUFFER_ABSTAND_S Sekunden (das ist zugleich das Lebenszeichen) und holt danach gespeicherte Fotos ab: in
+# Aufnahme-Reihenfolge, Zeit berichtigt, ausgewertet wie ein eigenes Foto, dann auf der Kamera gelöscht – außer
+# „auf der SD-Karte behalten“ ist an (dann wird dort nur die Zeit im Foto berichtigt).
+PUFFER_FIRMWARE = 7
+PUFFER_ABSTAND_S = 300
+PUFFER_WARTEN_MIN = 15              # so lange über das Foto-Intervall hinaus, bis die Kamera selbst fotografiert
+PUFFER_DOPPELT_S = int(os.environ.get("PLANTY_PUFFER_DOPPELT_S") or 90)   # gibt es schon ein Foto so nah an dieser
+#                                                                           Zeit, wird das gespeicherte nicht gewertet
+PUFFER_EXIF_LAENGE = 186            # siehe firmware/PlantyCam/puffer_exif.h
+PUFFER_BESCHREIBUNG = (62, 64)      # Stelle und Länge der Beschreibung „planty b=… u=… t=… q=…“
+PUFFER_DATUM = (126, 166)           # DateTime und DateTimeOriginal (je 20 Bytes, Ortszeit)
+PUFFER_NAME = re.compile(r"F\d{8}\.jpg")
+
+
+def firmware_nr(text):
+    m = re.fullmatch(r"planty-(\d+)", str(text or ""))
+    return int(m.group(1)) if m else 0
+
+
+def puffer_zustand():
+    return json_lesen(P().ordner / "puffer.json", {})
+
+
+def puffer_zustand_merken(**neu):
+    z = puffer_zustand()
+    z.update(neu)
+    json_schreiben(P().ordner / "puffer.json", z)
+    return z
+
+
+def puffer_auswertbar(cfg):
+    """Fotos gehören gerade zu einem Grow: läuft, keine Pause (Umhängen), keine Freecam, keine Einrichtung."""
+    return bool(cfg["grow_laeuft"] and cfg.get("modus") != "frei" and not cfg.get("einrichtung") and not pause_info())
+
+
+def puffer_soll_an(cfg):
+    """Soll die Kamera selbst weiterfotografieren?"""
+    return bool(cfg.get("puffer_an")) and puffer_auswertbar(cfg)
+
+
+def puffer_dunkel(cfg):
+    """(von, bis) in Minuten ab Mitternacht, in denen die Kamera nicht fotografieren soll; (-1, -1) = immer."""
+    s = sonnenzeiten(cfg)
+    if s is not None:
+        if s == "tag":
+            return -1, -1
+        if s == "nacht":
+            return 0, 1439
+        return int(s[1]) % 1440, int(s[0]) % 1440
+    plan = licht_plan(cfg)
+    if not plan or plan[0] == plan[1]:
+        return -1, -1
+    return plan[1], plan[0]
+
+
+def puffer_plan(cfg, an=None):
+    von, bis = puffer_dunkel(cfg)
+    iv = max(1, min(1440, int(cfg["intervall_minuten"])))
+    tz = int(datetime.now().astimezone().utcoffset().total_seconds())
+    return {"zeit": int(time.time()), "tz": tz, "an": int(puffer_soll_an(cfg) if an is None else an), "iv": iv,
+            "warten": min(2880, iv + PUFFER_WARTEN_MIN), "fs": int(cfg["foto_aufloesung"]), "dvon": von, "dbis": bis,
+            "beh": int(bool(cfg.get("puffer_behalten")))}
+
+
+def puffer_moeglich(cfg):
+    return firmware_nr(kamera_info().get("firmware")) >= PUFFER_FIRMWARE
+
+
+def puffer_zeiten(fotos, boot, uptime, jetzt):
+    """Aufnahmezeit jedes gespeicherten Fotos (Unix-Zeit, Art "p" genau / "e" geschätzt). Gerechnet wird je
+    Kamerastart (Neustart-Nr. b) mit dessen Startzeit: Foto-Zeit = Start + Laufzeit beim Foto (u).
+    - Laufender Start: Start = jetzt − Laufzeit jetzt – genau, auch wenn die Kamera die Uhr nur geschätzt hatte.
+    - Frühere Starts, neueste zuerst: Start aus dem letzten Foto mit Zeit von Planty (t − u), sonst aus dem letzten
+      mit geschätzter Zeit; ohne jede Zeit (oder wenn er dann in den nächsten Start hineinragte): direkt vor dem
+      nächsten Start. Abstände der Fotos innerhalb eines Starts stimmen immer (Laufzeit der Kamera)."""
+    nach_start = {}
+    for i, f in enumerate(fotos):
+        nach_start.setdefault(f["b"], []).append(i)
+    erg = [None] * len(fotos)
+    naechster = jetzt - uptime
+    for b in sorted(nach_start, reverse=True):
+        nummern = nach_start[b]
+        if b == boot:
+            start, q = jetzt - uptime, "p"
+        else:
+            letzte_u = max(fotos[i]["u"] for i in nummern)
+            start = q = None
+            for art in ("p", "e"):
+                mit_zeit = [i for i in nummern if fotos[i].get("t") and fotos[i].get("q") == art]
+                if mit_zeit:
+                    letztes = max(mit_zeit, key=lambda i: fotos[i]["u"])
+                    start, q = fotos[letztes]["t"] - fotos[letztes]["u"], art
+                    break
+            if start is None or start + letzte_u >= naechster:
+                start, q = naechster - letzte_u - 1, "e"
+        for i in nummern:
+            erg[i] = (min(start + fotos[i]["u"], jetzt), q)
+        naechster = min(naechster, start)
+    return erg
+
+
+def puffer_exif_zeit(daten, t, q):
+    """Zeit im Planty-Kopf des Fotos berichtigen (wie die Kamera bei /puffer/zeit) – Beschreibung, DateTime und
+    DateTimeOriginal. Fotos ohne Planty-Kopf bleiben, wie sie sind."""
+    stelle, laenge = PUFFER_BESCHREIBUNG
+    roh = daten[stelle:stelle + laenge]
+    m = re.match(rb"planty b=(\d+) u=(\d+) t=\d+ q=.", roh)
+    if len(daten) < PUFFER_EXIF_LAENGE or daten[:4] != b"\xff\xd8\xff\xe1" or not m:
+        return daten
+    text = f"planty b={int(m.group(1)):05d} u={int(m.group(2)):010d} t={int(t):010d} q={q}".encode()
+    text = text.ljust(laenge - 1)[:laenge - 1] + b"\0"
+    datum = datetime.fromtimestamp(t).strftime("%Y:%m:%d %H:%M:%S").encode() + b"\0"
+    neu = bytearray(daten)
+    neu[stelle:stelle + laenge] = text
+    for d in PUFFER_DATUM:
+        neu[d:d + 20] = datum
+    return bytes(neu)
+
+
+def puffer_abholen(cfg):
+    """Gespeicherte Fotos von der Kamera holen und auswerten. Gibt (abgeholt, gewertet) zurück."""
+    abgeholt = gewertet = 0
+    if not puffer_auswertbar(cfg):          # Fotos bleiben auf der Kamera, bis sie wieder zu einem Grow passen
+        return abgeholt, gewertet
+    z = puffer_zustand()
+    vorher_zeiten = [datetime.fromisoformat(m["zeit"]).timestamp() for m in lese_messungen()]
+    behalten = bool(cfg.get("puffer_behalten"))
+    for _ in range(100_000):
+        liste = json.loads(kamera_anfrage(cfg, f"/puffer/liste?ab={z.get('bis', 0) + 1}", 20))
+        if liste.get("id") != z.get("liste_id"):          # andere SD-Karte / neu formatiert: von vorn
+            if z.get("liste_id") is not None and z.get("bis"):
+                melde("Kameraspeicher gewechselt (andere SD-Karte oder neu eingerichtet) – Fotos darauf werden neu abgeholt")
+            z = puffer_zustand_merken(liste_id=liste.get("id"), bis=0)
+            continue
+        fotos = [f for f in liste.get("fotos", []) if PUFFER_NAME.fullmatch(str(f.get("n", "")))
+                 and int(f["n"][1:9]) > z.get("bis", 0)]
+        if not fotos:
+            # Alles bis zur nächsten Nummer ist erledigt (die Kamera zählt erst nach fertig geschriebenem Foto hoch)
+            if int(liste.get("naechste_nr", 1)) - 1 > z.get("bis", 0):
+                puffer_zustand_merken(bis=int(liste["naechste_nr"]) - 1)
+            break
+        sd_behalten = behalten and liste.get("speicher") == "sd"
+        zeiten = puffer_zeiten(fotos, liste["boot"], liste["uptime_s"], time.time())
+        for f, (t, q) in zip(fotos, zeiten):
+            daten = kamera_anfrage(cfg, "/puffer/foto?n=" + f["n"], 60)
+            if len(daten) != f["g"]:
+                raise OSError(f"{f['n']}: {len(daten)} statt {f['g']} Bytes übertragen")
+            try:
+                Image.open(io.BytesIO(daten)).verify()
+                kaputt = False
+            except Exception:
+                kaputt = True
+            t = int(t)
+            zeit = datetime.fromtimestamp(t)
+            if kaputt:
+                melde(f"Foto {f['n']} aus dem Kameraspeicher ist beschädigt – übersprungen")
+            else:
+                daten = puffer_exif_zeit(daten, t, q)
+                doppelt = any(abs(v - t) < PUFFER_DOPPELT_S for v in vorher_zeiten)
+                start = cfg.get("grow_start") or ""
+                if q == "e":
+                    melde(f"Foto {f['n']}: Aufnahmezeit nach einem Neustart der Kamera geschätzt ({zeit:%d.%m. %H:%M})")
+                if doppelt or (start and zeit.isoformat() < start) or not puffer_auswertbar(lade_config()):
+                    melde(f"Foto {f['n']} ({zeit:%d.%m. %H:%M}) aus dem Kameraspeicher nicht gewertet – "
+                          + ("es gibt schon ein Foto von da" if doppelt else "gehört zu keinem laufenden Grow"))
+                else:
+                    auswerten(cfg, zeit, daten, nachtrag=True)
+                    vorher_zeiten.append(t)
+                    gewertet += 1
+            if sd_behalten:
+                if not kaputt and (t != f.get("t") or q != f.get("q")):
+                    kamera_anfrage(cfg, f"/puffer/zeit?n={f['n']}&t={t}&q={q}", 15)
+            else:
+                kamera_anfrage(cfg, "/puffer/loeschen?n=" + f["n"], 15)
+            abgeholt += 1
+            z = puffer_zustand_merken(bis=int(f["n"][1:9]))
+    if gewertet:
+        with P().sperre:                            # nachgeholte Fotos an die richtige Stelle der Zeitreihe
+            zeilen = lese_messungen()
+            if any(a["zeit"] > b["zeit"] for a, b in zip(zeilen, zeilen[1:])):
+                schreibe_messungen(sorted(zeilen, key=lambda m: m["zeit"]))
+    return abgeholt, gewertet
+
+
+def puffer_abgleich(cfg, an=None):
+    """Plan schicken (= Lebenszeichen), Zustand merken und gespeicherte Fotos abholen."""
+    antwort = json.loads(kamera_anfrage(cfg, "/puffer/plan?" + urllib.parse.urlencode(puffer_plan(cfg, an)), 10))
+    z = puffer_zustand_merken(speicher=antwort.get("speicher"), frei=antwort.get("frei"), gesamt=antwort.get("gesamt"),
+                              voll=antwort.get("voll"), an=antwort.get("an"), behalten=antwort.get("behalten"),
+                              zeit=datetime.now().replace(microsecond=0).isoformat(), fehler="")
+    if antwort.get("id") == z.get("liste_id") and antwort.get("naechste_nr", 0) <= z.get("bis", 0) + 1:
+        return                                      # nichts Neues auf der Kamera
+    if not puffer_auswertbar(cfg):
+        return
+    with P().foto_sperre:
+        abgeholt, gewertet = puffer_abholen(lade_config())
+    if abgeholt:
+        melde(f"{abgeholt} Fotos aus dem Kameraspeicher abgeholt, {gewertet} davon ausgewertet")
+        try:
+            pruefen(lade_config())
+        except Exception as e:
+            melde(f"Fehler bei den Prüfungen: {e}")
+    if antwort.get("voll"):
+        melde("Kameraspeicher ist voll – die Kamera hat zuletzt keine Fotos mehr speichern können")
+
+
+def puffer_loeschen_alle(cfg):
+    antwort = json.loads(kamera_anfrage(cfg, "/puffer/loeschen?n=alle", 60))
+    melde(f"Alle Fotos auf der Kamera gelöscht ({antwort.get('geloescht', 0)})")
+    liste = json.loads(kamera_anfrage(cfg, "/puffer/liste?max=0", 15))
+    puffer_zustand_merken(liste_id=liste.get("id"), bis=max(0, int(liste.get("naechste_nr", 1)) - 1), voll=0)
+    return antwort.get("geloescht", 0)
+
+
+def puffer_schleife(kam):
+    """Eigener Faden je Kamera: alle PUFFER_ABSTAND_S Sekunden abgleichen. Ältere Firmware: nichts tun."""
+    _aktuell.set(kam)
+    gesendet_aus = False
+    while True:
+        try:
+            cfg = lade_config()
+            if not puffer_moeglich(cfg):
+                pass
+            elif puffer_soll_an(cfg):
+                puffer_abgleich(cfg)
+                gesendet_aus = False
+            elif not gesendet_aus:              # Pause, kein Grow, Freecam, ausgeschaltet: Kamera soll nicht selbst
+                puffer_abgleich(cfg, an=False)  # fotografieren – einmal sagen (und Liegengebliebenes abholen)
+                gesendet_aus = True
+        except KameraFehler:
+            pass                                # Passwort/Zertifikat – dafür gibt es eigene Warnungen
+        except (OSError, http.client.HTTPException, KameraHttpFehler, ValueError) as e:
+            puffer_zustand_merken(fehler=str(e)[:200])
+        except Exception as e:
+            melde(f"Kameraspeicher: {e!r}")
+        if kam.puffer_wecken.wait(PUFFER_ABSTAND_S):
+            gesendet_aus = False
+        kam.puffer_wecken.clear()
+
+
+def puffer_karte(meldung="", fehler=False):
+    c = lade_config()
+    e = html.escape
+    meldung = f'<p class="{"minus" if fehler else "plus"}"><b>{e(meldung)}</b></p>' if meldung else ""
+    info = kamera_info()
+    z = puffer_zustand()
+    fw = info.get("firmware") or ""
+    if firmware_nr(fw) < PUFFER_FIRMWARE:
+        stand = f'<p class="minus">{T("puffer.firmware_alt", firmware=e(fw or "?"))}</p>'
+    elif not z.get("speicher"):
+        stand = f'<p>{T("puffer.noch_nicht")}</p>'
+    elif z["speicher"] == "keiner":
+        stand = f'<p class="minus">{T("puffer.kein_speicher")}</p>'
+    else:
+        werte = {"frei": platz_text(z.get("frei") or 0), "gesamt": platz_text(z.get("gesamt") or 0),
+                 "fotos": int((z.get("frei") or 0) / 250_000)}
+        stand = "<p>" + (T("puffer.sd", **werte) if z["speicher"] == "sd" else T("puffer.intern", **werte)) + "</p>"
+        if z.get("voll"):
+            stand += f'<p class="minus"><b>{T("puffer.voll")}</b></p>'
+        if z.get("fehler"):
+            stand += f'<p class="klein">{T("puffer.letzter_fehler", fehler=e(z["fehler"]))}</p>'
+    sd = z.get("speicher") == "sd"
+    frage = json.dumps(T("puffer.loeschen_frage"))
+    return f"""<div class="karte"><h3 style="margin-top:0">📥 {T("puffer.titel")}</h3>{meldung}
+<p>{T("puffer.text", minuten=PUFFER_WARTEN_MIN)}</p>{stand}
+<form method="post" action="/puffer"><input type="hidden" name="aktion" value="speichern">
+<label><input type="checkbox" name="puffer_an"{" checked" if c.get("puffer_an") else ""}> {T("puffer.an")}</label><br>
+<label><input type="checkbox" name="puffer_behalten"{" checked" if c.get("puffer_behalten") else ""}{"" if sd else " disabled"}> {T("puffer.behalten")}</label>
+<p class="klein">{T("puffer.behalten_hilfe")}</p>
+<p><button>{T("knopf.speichern")}</button></p></form>
+<form method="post" action="/puffer" style="display:inline"><input type="hidden" name="aktion" value="abholen">
+<button>📥 {T("puffer.abholen")}</button></form>
+<form method="post" action="/puffer" style="display:inline" onsubmit="return confirm({e(frage)})">
+<input type="hidden" name="aktion" value="loeschen"><button class="gefahr">🗑 {T("puffer.loeschen")}</button></form></div>"""
+
+
+def puffer_post(form):
+    """Formular der Karte „Fotospeicher in der Kamera“. Gibt (Meldung, Fehler) zurück."""
+    aktion = (form.get("aktion") or [""])[0]
+    cfg = lade_config()
+    if aktion == "speichern":
+        cfg["puffer_an"] = "puffer_an" in form
+        if puffer_zustand().get("speicher") == "sd" or "puffer_behalten" in form:
+            cfg["puffer_behalten"] = "puffer_behalten" in form
+        speichere_config(cfg)
+        melde(f"Kameraspeicher: selbst weiterfotografieren {'an' if cfg['puffer_an'] else 'aus'}, "
+              f"auf SD-Karte behalten {'an' if cfg['puffer_behalten'] else 'aus'}")
+        P().puffer_wecken.set()
+        return T("puffer.gespeichert"), False
+    if not puffer_moeglich(cfg):
+        return T("puffer.firmware_alt", firmware=html.escape(kamera_info().get("firmware") or "?")), True
+    try:
+        if aktion == "abholen":
+            with P().foto_sperre:
+                abgeholt, gewertet = puffer_abholen(cfg)
+            if abgeholt:
+                melde(f"{abgeholt} Fotos aus dem Kameraspeicher abgeholt, {gewertet} davon ausgewertet")
+            return T("puffer.abgeholt", n=abgeholt, gewertet=gewertet), False
+        if aktion == "loeschen":
+            with P().foto_sperre:
+                n = puffer_loeschen_alle(cfg)
+            return T("puffer.geloescht", n=n), False
+    except KameraFehler as e:
+        return str(e), True
+    except (OSError, http.client.HTTPException, KameraHttpFehler, ValueError) as e:
+        return T("puffer.nicht_erreichbar", fehler=str(e)[:200]), True
+    return "", False
+
+
 def kamera_starten(pid):
     kam = KAMERAS[pid] = Kamera(pid)
     threading.Thread(target=aufnahme_schleife, args=(kam,), daemon=True, name=pid).start()
     threading.Thread(target=brand_schleife, args=(kam,), daemon=True, name=pid + "-brand").start()
+    threading.Thread(target=puffer_schleife, args=(kam,), daemon=True, name=pid + "-puffer").start()
     return kam
 
 
@@ -10841,6 +11167,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.senden(json.dumps({"ok": not fehler, "meldung": meldung}), "application/json; charset=utf-8",
                                    400 if fehler else 200)
             return self.senden(seite_schaerfe(meldung, fehler))
+        if pfad == "/puffer":
+            return self.senden(seite_einstellungen(puffer=puffer_post(form)))
         if pfad == "/brand":
             cfg = lade_config()
             cfg["brand_an"] = "brand_an" in form

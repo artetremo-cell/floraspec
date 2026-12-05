@@ -11,6 +11,9 @@
 //   - Neustart, wenn der Kamerasensor beim Start nicht anspringt (statt still offline zu bleiben)
 //   - Sicherheit: nur noch HTTPS mit Kamera-Passwort, keine Kamera-Webseite und kein Livestream
 //     (siehe app_httpd.cpp); Zertifikat, Schlüssel und Passwort-Hash schreibt Planty beim Einbinden
+//   - planty-7: Fotospeicher (puffer.cpp): ohne Planty selbst weiterfotografieren (SD-Karte oder interner Flash).
+//     Ist er eingeschaltet, startet die Kamera auch ohne WLAN und startet bei WLAN-Ausfall erst nach
+//     WLAN_NEUSTART_PUFFER_MS neu (dazwischen nur neu verbinden) – sonst ginge die Uhrzeit verloren
 
 #include <Arduino.h>
 #include "esp_camera.h"
@@ -24,6 +27,7 @@
 // Name, WLAN, Zertifikat, Schlüssel und Passwort-Hash schreibt Planty beim Einbinden in die
 // Partition „planty“ – siehe konfig.cpp. In der Firmware selbst steht nichts davon.
 #include "konfig.h"
+#include "puffer.h"
 #include <ESPmDNS.h>
 #include "esp_system.h"
 
@@ -33,6 +37,9 @@ int letzterResetGrund = 0;
 // Selbstheilung: so lange ohne WLAN → Neustart
 #define WLAN_NEUSTART_MS 60000
 #define WLAN_START_MAX_MS 30000
+#define WLAN_NEUSTART_PUFFER_MS (30UL * 60 * 1000)   // mit Fotospeicher: erst nach 30 Min. neu starten
+#define WLAN_NEU_VERBINDEN_MS 60000
+static bool mdnsLaeuft = false;
 
 // diymore/Freenove ESP32-S3 CAM: RGB-LED (WS2812) an GPIO48, blaue LED an GPIO2.
 // Die rote Power-LED ist fest verdrahtet und per Software nicht abschaltbar.
@@ -135,6 +142,9 @@ void setup() {
     s->set_framesize(s, FRAMESIZE_VGA);
   }
 
+  // Fotospeicher (SD-Karte oder intern) und eigener Aufnahme-Plan – läuft auch ohne WLAN
+  pufferStart();
+
 #if defined(CAMERA_MODEL_M5STACK_WIDE) || defined(CAMERA_MODEL_M5STACK_ESP32CAM)
   s->set_vflip(s, 1);
   s->set_hmirror(s, 1);
@@ -160,14 +170,20 @@ void setup() {
     delay(500);
     Serial.print(".");
     if (millis() - wlanStart > WLAN_START_MAX_MS) {   // nicht ewig warten
+      if (pufferAktiv()) {                            // fotografiert ohnehin selbst – WLAN kommt später
+        Serial.println("\nWLAN nicht erreichbar – Kamera fotografiert selbst, WLAN wird weiter versucht");
+        break;
+      }
       Serial.println("\nWLAN nicht erreichbar – Neustart");
       ESP.restart();
     }
   }
   Serial.println("");
-  Serial.println("WiFi connected");
-
-  if (MDNS.begin(konfig.name)) MDNS.addService("https", "tcp", 443);
+  if (WiFi.status() == WL_CONNECTED) {
+    Serial.println("WiFi connected");
+    if (MDNS.begin(konfig.name)) MDNS.addService("https", "tcp", 443);
+    mdnsLaeuft = true;
+  }
   startCameraServer();
   if (konfig.ledsAus) ledsAus();
 
@@ -183,15 +199,27 @@ void loop() {
   // Der Webserver läuft in eigenen Tasks. Hier nur die Selbstheilung:
   // WLAN länger als WLAN_NEUSTART_MS weg → Neustart (die Verbindung kommt sonst
   // nach manchen Störungen nicht von allein zurück).
-  static unsigned long wlanWegSeit = 0;
+  // Mit Fotospeicher: erst nach WLAN_NEUSTART_PUFFER_MS, dazwischen jede Minute neu verbinden.
+  static unsigned long wlanWegSeit = 0, verbindenVersucht = 0;
   if (WiFi.status() != WL_CONNECTED) {
-    if (!wlanWegSeit) wlanWegSeit = millis();
-    if (millis() - wlanWegSeit > WLAN_NEUSTART_MS) {
+    if (!wlanWegSeit) wlanWegSeit = verbindenVersucht = millis();
+    unsigned long grenze = pufferAktiv() ? WLAN_NEUSTART_PUFFER_MS : WLAN_NEUSTART_MS;
+    if (millis() - wlanWegSeit > grenze) {
       Serial.println("WLAN zu lange weg – Neustart");
+      pufferZeitSichern();        // genaue Uhrzeit fürs Weiterfotografieren nach dem Neustart
       ESP.restart();
+    }
+    if (millis() - verbindenVersucht > WLAN_NEU_VERBINDEN_MS) {
+      verbindenVersucht = millis();
+      WiFi.disconnect();
+      WiFi.begin(konfig.ssid, konfig.wlanPasswort);
     }
   } else {
     wlanWegSeit = 0;
+    if (!mdnsLaeuft && MDNS.begin(konfig.name)) {
+      MDNS.addService("https", "tcp", 443);
+      mdnsLaeuft = true;
+    }
   }
   delay(1000);
 }

@@ -87,7 +87,7 @@ Planty macht alle 30 Minuten ein Foto von oben, misst die sichtbare Blattfläche
 
 **Die Kamera wird in Planty eingebunden – per USB, mit einem Klick.** Planty bringt die fertige Firmware ([`firmware/PlantyCam`](firmware/PlantyCam)) mit und spielt sie selbst auf. Arduino, Programmieren oder Kommandozeile sind nicht nötig, das geht auch auf dem Raspberry Pi.
 
-0. Einmalig unten auf der Seite unter **📶 WLAN der Kameras** WLAN-Name und Passwort eintragen. Das Passwort wird nur verschlüsselt gespeichert und nie wieder angezeigt; ändern und löschen geht nur mit deinem Planty-Passwort.
+0. Einmalig unten auf der Seite unter **📶 WLAN der Kameras** WLAN-Name und Passwort eintragen. **📡 Netze suchen** listet die WLANs, die der Rechner sieht. Ein Tipp übernimmt den Namen, reine 5-GHz-Netze sind ausgegraut, weil die Kamera nur 2,4 GHz kann. Mit **👁 Schlüssel beim Tippen anzeigen** lassen sich lange Schlüssel prüfen. Das Passwort wird nur verschlüsselt gespeichert und nie wieder angezeigt; ändern und löschen geht nur mit deinem Planty-Passwort.
 1. Die Kamera mit einem **Datenkabel** (reine Ladekabel gehen nicht) an den Rechner stecken, auf dem Planty läuft.
 2. In Planty **🏠 Alle Kameras → 🔌 Kamera per USB einbinden**. Die Seite zeigt angesteckte Geräte, die eine ESP32-Kamera sein können.
 3. **🔍 Prüfen**: Planty liest Chip, Speicher und MAC-Adresse aus – geschrieben wird dabei nichts.

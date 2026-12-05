@@ -1489,5 +1489,14 @@
   "zusatz.zur_haupt": "Zur Hauptkamera machen …",
   "zusatz.keiner": "– keinem (eigenständige Freecam) –",
   "zusatz.feld": "Gehört als Zusatzkamera zu diesem Grow",
-  "zusatz.feld_hilfe": "Die Fotos erscheinen dann auch in der Übersicht des Grows. Im Dunkeln des Grows macht sie keine Fotos."
+  "zusatz.feld_hilfe": "Die Fotos erscheinen dann auch in der Übersicht des Grows. Im Dunkeln des Grows macht sie keine Fotos.",
+  "wlan.suchen": "Netze suchen",
+  "wlan.suchen_hilfe": "zeigt die WLANs, die dieser Rechner sieht – antippen übernimmt den Namen",
+  "wlan.suche_laeuft": "Suche läuft …",
+  "wlan.suche_keine": "Keine Netze gefunden.",
+  "wlan.suche_fehler": "Die WLAN-Suche hat nicht geklappt (kein WLAN-Adapter oder keine Berechtigung). Den Namen einfach eintippen.",
+  "wlan.suche_nicht_moeglich": "Auf diesem System kann Planty keine WLANs suchen. Den Namen einfach eintippen.",
+  "wlan.nur_5ghz": "nur 5 GHz – geht nicht mit der Kamera",
+  "wlan.zeigen": "Schlüssel beim Tippen anzeigen",
+  "wlan.zeigen_warnung": "Der Schlüssel ist jetzt sichtbar – jeder, der auf den Bildschirm schaut, kann mitlesen."
 }

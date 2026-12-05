@@ -89,7 +89,7 @@ Planty takes a top-down photo every 30 minutes, measures the visible leaf area a
 
 **The camera is connected in Planty – via USB, with one click.** Planty ships the ready-made firmware ([`firmware/PlantyCam`](firmware/PlantyCam)) and flashes it itself. No Arduino, programming or command line needed, and it works on a Raspberry Pi too.
 
-0. Once, at the bottom of the page under **📶 Cameras' Wi-Fi**, enter Wi-Fi name and password. The password is only stored encrypted and never shown again; changing and deleting requires your Planty password.
+0. Once, at the bottom of the page under **📶 Cameras' Wi-Fi**, enter Wi-Fi name and password. **📡 Find networks** lists the networks the computer sees. A tap fills in the name; 5 GHz-only networks are greyed out because the camera only supports 2.4 GHz. **👁 Show key while typing** helps with long keys. The password is only stored encrypted and never shown again; changing and deleting requires your Planty password.
 1. Plug the camera into the computer running Planty with a **data cable** (pure charging cables don't work).
 2. In Planty, **🏠 All cameras → 🔌 Connect camera via USB**. The page lists plugged-in devices that can be an ESP32 camera.
 3. **🔍 Check**: Planty reads chip, memory and MAC address – nothing is written.

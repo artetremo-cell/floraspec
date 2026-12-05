@@ -944,6 +944,13 @@ def main():
         b.post("/k/kamera-1/puffer", {"aktion": "speichern", "puffer_an": "on"})
         ok(warten(lambda: (FAKE["plan"] or {}).get("immer") == ["0"], 30), "Immer-Modus aus: Planty fotografiert wieder selbst")
 
+        # WLAN der Kameras: Netze suchen (JSON, je nach Rechner auch leer/Fehler) und Schlüssel sichtbar schalten
+        code, _, t = b.get("/wlan/netze.json")
+        d = json.loads(t)
+        ok(code == 200 and isinstance(d.get("netze"), list), f"WLAN-Suche antwortet ({len(d.get('netze', []))} Netze)")
+        t = b.get("/system")[2].decode("utf-8", "replace")
+        ok('class="wlan-suchen"' in t and 'class="wlan-zeigen"' in t and "wlan-warn" in t, "WLAN-Karte: Suchen und Schlüssel anzeigen")
+
         # Kameras zuordnen (Tausch, neue Freecam, Kamera holen) und Plätze löschen
         url_von = lambda i: (lade_kamera(i) or {}).get("kamera_url")
         code, url, text = abschicken(b, "/einrichten", "/einrichten",

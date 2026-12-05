@@ -1489,5 +1489,14 @@
   "zusatz.zur_haupt": "Make main camera …",
   "zusatz.keiner": "– none (standalone Freecam) –",
   "zusatz.feld": "Belongs to this grow as an extra camera",
-  "zusatz.feld_hilfe": "Its photos then also appear on the grow's overview. It takes no photos while the grow's light is off."
+  "zusatz.feld_hilfe": "Its photos then also appear on the grow's overview. It takes no photos while the grow's light is off.",
+  "wlan.suchen": "Find networks",
+  "wlan.suchen_hilfe": "shows the Wi-Fi networks this computer sees – tap one to use its name",
+  "wlan.suche_laeuft": "Searching …",
+  "wlan.suche_keine": "No networks found.",
+  "wlan.suche_fehler": "Wi-Fi search failed (no Wi-Fi adapter or no permission). Just type the name.",
+  "wlan.suche_nicht_moeglich": "Planty can't search for Wi-Fi on this system. Just type the name.",
+  "wlan.nur_5ghz": "5 GHz only – won't work with the camera",
+  "wlan.zeigen": "Show key while typing",
+  "wlan.zeigen_warnung": "The key is now visible – anyone looking at the screen can read it."
 }

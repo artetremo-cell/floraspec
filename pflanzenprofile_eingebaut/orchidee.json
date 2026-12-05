@@ -1,0 +1,167 @@
+{
+  "planty_profil": 2,
+  "id": "orchidee",
+  "name": "Orchidee (Phalaenopsis)",
+  "namen": [
+    "orchidee (phalaenopsis)",
+    "orchidee",
+    "orchideen",
+    "orchid",
+    "phalaenopsis",
+    "schmetterlingsorchidee",
+    "nachtfalterorchidee"
+  ],
+  "beschreibung": "Für Phalaenopsis, die übliche Zimmerorchidee. Neue Rispen nach 3–4 Wochen kühlerer Tage (unter ca. 25 °C, nachts 15–18 °C); dauerhaft über 28 °C unterdrückt die Blüte. Zur Blüte etwas trockener, gute Luftbewegung. Orchideenblätter sind oft fast so warm wie die Luft – dann unter Klima die Blattabweichung kleiner stellen. Orientierung, keine Pflicht.",
+  "kaelte": 15,
+  "hitze": 32,
+  "phasen": [
+    {
+      "id": "wachstum",
+      "name": "Blatt- & Wurzelwachstum",
+      "vpd": [
+        0.45,
+        1.1
+      ],
+      "temp": [
+        22,
+        29
+      ],
+      "rlf": [
+        55,
+        75
+      ],
+      "nacht": {
+        "vpd": [
+          0.2,
+          0.75
+        ],
+        "temp": [
+          20,
+          24
+        ],
+        "rlf": [
+          60,
+          80
+        ]
+      },
+      "licht": [
+        12,
+        14
+      ]
+    },
+    {
+      "id": "rispe",
+      "name": "Rispenbildung (kühle Phase)",
+      "vpd": [
+        0.45,
+        1.0
+      ],
+      "temp": [
+        20,
+        25
+      ],
+      "rlf": [
+        50,
+        70
+      ],
+      "nacht": {
+        "vpd": [
+          0.25,
+          0.65
+        ],
+        "temp": [
+          15,
+          18
+        ],
+        "rlf": [
+          55,
+          75
+        ]
+      },
+      "licht": [
+        10,
+        14
+      ]
+    },
+    {
+      "id": "bluete",
+      "name": "Blüte",
+      "vpd": [
+        0.6,
+        1.05
+      ],
+      "temp": [
+        18,
+        26
+      ],
+      "rlf": [
+        50,
+        65
+      ],
+      "nacht": {
+        "vpd": [
+          0.35,
+          0.7
+        ],
+        "temp": [
+          16,
+          20
+        ],
+        "rlf": [
+          55,
+          70
+        ]
+      },
+      "licht": [
+        10,
+        14
+      ]
+    },
+    {
+      "id": "erholung",
+      "name": "Erholung nach der Blüte",
+      "vpd": [
+        0.55,
+        1.1
+      ],
+      "temp": [
+        20,
+        27
+      ],
+      "rlf": [
+        50,
+        70
+      ],
+      "nacht": {
+        "vpd": [
+          0.3,
+          0.8
+        ],
+        "temp": [
+          18,
+          22
+        ],
+        "rlf": [
+          55,
+          75
+        ]
+      },
+      "licht": [
+        12,
+        14
+      ]
+    }
+  ],
+  "uebersetzungen": {
+    "en": {
+      "name": "Orchid (Phalaenopsis)",
+      "beschreibung": "For Phalaenopsis, the common moth orchid. New flower spikes come after 3–4 weeks of cooler days (below about 25 °C, nights 15–18 °C); constantly above 28 °C suppresses flowering. Slightly drier air while flowering, good air movement. Orchid leaves are often almost as warm as the air – then set a smaller leaf offset under Climate. Guidance, not a rule.",
+      "phasen": {
+        "wachstum": "Leaf & root growth",
+        "rispe": "Spike initiation (cool phase)",
+        "bluete": "Flowering",
+        "erholung": "Recovery after flowering"
+      }
+    }
+  }
+}

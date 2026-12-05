@@ -6186,6 +6186,10 @@ def pflanzen_status(cfg, messungen):
 # fürs ganze Profil wahlweise eine Kälte- und Hitzegrenze (Warnung, drinnen wie draußen). Eingebaut: Cannabis (PHASEN_ZIEL). Eigene und geänderte Profile liegen als JSON in
 # PROFIL_ORDNER (gilt für alle Kameras); eine Datei mit der id eines eingebauten Profils ersetzt dieses.
 PROFIL_ORDNER = DATENORT / "pflanzenprofile"
+# Mit Planty ausgelieferte Profile (wie Cannabis eingebaut): eine JSON-Datei je Profil, Texte je Sprache unter
+# "uebersetzungen" (fehlt die Sprache, gilt Englisch, sonst Deutsch)
+PROFIL_EINGEBAUT_ORDNER = BASIS / "pflanzenprofile_eingebaut"
+PROFIL_KERN = ("id", "name", "namen", "beschreibung", "kaelte", "hitze", "phasen")
 PROFIL_FORMAT = 2                      # 2: Nachtwerte, Lichtstunden, Kälte-/Hitzegrenze (Format 1 wird weiter gelesen)
 PROFIL_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,39}")
 PROFIL_GRENZEN = {"vpd": (0.0, 5.0), "temp": (-10.0, 50.0), "rlf": (1.0, 100.0)}
@@ -6303,9 +6307,45 @@ def profil_pruefen(d):
     return erg
 
 
+def profile_mitgeliefert():
+    """Profile aus PROFIL_EINGEBAUT_ORDNER, in der eingestellten Sprache. "_vergleich": dieselben Werte in allen
+    Sprachen – eine unveränderte Kopie (z. B. früher importiert) gilt so nicht als „geändert“."""
+    erg = []
+    if not PROFIL_EINGEBAUT_ORDNER.is_dir():
+        return erg
+    code = SPRACHE["code"]
+    for datei in sorted(PROFIL_EINGEBAUT_ORDNER.glob("*.json")):
+        try:
+            roh = json.loads(datei.read_text(encoding="utf-8"))
+            uebers = roh.get("uebersetzungen") if isinstance(roh.get("uebersetzungen"), dict) else {}
+            fassungen = {"de": roh}
+            for c, u in uebers.items():
+                if isinstance(u, dict):
+                    namen_ph = u.get("phasen") if isinstance(u.get("phasen"), dict) else {}
+                    fassungen[c] = {**roh, "name": u.get("name", roh.get("name")),
+                                    "beschreibung": u.get("beschreibung", roh.get("beschreibung", "")),
+                                    "phasen": [{**ph, "name": namen_ph.get(ph.get("id"), ph.get("name"))}
+                                               for ph in roh.get("phasen", [])]}
+            geprueft = {c: profil_pruefen(f) for c, f in fassungen.items()}
+        except (OSError, ValueError, AttributeError, TypeError) as e:
+            melde(f"Eingebautes Pflanzenprofil {datei.name} übersprungen: {e}")
+            continue
+        p = dict(geprueft.get(code) or geprueft.get("en") or geprueft["de"])
+        if p["id"] != datei.stem:
+            continue
+        p.update(eingebaut=True, _vergleich=[profil_kern(x) for x in geprueft.values()])
+        erg.append(p)
+    return erg
+
+
+def profil_kern(p):
+    return {k: p[k] for k in PROFIL_KERN if k in p}
+
+
 def lade_profile():
-    """{id: Profil} – eingebaute zuerst, dann eigene (gleiche id = eingebautes geändert, "geaendert": True)."""
-    alle = {p["id"]: p for p in (profil_eingebaut(),)}
+    """{id: Profil} – eingebaute zuerst (Cannabis, dann PROFIL_EINGEBAUT_ORDNER), dann eigene (gleiche id = eingebautes
+    geändert, "geaendert": True; eine unveränderte Kopie wird übergangen)."""
+    alle = {p["id"]: p for p in [profil_eingebaut()] + profile_mitgeliefert()}
     if PROFIL_ORDNER.is_dir():
         for datei in sorted(PROFIL_ORDNER.glob("*.json")):
             try:
@@ -6316,6 +6356,8 @@ def lade_profile():
             if p["id"] != datei.stem:
                 continue
             if p["id"] in alle and alle[p["id"]].get("eingebaut"):
+                if profil_kern(p) in alle[p["id"]].get("_vergleich", []):
+                    continue
                 p["geaendert"] = True
             alle[p["id"]] = p
     return alle
@@ -6334,8 +6376,7 @@ def profil_loeschen(pid):
 
 
 def profil_export(p):
-    return json.dumps({"planty_profil": PROFIL_FORMAT,
-                       **{k: p[k] for k in ("id", "name", "namen", "beschreibung", "kaelte", "hitze", "phasen") if k in p}},
+    return json.dumps({"planty_profil": PROFIL_FORMAT, **profil_kern(p)},
                       ensure_ascii=False, indent=2)
 
 

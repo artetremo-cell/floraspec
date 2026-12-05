@@ -1,0 +1,183 @@
+{
+  "planty_profil": 2,
+  "id": "tomate",
+  "name": "Tomate",
+  "namen": [
+    "tomate",
+    "tomaten",
+    "tomato",
+    "paradeiser",
+    "solanum lycopersicum",
+    "harzfeuer"
+  ],
+  "beschreibung": "Für die Sorte 'Harzfeuer' (frühe, robuste Salattomate, auch draußen in kühleren Lagen), passt für die meisten Stab- und Cocktailtomaten. Unter ca. 15 °C nachts oder über 30 °C stockt der Fruchtansatz, unter 10 °C Kälteschäden. Zur Blüte um 70 % rLF, über 80 % klebt der Pollen. Nicht über 18 h Licht. VPD mit Blatt 2 °C kühler gerechnet. Orientierung, keine Pflicht.",
+  "kaelte": 10,
+  "hitze": 32,
+  "phasen": [
+    {
+      "id": "keimung",
+      "name": "Keimung",
+      "vpd": [
+        0.1,
+        0.5
+      ],
+      "temp": [
+        22,
+        26
+      ],
+      "rlf": [
+        75,
+        90
+      ]
+    },
+    {
+      "id": "jungpflanze",
+      "name": "Jungpflanze",
+      "vpd": [
+        0.3,
+        0.7
+      ],
+      "temp": [
+        20,
+        25
+      ],
+      "rlf": [
+        65,
+        80
+      ],
+      "nacht": {
+        "vpd": [
+          0.15,
+          0.5
+        ],
+        "temp": [
+          16,
+          20
+        ],
+        "rlf": [
+          65,
+          80
+        ]
+      },
+      "licht": [
+        14,
+        16
+      ]
+    },
+    {
+      "id": "wachstum",
+      "name": "Wachstum",
+      "vpd": [
+        0.45,
+        0.9
+      ],
+      "temp": [
+        21,
+        26
+      ],
+      "rlf": [
+        60,
+        75
+      ],
+      "nacht": {
+        "vpd": [
+          0.15,
+          0.45
+        ],
+        "temp": [
+          15,
+          18
+        ],
+        "rlf": [
+          65,
+          80
+        ]
+      },
+      "licht": [
+        14,
+        18
+      ]
+    },
+    {
+      "id": "bluete",
+      "name": "Blüte & Fruchtansatz",
+      "vpd": [
+        0.45,
+        0.85
+      ],
+      "temp": [
+        21,
+        26
+      ],
+      "rlf": [
+        60,
+        75
+      ],
+      "nacht": {
+        "vpd": [
+          0.15,
+          0.45
+        ],
+        "temp": [
+          15,
+          19
+        ],
+        "rlf": [
+          65,
+          80
+        ]
+      },
+      "licht": [
+        14,
+        18
+      ]
+    },
+    {
+      "id": "reife",
+      "name": "Fruchtreife",
+      "vpd": [
+        0.5,
+        1.0
+      ],
+      "temp": [
+        20,
+        27
+      ],
+      "rlf": [
+        55,
+        70
+      ],
+      "nacht": {
+        "vpd": [
+          0.25,
+          0.55
+        ],
+        "temp": [
+          15,
+          19
+        ],
+        "rlf": [
+          60,
+          75
+        ]
+      },
+      "licht": [
+        12,
+        18
+      ]
+    }
+  ],
+  "uebersetzungen": {
+    "en": {
+      "name": "Tomato",
+      "beschreibung": "Made for the variety 'Harzfeuer' (early, robust slicing tomato, also outdoors in cooler areas), fits most cordon and cherry tomatoes. Below about 15 °C at night or above 30 °C fruit set stalls, below 10 °C chilling damage. Around 70 % RH during flowering, above 80 % the pollen gets sticky. No more than 18 h of light. VPD calculated with the leaf 2 °C cooler. Guidance, not a rule.",
+      "phasen": {
+        "keimung": "Germination",
+        "jungpflanze": "Seedling",
+        "wachstum": "Vegetative growth",
+        "bluete": "Flowering & fruit set",
+        "reife": "Fruit ripening"
+      }
+    }
+  }
+}

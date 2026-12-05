@@ -528,28 +528,42 @@ def main():
         # Pflanzenprofile: Editor, Export, Import, Auswahl unter Klima
         t = b.get("/k/kamera-1/profile")[2].decode("utf-8", "replace")
         ok("Cannabis" in t and "/profile/export?id=cannabis" in t, "Profile: Liste mit eingebautem Cannabis-Profil")
-        tomate = {"name": "Tomate", "namen": "tomato, paradeiser",
+        ok(all(f"/profile/export?id={x}" in t for x in ("tomate", "basilikum", "orchidee")) and "/profile/loeschen" not in t,
+           "Profile: Tomate, Basilikum und Orchidee eingebaut (nicht löschbar)")
+        roh = b.get("/k/kamera-1/profile/export?id=basilikum")[2]
+        b.post_datei("/k/kamera-1/profile/import", {}, "datei", "basilikum.json", roh)
+        ok("id=basilikum-2" in b.get("/k/kamera-1/profile")[2].decode("utf-8", "replace"), "Profile: Import eines eingebauten Profils als Kopie")
+        b.post("/k/kamera-1/profile/loeschen", {"id": "basilikum-2"})
+        tomate_alt = json.loads(b.get("/k/kamera-1/profile/export?id=tomate")[2])
+        b.post("/k/kamera-1/profile/speichern", {"id": "tomate", "name": "Tomate", "namen": "paradeiser", "kaelte": "8",
+               **{f"{k}_{x}_0": v for k, (von, bis) in (("vpd", ("0.5", "1")), ("temp", ("20", "26")), ("rlf", ("60", "75")))
+                  for x, v in (("von", von), ("bis", bis))}, "ph_name_0": "Alles"})
+        t = b.get("/k/kamera-1/profile")[2].decode("utf-8", "replace")
+        ok("Zurücksetzen" in t or "Reset" in t, "Profile: eingebautes Profil geändert → „Zurücksetzen“")
+        b.post("/k/kamera-1/profile/loeschen", {"id": "tomate"})
+        ok(json.loads(b.get("/k/kamera-1/profile/export?id=tomate")[2]) == tomate_alt, "Profile: Zurücksetzen stellt das eingebaute Profil wieder her")
+        tomate = {"name": "Testtomate", "namen": "testtomato",
                   "ph_name_0": "Jungpflanze", "vpd_von_0": "0,6", "vpd_bis_0": "1", "temp_von_0": "20",
                   "temp_bis_0": "25", "rlf_von_0": "60", "rlf_bis_0": "75",
                   "ph_name_1": "Fruchtbildung", "vpd_von_1": "0.9", "vpd_bis_1": "1.3", "temp_von_1": "21",
                   "temp_bis_1": "27", "rlf_von_1": "55", "rlf_bis_1": "70"}
         t = b.post("/k/kamera-1/profile/speichern", tomate)[2].decode("utf-8", "replace")
-        ok("/profile/export?id=tomate" in t, "Profile: neues Profil im Editor gespeichert")
-        t = b.post("/k/kamera-1/profile/speichern", dict(tomate, id="tomate", vpd_von_1="2", vpd_bis_1="1"))[2].decode("utf-8", "replace")
+        ok("/profile/export?id=testtomate" in t, "Profile: neues Profil im Editor gespeichert")
+        t = b.post("/k/kamera-1/profile/speichern", dict(tomate, id="testtomate", vpd_von_1="2", vpd_bis_1="1"))[2].decode("utf-8", "replace")
         ok('name="ph_name"' in t and "Fruchtbildung" in t and "1,3" not in t, "Profile: falscher Bereich abgelehnt, Editor behält die Eingaben")
-        code, _, roh = b.get("/k/kamera-1/profile/export?id=tomate")
+        code, _, roh = b.get("/k/kamera-1/profile/export?id=testtomate")
         export = json.loads(roh)
         ok(code == 200 and export["planty_profil"] == 2 and [p["id"] for p in export["phasen"]] == ["jungpflanze", "fruchtbildung"]
            and export["phasen"][1]["vpd"] == [0.9, 1.3], "Profile: Export als JSON (fehlerhafte Änderung nicht gespeichert)")
-        t = b.post_datei("/k/kamera-1/profile/import", {}, "datei", "tomate.json", roh)[2].decode("utf-8", "replace")
-        ok("id=tomate-2" in t, "Profile: Import legt bei gleicher id eine Kopie an")
+        t = b.post_datei("/k/kamera-1/profile/import", {}, "datei", "testtomate.json", roh)[2].decode("utf-8", "replace")
+        ok("id=testtomate-2" in t, "Profile: Import legt bei gleicher id eine Kopie an")
         t = b.post_datei("/k/kamera-1/profile/import", {}, "datei", "x.json", b"{kaputt")[2].decode("utf-8", "replace")
         ok('class="minus"' in t, "Profile: kaputte Datei abgelehnt")
-        b.post("/k/kamera-1/klima/einstellung", {"profil": "tomate", "phase": "fruchtbildung", "klima_vergleich": "on", "blatt_abweichung": "2"})
+        b.post("/k/kamera-1/klima/einstellung", {"profil": "testtomate", "phase": "fruchtbildung", "klima_vergleich": "on", "blatt_abweichung": "2"})
         t = b.get("/k/kamera-1/klima")[2].decode("utf-8", "replace")
         ok("🎯" in t and "Fruchtbildung" in t, "Profile: eigenes Profil unter Klima gewählt, Richtwerte der Phase")
         # Format 2: Nachtwerte, Lichtstunden, Kälte-/Hitzegrenze
-        nacht = dict(tomate, id="tomate", kaelte="10", hitze="32", nacht_1="on", n_vpd_von_1="0,3", n_vpd_bis_1="0,6",
+        nacht = dict(tomate, id="testtomate", kaelte="10", hitze="32", nacht_1="on", n_vpd_von_1="0,3", n_vpd_bis_1="0,6",
                      n_temp_von_1="15", n_temp_bis_1="19", n_rlf_von_1="60", n_rlf_bis_1="75",
                      licht_von_1="14", licht_bis_1="18")
         t = b.post("/k/kamera-1/profile/speichern", dict(nacht, licht_von_0="16", licht_bis_0="12"))[2].decode("utf-8", "replace")
@@ -557,12 +571,12 @@ def main():
         t = b.post("/k/kamera-1/profile/speichern", dict(nacht, kaelte="35"))[2].decode("utf-8", "replace")
         ok('class="minus"' in t, "Profile: Kältegrenze über dem erlaubten Bereich abgelehnt")
         b.post("/k/kamera-1/profile/speichern", nacht)
-        export = json.loads(b.get("/k/kamera-1/profile/export?id=tomate")[2])
+        export = json.loads(b.get("/k/kamera-1/profile/export?id=testtomate")[2])
         ok(export["planty_profil"] == 2 and export.get("kaelte") == 10 and export.get("hitze") == 32
            and export["phasen"][1].get("nacht", {}).get("temp") == [15, 19] and export["phasen"][1].get("licht") == [14, 18]
            and "nacht" not in export["phasen"][0] and "licht" not in export["phasen"][0],
            "Profile: Nachtwerte, Lichtstunden und Grenzen gespeichert und exportiert")
-        b.post("/k/kamera-1/klima/einstellung", {"profil": "tomate", "phase": "fruchtbildung", "klima_vergleich": "on",
+        b.post("/k/kamera-1/klima/einstellung", {"profil": "testtomate", "phase": "fruchtbildung", "klima_vergleich": "on",
                                                  "klima_warnen": "on", "blatt_abweichung": "2"})
         t = b.get("/k/kamera-1/klima")[2].decode("utf-8", "replace")
         ok("🌙" in t and ("Nachts" in t or "At night" in t) and "14–18" in t and ("unter 10 °C" in t or "below 10 °C" in t),
@@ -573,10 +587,10 @@ def main():
         b.post("/k/kamera-1/klima/einstellung", {"profil": "", "phase": "bluete", "klima_vergleich": "on", "blatt_abweichung": "2"})
         # Einstellungen/Grow-Einrichtung: Art ↔ Profil, Profil und Startphase direkt wählbar
         t = b.get("/k/kamera-1/einstellungen")[2].decode("utf-8", "replace")
-        ok('id="pp-wahl"' in t and '<option value="tomate"' in t and '<option value="Tomate">' in t
+        ok('id="pp-wahl"' in t and '<option value="testtomate"' in t and '<option value="Tomate">' in t
            and '<option value="bluete" selected>' in t and 'href="/k/kamera-1/profile?bearbeiten="' in t,
            "Einstellungen: Profil und Phase wählbar, Profile als Art-Vorschläge, Phase bleibt erhalten")
-        abschicken(b, "/k/kamera-1/einstellungen", "/einstellungen", {"profil": "tomate", "phase": "fruchtbildung"})
+        abschicken(b, "/k/kamera-1/einstellungen", "/einstellungen", {"profil": "testtomate", "phase": "fruchtbildung"})
         t = b.get("/k/kamera-1/klima")[2].decode("utf-8", "replace")
         ok("Fruchtbildung" in t and "🎯" in t, "Einstellungen: Profil und Phase gespeichert, gelten unter Klima")
         abschicken(b, "/k/kamera-1/einstellungen", "/einstellungen", {"profil": "", "phase": "gibtsnicht"})
@@ -585,9 +599,9 @@ def main():
         b.post("/k/kamera-1/klima/einstellung", {"profil": "", "phase": "bluete", "klima_vergleich": "on", "blatt_abweichung": "2"})
         t = b.get("/k/kamera-1/profile?bearbeiten=&name=Gurke")[2].decode("utf-8", "replace")
         ok('name="name" value="Gurke"' in t, "Profile: „Profil anlegen“ aus der Einrichtung übernimmt den Namen der Art")
-        b.post("/k/kamera-1/profile/loeschen", {"id": "tomate-2"})
-        ok("id=tomate-2" not in b.get("/k/kamera-1/profile")[2].decode("utf-8", "replace"), "Profile: löschen")
-        ok("profile/speichern" not in w.get("/k/kamera-1/profile?bearbeiten=tomate")[2].decode("utf-8", "replace"),
+        b.post("/k/kamera-1/profile/loeschen", {"id": "testtomate-2"})
+        ok("id=testtomate-2" not in b.get("/k/kamera-1/profile")[2].decode("utf-8", "replace"), "Profile: löschen")
+        ok("profile/speichern" not in w.get("/k/kamera-1/profile?bearbeiten=testtomate")[2].decode("utf-8", "replace"),
            "Profile: nicht für Wächter")
 
         # Anzeige im Bild ablesen (Hygrometer der Fake-Kamera, um 90° gedreht)

@@ -1,0 +1,113 @@
+{
+  "planty_profil": 2,
+  "id": "basilikum",
+  "name": "Basilikum",
+  "namen": [
+    "basilikum",
+    "basil",
+    "ocimum basilicum",
+    "genoveser basilikum",
+    "genovese",
+    "königskraut"
+  ],
+  "beschreibung": "Genoveser Basilikum (Ocimum basilicum), gilt auch für Thai- und Zitronenbasilikum. Wärmeliebend: ab 10 °C und darunter Kälteschäden (schwarze Blätter), unter 5 °C schwer. Optimum ca. 24–28 °C, Keimung bei 20–25 °C in 5–10 Tagen. Nicht dauerhaft feucht halten (Grauschimmel, Falscher Mehltau), Blüten auskneifen. VPD mit Blatt 2 °C kühler gerechnet. Orientierung, keine Pflicht.",
+  "kaelte": 10,
+  "hitze": 35,
+  "phasen": [
+    {
+      "id": "keimung",
+      "name": "Keimung",
+      "vpd": [
+        0.1,
+        0.5
+      ],
+      "temp": [
+        20,
+        25
+      ],
+      "rlf": [
+        70,
+        85
+      ]
+    },
+    {
+      "id": "saemling",
+      "name": "Sämling",
+      "vpd": [
+        0.35,
+        0.8
+      ],
+      "temp": [
+        20,
+        25
+      ],
+      "rlf": [
+        60,
+        75
+      ],
+      "nacht": {
+        "vpd": [
+          0.3,
+          0.65
+        ],
+        "temp": [
+          18,
+          22
+        ],
+        "rlf": [
+          60,
+          75
+        ]
+      },
+      "licht": [
+        14,
+        16
+      ]
+    },
+    {
+      "id": "wachstum",
+      "name": "Wachstum & Ernte",
+      "vpd": [
+        0.55,
+        1.2
+      ],
+      "temp": [
+        20,
+        28
+      ],
+      "rlf": [
+        50,
+        70
+      ],
+      "nacht": {
+        "vpd": [
+          0.25,
+          0.7
+        ],
+        "temp": [
+          16,
+          20
+        ],
+        "rlf": [
+          55,
+          75
+        ]
+      },
+      "licht": [
+        14,
+        16
+      ]
+    }
+  ],
+  "uebersetzungen": {
+    "en": {
+      "name": "Basil",
+      "beschreibung": "Genovese basil (Ocimum basilicum), also fine for Thai and lemon basil. Loves warmth: chilling damage at 10 °C and below (black leaves), severe below 5 °C. Optimum about 24–28 °C, germinates at 20–25 °C in 5–10 days. Don't keep it constantly damp (grey mould, downy mildew), pinch out flowers. VPD calculated with the leaf 2 °C cooler. Guidance, not a rule.",
+      "phasen": {
+        "keimung": "Germination",
+        "saemling": "Seedling",
+        "wachstum": "Growth & harvest"
+      }
+    }
+  }
+}

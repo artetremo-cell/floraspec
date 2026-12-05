@@ -35,7 +35,7 @@ if ($LASTEXITCODE -ne 0) { throw "pip install fehlgeschlagen" }
 foreach ($d in "planty.py", "muster.svg", "icon.svg", "icon.ico", "README.md", "README.de.md", "LICENSE.md") {
     Copy-Item (Join-Path $wurzel $d) $app
 }
-foreach ($d in "sprachen", "marke") { Copy-Item -Recurse (Join-Path $wurzel $d) (Join-Path $app $d) }
+foreach ($d in "sprachen", "marke", "pflanzenprofile_eingebaut") { Copy-Item -Recurse (Join-Path $wurzel $d) (Join-Path $app $d) }
 New-Item -ItemType Directory -Force (Join-Path $app "firmware") | Out-Null
 Copy-Item -Recurse (Join-Path $wurzel "firmware\bin") (Join-Path $app "firmware\bin")
 Copy-Item (Join-Path $wurzel "firmware\LICENSE-APACHE-2.0.txt") (Join-Path $app "firmware")

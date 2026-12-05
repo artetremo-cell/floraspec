@@ -36,6 +36,7 @@ import subprocess
 import urllib.error
 import urllib.parse
 import urllib.request
+import warnings
 import zipfile
 import zlib
 from collections import deque
@@ -44,6 +45,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from PIL import Image, ImageChops, ImageFilter, ImageOps, ImageStat
+
+# Bilder über 60 Megapixel nirgends entpacken (Kamera, Tagebuch, Logo, Hintergrund): Eine manipulierte Kamera oder
+# Datei mit riesigen Maßen bei winziger Dateigröße („Dekompressionsbombe“) würde sonst Gigabytes Speicher belegen.
+Image.MAX_IMAGE_PIXELS = 60_000_000
+warnings.simplefilter("error", Image.DecompressionBombWarning)
 
 BASIS = Path(__file__).resolve().parent
 
@@ -780,13 +786,25 @@ def kamera_tls():
     return k
 
 
+KAMERA_MAX_BYTES = 16 * 1024 * 1024    # ein Foto (bis 5 MP) hat wenige MB – mehr schickt nur eine kaputte/fremde Kamera
+
+
+def kamera_lesen(r):
+    """Antwort der Kamera lesen, aber höchstens KAMERA_MAX_BYTES – sonst könnte ein fremdes Gerät unter der
+    Kamera-Adresse Planty mit endlosen Daten den Arbeitsspeicher füllen."""
+    daten = r.read(KAMERA_MAX_BYTES + 1)
+    if len(daten) > KAMERA_MAX_BYTES:
+        raise KameraFehler(T("kamera.antwort_zu_gross", mb=KAMERA_MAX_BYTES // (1024 * 1024)))
+    return daten
+
+
 def kamera_anfrage(cfg, pfad, timeout=15):
     """Holt pfad (z. B. "/capture") von der Kamera. https:// (Planty-Firmware ab planty-2): verschlüsselt, mit
     Kamera-Passwort und geprüftem Zertifikat. http://: ältere Firmware ohne Schutz (geht weiter, bis neu geflasht)."""
     url = urllib.parse.urlsplit(cfg["kamera_url"].rstrip("/") + pfad)
     if url.scheme != "https":
         with urllib.request.urlopen(url.geturl(), timeout=timeout) as r:
-            return r.read()
+            return kamera_lesen(r)
     kontext = kamera_tls()
     verbindung = http.client.HTTPSConnection(url.hostname, url.port or 443, timeout=timeout, context=kontext)
     try:
@@ -795,7 +813,7 @@ def kamera_anfrage(cfg, pfad, timeout=15):
         verbindung.request("GET", url.path + (f"?{url.query}" if url.query else ""),
                            headers={"Authorization": "Bearer " + (cfg.get("kamera_passwort") or "")})
         antwort = verbindung.getresponse()
-        daten = antwort.read()
+        daten = kamera_lesen(antwort)
     finally:
         verbindung.close()
     if antwort.status == 401:
@@ -3537,7 +3555,8 @@ EINFACHE_PASSWOERTER = {"0000", "1111", "1234", "12345", "123456", "1234567", "1
                         "passwort", "admin", "qwertz", "qwerty", "hallo", "geheim", "planty", "letmein", "abc123",
                         "cannabis", "weed", "test", "ganja", "iloveyou", "sommer", "schatz", "fussball"}
 LOGIN_FREI_VERSUCHE = 5                  # danach wachsende Wartezeit (30 s, 60 s, … höchstens 15 Min.)
-fehlversuche = {}                        # IP → [Anzahl, gesperrt bis (time.time())]
+fehlversuche = {}                        # IP → (Anzahl, gesperrt bis, letzter Fehlversuch) – alles time.time()
+FEHLVERSUCHE_VERGESSEN_STD = 24          # so lange ohne neuen Fehlversuch → Zähler wieder bei 0
 fehl_sperre = threading.Lock()
 pruef_sperre = threading.Lock()          # Passwörter nur nacheinander prüfen (Sperre greift auch bei Parallelversuchen)
 
@@ -4050,23 +4069,30 @@ def sperr_schluessel(ip):
 def login_wartezeit(ip):
     ip = sperr_schluessel(ip)
     with fehl_sperre:
-        n, bis = fehlversuche.get(ip, (0, 0))
+        bis = fehlversuche.get(ip, (0, 0, 0))[1]
     return max(0, int(bis - time.time() + 0.999))
 
 
 def login_fehlschlag(ip):
     roh_ip, ip = ip, sperr_schluessel(ip)
+    jetzt = time.time()
     with fehl_sperre:
-        n, _ = fehlversuche.get(ip, (0, 0))
-        n += 1
-        bis = time.time() + min(900, 30 * 2 ** (n - LOGIN_FREI_VERSUCHE)) if n >= LOGIN_FREI_VERSUCHE else 0
-        fehlversuche[ip] = (n, bis)
+        for k in [k for k, v in fehlversuche.items() if jetzt - v[2] > FEHLVERSUCHE_VERGESSEN_STD * 3600]:
+            del fehlversuche[k]              # Alte Einträge weg – die Liste wächst nicht endlos
+        n = fehlversuche.get(ip, (0, 0, 0))[0] + 1
+        bis = jetzt + min(900, 30 * 2 ** (n - LOGIN_FREI_VERSUCHE)) if n >= LOGIN_FREI_VERSUCHE else 0
+        fehlversuche[ip] = (n, bis, jetzt)
     melde(f"Anmeldung fehlgeschlagen von {roh_ip} ({n}. Fehlversuch)")   # eingegebene Daten nie ins Protokoll
     if n == 10:
         benachrichtigen_allgemein(T("zugang.angriff.titel"), T("zugang.angriff.text", ip=roh_ip, n=n), "anmeldung")
 
 
-def login_erfolg(ip):
+def login_erfolg(ip, k=None):
+    """Richtig angemeldet: Fehlversuche dieses Geräts vergessen – aber nur bei einem Admin-Konto (oder der
+    Erstanmeldung). Sonst könnte ein Wächter zwischen je 4 geratenen Admin-Passwörtern kurz sich selbst
+    anmelden und so die Sperre endlos umgehen. Fehlversuche verfallen ohnehin nach 24 Std. Ruhe."""
+    if k is not None and k.get("rolle") != "admin":
+        return
     ip = sperr_schluessel(ip)
     with fehl_sperre:
         fehlversuche.pop(ip, None)
@@ -4174,6 +4200,8 @@ def tls_dateien():
 def tls_kontext_laden(srv, dateien):
     kontext = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     kontext.minimum_version = ssl.TLSVersion.TLSv1_2
+    # TLS 1.2 nur mit Forward Secrecy und AEAD (kein CBC/SHA-1) – können alle Browser der letzten 10 Jahre
+    kontext.set_ciphers("ECDHE+AESGCM:ECDHE+CHACHA20")
     kontext.load_cert_chain(*map(str, dateien))
     srv.tls_kontext = kontext                       # gilt ab der nächsten Verbindung
     TLS["an"] = True
@@ -4261,6 +4289,7 @@ class PlantyServer(ThreadingHTTPServer):
     # Ein Gerät im WLAN darf nicht mit Tausenden offener Verbindungen Speicher und Threads aufbrauchen
     # (wichtig auf dem Raspberry Pi). Browser brauchen höchstens ~6–10 gleichzeitig.
     MAX_VERBINDUNGEN_JE_GERAET = 48
+    MAX_VERBINDUNGEN_GESAMT = 300          # auch viele Geräte (oder viele IPv4-Adressen) zusammen nicht mehr
     _verbindungen = {}
     _verbindungen_sperre = threading.Lock()
 
@@ -4268,7 +4297,8 @@ class PlantyServer(ThreadingHTTPServer):
         schluessel = sperr_schluessel(client_address[0])
         with self._verbindungen_sperre:
             n = self._verbindungen.get(schluessel, 0)
-            if n >= self.MAX_VERBINDUNGEN_JE_GERAET:
+            if (n >= self.MAX_VERBINDUNGEN_JE_GERAET
+                    or sum(self._verbindungen.values()) >= self.MAX_VERBINDUNGEN_GESAMT):
                 self.shutdown_request(request)
                 return
             self._verbindungen[schluessel] = n + 1
@@ -9180,7 +9210,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not k:
                     login_fehlschlag(ip)
                     return self.senden(seite_login(T("zugang.falsch"), weiter, wert("benutzer")))
-            login_erfolg(ip)
+            login_erfolg(ip, k)
             if not k["name"]:           # Zugang von vor Dezember 2026: Namen ab jetzt verschlüsselt merken
                 name = wert("benutzer").strip()
                 konto_aendern(k["id"], lambda e: (e.update(name=verschluesseln(name)), e.pop("benutzer_hash", None)))
@@ -9200,7 +9230,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not k:
                     login_fehlschlag(ip)
                     return self.senden(seite_login(code_meldung=T("konten.code_falsch")))
-            login_erfolg(ip)
+            login_erfolg(ip, k)
             melde(f"Einmal-Code eingelöst von {ip} (Konto {k['id']}, {rolle_text(k.get('rolle'))})")
             return self.umleiten("/zugang-einrichten", cookie_text(sitzung_neu(k, False, ip, nur_zugang=True)))
         if pfad == "/zugang-einrichten":
@@ -9422,8 +9452,8 @@ class Handler(BaseHTTPRequestHandler):
                 return False
         if self.command == "POST":
             herkunft = self.headers.get("Origin")
-            if herkunft and urllib.parse.urlparse(herkunft).netloc != self.headers.get("Host"):
-                return False
+            if herkunft and herkunft != f"{'https' if TLS['an'] else 'http'}://{self.headers.get('Host')}":
+                return False                       # auch Schema muss passen (kein http://… an die https-Seite)
             if (self.headers.get("Sec-Fetch-Site") or "").lower() in ("cross-site", "same-site"):
                 return False                       # Formular von einer anderen Seite (auch ohne Origin-Kopf)
         return True

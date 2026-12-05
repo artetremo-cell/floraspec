@@ -144,7 +144,10 @@ def fake_kamera(port):
             self.send_header("Content-Type", typ)
             self.send_header("Content-Length", str(len(daten)))
             self.end_headers()
-            self.wfile.write(daten)
+            try:
+                self.wfile.write(daten)
+            except (BrokenPipeError, ConnectionResetError):
+                pass                    # Planty bricht zu große Antworten ab (Test „über 16 MB“)
 
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", port), H)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -619,8 +622,27 @@ def main():
             t = b.get("/k/kamera-1/klima")[2].decode("utf-8", "replace")
             ok("25,5 °C" in t or "25.5 °C" in t, "Grow fortgesetzt, Klimawerte zurück")
 
+        # Fremdes Gerät unter der Kamera-Adresse: riesige Antwort bzw. Bild mit riesigen Maßen wird abgelehnt
+        FAKE["bild"] = b"\xff\xd8" + b"\0" * (17 * 1024 * 1024)
+        ok(b.get("/k/kamera-1/live.jpg")[0] == 502, "Kamera-Antwort über 16 MB abgelehnt")
+        puffer = io.BytesIO()
+        Image.new("L", (9000, 9000)).save(puffer, "JPEG", quality=1)
+        FAKE["bild"] = puffer.getvalue()
+        ok(b.get("/k/kamera-1/vorschau.jpg")[0] == 502, "Kamerabild über 60 Megapixel abgelehnt (Dekompressionsbombe)")
+        FAKE["bild"] = testbild()
+
+        # Login-Sperre: ein Wächter kann sie nicht umgehen, indem er sich zwischendurch selbst anmeldet
+        # (am Ende, weil 127.0.0.1 danach gesperrt ist – der Neustart unten hebt die Sperre wieder auf)
+        Browser(f"https://127.0.0.1:{port}").post("/login", {"benutzer": "tester", "passwort": pw})
+        for i in range(4):
+            Browser(f"https://127.0.0.1:{port}").post("/login", {"benutzer": "tester", "passwort": f"geraten {i}"})
+        Browser(f"https://127.0.0.1:{port}").post("/login", {"benutzer": "waechter1", "passwort": wpw})
+        Browser(f"https://127.0.0.1:{port}").post("/login", {"benutzer": "tester", "passwort": "geraten 5"})
+        code, url, text = Browser(f"https://127.0.0.1:{port}").post("/login", {"benutzer": "tester", "passwort": pw})
+        ok("login" in url, "Login-Sperre greift trotz Wächter-Anmeldung zwischendurch")
+
         # Neustart (Zugriff im WLAN an und wieder aus)
-        protokoll = daten / "daten" / "planty.log"          # Plantys eigenes Protokoll (auch mit pythonw.exe)
+        protokoll =daten / "daten" / "planty.log"          # Plantys eigenes Protokoll (auch mit pythonw.exe)
         starts = lambda: protokoll.read_text(encoding="utf-8", errors="replace").count("Weboberfläche:")
         for an in (True, False):
             vorher = starts()

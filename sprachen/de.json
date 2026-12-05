@@ -488,6 +488,7 @@
   "kamera.beschaeftigt": "Kamera ist gerade beschäftigt",
   "kamera.passwort_falsch": "Kamera lehnt ab: Kamera-Passwort fehlt oder ist falsch (Einstellungen → Kamera)",
   "kamera.zertifikat_fremd": "Kamera hat ein anderes Zertifikat als gemerkt – Verbindung abgelehnt",
+  "kamera.antwort_zu_gross": "Kamera schickt mehr als {mb} MB – abgebrochen (falsches Gerät unter der Kamera-Adresse?)",
   "kamera.unverschluesselt": "Verbindung zur Kamera ist <b>nicht verschlüsselt</b> und ohne Passwort (alte Firmware). Kamera unter „Kamera per USB einbinden“ neu einbinden.",
   "kamera.verschluesselt_neu": "Verschlüsselt – das Zertifikat der Kamera wird beim nächsten Foto gemerkt.",
   "kamera.verschluesselt": "Verschlüsselt, Zertifikat geprüft (Fingerabdruck {fp})",

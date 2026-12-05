@@ -488,6 +488,7 @@
   "kamera.beschaeftigt": "Camera is busy right now",
   "kamera.passwort_falsch": "Camera refuses: camera password missing or wrong (Settings → Camera)",
   "kamera.zertifikat_fremd": "Camera presents a different certificate than remembered – connection refused",
+  "kamera.antwort_zu_gross": "Camera sent more than {mb} MB – aborted (wrong device at the camera address?)",
   "kamera.unverschluesselt": "The connection to the camera is <b>not encrypted</b> and has no password (old firmware). Connect the camera again under “Connect camera via USB”.",
   "kamera.verschluesselt_neu": "Encrypted – the camera's certificate will be remembered with the next photo.",
   "kamera.verschluesselt": "Encrypted, certificate verified (fingerprint {fp})",

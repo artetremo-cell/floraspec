@@ -259,6 +259,17 @@ The grow keeps running. The raw values in `messungen.csv` are never changed. The
 
 If a camera breaks (or you want a better one), press **🔁 Kamera tauschen** on the overview page. Planty pauses the automatic photos and opens **Connect camera via USB** with this camera as the target. The new camera takes the place of the old one. Then continue as when moving the camera: mount, align, **Fertig**, mark the plants. Planty calibrates the scale of the new camera and the curve continues without a jump. Until the new camera is connected, Planty waits without a time limit. If the old camera only delivered unusable photos at the end (0 % leaf area), the previous scale is kept.
 
+### Assigning and deleting cameras
+
+Any camera can be given to another place at any time: **⚙ System → Cameras → 🔀 Assign/delete** (or in the camera settings under **Swap**). A *place* is a grow or Freecam with all its data; the *camera* is the device. Possible targets:
+
+- **another place**: both swap their cameras, nothing is lost. If a grow is running there, recording pauses as with a camera swap until the new camera is aligned (it continues automatically after 2 hours at the latest).
+- **a new grow** or **a new Freecam**: Planty creates a new place. The old place keeps its data but has no camera anymore. **Bring a camera here** gives it one again.
+
+Typical case: a new camera was connected via USB and isn't part of any grow. On its overview choose **Assign camera to an existing grow**, pick the grow and tick "delete the place afterwards". The grow then takes over the new camera and the old one disappears from Planty.
+
+**Delete place** removes a place and its camera. It needs the Planty password, and for a running grow an extra confirmation. All data (grows, measurements, diary) is first moved to `sicherungen/geloeschte-kamera-<name>-<time>`. Daily photos in the archive folder stay where they are.
+
 ### Freecam
 
 A camera without a grow: just the **live view** and, if you like, **scheduled photos** (every minute up to once a day), e.g. as a surveillance camera. Choose it when connecting a camera via USB ("What is the new camera used for?") or on the "New grow" page of a camera without a running grow. The photos (full resolution) are stored in the chosen folder, one subfolder per day (`YYYY-MM-DD/HH-MM-SS.jpg`). They are only deleted if you set "Delete photos after … days". If the camera stops responding, Planty warns you like for any camera. Switching back to a plant camera is in the settings.

@@ -268,6 +268,7 @@ class Kamera:
         self.klima = self.ordner / "klima.json"         # Temperatur/Luftfeuchte des laufenden Grows
         self.klima_sperre = threading.Lock()
         self.anzeige_bild = None
+        self.entfernt = False                           # Kamera wurde gelöscht: alle Fäden beenden sich
         self.puffer_wecken = threading.Event()          # Fotospeicher der Kamera sofort abgleichen
         self.brand_wecken = threading.Event()           # Rauch-/Flammenprüfung ein- oder ausgeschaltet                        # Foto zum Einrichten der Anzeige (volle Auflösung)
         self.basis = f"/k/{pid}"                      # Adresse in der Weboberfläche
@@ -279,6 +280,12 @@ class Kamera:
         self.log = deque(maxlen=200)
         self.ordner.mkdir(parents=True, exist_ok=True)
         self.fotos.mkdir(exist_ok=True)
+
+    def starten(self):
+        pid = self.id
+        threading.Thread(target=aufnahme_schleife, args=(self,), daemon=True, name=pid).start()
+        threading.Thread(target=brand_schleife, args=(self,), daemon=True, name=pid + "-brand").start()
+        threading.Thread(target=puffer_schleife, args=(self,), daemon=True, name=pid + "-puffer").start()
 
 
 KAMERAS = {}                                   # id → Kamera
@@ -725,9 +732,16 @@ def web_config():
     return cfg
 
 
+class KameraEntfernt(BaseException):
+    """Die Kamera wurde gelöscht – ihre Fäden (Aufnahme, Brand, Speicher) beenden sich. BaseException, damit kein
+    allgemeines „except Exception“ sie abfängt und weiterläuft."""
+
+
 def lade_config():
     """Einstellungen der aktuellen Kamera (plus die allgemeinen)."""
     kam = P()
+    if kam.entfernt:
+        raise KameraEntfernt(kam.id)
     roh = lade_gesamt()
     cfg = copy.deepcopy(STANDARD)
     cfg.update(web_config())
@@ -817,6 +831,8 @@ def kamera_anfrage(cfg, pfad, timeout=15, methode="GET", daten=None, kopf=None):
     """Holt pfad (z. B. "/capture") von der Kamera. https:// (Planty-Firmware ab planty-2): verschlüsselt, mit
     Kamera-Passwort und geprüftem Zertifikat. http://: ältere Firmware ohne Schutz (geht weiter, bis neu geflasht).
     methode="POST" mit daten (bytes): z. B. Firmware-Update (/ota)."""
+    if not cfg.get("kamera_url"):
+        raise KameraFehler(T("zuordnen.keine_kamera"))
     url = urllib.parse.urlsplit(cfg["kamera_url"].rstrip("/") + pfad)
     if url.scheme != "https":
         anfrage = urllib.request.Request(url.geturl(), data=daten, headers=dict(kopf or {}), method=methode)
@@ -3424,6 +3440,8 @@ def aufnahme_schleife(kam):
     while True:
         try:
             _aufnahme(kam)
+        except KameraEntfernt:
+            return
         except Exception as e:
             melde(f"Fehler in der Aufnahme: {e!r} – neuer Versuch in 1 Minute")
             import traceback
@@ -3434,6 +3452,13 @@ def aufnahme_schleife(kam):
 def _aufnahme(kam):
     kontrolle = nur_planen = nach_pause = False
     while True:
+        if not lade_config().get("kamera_url"):
+            # Keine Kamera zugeordnet (wurde einem anderen Grow gegeben): warten, bis wieder eine da ist
+            nach_pause = True
+            P().nur_planen = False
+            P().jetzt_foto.wait(30)
+            P().jetzt_foto.clear()
+            continue
         if lade_config().get("modus") == "frei":
             frei_warten_und_fotografieren()
             nach_pause = True           # zurück im Pflanzenmodus: kein Foto außer der Reihe
@@ -6093,11 +6118,11 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
         kc = lade_config()
         frei = kc.get("modus") == "frei"
         if hinweise:
-            inhalt = (speicher_hinweis() + ausfall_hinweis() + ("" if frei else grow_hinweis() + pause_hinweis())
+            inhalt = (speicher_hinweis() + ausfall_hinweis() + (leer_hinweis() if frei else grow_hinweis() + pause_hinweis())
                       + warn_hinweis() + firmware_hinweis() + inhalt)
         # /usb, /wlan, /werksreset, /system und /konto gibt es nur einmal (nicht je Kamera): nicht mit dem Kamera-Präfix versehen
         # nur echte HTML-Attribute (mit Leerraum davor) – nicht location.href="/…" oder bild.src="/…" im JavaScript
-        inhalt = re.sub(r'(?<=\s)(href|formaction|action|src)="/(?!/|usb\b|wlan\b|werksreset\b|hintergrund/|konto\b|fehlerbericht\b|update\b|sicherung\.zip|aenderungen\b|profil\b|logo/|marke/|faq\b|system\b|suche\b)', lambda m: f'{m.group(1)}="{kam.basis}/', inhalt)
+        inhalt = re.sub(r'(?<=\s)(href|formaction|action|src)="/(?!/|usb\b|wlan\b|werksreset\b|hintergrund/|konto\b|fehlerbericht\b|update\b|sicherung\.zip|aenderungen\b|profil\b|logo/|marke/|faq\b|system\b|suche\b|kamera_verwalten\b|kamera_zuordnen\b|kamera_loeschen\b)', lambda m: f'{m.group(1)}="{kam.basis}/', inhalt)
         titel = f"{html.escape(kc['name'])} – {titel}"
     elif hinweise and not oeffentlich:
         inhalt = speicher_hinweis() + inhalt
@@ -6153,9 +6178,20 @@ def ausfall_hinweis():
 <p class="klein">{T("ausfall.fehler")} {html.escape(fehler)}</p></div>"""
 
 
+def leer_hinweis():
+    """Platz ohne Kamera (sie wurde einem anderen Platz gegeben): Kamera hierher holen."""
+    if lade_config()["kamera_url"]:
+        return ""
+    return f"""<div class="karte" style="border:3px solid var(--akzent)">
+<h3 style="margin-top:0">{T("zuordnen.leer_titel")}</h3><p>{T("zuordnen.leer_text")}</p>
+<p><a href="/kamera_verwalten?kamera={urllib.parse.quote(P().id)}"><button type="button">🔀 {T("zuordnen.holen_titel")}</button></a></p></div>"""
+
+
 def grow_hinweis():
     """Hinweis oben: kein Grow, Einrichtung fast fertig oder Lichtplan fehlt."""
     c = lade_config()
+    if not c["kamera_url"]:
+        return leer_hinweis()
     if c["grow_laeuft"]:
         if licht_plan(c) or c.get("licht_art", "kunstlicht") != "kunstlicht":
             return ""
@@ -6166,10 +6202,12 @@ def grow_hinweis():
         return f"""<div class="karte" style="border:3px solid var(--akzent)">
 <h3 style="margin-top:0">{T("hinweis.markieren.titel")}</h3>
 <p>{T("hinweis.markieren.text")}</p><p><a href="/ausrichten"><button type="button">{T("hinweis.markieren.knopf")}</button></a></p></div>"""
+    verwalten = f"/kamera_verwalten?kamera={urllib.parse.quote(P().id)}"
     return f"""<div class="karte" style="border:3px solid var(--akzent)">
 <h3 style="margin-top:0">{T("hinweis.kein_grow.titel")}</h3>
 <p>{T("hinweis.kein_grow.text")}</p>
-<p><a href="/einrichten"><button type="button">{T("hinweis.kein_grow.knopf")}</button></a></p></div>"""
+<p><a href="/einrichten"><button type="button">{T("hinweis.kein_grow.knopf")}</button></a>
+<a href="{verwalten}"><button type="button">🔀 {T("zuordnen.frei_knopf")}</button></a></p></div>"""
 
 
 def warnung_texte(w):
@@ -6216,7 +6254,8 @@ def pause_hinweis():
     if pause.get("tausch"):
         titel = T("pause.tausch_titel", seit=f"{seit:%H:%M}")
         text = (f'<p>{T("pause.tausch_text")}</p><p><a href="/usb?kamera={html.escape(P().id)}"><button type="button">'
-                f'🔌 {T("pause.tausch_usb")}</button></a></p>')
+                f'🔌 {T("pause.tausch_usb")}</button></a> <a href="/kamera_verwalten?kamera={urllib.parse.quote(P().id)}">'
+                f'<button type="button">🔀 {T("zuordnen.holen_titel")}</button></a></p>')
         auto = T("pause.automatisch", ende=f"{ende:%H:%M}") if pause.get("eingebunden") else T("pause.tausch_wartet")
     else:
         titel = T("pause.titel", seit=f"{seit:%H:%M}")
@@ -8219,6 +8258,8 @@ def seite_umhaengen():
 
 def kamera_sicherheit_html(c):
     """Zeile in den Einstellungen: Ist die Verbindung zur Kamera verschlüsselt, welches Zertifikat ist gemerkt?"""
+    if not c["kamera_url"]:
+        return f'<p class="klein">{T("zuordnen.keine_kamera")}</p>'
     if not c["kamera_url"].startswith("https://"):
         return f'<p class="klein minus">⚠ {T("kamera.unverschluesselt")}</p>'
     if not c.get("kamera_zertifikat"):
@@ -8362,7 +8403,8 @@ def formular(c, abschnitte, anzahl_waehlbar=False, schritte=False, loeschen=Fals
                       feld("name", T("form.kamera_name"), c["name"],
                            extra=f'required maxlength="60" placeholder="{T("form.kamera_name_bsp")}"')
                       + feld("kamera_url", T("form.kamera_url"), c["kamera_url"],
-                             extra='required placeholder="https://planty-cam1.local"', hilfe=T("form.kamera_url_hilfe"))
+                             extra=('required ' if c["kamera_url"] or not loeschen else '') + 'placeholder="https://planty-cam1.local"',
+                             hilfe=T("form.kamera_url_hilfe"))
                       + f'<label>{T("form.kamera_passwort")}</label><input type="password" name="kamera_passwort" '
                         f'autocomplete="new-password" placeholder="{e(T("form.kamera_passwort_gespeichert") if c.get("kamera_passwort") else "")}">'
                       + f'<div class="klein">{T("form.kamera_passwort_hilfe")}</div>'
@@ -8643,7 +8685,8 @@ def formular_lesen(form, c, abschnitte, anzahl_waehlbar=False, kamera_id=None):
         if not neu["name"]:
             raise ValueError(T("fehler.kamera_name"))
         url = wert("kamera_url").rstrip("/")
-        if not url.startswith(("http://", "https://")):
+        # leer nur, wenn der Eintrag schon keine Kamera hat (sie wurde einem anderen Grow zugeordnet)
+        if (url or c.get("kamera_url")) and not url.startswith(("http://", "https://")):
             raise ValueError(T("fehler.kamera_url"))
         neu["kamera_url"] = url
         pw = form.get("kamera_passwort", [""])[0]
@@ -9357,6 +9400,7 @@ def tauschen_karte(c):
     return (f'<div class="karte"><h3 style="margin-top:0">🔁 {T("tauschen.titel")}{hilfe_knopf("umhaengen")}</h3>'
             f'<p>{T("start.tauschen_hilfe")}</p><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">{knopf}'
             + (f'<a href="/umhaengen"><button type="button">{T("start.umhaengen")}</button></a>' if c["grow_laeuft"] and c.get("modus") != "frei" else "")
+            + f'<a href="/kamera_verwalten?kamera={urllib.parse.quote(P().id)}"><button type="button">🔀 {T("zuordnen.knopf_lang")}</button></a>'
             + '</div></div>')
 
 
@@ -9433,10 +9477,11 @@ def kameras_liste_karte():
         frei = c.get("modus") == "frei"
         stand = (T("kameras.freecam") if frei else
                  (e(c["grow_name"]) or T("kameras.grow_laeuft")) if c["grow_laeuft"] else T("kameras.kein_grow"))
-        zeilen.append(f'<tr><td><b>{"📹" if frei else "📷"} {e(c["name"])}</b><div class="klein">{e(c["kamera_url"])}</div></td>'
+        zeilen.append(f'<tr><td><b>{"📹" if frei else "📷"} {e(c["name"])}</b><div class="klein">{e(c["kamera_url"] or T("zuordnen.keine_kamera_kurz"))}</div></td>'
                       f'<td>{stand}</td><td class="klein">{e(info.get("firmware") or "–")}</td>'
                       f'<td style="white-space:nowrap"><a href="{k.basis}/">{T("nav.uebersicht")}</a> · '
-                      f'<a href="{k.basis}/einstellungen#kamera">{T("nav.kamera_einstellungen")}</a></td></tr>')
+                      f'<a href="{k.basis}/einstellungen#kamera">{T("nav.kamera_einstellungen")}</a> · '
+                      f'<a href="/kamera_verwalten?kamera={urllib.parse.quote(k.id)}">🔀 {T("zuordnen.kurz")}</a></td></tr>')
     tabelle = (f'<div style="overflow-x:auto"><table class="links"><tr><th>{T("kameras.name")}</th><th>{T("kameras.stand")}</th>'
                f'<th>{T("kameras.firmware")}</th><th></th></tr>{"".join(zeilen)}</table></div>' if zeilen
                else f'<p>{T("kameras.keine")}</p>')
@@ -10412,7 +10457,7 @@ def brand_schleife(kam):
     while True:
         try:
             cfg = lade_config()
-            if not cfg.get("brand_an") or pause_info():
+            if not cfg.get("brand_an") or pause_info() or not cfg.get("kamera_url"):
                 zustand.update(referenz=[], rauch_vorher=False)
                 kam.brand_wecken.wait(30)
                 kam.brand_wecken.clear()
@@ -10426,6 +10471,8 @@ def brand_schleife(kam):
                 pass                                # Kamera gerade weg – dafür gibt es die eigene Warnung
             kam.brand_wecken.wait(max(1, BRAND_ABSTAND_S - (time.time() - beginn)))
             kam.brand_wecken.clear()
+        except KameraEntfernt:
+            return
         except Exception as e:
             melde(f"Rauch-/Flammenprüfung: {e!r}")
             time.sleep(60)
@@ -10703,6 +10750,8 @@ def puffer_schleife(kam):
             pass                                # Passwort/Zertifikat – dafür gibt es eigene Warnungen
         except (OSError, http.client.HTTPException, KameraHttpFehler, ValueError) as e:
             puffer_zustand_merken(fehler=str(e)[:200])
+        except KameraEntfernt:
+            return
         except Exception as e:
             melde(f"Kameraspeicher: {e!r}")
         if kam.puffer_wecken.wait(PUFFER_ABSTAND_S):
@@ -10906,12 +10955,276 @@ def firmware_hinweis():
             f'<a href="/einstellungen#firmware">{T("kfw.hinweis_link")}</a></p></div>')
 
 
-def kamera_starten(pid):
+def kamera_starten(pid, starten=True):
     kam = KAMERAS[pid] = Kamera(pid)
-    threading.Thread(target=aufnahme_schleife, args=(kam,), daemon=True, name=pid).start()
-    threading.Thread(target=brand_schleife, args=(kam,), daemon=True, name=pid + "-brand").start()
-    threading.Thread(target=puffer_schleife, args=(kam,), daemon=True, name=pid + "-puffer").start()
+    if starten:
+        kam.starten()
     return kam
+
+
+# ---------------------------------------------------------------- Kameras zuordnen und löschen
+# Ein Eintrag in config.json („kamera-1“ …) ist ein Platz: Grow bzw. Freecam mit allen Daten. Die Kamera-Hardware
+# (Adresse, Passwort, Zertifikat und was Planty über das Gerät weiß) lässt sich jederzeit einem anderen Platz geben;
+# der bisherige Platz bekommt dann dessen Kamera (Tausch) oder bleibt ohne Kamera, bis wieder eine zugeordnet wird.
+HARDWARE_FELDER = ("kamera_url", "kamera_passwort", "kamera_zertifikat")
+HARDWARE_DATEIEN = ("kamera_info.json", "kamera_laufzeit.json", "erreichbar.json", "puffer.json")
+ZUORDNEN_NEU = ("frei_neu", "grow_neu")
+verwalten_sperre = threading.Lock()
+
+
+def mit_kamera(kam, f, *args, **kw):
+    """f() mit dieser Kamera als „aktueller“ ausführen (z. B. von der System-Seite aus)."""
+    token = _aktuell.set(kam)
+    try:
+        return f(*args, **kw)
+    finally:
+        _aktuell.reset(token)
+
+
+def neue_kamera_id(roh):
+    vorhanden = {e["id"] for e in roh["kameras"]}
+    n = 1
+    while f"kamera-{n}" in vorhanden or (KAMERA_ORDNER / f"kamera-{n}").exists():
+        n += 1
+    return f"kamera-{n}"
+
+
+def platz_beschreibung(c):
+    """Kurzbeschreibung eines Platzes für Auswahllisten: Name · Grow/Pflanzen bzw. Freecam."""
+    if c.get("modus") == "frei":
+        art = T("kameras.freecam")
+    elif c.get("modus") == "zusatz":
+        haupt = KAMERAS.get(c.get("zusatz_zu") or "")
+        art = T("zusatz.an", grow=kamera_name(haupt) if haupt else "?")
+    elif c["grow_laeuft"]:
+        namen = ", ".join(p.get("name", "") for p in c["pflanzen"][:4]) + (" …" if len(c["pflanzen"]) > 4 else "")
+        art = f'{c["grow_name"] or T("kameras.grow_laeuft")} ({namen})'
+    else:
+        art = T("kameras.kein_grow")
+    return f'{c["name"]} · {art}'
+
+
+def hardware_text(c):
+    if not c.get("kamera_url"):
+        return T("zuordnen.keine_kamera_kurz")
+    return urllib.parse.urlsplit(c["kamera_url"]).hostname or c["kamera_url"]
+
+
+def _hardware_tauschen(a, b):
+    """Kamera-Hardware zwischen zwei Plätzen tauschen (b=None: Platz a gibt seine Kamera ab → leer).
+    Nur unter verwalten_sperre und mit beiden foto_sperren aufrufen."""
+    for name in HARDWARE_DATEIEN:
+        pa, pb = a.ordner / name, (b.ordner / name if b else None)
+        tmp = a.ordner / (name + ".tausch")
+        if pa.exists():
+            os.replace(pa, tmp)
+        if pb and pb.exists():
+            os.replace(pb, pa)
+        if tmp.exists():
+            if pb:
+                os.replace(tmp, pb)
+            else:
+                tmp.unlink()
+
+
+def _nach_neuer_hardware(kam, alt_url):
+    """Platz hat eine andere Kamera bekommen: laufender Grow → wie beim Kamera-Tausch neu ausrichten/einmessen."""
+    def innen():
+        c = lade_config()
+        AUTOFOKUS.pop(kam.id, None)
+        KAMERA_UPDATE.pop(kam.id, None)
+        kam.anzeige_bild = None
+        zustand("zertifikat_fremd", "")
+        if not c["kamera_url"]:
+            melde(f"Kamera {alt_url or '–'} wurde einem anderen Platz zugeordnet – hier ist jetzt keine Kamera")
+        else:
+            melde(f"Kamera zugeordnet: {c['kamera_url']} (vorher {alt_url or 'keine'})")
+        if c.get("modus") not in ("frei", "zusatz") and c["grow_laeuft"] and c["kamera_url"]:
+            pause = pause_info() or {"seit": datetime.now().replace(microsecond=0).isoformat(), "tausch": True}
+            pause["eingebunden"] = datetime.now().replace(microsecond=0).isoformat()
+            json_schreiben(kam.pause, pause)
+            melde("Neue Kamera am laufenden Grow: Aufnahme pausiert, bis sie ausgerichtet ist "
+                  f"(„Kamera umhängen → Fertig“, sonst automatisch nach {PAUSE_MAX_MIN} Min.)")
+        elif c.get("modus") not in ("frei", "zusatz") and c["grow_laeuft"] and not c["kamera_url"]:
+            if not pause_info():
+                json_schreiben(kam.pause, {"seit": datetime.now().replace(microsecond=0).isoformat(), "tausch": True})
+                melde("Grow ohne Kamera: Aufnahme pausiert, bis eine Kamera zugeordnet ist")
+    mit_kamera(kam, innen)
+    kam.jetzt_foto.set()
+    kam.puffer_wecken.set()
+    kam.brand_wecken.set()
+
+
+def kamera_zuordnen(quelle, ziel, name="", ip="", passwort=None, entfernen=False):
+    """Die Kamera von Platz quelle wandert nach ziel: eine andere Platz-ID (Tausch der Kameras), „frei_neu“ (neue
+    Freecam) oder „grow_neu“ (neuer Platz für einen neuen Grow). entfernen=True: Platz quelle danach löschen.
+    Gibt die ID des Platzes zurück, der jetzt die Kamera hat."""
+    if passwort is not None:
+        login_bestaetigen(ip, passwort)
+    with verwalten_sperre:
+        a = KAMERAS.get(quelle)
+        if not a:
+            raise ValueError(T("usb.ziel_fehlt"))
+        ca = mit_kamera(a, lade_config)
+        if ziel in ZUORDNEN_NEU:
+            if not ca["kamera_url"]:
+                raise ValueError(T("zuordnen.quelle_leer"))
+            with config_sperre:
+                roh = lade_gesamt()
+                kid = neue_kamera_id(roh)
+                eintrag = {"id": kid, "name": (name.strip()[:60] or f'{ca["name"]} 2'), "grow_laeuft": False,
+                           "modus": "frei" if ziel == "frei_neu" else "pflanzen"}
+                eintrag.update({k: ca.get(k, "") for k in HARDWARE_FELDER})
+                for e in roh["kameras"]:
+                    if e["id"] == quelle:
+                        e.update({k: "" for k in HARDWARE_FELDER})
+                roh["kameras"].append(eintrag)
+                speichere_gesamt(roh)
+            b = kamera_starten(kid, starten=False)
+            with a.foto_sperre, b.foto_sperre:
+                _hardware_tauschen(a, b)
+            b.starten()
+            _nach_neuer_hardware(a, ca["kamera_url"])
+            _nach_neuer_hardware(b, "")
+            ziel_id = kid
+        else:
+            b = KAMERAS.get(ziel)
+            if not b or ziel == quelle:
+                raise ValueError(T("usb.ziel_fehlt"))
+            cb = mit_kamera(b, lade_config)
+            if not ca["kamera_url"] and not cb["kamera_url"]:
+                raise ValueError(T("zuordnen.quelle_leer"))
+            with a.foto_sperre, b.foto_sperre:
+                with config_sperre:
+                    roh = lade_gesamt()
+                    ea = next(e for e in roh["kameras"] if e["id"] == quelle)
+                    eb = next(e for e in roh["kameras"] if e["id"] == ziel)
+                    for k in HARDWARE_FELDER:
+                        ea[k], eb[k] = cb.get(k, ""), ca.get(k, "")
+                    speichere_gesamt(roh)
+                _hardware_tauschen(a, b)
+            _nach_neuer_hardware(a, ca["kamera_url"])
+            _nach_neuer_hardware(b, cb["kamera_url"])
+            ziel_id = ziel
+        melde(f"Kamera von „{ca['name']}“ ({quelle}) → {ziel_id}")
+    if entfernen:
+        kamera_loeschen(quelle)
+    return ziel_id
+
+
+def pause_info_von(kam):
+    return json_lesen(kam.pause, None)
+
+
+def kamera_sicherung_ordner(kid, name):
+    zeit = datetime.now().strftime("%Y%m%d-%H%M%S")
+    return SICHERUNG_ORDNER / f"geloeschte-kamera-{ordnername(name) or kid}-{zeit}"
+
+
+def kamera_loeschen(kid, ip="", passwort=None, grow_verwerfen=False):
+    """Platz (Kamera-Eintrag) entfernen: Fäden stoppen, Eintrag aus der config, Ordner mit allen Daten (Grows,
+    Messungen, Tagebuch) in eine Sicherung verschieben. Tagesfotos im Archivordner bleiben, wo sie sind."""
+    if passwort is not None:
+        login_bestaetigen(ip, passwort)
+    with verwalten_sperre:
+        kam = KAMERAS.get(kid)
+        if not kam:
+            raise ValueError(T("usb.ziel_fehlt"))
+        c = mit_kamera(kam, lade_config)
+        if c["grow_laeuft"] and c.get("modus") not in ("frei", "zusatz") and not grow_verwerfen:
+            raise ValueError(T("loeschen.grow_laeuft"))
+        if any(mit_kamera(k, lade_config).get("zusatz_zu") == kid for k in KAMERAS.values() if k is not kam):
+            raise ValueError(T("loeschen.hat_zusatz"))
+        with kam.foto_sperre, kam.sperre:
+            kam.entfernt = True
+            with config_sperre:
+                roh = lade_gesamt()
+                eintrag = next((e for e in roh["kameras"] if e["id"] == kid), {})
+                roh["kameras"] = [e for e in roh["kameras"] if e["id"] != kid]
+                speichere_gesamt(roh)
+            KAMERAS.pop(kid, None)
+        for ev in (kam.jetzt_foto, kam.puffer_wecken, kam.brand_wecken):
+            ev.set()
+        ziel = kamera_sicherung_ordner(kid, c["name"])
+        ziel.parent.mkdir(parents=True, exist_ok=True)
+        if kam.ordner.exists():
+            verschieben(kam.ordner, ziel)
+        ziel.mkdir(parents=True, exist_ok=True)
+        json_schreiben(ziel / "eintrag.json", {k: v for k, v in eintrag.items() if k not in GEHEIME_FELDER})
+        for k in lade_konten():
+            t = konto_telegram(k)
+            if t["kameras"] and kid in t["kameras"]:
+                telegram_konto_aendern(k["id"], kameras=[i for i in t["kameras"] if i != kid])
+        AUTOFOKUS.pop(kid, None)
+        KAMERA_UPDATE.pop(kid, None)
+    melde(f"Kamera „{c['name']}“ ({kid}, {c['kamera_url'] or 'ohne Kamera'}) gelöscht – Daten gesichert in {ziel}")
+    return ziel
+
+
+def freie_kameras():
+    """Plätze mit Kamera, aber ohne Aufgabe (Pflanzenmodus ohne Grow und ohne Einrichtung) – z. B. frisch eingebunden."""
+    frei = []
+    for k in KAMERAS.values():
+        c = mit_kamera(k, lade_config)
+        if c["kamera_url"] and c.get("modus", "pflanzen") == "pflanzen" and not c["grow_laeuft"] and not c["einrichtung"]:
+            frei.append(k)
+    return frei
+
+
+def seite_kamera_verwalten(kid, meldung="", fehler=False):
+    """Eine Kamera einem anderen Platz zuordnen (Grow, neue Freecam, neuer Grow) oder den Platz löschen."""
+    e = html.escape
+    kam = KAMERAS.get(kid)
+    if not kam:
+        return None
+    c = mit_kamera(kam, lade_config)
+    andere = [(k, mit_kamera(k, lade_config)) for k in KAMERAS.values() if k is not kam]
+    hat = bool(c["kamera_url"])
+    pw = (f'<label>{T("usb.login_passwort")}</label>'
+          f'<input type="password" name="login_passwort" required autocomplete="current-password">')
+    if hat:
+        optionen = "".join(
+            f'<label style="display:block;margin:6px 0"><input type="radio" name="ziel" value="{e(k.id)}" required> '
+            f'{T("zuordnen.an_platz", platz=e(platz_beschreibung(ck)))}<span class="klein"> – '
+            + (T("zuordnen.tausch_mit", kamera=e(hardware_text(ck))) if ck["kamera_url"] else T("zuordnen.platz_leer"))
+            + '</span></label>' for k, ck in andere)
+        optionen += (f'<label style="display:block;margin:6px 0"><input type="radio" name="ziel" value="grow_neu" required> '
+                     f'🌱 {T("zuordnen.grow_neu")}</label>'
+                     f'<label style="display:block;margin:6px 0"><input type="radio" name="ziel" value="frei_neu" required> '
+                     f'📹 {T("zuordnen.frei_neu")}</label>'
+                     f'<label>{T("zuordnen.neuer_name")}</label><input type="text" name="name" maxlength="60" '
+                     f'placeholder="{e(T("zuordnen.neuer_name_bsp"))}">')
+        zuordnen = f"""<div class="karte"><h3 style="margin-top:0">🔀 {T("zuordnen.titel")}</h3>
+<p>{T("zuordnen.text", kamera=f"<b>{e(hardware_text(c))}</b>", platz=f"<b>{e(c['name'])}</b>")}</p>
+<form method="post" action="/kamera_zuordnen"><input type="hidden" name="quelle" value="{e(kid)}">{optionen}
+<label style="display:block;margin:10px 0"><input type="checkbox" name="entfernen" value="1"> {T("zuordnen.entfernen", platz=e(c["name"]))}</label>
+<p class="klein">{T("zuordnen.hinweis")}</p>{pw}
+<p><button>🔀 {T("zuordnen.knopf")}</button></p></form></div>"""
+    else:
+        quellen = [(k, ck) for k, ck in andere if ck["kamera_url"]]
+        optionen = "".join(
+            f'<label style="display:block;margin:6px 0"><input type="radio" name="quelle" value="{e(k.id)}" required> '
+            f'📷 {e(hardware_text(ck))} <span class="klein">({e(platz_beschreibung(ck))})</span></label>' for k, ck in quellen)
+        zuordnen = f"""<div class="karte"><h3 style="margin-top:0">🔀 {T("zuordnen.holen_titel")}</h3>
+<p>{T("zuordnen.holen_text", platz=f"<b>{e(c['name'])}</b>")}</p>""" + (f"""
+<form method="post" action="/kamera_zuordnen"><input type="hidden" name="ziel" value="{e(kid)}">{optionen}{pw}
+<p><button>🔀 {T("zuordnen.knopf")}</button></p></form>""" if quellen else f'<p>{T("zuordnen.keine_quellen")}</p>') + f"""
+<p><a href="/usb?kamera={e(urllib.parse.quote(kid))}"><button type="button">🔌 {T("usb.knopf")}</button></a></p></div>"""
+    laeuft = c["grow_laeuft"] and c.get("modus") not in ("frei", "zusatz")
+    loeschen = f"""<div class="karte" style="border:2px solid var(--gefahr)"><h3 style="margin-top:0">🗑 {T("loeschen.titel")}</h3>
+<p>{T("loeschen.text", platz=f"<b>{e(c['name'])}</b>", ordner=f"<code>{e(str(SICHERUNG_ORDNER))}</code>")}</p>
+<form method="post" action="/kamera_loeschen" onsubmit="return confirm({e(json.dumps(T("loeschen.frage", platz=c["name"])))})">
+<input type="hidden" name="kamera" value="{e(kid)}">""" + (
+        f'<p class="minus">{T("loeschen.grow_warnung")}</p><label style="display:block;margin:6px 0">'
+        f'<input type="checkbox" name="grow_verwerfen" value="1" required> {T("loeschen.grow_verstanden")}</label>'
+        if laeuft else "") + f"""{pw}<p><button class="gefahr">🗑 {T("loeschen.knopf")}</button></p></form></div>"""
+    kopf = (f'<p><a href="/system#kameraliste">← {T("nav.system")}</a> · '
+            f'<a href="{kam.basis}/">{T("nav.uebersicht")}</a></p>')
+    meld = (f'<div class="karte" style="border:2px solid {"var(--gefahr)" if fehler else "var(--akzent)"}">{e(meldung)}</div>'
+            if meldung else "")
+    return seite(T("zuordnen.seite", platz=c["name"]),
+                 f'<h2>📷 {e(c["name"])} <span class="klein">({e(hardware_text(c))})</span></h2>{kopf}{meld}{zuordnen}{loeschen}',
+                 aktiv="system")
 
 
 # Für jede Antwort: Planty darf nicht in fremde Seiten eingebettet werden (Clickjacking), Formulare und Skripte nur
@@ -11389,6 +11702,11 @@ class Handler(BaseHTTPRequestHandler):
                     return self.senden(seite_usb(kamera_id=urllib.parse.parse_qs(u.query).get("kamera", [""])[0]))
                 if u.path == "/usb/geraete":
                     return self.senden(usb_geraete_html())
+                if u.path == "/kamera_verwalten":
+                    inhalt = seite_kamera_verwalten(urllib.parse.parse_qs(u.query).get("kamera", [""])[0])
+                    if inhalt is None:
+                        return self.senden(T("http.kamera_unbekannt"), "text/plain; charset=utf-8", 404)
+                    return self.senden(inhalt)
                 if u.path.startswith("/logo/"):
                     d = lade_darstellung()
                     if not d["logo_bild"] or u.path != f"/logo/{d['logo_bild']}":
@@ -11731,6 +12049,30 @@ class Handler(BaseHTTPRequestHandler):
                 if zurueck == "/system" or re.fullmatch(r"/k/([^/]+)/einstellungen", zurueck):
                     return self.system_antwort(wlan=ergebnis)
                 return self.senden(seite_usb(wlan=ergebnis))
+            if roh_pfad == "/kamera_zuordnen":
+                quelle = wert("quelle")
+                try:
+                    ziel = kamera_zuordnen(quelle, wert("ziel"), name=wert("name"), ip=self.client_address[0],
+                                           passwort=wert("login_passwort"), entfernen=wert("entfernen") == "1")
+                except ValueError as e:
+                    seite_ = seite_kamera_verwalten(quelle if quelle in KAMERAS else wert("ziel"), str(e), True)
+                    return self.senden(seite_ or str(e), code=200 if seite_ else 404)
+                kam = KAMERAS[ziel]
+                c = mit_kamera(kam, lade_config)
+                if c.get("modus", "pflanzen") == "pflanzen" and not c["grow_laeuft"]:
+                    return self.weiter(kam.basis + "/einrichten")
+                if pause_info_von(kam):
+                    return self.weiter(kam.basis + "/umhaengen")
+                return self.weiter(kam.basis + "/")
+            if roh_pfad == "/kamera_loeschen":
+                kid = wert("kamera")
+                try:
+                    kamera_loeschen(kid, ip=self.client_address[0], passwort=wert("login_passwort"),
+                                    grow_verwerfen=wert("grow_verwerfen") == "1")
+                except ValueError as e:
+                    seite_ = seite_kamera_verwalten(kid, str(e), True)
+                    return self.senden(seite_ or str(e), code=200 if seite_ else 404)
+                return self.weiter("/system#kameraliste" if KAMERAS else "/einrichten")
             if roh_pfad == "/usb/fertig":
                 with flash_sperre:
                     if not FLASH["laeuft"]:

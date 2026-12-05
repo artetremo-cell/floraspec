@@ -944,6 +944,53 @@ def main():
         b.post("/k/kamera-1/puffer", {"aktion": "speichern", "puffer_an": "on"})
         ok(warten(lambda: (FAKE["plan"] or {}).get("immer") == ["0"], 30), "Immer-Modus aus: Planty fotografiert wieder selbst")
 
+        # Kameras zuordnen (Tausch, neue Freecam, Kamera holen) und Plätze löschen
+        url_von = lambda i: (lade_kamera(i) or {}).get("kamera_url")
+        code, url, text = abschicken(b, "/einrichten", "/einrichten",
+                                     {"kamera_url": f"http://localhost:{kamport}", "name": "Neue Kamera",
+                                      "licht_an": "00:00", "licht_stunden": "24"})
+        ok(code == 200 and "/k/kamera-3/ausrichten" in url, f"dritte Kamera angelegt (→ {url})")
+        code, _, t = b.get("/kamera_verwalten?kamera=kamera-3")
+        t = t.decode("utf-8", "replace")
+        ok(code == 200 and 'value="kamera-2"' in t and 'value="frei_neu"' in t and 'action="/kamera_loeschen"' in t,
+           "Seite „Kamera verwalten“ mit Zielen und Löschen")
+        code, _, t = b.post("/kamera_zuordnen", {"quelle": "kamera-3", "ziel": "kamera-2", "login_passwort": "falsch"})
+        ok(url_von("kamera-2") == f"http://127.0.0.1:{kamport}", "Zuordnen mit falschem Passwort abgelehnt")
+        code, url, t = b.post("/kamera_zuordnen", {"quelle": "kamera-3", "ziel": "kamera-2", "login_passwort": pw})
+        ok(url_von("kamera-2") == f"http://localhost:{kamport}" and url_von("kamera-3") == f"http://127.0.0.1:{kamport}",
+           "Zuordnen an einen Grow tauscht die Kameras")
+        pause2 = daten / "daten" / "kameras" / "kamera-2" / "pause.json"
+        ok("/k/kamera-2/umhaengen" in url and pause2.exists() and json.loads(pause2.read_text()).get("eingebunden"),
+           f"laufender Grow pausiert bis zum Ausrichten (→ {url})")
+        b.post("/k/kamera-2/umhaengen/abbrechen", {})
+        code, url, t = b.post("/kamera_zuordnen", {"quelle": "kamera-3", "ziel": "frei_neu", "name": "Testfrei",
+                                                   "login_passwort": pw})
+        k4 = lade_kamera("kamera-4") or {}
+        ok(k4.get("modus") == "frei" and k4.get("name") == "Testfrei" and k4.get("kamera_url") == f"http://127.0.0.1:{kamport}"
+           and url_von("kamera-3") == "", "Kamera als neue Freecam: neuer Platz, alter Platz ohne Kamera")
+        t = b.get("/k/kamera-3/")[2].decode("utf-8", "replace")
+        ok("/kamera_verwalten?kamera=kamera-3" in t and "/k/kamera-3/kamera_verwalten" not in t, "Platz ohne Kamera: Hinweis „Kamera hierher holen“")
+        t = b.get("/k/kamera-3/einstellungen")[2].decode("utf-8", "replace")
+        code, _, t = abschicken(b, "/k/kamera-3/einstellungen", "/einstellungen")
+        ok(code == 200 and url_von("kamera-3") == "", "Einstellungen eines Platzes ohne Kamera speicherbar")
+        b.post("/kamera_zuordnen", {"quelle": "kamera-4", "ziel": "kamera-3", "login_passwort": pw})
+        ok(url_von("kamera-3") == f"http://127.0.0.1:{kamport}" and url_von("kamera-4") == "", "Kamera zurück geholt")
+        code, url, t = b.post("/kamera_loeschen", {"kamera": "kamera-4", "login_passwort": "falsch"})
+        ok(lade_kamera("kamera-4"), "Löschen mit falschem Passwort abgelehnt")
+        code, url, t = b.post("/kamera_loeschen", {"kamera": "kamera-4", "login_passwort": pw})
+        sich = list((daten / "sicherungen").glob("geloeschte-kamera-*"))
+        ok(not lade_kamera("kamera-4") and not (daten / "daten" / "kameras" / "kamera-4").exists() and sich
+           and "kamera_passwort" not in (sich[0] / "eintrag.json").read_text(encoding="utf-8")
+           and b.get("/k/kamera-4/")[0] == 404, "Platz gelöscht, Daten in der Sicherung (ohne Geheimnisse)")
+        b.post("/kamera_loeschen", {"kamera": "kamera-2", "login_passwort": pw})
+        ok(lade_kamera("kamera-2"), "Platz mit laufendem Grow nur mit Bestätigung löschbar")
+        b.post("/kamera_loeschen", {"kamera": "kamera-3", "login_passwort": pw})
+        ok(not lade_kamera("kamera-3") and "kamera-3" not in b.get("/system")[2].decode("utf-8", "replace"),
+           "frische Kamera ohne Grow gelöscht")
+        time.sleep(1)
+        ok("KameraEntfernt" not in (daten / "systemtest-ausgabe.txt").read_text(encoding="utf-8", errors="replace"),
+           "Fäden gelöschter Kameras enden still")
+
         # Sicherheit: Kopfzeilen gegen Einbetten/fremde Skripte, fremde Seiten und fremde Namen werden abgewiesen
         kontext = kontext_ohne_pruefung()
 

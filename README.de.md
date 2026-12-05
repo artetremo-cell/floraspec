@@ -257,6 +257,17 @@ Der Grow läuft dabei weiter. Die Rohwerte in `messungen.csv` werden nie veränd
 
 Ist eine Kamera kaputt (oder soll eine bessere her), auf der Übersicht **🔁 Kamera tauschen** drücken. Planty pausiert die Aufnahme und öffnet **Kamera per USB einbinden** mit dieser Kamera als Ziel. Die neue Kamera übernimmt den Platz der alten. Danach wie beim Umhängen: aufhängen, ausrichten, **Fertig**, Pflanzen markieren. Planty misst den Maßstab der neuen Kamera ein, und die Kurve läuft ohne Sprung weiter. Bis die neue Kamera eingebunden ist, wartet Planty ohne Zeitlimit. Lieferte die alte Kamera zuletzt nur noch unbrauchbare Fotos (0 % Blattfläche), bleibt der bisherige Maßstab.
 
+### Kameras zuordnen und löschen
+
+Jede Kamera lässt sich jederzeit einem anderen Platz geben: **⚙ System → Kameras → 🔀 Zuordnen/Löschen** (oder in den Kamera-Einstellungen unter **Tauschen**). Ein *Platz* ist ein Grow bzw. eine Freecam mit allen Daten, die *Kamera* ist das Gerät. Mögliche Ziele:
+
+- **ein anderer Platz**: Beide tauschen ihre Kameras, nichts geht verloren. Läuft dort ein Grow, pausiert die Aufnahme wie beim Kamera-Tausch, bis die neue Kamera ausgerichtet ist (spätestens nach 2 Stunden geht es automatisch weiter).
+- **ein neuer Grow** oder **eine neue Freecam**: Planty legt einen neuen Platz an. Der bisherige Platz behält seine Daten, hat aber keine Kamera mehr. Über **Kamera hierher holen** bekommt er wieder eine.
+
+Typischer Fall: Eine neue Kamera wurde per USB eingebunden und hängt in keinem Grow. Auf ihrer Übersicht **Kamera einem bestehenden Grow zuordnen** wählen, den Grow auswählen und „Platz danach löschen“ anhaken. Dann übernimmt der Grow die neue Kamera, und die alte verschwindet aus Planty.
+
+**Platz löschen** entfernt einen Platz mit seiner Kamera. Dafür ist das Planty-Passwort nötig, bei einem laufenden Grow zusätzlich eine Bestätigung. Alle Daten (Grows, Messungen, Tagebuch) wandern vorher nach `sicherungen/geloeschte-kamera-<Name>-<Zeit>`. Tagesfotos im Archivordner bleiben, wo sie sind.
+
 ### Freecam
 
 Eine Kamera ohne Grow: nur **Livebild** und auf Wunsch **Fotos nach Zeitplan** (jede Minute bis einmal am Tag), z. B. als Überwachungskamera. Wählbar beim Einbinden per USB („Wofür wird die neue Kamera genutzt?“) oder auf der Seite „Neuer Grow“ einer Kamera ohne laufenden Grow. Die Fotos (volle Auflösung) landen im eingestellten Ordner, je Tag ein Unterordner (`JJJJ-MM-TT/HH-MM-SS.jpg`). Gelöscht wird nur, wenn du „Fotos löschen nach … Tagen“ einstellst. Antwortet die Kamera nicht, warnt Planty wie bei jeder Kamera. Zurück zur Pflanzenkamera geht es in den Einstellungen.

@@ -358,7 +358,7 @@ Under **Settings → 📷 Camera → Image & exposure** you find all the sliders
 
 - **Exposure:** automatic with correction (darker/brighter), night mode and maximum gain, or manual with fixed exposure time and gain – fixed values make measurements under a grow light especially consistent
 - **Image:** brightness, contrast, saturation, sharpness, noise reduction, JPEG quality, photo resolution
-- **Colour:** automatic white balance, white balance mode (helps under purple LED light), effects (not suitable for measuring)
+- **Colour:** automatic white balance, white balance mode (helps under purple LED light), effects (display only: Planty lays them as a filter over photos and the live image; the photo itself and the measurement stay unchanged)
 - **Advanced:** mirror, flip, lens and gamma correction, pixel defect correction, DCW
 
 At the top it shows which camera is connected (name, sensor, chip, Wi-Fi strength, firmware). Sliders and ranges adapt to the sensor (OV2640, OV3660, OV5640). **📷 Test photo with these values** shows the result before saving, **↺ All to default** restores the camera's start values.

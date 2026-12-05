@@ -356,7 +356,7 @@ Unter **Einstellungen → 📷 Kamera → Bild & Belichtung** gibt es alle Regle
 
 - **Belichtung:** automatisch mit Korrektur (dunkler/heller), Nachtmodus und Höchstverstärkung, oder manuell mit fester Belichtungszeit und Verstärkung – feste Werte machen die Messungen unter einer Pflanzenlampe besonders gleichmäßig
 - **Bild:** Helligkeit, Kontrast, Farbsättigung, Schärfe, Rauschunterdrückung, JPEG-Qualität, Auflösung der Fotos
-- **Farbe:** automatischer Weißabgleich, Weißabgleich-Modus (hilft unter lila LED-Licht), Effekte (zum Messen nicht geeignet)
+- **Farbe:** automatischer Weißabgleich, Weißabgleich-Modus (hilft unter lila LED-Licht), Effekte (nur in der Anzeige: Planty legt sie als Filter über Fotos und Livebild, das Foto selbst und die Messung bleiben unverändert)
 - **Für Fortgeschrittene:** Spiegeln, Drehen, Linsen- und Gamma-Korrektur, Pixelfehler-Korrektur, DCW
 
 Oben steht, welche Kamera angeschlossen ist (Name, Sensor, Chip, WLAN-Stärke, Firmware). Regler und Bereiche passen sich dem Sensor an (OV2640, OV3660, OV5640). **📷 Testfoto mit diesen Werten** zeigt das Ergebnis vor dem Speichern, **↺ Alle auf Standard** stellt die Startwerte der Kamera wieder her.

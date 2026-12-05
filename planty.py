@@ -914,6 +914,8 @@ def belichtung_soll(cfg):
         soll[var] = min(b[1], max(b[0], v)) if b else v
     for k, var, _, _, std in BILD:
         setzen(k, var, std)
+    if "special_effect" in soll:
+        soll["special_effect"] = 0                   # Effekte nur in der Anzeige (CSS-Filter), nie im Foto
     if fokus_moeglich() and cfg.get("fokus_modus") in ("auto", "manuell"):
         soll["fokus"] = min(FOKUS_MAX, max(0, int(cfg.get("fokus_wert", STANDARD["fokus_wert"]))))
     if cfg.get("belichtung") == "manuell":
@@ -6237,6 +6239,21 @@ def teil_nachladen(element_id, url, ms):
     return f'<script>plantyTeil({json.dumps(element_id)},{json.dumps(url)},{int(ms)})</script>'
 
 
+# Bild-Effekte wirken nur in der Anzeige: Planty legt sie als CSS-Filter über Fotos und Livebild. Die Kamera
+# fotografiert immer ohne Effekt – Messung, Tagesfotos und Archiv bleiben unverfälscht.
+EFFEKT_FILTER = {1: "invert(1)", 2: "grayscale(1)", 3: "sepia(1) saturate(4) hue-rotate(-40deg)",
+                 4: "sepia(1) saturate(3) hue-rotate(55deg)", 5: "sepia(1) saturate(4) hue-rotate(170deg)", 6: "sepia(1)"}
+EFFEKT_ZIELE = "img.foto,#live,#testbild"
+
+
+def effekt_css(cfg):
+    try:
+        f = EFFEKT_FILTER.get(int(cfg.get("bild_effekt") or 0))
+    except (TypeError, ValueError):
+        f = None
+    return f"<style>{EFFEKT_ZIELE}{{filter:{f}}}</style>" if f else ""
+
+
 def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=False):
     """Gemeinsamer Rahmen aller Seiten inkl. Hell/Dunkel- und Sprachauswahl.
     Auf Kameraseiten bekommen alle Links/Formulare die Adresse der Kamera vorangestellt.
@@ -6260,6 +6277,7 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
         # nur echte HTML-Attribute (mit Leerraum davor) – nicht location.href="/…" oder bild.src="/…" im JavaScript
         inhalt = re.sub(r'(?<=\s)(href|formaction|action|src)="/(?!/|usb\b|wlan\b|werksreset\b|hintergrund/|konto\b|fehlerbericht\b|update\b|sicherung\.zip|aenderungen\b|profil\b|logo/|marke/|faq\b|system\b|suche\b|kamera_verwalten\b|kamera_zuordnen\b|kamera_loeschen\b|planty_dienst\b|k/)', lambda m: f'{m.group(1)}="{kam.basis}/', inhalt)
         titel = f"{html.escape(kc['name'])} – {titel}"
+        inhalt = effekt_css(kc) + inhalt
     elif hinweise and not oeffentlich:
         inhalt = speicher_hinweis() + inhalt
     menue = f'<div class="kopf-rechts">{thema_wahl()}</div>' if oeffentlich else menue_html(kam, aktiv, waechter)
@@ -8490,7 +8508,7 @@ def bild_formular(c, testfoto=False):
             + auswahl("bild_effekt", [T("bild.effekt_keiner"), T("bild.effekt_negativ"), T("bild.effekt_grau"),
                                       T("bild.effekt_rot"), T("bild.effekt_gruen"), T("bild.effekt_blau"),
                                       T("bild.effekt_sepia")])
-            + f'<div class="klein minus">{T("bild.effekt_hinweis")}</div>'
+            + f'<div class="klein">{T("bild.effekt_hinweis")}</div>'
             + f'<details style="margin-top:10px"><summary>{T("bild.teil_experte")} {hilfe_knopf("experte")}</summary>'
             + "".join(schalter(k) for k in ("bild_spiegeln", "bild_kopfueber", "bild_linse", "bild_gamma",
                                              "bild_bpc", "bild_wpc", "bild_dcw"))
@@ -8513,6 +8531,7 @@ def bild_formular(c, testfoto=False):
                     'q.set("test","1");var b=document.getElementById("testbild"),i=document.getElementById("testinfo");i.textContent='
                     + json.dumps(T("form.testfoto_laeuft")) + ';b.onload=function(){i.textContent="";b.style.display="block"};'
                     'b.onerror=function(){i.textContent=' + json.dumps(T("form.testfoto_fehler")) + '};'
+                    'var ef=f.elements.bild_effekt;b.style.filter=ef?(' + json.dumps(EFFEKT_FILTER) + ')[ef.value]||"none":"none";'
                     'b.src="vorschau.jpg?"+q+"&t="+Date.now()}</script>')
     else:
         knoepfe += "</p>"

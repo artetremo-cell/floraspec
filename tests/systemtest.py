@@ -226,6 +226,7 @@ def fake_kamera(port):
                 daten, typ = fake_bild(), "image/jpeg"
             elif pfad == "/control":
                 q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+                FAKE.setdefault("control", {})[q.get("var", [""])[0]] = q.get("val", [""])[0]
                 if q.get("var") == ["fokus"]:
                     if not FAKE["af"]:
                         self.send_response(500)
@@ -943,6 +944,16 @@ def main():
         ok(warten(lambda: not FAKE["puffer"] and len(zeilen()) == vorher + 1, 30), "Foto der Kamera automatisch abgeholt und gemessen")
         b.post("/k/kamera-1/puffer", {"aktion": "speichern", "puffer_an": "on"})
         ok(warten(lambda: (FAKE["plan"] or {}).get("immer") == ["0"], 30), "Immer-Modus aus: Planty fotografiert wieder selbst")
+
+        # Bild-Effekt nur in der Anzeige: Kamera bekommt immer special_effect=0, die Seite einen CSS-Filter
+        FAKE.setdefault("control", {})["special_effect"] = "5"           # als hätte eine alte Version ihn gesetzt
+        abschicken(b, "/k/kamera-1/einstellungen", "/einstellungen", {"bild_effekt": "2"})
+        b.post("/k/kamera-1/jetzt", {})
+        ok(warten(lambda: FAKE["control"].get("special_effect") == "0", 30), "Effekt geht nie an die Kamera (special_effect=0)")
+        t = b.get("/k/kamera-1/")[2].decode("utf-8", "replace")
+        ok("filter:grayscale(1)" in t, "Effekt als Filter über den Fotos der Übersicht")
+        abschicken(b, "/k/kamera-1/einstellungen", "/einstellungen", {"bild_effekt": "0"})
+        ok("filter:" not in b.get("/k/kamera-1/")[2].decode("utf-8", "replace").split("<main>")[1][:300], "ohne Effekt kein Filter")
 
         # WLAN der Kameras: Netze suchen (JSON, je nach Rechner auch leer/Fehler) und Schlüssel sichtbar schalten
         code, _, t = b.get("/wlan/netze.json")

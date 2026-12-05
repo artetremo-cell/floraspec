@@ -132,7 +132,8 @@ STANDARD = {
     "modus": "pflanzen",            # "pflanzen" (Grow, Wachstum messen) oder "frei" (Freecam: Livebild + Fotos nach Plan)
     "frei_intervall": 60,           # Freecam: alle so viele Minuten ein Foto (0 = keine automatischen Fotos)
     "frei_tage": 0,                 # Freecam: Fotos nach so vielen Tagen löschen (0 = nie)
-    "phase": "",                    # Cannabis: "wachstum", "fruehe_bluete", "bluete", "endbluete" ("" = keine Angabe)
+    "profil": "",                   # Pflanzenprofil (id, siehe lade_profile); "" = automatisch über die Pflanzenart
+    "phase": "",                    # Phase im Profil, bei Cannabis "wachstum", "fruehe_bluete", "bluete", "endbluete"
     "klima_vergleich": True,        # Klimawerte mit den Richtwerten der Phase vergleichen
     "blatt_abweichung": 2.0,        # VPD: Blatt so viel °C kühler als die Luft
     "anzeige_an": False,            # Hygrometer-Anzeige im Bild bei jedem Foto ablesen
@@ -396,6 +397,7 @@ def sprachen_pruefen():
         benutzt |= {f"hilfe.{k}.titel", f"hilfe.{k}.text"}
     # zusammengesetzte Schlüssel (T("kachel." + b) usw.)
     benutzt |= {f"kachel.{k}{x}" for k in KACHEL_IDS for x in ("", "_text")}
+    benutzt |= {f"pp.wert_{k}" for k in PROFIL_GRENZEN}
     benutzt |= {f"klima.phase_{p}" for p in PHASEN} | {f"klima.quelle_{q}" for q in KLIMA_QUELLEN}
     benutzt |= {f"klima.stufe_{x}" for x in ("ok", "niedrig", "hoch")}
     benutzt |= {f"profil.{p}{x}" for p in PROFILE for x in ("", "_text")} | {f"profil.grenzen_{p}" for p in PROFILE}
@@ -5561,7 +5563,7 @@ HILFE_THEMEN = ["uebersicht", "werte", "protokoll", "warnung", "kamera_weg", "ta
                 "einstellungen", "kamera", "pflanzen", "licht", "fotos", "bild", "belichtung", "bildwerte", "farbe",
                 "experte", "aufbewahrung", "warnungen", "erkennung", "neu_messen", "telegram", "speicher", "zugang",
                 "netz", "konten", "abschliessen", "umhaengen", "ausrichten", "livebild", "einrichten", "login", "flashen", "wlan", "werksreset", "update", "klima", "anzeige", "brand",
-                "freecam", "hintergrund", "schaerfe"]
+                "freecam", "hintergrund", "schaerfe", "profile"]
 
 
 def hilfe_knopf(thema):
@@ -6169,6 +6171,246 @@ def pflanzen_status(cfg, messungen):
     return erg
 
 
+# ---------------------------------------------------------------- Pflanzenprofile
+# Ein Profil = Name, weitere Namen (für die automatische Zuordnung über die Pflanzenart), Phasen mit Richtwerten
+# (VPD, Temperatur, rLF). Eingebaut: Cannabis (PHASEN_ZIEL). Eigene und geänderte Profile liegen als JSON in
+# PROFIL_ORDNER (gilt für alle Kameras); eine Datei mit der id eines eingebauten Profils ersetzt dieses.
+PROFIL_ORDNER = DATENORT / "pflanzenprofile"
+PROFIL_FORMAT = 1
+PROFIL_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,39}")
+PROFIL_GRENZEN = {"vpd": (0.0, 5.0), "temp": (-10.0, 50.0), "rlf": (1.0, 100.0)}
+PROFIL_MAX_PHASEN = 20
+PROFIL_MAX_DATEI = 100_000
+
+
+def profil_slug(text, vergeben=()):
+    """„Frühe Blüte“ → „fruehe-bluete“, eindeutig gegenüber vergeben."""
+    t = text.strip().lower()
+    for a, b in (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss")):
+        t = t.replace(a, b)
+    t = re.sub(r"[^a-z0-9]+", "-", t).strip("-")[:36] or "profil"
+    neu, n = t, 2
+    while neu in vergeben:
+        neu, n = f"{t}-{n}", n + 1
+    return neu
+
+
+def profil_eingebaut():
+    return {"id": "cannabis", "name": "Cannabis", "namen": list(CANNABIS_NAMEN),
+            "beschreibung": T("pp.cannabis_text"), "eingebaut": True,
+            "phasen": [{"id": p, "name": T("klima.phase_" + p), **{k: list(v) for k, v in PHASEN_ZIEL[p].items()}}
+                       for p in PHASEN]}
+
+
+def profil_pruefen(d):
+    """Eingelesenes Profil (Datei, Import, Editor) prüfen und bereinigen – ValueError mit verständlichem Text."""
+    if not isinstance(d, dict):
+        raise ValueError(T("pp.fehler_format"))
+    name = str(d.get("name", "")).strip()[:60]
+    if not name:
+        raise ValueError(T("pp.fehler_name"))
+    pid = str(d.get("id", "")).strip().lower()
+    if not PROFIL_ID.fullmatch(pid):
+        pid = profil_slug(name)
+    namen = d.get("namen", [])
+    if isinstance(namen, str):
+        namen = namen.split(",")
+    if not isinstance(namen, list):
+        raise ValueError(T("pp.fehler_format"))
+    namen = list(dict.fromkeys(n for n in (str(x).strip().lower()[:40] for x in [name] + namen[:30]) if n))
+    phasen_roh = d.get("phasen", [])
+    if not isinstance(phasen_roh, list) or not 1 <= len(phasen_roh) <= PROFIL_MAX_PHASEN:
+        raise ValueError(T("pp.fehler_phasen", n=PROFIL_MAX_PHASEN))
+    phasen, ids = [], set()
+    for ph in phasen_roh:
+        if not isinstance(ph, dict):
+            raise ValueError(T("pp.fehler_format"))
+        pname = str(ph.get("name", "")).strip()[:40]
+        if not pname:
+            raise ValueError(T("pp.fehler_phase_name"))
+        phid = str(ph.get("id", "")).strip().lower()
+        if not PROFIL_ID.fullmatch(phid) or phid in ids:
+            phid = profil_slug(pname, ids)
+        ids.add(phid)
+        neu = {"id": phid, "name": pname}
+        for k, (unten, oben) in PROFIL_GRENZEN.items():
+            b = ph.get(k)
+            try:
+                von, bis = (float(str(x).replace(",", ".")) for x in b)
+            except (TypeError, ValueError):
+                raise ValueError(T("pp.fehler_zahl", phase=pname)) from None
+            if not (unten <= von <= bis <= oben) or von != von or bis != bis:
+                raise ValueError(T("pp.fehler_bereich", phase=pname, wert=T("pp.wert_" + k),
+                                   von=f"{unten:g}", bis=f"{oben:g}"))
+            neu[k] = [round(von, 2), round(bis, 2)]
+        phasen.append(neu)
+    return {"id": pid, "name": name, "namen": namen, "beschreibung": str(d.get("beschreibung", "")).strip()[:500],
+            "phasen": phasen}
+
+
+def lade_profile():
+    """{id: Profil} – eingebaute zuerst, dann eigene (gleiche id = eingebautes geändert, "geaendert": True)."""
+    alle = {p["id"]: p for p in (profil_eingebaut(),)}
+    if PROFIL_ORDNER.is_dir():
+        for datei in sorted(PROFIL_ORDNER.glob("*.json")):
+            try:
+                p = profil_pruefen(json.loads(datei.read_text(encoding="utf-8")))
+            except (OSError, ValueError) as e:
+                melde(f"Pflanzenprofil {datei.name} übersprungen: {e}")
+                continue
+            if p["id"] != datei.stem:
+                continue
+            if p["id"] in alle and alle[p["id"]].get("eingebaut"):
+                p["geaendert"] = True
+            alle[p["id"]] = p
+    return alle
+
+
+def profil_speichern(p):
+    p = profil_pruefen(p)
+    PROFIL_ORDNER.mkdir(parents=True, exist_ok=True)
+    json_schreiben(PROFIL_ORDNER / f"{p['id']}.json", {"planty_profil": PROFIL_FORMAT, **p})
+    return p
+
+
+def profil_loeschen(pid):
+    if PROFIL_ID.fullmatch(pid or ""):
+        (PROFIL_ORDNER / f"{pid}.json").unlink(missing_ok=True)
+
+
+def profil_export(p):
+    return json.dumps({"planty_profil": PROFIL_FORMAT, **{k: p[k] for k in ("id", "name", "namen", "beschreibung", "phasen")}},
+                      ensure_ascii=False, indent=2)
+
+
+def grow_profil(c, profile=None):
+    """Profil dieses Grows: fest gewählt (c["profil"]) oder automatisch über die Pflanzenart."""
+    profile = profile if profile is not None else lade_profile()
+    if c.get("profil") in profile:
+        return profile[c["profil"]]
+    if c.get("profil"):
+        return None
+    for pflanze in c["pflanzen"]:
+        art = (pflanze.get("art") or ART_STANDARD).strip().lower()
+        for p in profile.values():
+            if art in p["namen"]:
+                return p
+    return None
+
+
+def grow_phase(c, profil=None):
+    """Eingestellte Phase im Profil des Grows (oder None)."""
+    profil = profil or grow_profil(c)
+    if profil:
+        return next((ph for ph in profil["phasen"] if ph["id"] == c.get("phase")), None)
+    return None
+
+
+def seite_profile(meldung="", fehler=False, bearbeiten=None):
+    e = html.escape
+    profile = lade_profile()
+    meldung = f'<p class="{"minus" if fehler else "plus"}"><b>{e(meldung)}</b></p>' if meldung else ""
+    zeilen = []
+    for p in profile.values():
+        art = T("pp.eingebaut_geaendert") if p.get("geaendert") else T("pp.eingebaut") if p.get("eingebaut") else T("pp.eigenes")
+        weg = ""
+        if not p.get("eingebaut") or p.get("geaendert"):
+            frage = T("pp.zuruecksetzen_frage") if p.get("geaendert") else T("pp.loeschen_frage", name=p["name"])
+            weg = (f'<form method="post" action="/profile/loeschen" style="display:inline;margin:0" '
+                   f'onsubmit="return confirm({e(json.dumps(frage))})"><input type="hidden" name="id" value="{e(p["id"])}">'
+                   f'<button class="gefahr">{"↺ " + T("pp.zuruecksetzen") if p.get("geaendert") else "🗑 " + T("pp.loeschen")}</button></form>')
+        zeilen.append(
+            f'<tr><td style="text-align:left"><b>{e(p["name"])}</b><div class="klein">{e(", ".join(p["namen"]))}</div></td>'
+            f'<td>{len(p["phasen"])}</td><td class="klein">{art}</td><td style="white-space:nowrap">'
+            f'<a href="/profile?bearbeiten={urllib.parse.quote(p["id"])}#editor"><button type="button">✏ {T("pp.bearbeiten")}</button></a> '
+            f'<a href="/profile/export?id={urllib.parse.quote(p["id"])}"><button type="button">⬇ {T("pp.export")}</button></a> {weg}</td></tr>')
+    liste = f"""<div class="karte"><h3 style="margin-top:0">📚 {T("pp.titel")}{hilfe_knopf("profile")}</h3>{meldung}
+<p class="klein">{T("pp.einleitung")}</p>
+<div style="overflow-x:auto"><table><tr><th style="text-align:left">{T("pp.name")}</th><th>{T("pp.phasen")}</th><th>{T("pp.art")}</th><th></th></tr>
+{"".join(zeilen)}</table></div>
+<p><a href="/profile?bearbeiten=#editor"><button type="button">➕ {T("pp.neu")}</button></a></p></div>
+<div class="karte"><h3 style="margin-top:0">⬆ {T("pp.import")}</h3><p class="klein">{T("pp.import_text")}</p>
+<form method="post" action="/profile/import" enctype="multipart/form-data">
+<input type="file" name="datei" accept=".json,application/json" required> <button>{T("pp.import_knopf")}</button></form></div>"""
+    editor = ""
+    if bearbeiten is not None:
+        p = bearbeiten if isinstance(bearbeiten, dict) else profile.get(bearbeiten) or {
+            "id": "", "name": "", "namen": [], "beschreibung": "",
+            "phasen": [{"id": "", "name": "", "vpd": ["", ""], "temp": ["", ""], "rlf": ["", ""]}]}
+        z = lambda v: v if isinstance(v, str) else f"{v:g}"
+        feld = lambda n, v, s, k: (f'<input type="number" name="{n}" value="{z(v)}" step="{s}" min="{PROFIL_GRENZEN[k][0]:g}" '
+                                   f'max="{PROFIL_GRENZEN[k][1]:g}" required inputmode="decimal" style="width:5.5em">')
+        reihe = lambda ph: (
+            f'<tr class="phase"><td><input type="hidden" name="ph_id" value="{e(ph["id"])}">'
+            f'<input name="ph_name" value="{e(ph["name"])}" maxlength="40" required style="min-width:9em"></td>'
+            + "".join(f'<td style="white-space:nowrap">{feld(k + "_von", ph[k][0], s, k)} – {feld(k + "_bis", ph[k][1], s, k)}</td>'
+                      for k, s in (("vpd", "0.05"), ("temp", "0.5"), ("rlf", "1")))
+            + '<td style="white-space:nowrap"><button type="button" onclick="phSchieben(this,-1)" title="↑">↑</button>'
+              '<button type="button" onclick="phSchieben(this,1)" title="↓">↓</button>'
+              f'<button type="button" class="gefahr" onclick="phWeg(this)" title="{T("pp.phase_weg")}">✕</button></td></tr>')
+        leer = reihe({"id": "", "name": "", "vpd": ["", ""], "temp": ["", ""], "rlf": ["", ""]})
+        namen = p["namen"] if isinstance(p["namen"], list) else p["namen"].split(",")
+        weitere = ", ".join(n.strip() for n in namen if n.strip() and n.strip().lower() != p["name"].strip().lower())
+        editor = f"""<div class="karte" id="editor"><h3 style="margin-top:0">✏ {T("pp.editor_neu") if not p["id"] else T("pp.editor", name=e(p["name"]))}</h3>
+{f'<p class="klein">{T("pp.eingebaut_hinweis")}</p>' if p.get("eingebaut") and not p.get("geaendert") else ""}
+<form method="post" action="/profile/speichern" onsubmit="return phNummern(this)">
+<input type="hidden" name="id" value="{e(p["id"])}">
+<label>{T("pp.name")}</label><input name="name" value="{e(p["name"])}" maxlength="60" required>
+<label>{T("pp.namen")}</label><input name="namen" value="{e(weitere)}" maxlength="600">
+<div class="klein">{T("pp.namen_hilfe")}</div>
+<label>{T("pp.beschreibung")}</label><textarea name="beschreibung" maxlength="500" rows="2">{e(p.get("beschreibung", ""))}</textarea>
+<label>{T("pp.phasen")}</label>
+<div style="overflow-x:auto"><table id="phasen"><tr><th style="text-align:left">{T("pp.phase")}</th><th>VPD (kPa)</th>
+<th>{T("klima.temp_kurz")} (°C)</th><th>{T("klima.rlf_kurz")} (%)</th><th></th></tr>{"".join(reihe(ph) for ph in p["phasen"])}</table></div>
+<p><button type="button" onclick="phNeu()">➕ {T("pp.phase_neu")}</button></p>
+<p><button>{T("knopf.speichern")}</button> <a href="/profile"><button type="button">{T("pp.abbrechen")}</button></a></p></form></div>
+<template id="phase-leer">{leer}</template>
+<script>
+function phNeu(){{const t=document.getElementById('phasen');if(t.querySelectorAll('tr.phase').length>={PROFIL_MAX_PHASEN})return;
+t.tBodies[0].appendChild(document.getElementById('phase-leer').content.firstElementChild.cloneNode(true))}}
+function phWeg(b){{const t=document.getElementById('phasen');if(t.querySelectorAll('tr.phase').length>1)b.closest('tr').remove()}}
+function phSchieben(b,r){{const z=b.closest('tr'),n=r<0?z.previousElementSibling:z.nextElementSibling;
+if(n&&n.classList.contains('phase'))r<0?n.before(z):n.after(z)}}
+function phNummern(f){{f.querySelectorAll('tr.phase').forEach((z,i)=>z.querySelectorAll('[name]').forEach(x=>{{
+x.name=x.name.replace(/(_\\d+)?$/,'_'+i)}}));return true}}
+</script>"""
+    return seite(T("pp.titel"), liste + editor, aktiv="klima")
+
+
+def profil_aus_formular(form):
+    wert = lambda k: form.get(k, [""])[0].strip()
+    nummern = sorted({int(m.group(1)) for k in form for m in [re.fullmatch(r"ph_name_(\d+)", k)] if m})
+    phasen = [{"id": wert(f"ph_id_{i}"), "name": wert(f"ph_name_{i}"),
+               **{k: [wert(f"{k}_von_{i}"), wert(f"{k}_bis_{i}")] for k in PROFIL_GRENZEN}} for i in nummern]
+    alt = wert("id")
+    roh = {"id": alt, "name": wert("name"), "namen": wert("namen"), "beschreibung": wert("beschreibung"), "phasen": phasen}
+    if not alt:                                  # neues Profil: id aus dem Namen, nichts Vorhandenes überschreiben
+        roh["id"] = profil_slug(wert("name"), lade_profile())
+    elif not PROFIL_ID.fullmatch(alt):
+        raise ValueError(T("pp.fehler_format"))
+    return roh
+
+
+def profil_importieren(dateien):
+    if not dateien:
+        raise ValueError(T("pp.fehler_datei"))
+    name, daten = dateien[0]
+    if len(daten) > PROFIL_MAX_DATEI:
+        raise ValueError(T("pp.fehler_datei"))
+    try:
+        roh = json.loads(daten.decode("utf-8-sig"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise ValueError(T("pp.fehler_datei")) from None
+    if not isinstance(roh, dict) or "planty_profil" not in roh:
+        raise ValueError(T("pp.fehler_datei"))
+    p = profil_pruefen(roh)
+    vorhanden = lade_profile()
+    if p["id"] in vorhanden:                     # nichts still überschreiben: als Kopie mit neuer id
+        p["id"] = profil_slug(p["id"], vorhanden)
+        p["name"] = f'{p["name"]} ({T("pp.import_kopie")})'[:60]
+    return profil_speichern(p)
+
+
 # ---------------------------------------------------------------- Klima: Temperatur, Luftfeuchte, VPD
 # Werte je Grow (pflanze 0) oder je Pflanze (1…), von Hand eingetragen oder (vorbereitet) von einem Sensor an der
 # Kamera: Liefert /status der Kamera "temperatur" (°C) und "luftfeuchte" (%), merkt Planty sie bei jedem Foto
@@ -6195,10 +6437,6 @@ def saettigungsdruck(t):
 def vpd_berechnen(temp, rlf, abweichung=0.0):
     """Dampfdruckdefizit am Blatt in kPa: Blatt = Luft − abweichung (°C)."""
     return max(0.0, saettigungsdruck(temp - abweichung) - saettigungsdruck(temp) * rlf / 100)
-
-
-def ist_cannabis_grow(c):
-    return any(ist_cannabis(p.get("art", "")) for p in c["pflanzen"])
 
 
 def lade_klima(ordner=None):
@@ -6297,9 +6535,9 @@ def klima_stufe(wert, bereich):
 
 
 def klima_ziel(c):
-    """Richtwerte der eingestellten Phase – nur bei Cannabis, mit Phase und eingeschaltetem Vergleich."""
-    if c.get("phase") in PHASEN and c.get("klima_vergleich", True) and ist_cannabis_grow(c):
-        return PHASEN_ZIEL[c["phase"]]
+    """Richtwerte der eingestellten Phase im Pflanzenprofil des Grows – nur mit eingeschaltetem Vergleich."""
+    if c.get("klima_vergleich", True):
+        return grow_phase(c)
     return None
 
 
@@ -6409,7 +6647,8 @@ def klima_karte():
         f'VPD {klima_wert_html(vpd_berechnen(x["temp"], x["rlf"], c.get("blatt_abweichung", 2.0)), "kPa", ziel and ziel["vpd"], 2)}'
         f' <span class="klein">({html.escape(datum_zeit_kurz(x["zeit"]))})</span></div>'
         for nr, x in klima_aktuell(c, liste))
-    phase = (f' <span class="klein">· {T("klima.phase_" + c["phase"])}</span>' if ist_cannabis_grow(c) and c.get("phase") in PHASEN else "")
+    ph = grow_phase(c)
+    phase = f' <span class="klein">· {html.escape(ph["name"])}</span>' if ph else ""
     return (f'<div class="karte"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">'
             f'<h3 style="margin:0">🌡 {T("klima.titel")}{phase}{hilfe_knopf("klima")}</h3>'
             f'<a href="/klima#formular"><button type="button">{T("klima.eintragen_kurz")}</button></a></div>'
@@ -6421,7 +6660,8 @@ def seite_klima(meldung="", fehler=False):
     e = html.escape
     liste = lade_klima()
     ziel = klima_ziel(c)
-    cannabis = ist_cannabis_grow(c)
+    profile = lade_profile()
+    profil = grow_profil(c, profile)
     abw = c.get("blatt_abweichung", 2.0)
     meldung = f'<p class="{"minus" if fehler else "plus"}"><b>{e(meldung)}</b></p>' if meldung else ""
     fuer = "".join(f'<option value="{i}">{e(klima_fuer_text(c, i))}</option>' for i in range(0, len(c["pflanzen"]) + 1))
@@ -6433,13 +6673,26 @@ def seite_klima(meldung="", fehler=False):
 <div class="zwei" style="gap:0 12px"><div><label>{T("klima.fuer")}</label><select name="pflanze">{fuer}</select></div>
 <div><label>{T("klima.zeit")}</label><input type="datetime-local" name="zeit" value="{jetzt}" max="{jetzt}"></div></div>
 <p><button>➕ {T("klima.eintragen_knopf")}</button></p></form></div>"""
-    phasen = "".join(f'<option value="{p}"{" selected" if c.get("phase") == p else ""}>{T("klima.phase_" + p)}</option>' for p in PHASEN)
-    if cannabis:
-        phase_felder = (f'<label>{T("klima.phase")}</label><select name="phase"><option value="">{T("klima.phase_keine")}</option>'
-                        f'{phasen}</select><label><input type="checkbox" name="klima_vergleich"'
-                        f'{" checked" if c.get("klima_vergleich", True) else ""}> {T("klima.vergleich")}</label>')
-    else:
-        phase_felder = f'<p class="klein">{T("klima.nur_cannabis")}</p>'
+    auto = grow_profil({**c, "profil": ""}, profile)
+    wahl = "".join(f'<option value="{e(p["id"])}"{" selected" if c.get("profil") == p["id"] else ""}>{e(p["name"])}</option>'
+                   for p in profile.values())
+    phasen = "".join(f'<option value="{e(ph["id"])}"{" selected" if c.get("phase") == ph["id"] else ""}>{e(ph["name"])}</option>'
+                     for ph in (profil["phasen"] if profil else []))
+    je_profil = {p["id"]: [[ph["id"], ph["name"]] for ph in p["phasen"]] for p in profile.values()}
+    phase_felder = (
+        f'<label>{T("pp.profil")}</label><select name="profil" id="profil-wahl" onchange="profilPhasen()">'
+        f'<option value=""{"" if c.get("profil") in profile else " selected"}>'
+        f'{e(T("pp.automatisch", name=auto["name"]) if auto else T("pp.automatisch_keins"))}</option>{wahl}</select>'
+        + (f'<div class="klein"><a href="/profile">📚 {T("pp.verwalten")}</a></div>' if ist_admin() else "")
+        + f'<div id="phase-feld"{"" if profil else " hidden"}><label>{T("klima.phase")}</label><select name="phase" id="phase-wahl">'
+        f'<option value="">{T("klima.phase_keine")}</option>{phasen}</select></div>'
+        f'<p class="klein" id="kein-profil"{" hidden" if profil else ""}>{T("klima.nur_cannabis")}</p>'
+        f'<label><input type="checkbox" name="klima_vergleich"{" checked" if c.get("klima_vergleich", True) else ""}> {T("klima.vergleich")}</label>'
+        f'<script>const jeProfil={json.dumps(je_profil)},autoProfil={json.dumps(auto["id"] if auto else "")},'
+        f'keinePhase={json.dumps(T("klima.phase_keine"))};function profilPhasen(){{'
+        f'const id=document.getElementById("profil-wahl").value||autoProfil,s=document.getElementById("phase-wahl"),l=jeProfil[id];'
+        f'document.getElementById("phase-feld").hidden=!l;document.getElementById("kein-profil").hidden=!!l;'
+        f'const alt=s.value;s.replaceChildren(new Option(keinePhase,""),...(l||[]).map(p=>new Option(p[1],p[0],false,p[0]===alt)))}}</script>')
     einstellung = f"""<div class="karte"><h3 style="margin-top:0">⚙ {T("klima.einstellung")}</h3>
 <form method="post" action="/klima/einstellung">
 {phase_felder}
@@ -6456,7 +6709,7 @@ def seite_klima(meldung="", fehler=False):
     soll = ""
     if ziel:
         z = lambda b, n=0: f"{b[0]:.{n}f}–{b[1]:.{n}f}"
-        text = T("klima.soll", phase=T("klima.phase_" + c["phase"]), temp=z(ziel["temp"]), rlf=z(ziel["rlf"]),
+        text = T("klima.soll", phase=e(ziel["name"]), temp=z(ziel["temp"]), rlf=z(ziel["rlf"]),
                  vpd=z(ziel["vpd"], 1))
         soll = f'<p class="klein">🎯 {text}</p>'
     uebersicht = f"""<div class="karte"><h3 style="margin-top:0">📊 {T("klima.aktuell")}</h3>{soll}
@@ -6483,11 +6736,13 @@ def seite_klima(meldung="", fehler=False):
 def klima_einstellung_speichern(form):
     wert = lambda k: form.get(k, [""])[0].strip()
     cfg = lade_config()
-    if ist_cannabis_grow(cfg):
-        if wert("phase") not in ("",) + PHASEN:
-            raise ValueError(T("klima.fehler_phase"))
-        cfg["phase"] = wert("phase")
-        cfg["klima_vergleich"] = "klima_vergleich" in form
+    profile = lade_profile()
+    if wert("profil") and wert("profil") not in profile:
+        raise ValueError(T("klima.fehler_phase"))
+    neu = {**cfg, "profil": wert("profil"), "phase": wert("phase")}
+    if wert("phase") and not grow_phase(neu, grow_profil(neu, profile)):
+        raise ValueError(T("klima.fehler_phase"))
+    cfg.update(profil=neu["profil"], phase=neu["phase"], klima_vergleich="klima_vergleich" in form)
     try:
         abw = float(wert("blatt_abweichung").replace(",", ".") or 2)
     except ValueError:
@@ -9907,6 +10162,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self.senden(seiten[pfad]())
             if pfad == "/klima":
                 return self.senden(seite_klima())
+            if pfad == "/profile":
+                b = urllib.parse.parse_qs(u.query, keep_blank_values=True).get("bearbeiten")
+                return self.senden(seite_profile(bearbeiten=b[0] if b else None))
+            if pfad == "/profile/export":
+                p = lade_profile().get(urllib.parse.parse_qs(u.query).get("id", [""])[0])
+                if not p:
+                    return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
+                return self.senden(profil_export(p), "application/json; charset=utf-8",
+                                   kopf=(("Content-Disposition", f'attachment; filename="planty-profil-{p["id"]}.json"'),))
             if pfad == "/schaerfe":
                 return self.senden(seite_schaerfe())
             if pfad == "/schaerfe.jpg":
@@ -10260,6 +10524,23 @@ class Handler(BaseHTTPRequestHandler):
         if pfad == "/klima/loeschen":
             klima_loeschen(wert("id"))
             return self.weiter("/klima")
+        if pfad == "/profile/speichern":
+            entwurf = None
+            try:
+                entwurf = profil_aus_formular(form)
+                p = profil_speichern(entwurf)
+            except ValueError as e:
+                return self.senden(seite_profile(str(e), True, entwurf))
+            return self.senden(seite_profile(T("pp.gespeichert", name=p["name"])))
+        if pfad == "/profile/import":
+            try:
+                p = profil_importieren(dateien)
+            except ValueError as e:
+                return self.senden(seite_profile(str(e), True))
+            return self.senden(seite_profile(T("pp.importiert", name=p["name"])))
+        if pfad == "/profile/loeschen":
+            profil_loeschen(wert("id"))
+            return self.weiter("/profile")
         if pfad == "/klima/einstellung":
             try:
                 klima_einstellung_speichern(form)

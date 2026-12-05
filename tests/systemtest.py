@@ -495,6 +495,10 @@ def main():
         t = b.post("/k/kamera-1/anzeige", dict(felder, aktion="testen"))[2].decode("utf-8", "replace")
         ok("26 °C" in t and "63 %" in t, "Anzeige ablesen: Test liest 26 °C und 63 %")
         ok(b.get("/k/kamera-1/anzeige.jpg")[1].endswith("anzeige.jpg"), "Anzeige: Foto zum Markieren")
+        vorher = FAKE["abrufe"]
+        code = b.get("/k/kamera-1/anzeige.jpg?neu=1&t=1")[0]
+        ok(code == 200 and FAKE["abrufe"] > vorher and 'id="anz-neu"' in b.get("/k/kamera-1/anzeige")[2].decode("utf-8", "replace"),
+           "Anzeige: Knopf „Neues Foto“ holt ein frisches Bild")
         b.post("/k/kamera-1/anzeige", dict(felder, aktion="speichern", anzeige_an="on"))
         b.post("/k/kamera-1/jetzt", {})
         t = b.get("/k/kamera-1/klima")[2].decode("utf-8", "replace")

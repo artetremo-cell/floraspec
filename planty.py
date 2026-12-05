@@ -6636,9 +6636,12 @@ def seite_anzeige(meldung="", fehler=False, werte=None, erg=None):
                 f'{"–" if t is None else f"{t:g} °C"} · {"–" if r is None else f"{r:g} %"}</button>'
                 for d, t, r in erg["unsicher"])
             wahl = f'<p class="minus"><b>{T("anzeige.unsicher")}</b></p><p>{knoepfe}</p>'
-        ergebnis = (f'<div class="karte"><h3 style="margin-top:0">🔎 {T("anzeige.ergebnis", drehung=erg["drehung"])}</h3>{wahl}{zeilen}'
+        ergebnis = (f'<div class="karte" id="anz-ergebnis"><h3 style="margin-top:0">🔎 {T("anzeige.ergebnis", drehung=erg["drehung"])}</h3>{wahl}{zeilen}'
                     f'<p class="klein">{T("anzeige.ergebnis_text")}</p></div>')
-    js = """<script>
+    js_text = lambda t: json.dumps(t).replace("<", "\\u003c")
+    laedt, fehler_text = js_text(T("anzeige.laedt")), js_text(T("anzeige.foto_fehler"))
+    js = (f"<script>var LAEDT={laedt},FEHLER={fehler_text};</script>"
+          + """<script>
 (function(){
  var bild=document.getElementById("anz-bild"),rahmen=document.getElementById("anz-rahmen"),start=null;
  function feld(){return document.querySelector('input[name="anz-feld"]:checked').value}
@@ -6653,9 +6656,18 @@ def seite_anzeige(meldung="", fehler=False, werte=None, erg=None):
  rahmen.addEventListener("pointerup",function(){start=null;var f=document.querySelectorAll('input[name="anz-feld"]');
    if(f[0].checked&&!document.getElementById("anzeige_rlf").value){f[1].checked=true}});
  document.getElementById("anz-loeschen").addEventListener("click",function(){document.getElementById("anzeige_"+feld()).value="";zeigen()});
+ // Neues Foto: nur das Bild tauschen – die gesetzten Rahmen bleiben stehen und lassen sich danach anpassen
+ var neu=document.getElementById("anz-neu"),hinweis=document.getElementById("anz-neu-text"),hinweisText=hinweis.textContent;
+ neu.addEventListener("click",function(){
+   neu.disabled=true;hinweis.textContent=LAEDT;bild.style.opacity=".45";
+   var b=new Image();
+   b.onload=function(){bild.src=b.src;bild.style.opacity="";neu.disabled=false;hinweis.textContent=hinweisText;var e=document.getElementById("anz-ergebnis");if(e)e.hidden=true};
+   b.onerror=function(){bild.style.opacity="";neu.disabled=false;hinweis.textContent=FEHLER};
+   b.src=bild.src.split("?")[0]+"?neu=1&t="+Date.now();
+ });
  zeigen();
 })();
-</script>"""
+</script>""")
     kasten = lambda art, farbe: (f'<div id="kasten-{art}" hidden style="position:absolute;border:3px solid {farbe};'
                                  f'pointer-events:none;box-sizing:border-box"><span style="background:{farbe};color:#fff;'
                                  f'font-size:12px;padding:0 4px;position:absolute;top:-18px;left:-3px">{T("klima." + art + "_kurz")}</span></div>')
@@ -6668,7 +6680,9 @@ def seite_anzeige(meldung="", fehler=False, werte=None, erg=None):
 <div id="anz-rahmen" style="position:relative;display:inline-block;max-width:100%;touch-action:none;cursor:crosshair;user-select:none">
 <img id="anz-bild" src="/anzeige.jpg?t={int(time.time())}" alt="" draggable="false" style="display:block;max-width:100%;height:auto">
 {kasten("temp", "#d9480f")}{kasten("rlf", "#1971c2")}</div>
-<p class="klein">{T("anzeige.ziehen")} <a href="/anzeige?neu=1">📷 {T("anzeige.neues_foto")}</a></p>
+<p style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button type="button" id="anz-neu">📷 {T("anzeige.neues_foto")}</button>
+<span class="klein" id="anz-neu-text">{T("anzeige.neues_foto_hilfe")}</span></p>
+<p class="klein">{T("anzeige.ziehen")}</p>
 <input type="hidden" id="anzeige_temp" name="anzeige_temp" value="{feld("temp")}">
 <input type="hidden" id="anzeige_rlf" name="anzeige_rlf" value="{feld("rlf")}">
 <div class="zwei" style="gap:0 12px"><div><label>{T("anzeige.drehung")}</label><select name="anzeige_drehung">{drehungen}</select></div>
@@ -9518,7 +9532,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.senden(seite_anzeige())
             if pfad == "/anzeige.jpg":
                 try:
-                    daten = anzeige_foto()
+                    daten = anzeige_foto("neu" in urllib.parse.parse_qs(u.query))
                 except Exception as e:
                     return self.senden(T("http.kamera_weg", fehler=e), "text/plain; charset=utf-8", 502)
                 puffer = io.BytesIO()

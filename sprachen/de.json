@@ -1158,7 +1158,7 @@
   "anzeige.feld_temp": "🟧 Temperatur markieren",
   "anzeige.feld_rlf": "🟦 Luftfeuchte markieren",
   "anzeige.feld_loeschen": "Feld leeren",
-  "anzeige.ziehen": "Mit Maus oder Finger ein Rechteck aufziehen. Anzeige nicht zu sehen?",
+  "anzeige.ziehen": "Mit Maus oder Finger ein Rechteck aufziehen. Ein neu gezogenes Rechteck ersetzt das alte des gewählten Feldes.",
   "anzeige.neues_foto": "Neues Foto",
   "anzeige.drehung": "Drehung der Anzeige",
   "anzeige.drehung_auto": "automatisch erkennen",
@@ -1199,5 +1199,8 @@
   "logo.zuruecksetzen": "Wieder Planty-Logo",
   "logo.zurueckgesetzt": "Der Rahmen zeigt wieder das Planty-Logo.",
   "logo.gespeichert": "Gespeichert.",
-  "logo.aus": "Der Rahmen oben links ist ausgeschaltet."
+  "logo.aus": "Der Rahmen oben links ist ausgeschaltet.",
+  "anzeige.neues_foto_hilfe": "Bild unbrauchbar (Spiegelung, Hand im Bild, unscharf)? Neues Foto holen – deine Rahmen bleiben stehen und lassen sich danach anpassen.",
+  "anzeige.laedt": "Kamera macht ein neues Foto …",
+  "anzeige.foto_fehler": "Neues Foto ging nicht – Kamera nicht erreichbar? Bitte nochmal versuchen."
 }

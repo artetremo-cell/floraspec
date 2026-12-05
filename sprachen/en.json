@@ -1158,7 +1158,7 @@
   "anzeige.feld_temp": "🟧 Mark temperature",
   "anzeige.feld_rlf": "🟦 Mark humidity",
   "anzeige.feld_loeschen": "Clear field",
-  "anzeige.ziehen": "Drag a rectangle with mouse or finger. Display not visible?",
+  "anzeige.ziehen": "Drag a rectangle with mouse or finger. A newly drawn rectangle replaces the old one of the selected field.",
   "anzeige.neues_foto": "New photo",
   "anzeige.drehung": "Rotation of the display",
   "anzeige.drehung_auto": "detect automatically",
@@ -1199,5 +1199,8 @@
   "logo.zuruecksetzen": "Back to the Planty logo",
   "logo.zurueckgesetzt": "The frame shows the Planty logo again.",
   "logo.gespeichert": "Saved.",
-  "logo.aus": "The frame at the top left is switched off."
+  "logo.aus": "The frame at the top left is switched off.",
+  "anzeige.neues_foto_hilfe": "Picture unusable (reflection, hand in the picture, blurred)? Take a new photo – your frames stay in place and can be adjusted afterwards.",
+  "anzeige.laedt": "Camera is taking a new photo …",
+  "anzeige.foto_fehler": "New photo failed – camera not reachable? Please try again."
 }

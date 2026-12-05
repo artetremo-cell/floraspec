@@ -5369,10 +5369,10 @@ def seite_usb(meldung="", fehler=False, kamera_id=None, wlan=("", False)):
         else:
             ende = f'<p class="klein">{T("usb.nicht_abziehen")}</p>'
         log = e("\n".join(zustand_["log"][-12:]))
-        lauf = (f'<div class="karte" id="lauf"><h3 style="margin-top:0">{e(zustand_["schritt"])}</h3>'
+        lauf = (f'<div class="karte" id="lauf" data-laeuft="{1 if zustand_["laeuft"] else 0}"><h3 style="margin-top:0">{e(zustand_["schritt"])}</h3>'
                 f'<div style="background:var(--bg);border-radius:6px;height:14px;overflow:hidden"><div style="background:var(--akzent);'
                 f'height:100%;width:{int(zustand_["prozent"])}%"></div></div><pre class="klein" style="white-space:pre-wrap">{log}</pre>{ende}</div>')
-        nachladen = ('<script>setTimeout(function(){location.reload()},1500)</script>' if zustand_["laeuft"] else "")
+        nachladen = teil_nachladen("lauf", "/usb", 1500) if zustand_["laeuft"] else ""
         return seite(T("seite.usb"), kopf + lauf + nachladen, hinweise=False)
     g = zustand_["geprueft"]
     form = ""
@@ -6122,12 +6122,27 @@ def suche_js():
     return SUCHE_JS.replace("__SUCHE_TEXTE__", json.dumps(texte, ensure_ascii=False).replace("</", "<\\/"))
 
 
+# Fortschritt (Einbinden per USB, Kamera-Firmware …) ohne die ganze Seite neu zu laden: Planty fragt die Seite im
+# Hintergrund ab und tauscht nur den Kasten mit dieser id aus. Solange er data-laeuft="1" hat, geht es weiter.
+TEIL_JS = """<script>function plantyTeil(id,url,ms){setTimeout(function(){fetch(url,{cache:"no-store",credentials:"same-origin"})
+.then(function(r){if(!r.ok)throw r.status;return r.text()}).then(function(t){var alt=document.getElementById(id);if(!alt)return;
+var neu=new DOMParser().parseFromString(t,"text/html").getElementById(id);if(!neu)return;alt.replaceWith(neu);
+if(neu.dataset.laeuft==="1")plantyTeil(id,url,ms)}).catch(function(){plantyTeil(id,url,Math.min(ms*2,15000))})},ms)}</script>"""
+
+
+def teil_nachladen(element_id, url, ms):
+    return f'<script>plantyTeil({json.dumps(element_id)},{json.dumps(url)},{int(ms)})</script>'
+
+
 def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=False):
     """Gemeinsamer Rahmen aller Seiten inkl. Hell/Dunkel- und Sprachauswahl.
     Auf Kameraseiten bekommen alle Links/Formulare die Adresse der Kamera vorangestellt.
     aktiv: hervorgehobener Menüpunkt ("start", "einstellungen", "alle")."""
     sprachen_laden()
-    neu = "<script>setTimeout(()=>location.reload(),300000)</script>" if nachladen else ""
+    # Alle 5 Min. neu laden – aber nicht, während jemand tippt, ein Klappmenü offen ist oder der Tab im Hintergrund liegt
+    neu = ("<script>setInterval(function(){var a=document.activeElement;if(document.hidden||(a&&/^(INPUT|TEXTAREA|SELECT)$/"
+           ".test(a.tagName))||document.querySelector('details[open]'))return;location.reload()},300000)</script>"
+           if nachladen else "") + TEIL_JS
     kam = _aktuell.get()
     if not TLS["an"]:
         inhalt = f'<div class="karte" style="border:3px solid var(--gefahr)"><p>⚠ {T("zugang.tls_aus")}</p></div>' + inhalt
@@ -10281,7 +10296,7 @@ def seite_update(meldung="", fehler=False):
         # Planty startet gleich neu: so lange nachfragen, bis das neue Planty antwortet (kein Fehlerbild im Browser)
         teil = (f'<p><b id="upd-stand">⏳ {text}</b></p><p class="klein">{T("upd.nicht_schliessen")}</p>'
                 '<script>setInterval(function(){fetch("/update/status",{cache:"no-store"}).then(function(r){'
-                'return r.json()}).then(function(d){if(!d.laeuft)location.reload();'
+                'return r.json()}).then(function(d){if(!d.laeuft)location.href="/update";'
                 'else document.getElementById("upd-stand").textContent="⏳ "+d.text}).catch(function(){})},2000)</script>')
     elif art == "ordner":
         teil = f'<p>{T("upd.art_ordner")}</p><p><a href="{REPO_URL}/releases" target="_blank" rel="noopener">{REPO_URL}/releases</a></p>'
@@ -10946,7 +10961,7 @@ def kamera_update_karte(meldung="", fehler=False):
     stand = f'<p>{T("kfw.stand", kamera=e(fw or "?"), neu=e(neu or "?"))}</p>'
     if z.get("laeuft"):
         teil = (f'<p><b>⏳ {e(z.get("schritt", ""))}</b></p><p class="klein">{T("kfw.nicht_ausstecken")}</p>'
-                '<script>setTimeout(function(){location.reload()},4000)</script>')
+                + teil_nachladen("kamera-firmware", f"{P().basis}/einstellungen", 3000))
     elif not fw:
         teil = f'<p>{T("kfw.unbekannt")}</p>'
     elif firmware_nr(fw) < OTA_FIRMWARE:
@@ -10960,7 +10975,8 @@ def kamera_update_karte(meldung="", fehler=False):
 <p><button>🔄 {T("kfw.knopf", alt=e(fw), neu=e(neu))}</button></p></form>"""
     else:
         teil = f'<p>✅ {T("kfw.aktuell", version=e(fw))}</p>'
-    return f"""<div class="karte" id="kamera-firmware"><h3 style="margin-top:0">🔄 {T("kfw.titel")}</h3>{meldung}{stand}{teil}</div>"""
+    return (f'<div class="karte" id="kamera-firmware" data-laeuft="{1 if z.get("laeuft") else 0}">'
+            f'<h3 style="margin-top:0">🔄 {T("kfw.titel")}</h3>{meldung}{stand}{teil}</div>')
 
 
 def firmware_hinweis():

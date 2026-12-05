@@ -539,7 +539,7 @@ def main():
         ok('name="ph_name"' in t and "Fruchtbildung" in t and "1,3" not in t, "Profile: falscher Bereich abgelehnt, Editor behält die Eingaben")
         code, _, roh = b.get("/k/kamera-1/profile/export?id=tomate")
         export = json.loads(roh)
-        ok(code == 200 and export["planty_profil"] == 1 and [p["id"] for p in export["phasen"]] == ["jungpflanze", "fruchtbildung"]
+        ok(code == 200 and export["planty_profil"] == 2 and [p["id"] for p in export["phasen"]] == ["jungpflanze", "fruchtbildung"]
            and export["phasen"][1]["vpd"] == [0.9, 1.3], "Profile: Export als JSON (fehlerhafte Änderung nicht gespeichert)")
         t = b.post_datei("/k/kamera-1/profile/import", {}, "datei", "tomate.json", roh)[2].decode("utf-8", "replace")
         ok("id=tomate-2" in t, "Profile: Import legt bei gleicher id eine Kopie an")
@@ -548,6 +548,28 @@ def main():
         b.post("/k/kamera-1/klima/einstellung", {"profil": "tomate", "phase": "fruchtbildung", "klima_vergleich": "on", "blatt_abweichung": "2"})
         t = b.get("/k/kamera-1/klima")[2].decode("utf-8", "replace")
         ok("🎯" in t and "Fruchtbildung" in t, "Profile: eigenes Profil unter Klima gewählt, Richtwerte der Phase")
+        # Format 2: Nachtwerte, Lichtstunden, Kälte-/Hitzegrenze
+        nacht = dict(tomate, id="tomate", kaelte="10", hitze="32", nacht_1="on", n_vpd_von_1="0,3", n_vpd_bis_1="0,6",
+                     n_temp_von_1="15", n_temp_bis_1="19", n_rlf_von_1="60", n_rlf_bis_1="75",
+                     licht_von_1="14", licht_bis_1="18")
+        t = b.post("/k/kamera-1/profile/speichern", dict(nacht, licht_von_0="16", licht_bis_0="12"))[2].decode("utf-8", "replace")
+        ok('class="minus"' in t and 'name="nacht" checked' in t, "Profile: falsche Lichtstunden abgelehnt, Nachtwerte bleiben im Editor")
+        t = b.post("/k/kamera-1/profile/speichern", dict(nacht, kaelte="35"))[2].decode("utf-8", "replace")
+        ok('class="minus"' in t, "Profile: Kältegrenze über dem erlaubten Bereich abgelehnt")
+        b.post("/k/kamera-1/profile/speichern", nacht)
+        export = json.loads(b.get("/k/kamera-1/profile/export?id=tomate")[2])
+        ok(export["planty_profil"] == 2 and export.get("kaelte") == 10 and export.get("hitze") == 32
+           and export["phasen"][1].get("nacht", {}).get("temp") == [15, 19] and export["phasen"][1].get("licht") == [14, 18]
+           and "nacht" not in export["phasen"][0] and "licht" not in export["phasen"][0],
+           "Profile: Nachtwerte, Lichtstunden und Grenzen gespeichert und exportiert")
+        b.post("/k/kamera-1/klima/einstellung", {"profil": "tomate", "phase": "fruchtbildung", "klima_vergleich": "on",
+                                                 "klima_warnen": "on", "blatt_abweichung": "2"})
+        t = b.get("/k/kamera-1/klima")[2].decode("utf-8", "replace")
+        ok("🌙" in t and ("Nachts" in t or "At night" in t) and "14–18" in t and ("unter 10 °C" in t or "below 10 °C" in t),
+           "Klima: Tag- und Nachtwerte, Lichtstunden und Grenzen der Phase angezeigt")
+        b.post("/k/kamera-1/klima", {"temp": "5", "rlf": "60", "pflanze": "0"})
+        t = b.get("/k/kamera-1/")[2].decode("utf-8", "replace")
+        ok("Zu kalt" in t or "Too cold" in t, "Klima: Kältewarnung nach der Profil-Grenze")
         b.post("/k/kamera-1/klima/einstellung", {"profil": "", "phase": "bluete", "klima_vergleich": "on", "blatt_abweichung": "2"})
         b.post("/k/kamera-1/profile/loeschen", {"id": "tomate-2"})
         ok("id=tomate-2" not in b.get("/k/kamera-1/profile")[2].decode("utf-8", "replace"), "Profile: löschen")

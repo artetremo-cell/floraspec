@@ -116,7 +116,7 @@ STANDARD = {
     "tagesfotos_tage": 0,           # Tagesfotos im Archivordner nach so vielen Tagen löschen (0 = nie)
     "kamera_warnung_minuten": 60,   # so lange ohne Foto → Warnung oben auf der Seite
     "datumsformat": "iso",          # Ordnername beim Abschluss: "iso" = 2026-12-03, "de" = 03.12.2026
-    "standort": "innen",            # "innen" (Zelt, Raum) oder "aussen" (Garten, Balkon)
+    "standort": "innen",            # "innen" (Zelt, Raum), "gewaechshaus" oder "aussen" (Garten, Balkon – Klimavergleich anfangs aus)
     "licht_art": "kunstlicht",      # "kunstlicht", "tageslicht" (kein Lichtplan) oder "beides" (Lichtplan freiwillig)
     "lampe": "",                    # verwendete Lampe, Freitext (nur zur Info)
     "koordinaten": "",              # "Breite, Länge" – bei Tageslicht: nachts keine Fotos (Sonnenzeiten berechnet)
@@ -135,6 +135,7 @@ STANDARD = {
     "profil": "",                   # Pflanzenprofil (id, siehe lade_profile); "" = automatisch über die Pflanzenart
     "phase": "",                    # Phase im Profil, bei Cannabis "wachstum", "fruehe_bluete", "bluete", "endbluete"
     "klima_vergleich": True,        # Klimawerte mit den Richtwerten der Phase vergleichen
+    "klima_warnen": True,           # Kälte-/Hitzewarnung nach den Grenzen des Pflanzenprofils
     "blatt_abweichung": 2.0,        # VPD: Blatt so viel °C kühler als die Luft
     "anzeige_an": False,            # Hygrometer-Anzeige im Bild bei jedem Foto ablesen
     "anzeige_temp": [],             # Rechteck x1,y1,x2,y2 (Anteil des Bildes) um die Temperatur-Ziffern
@@ -149,7 +150,7 @@ FREI_INTERVALLE = (0, 1, 2, 5, 10, 15, 30, 60, 120, 180, 240, 360, 480, 720, 144
 FREI_DATEI = re.compile(r"\d{2}-\d{2}-\d{2}(?: \(\d+\))?\.jpg")     # von der Freecam gemachte Fotos
 TAG_ORDNER = re.compile(r"\d{4}-\d{2}-\d{2}")
 MAX_PFLANZEN = 16                       # mehr lassen sich auf einem Foto kaum noch getrennt erkennen
-STANDORTE = ("innen", "aussen")
+STANDORTE = ("innen", "gewaechshaus", "aussen")
 LICHTARTEN = ("kunstlicht", "tageslicht", "beides")
 HERKUNFT = ("", "samen", "steckling")   # je Pflanze: "" = keine Angabe
 ART_STANDARD = "Cannabis"               # Pflanzenart, wenn nichts eingetragen ist
@@ -1857,10 +1858,13 @@ TELEGRAM_TOKEN_MUSTER = re.compile(r"^\d{5,}:[A-Za-z0-9_-]{30,}$")
 # (wer sich um die Pflanzen kümmert) und „Technik“ (wer sich um Kameras, Rechner und Zugang kümmert), darunter jede
 # Nachricht einzeln, dazu die Kameras. Jede Person verbindet ihr eigenes Telegram über einen Link mit Code.
 NACHRICHTEN = {
-    "pflanzen": ("gelb", "sprung", "verbunden", "licht_aus", "licht_morgen"),
+    "pflanzen": ("gelb", "sprung", "verbunden", "licht_aus", "licht_morgen", "kaelte", "hitze"),
     "technik": ("kamera_weg", "zertifikat", "einmessen", "speicher", "anmeldung", "zugang"),
 }
 ALLE_NACHRICHTEN = [a for gruppe in NACHRICHTEN.values() for a in gruppe]
+# Später dazugekommene Nachrichten: wer die Pflanzen-Nachrichten schon bekommt, bekommt sie auch (einmalig ergänzt)
+NACHRICHTEN_NEU = {2: ("kaelte", "hitze")}
+NACHRICHTEN_STAND = max(NACHRICHTEN_NEU)
 TELEGRAM_LINK_TAGE = 7                  # so lange gilt ein Verbinden-Link
 TELEGRAM_WECKEN = threading.Event()     # sofort nach „/start <Code>“ sehen (neuer Link, „Prüfen“)
 _tg_abholen = {"offset": None, "fehler": "", "sperre": threading.Lock()}
@@ -1879,6 +1883,11 @@ def konto_telegram(k):
     arten = t.get("arten")
     if not isinstance(arten, list):
         arten = list(ALLE_NACHRICHTEN) if k.get("rolle") == "admin" else list(NACHRICHTEN["pflanzen"])
+    else:
+        stand = t.get("arten_stand", 1)
+        for s, dazu in NACHRICHTEN_NEU.items():
+            if stand < s and any(a in arten for a in NACHRICHTEN["pflanzen"]):
+                arten = arten + [a for a in dazu if a not in arten]
     kameras = t.get("kameras")
     return {"chat": entschluesseln(t.get("chat")) or "", "chat_name": entschluesseln(t.get("chat_name")) or "",
             "arten": [a for a in arten if a in ALLE_NACHRICHTEN],
@@ -6121,7 +6130,7 @@ def grow_beginn(pflanzen, kamera_start):
 
 def standort_text(cfg):
     """z. B. „🏠 Innen · 💡 Kunstlicht“."""
-    s = T("anzeige.aussen") if cfg.get("standort") == "aussen" else T("anzeige.innen")
+    s = {"aussen": T("anzeige.aussen"), "gewaechshaus": T("anzeige.gewaechshaus")}.get(cfg.get("standort"), T("anzeige.innen"))
     art = cfg.get("licht_art") or "kunstlicht"
     a = {"tageslicht": T("anzeige.tageslicht"), "beides": T("anzeige.beides")}.get(art, T("anzeige.kunstlicht"))
     return f"{s} · {a}"
@@ -6173,12 +6182,16 @@ def pflanzen_status(cfg, messungen):
 
 # ---------------------------------------------------------------- Pflanzenprofile
 # Ein Profil = Name, weitere Namen (für die automatische Zuordnung über die Pflanzenart), Phasen mit Richtwerten
-# (VPD, Temperatur, rLF). Eingebaut: Cannabis (PHASEN_ZIEL). Eigene und geänderte Profile liegen als JSON in
+# (VPD, Temperatur, rLF), je Phase wahlweise eigene Nachtwerte ("nacht") und empfohlene Lichtstunden ("licht"),
+# fürs ganze Profil wahlweise eine Kälte- und Hitzegrenze (Warnung, drinnen wie draußen). Eingebaut: Cannabis (PHASEN_ZIEL). Eigene und geänderte Profile liegen als JSON in
 # PROFIL_ORDNER (gilt für alle Kameras); eine Datei mit der id eines eingebauten Profils ersetzt dieses.
 PROFIL_ORDNER = DATENORT / "pflanzenprofile"
-PROFIL_FORMAT = 1
+PROFIL_FORMAT = 2                      # 2: Nachtwerte, Lichtstunden, Kälte-/Hitzegrenze (Format 1 wird weiter gelesen)
 PROFIL_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,39}")
 PROFIL_GRENZEN = {"vpd": (0.0, 5.0), "temp": (-10.0, 50.0), "rlf": (1.0, 100.0)}
+PROFIL_LICHT = (0.0, 24.0)
+PROFIL_KAELTE = (-10.0, 30.0)
+PROFIL_HITZE = (15.0, 50.0)
 PROFIL_MAX_PHASEN = 20
 PROFIL_MAX_DATEI = 100_000
 
@@ -6197,9 +6210,34 @@ def profil_slug(text, vergeben=()):
 
 def profil_eingebaut():
     return {"id": "cannabis", "name": "Cannabis", "namen": list(CANNABIS_NAMEN),
-            "beschreibung": T("pp.cannabis_text"), "eingebaut": True,
-            "phasen": [{"id": p, "name": T("klima.phase_" + p), **{k: list(v) for k, v in PHASEN_ZIEL[p].items()}}
+            "beschreibung": T("pp.cannabis_text"), "eingebaut": True, **CANNABIS_GRENZEN,
+            "phasen": [{"id": p, "name": T("klima.phase_" + p), **{k: list(v) for k, v in PHASEN_ZIEL[p].items()},
+                        "nacht": {k: list(v) for k, v in PHASEN_NACHT[p].items()}}
                        for p in PHASEN]}
+
+
+def profil_zahl(x):
+    v = float(str(x).replace(",", "."))
+    if not math.isfinite(v):
+        raise ValueError
+    return v
+
+
+def profil_bereiche(quelle, pname):
+    """{"vpd": [von, bis], "temp": …, "rlf": …} aus einer Phase (oder ihren Nachtwerten), geprüft."""
+    if not isinstance(quelle, dict):
+        raise ValueError(T("pp.fehler_format"))
+    neu = {}
+    for k, (unten, oben) in PROFIL_GRENZEN.items():
+        try:
+            von, bis = (profil_zahl(x) for x in quelle.get(k))
+        except (TypeError, ValueError):
+            raise ValueError(T("pp.fehler_zahl", phase=pname)) from None
+        if not unten <= von <= bis <= oben:
+            raise ValueError(T("pp.fehler_bereich", phase=pname, wert=T("pp.wert_" + k),
+                               von=f"{unten:g}", bis=f"{oben:g}"))
+        neu[k] = [round(von, 2), round(bis, 2)]
+    return neu
 
 
 def profil_pruefen(d):
@@ -6232,20 +6270,37 @@ def profil_pruefen(d):
         if not PROFIL_ID.fullmatch(phid) or phid in ids:
             phid = profil_slug(pname, ids)
         ids.add(phid)
-        neu = {"id": phid, "name": pname}
-        for k, (unten, oben) in PROFIL_GRENZEN.items():
-            b = ph.get(k)
+        neu = {"id": phid, "name": pname, **profil_bereiche(ph, pname)}
+        if ph.get("nacht"):
+            neu["nacht"] = profil_bereiche(ph["nacht"], f'{pname} ({T("pp.nacht")})')
+        licht = ph.get("licht")
+        if licht not in (None, "", []):
             try:
-                von, bis = (float(str(x).replace(",", ".")) for x in b)
+                von, bis = (profil_zahl(x) for x in licht)
             except (TypeError, ValueError):
-                raise ValueError(T("pp.fehler_zahl", phase=pname)) from None
-            if not (unten <= von <= bis <= oben) or von != von or bis != bis:
-                raise ValueError(T("pp.fehler_bereich", phase=pname, wert=T("pp.wert_" + k),
-                                   von=f"{unten:g}", bis=f"{oben:g}"))
-            neu[k] = [round(von, 2), round(bis, 2)]
+                raise ValueError(T("pp.fehler_licht", phase=pname)) from None
+            if not PROFIL_LICHT[0] <= von <= bis <= PROFIL_LICHT[1]:
+                raise ValueError(T("pp.fehler_licht", phase=pname))
+            neu["licht"] = [round(von, 2), round(bis, 2)]
         phasen.append(neu)
-    return {"id": pid, "name": name, "namen": namen, "beschreibung": str(d.get("beschreibung", "")).strip()[:500],
-            "phasen": phasen}
+    erg = {"id": pid, "name": name, "namen": namen, "beschreibung": str(d.get("beschreibung", "")).strip()[:500]}
+    for k, (unten, oben) in (("kaelte", PROFIL_KAELTE), ("hitze", PROFIL_HITZE)):
+        v = d.get(k)
+        if v in (None, ""):
+            continue
+        try:
+            v = profil_zahl(v)
+        except (TypeError, ValueError):
+            v = None
+        if v is None or not unten <= v <= oben:
+            raise ValueError(T("pp.fehler_grenze", kv=f"{PROFIL_KAELTE[0]:g}", kb=f"{PROFIL_KAELTE[1]:g}",
+                               hv=f"{PROFIL_HITZE[0]:g}", hb=f"{PROFIL_HITZE[1]:g}"))
+        erg[k] = round(v, 1)
+    if "kaelte" in erg and "hitze" in erg and erg["kaelte"] >= erg["hitze"]:
+        raise ValueError(T("pp.fehler_grenze", kv=f"{PROFIL_KAELTE[0]:g}", kb=f"{PROFIL_KAELTE[1]:g}",
+                           hv=f"{PROFIL_HITZE[0]:g}", hb=f"{PROFIL_HITZE[1]:g}"))
+    erg["phasen"] = phasen
+    return erg
 
 
 def lade_profile():
@@ -6279,7 +6334,8 @@ def profil_loeschen(pid):
 
 
 def profil_export(p):
-    return json.dumps({"planty_profil": PROFIL_FORMAT, **{k: p[k] for k in ("id", "name", "namen", "beschreibung", "phasen")}},
+    return json.dumps({"planty_profil": PROFIL_FORMAT,
+                       **{k: p[k] for k in ("id", "name", "namen", "beschreibung", "kaelte", "hitze", "phasen") if k in p}},
                       ensure_ascii=False, indent=2)
 
 
@@ -6337,17 +6393,33 @@ def seite_profile(meldung="", fehler=False, bearbeiten=None):
         p = bearbeiten if isinstance(bearbeiten, dict) else profile.get(bearbeiten) or {
             "id": "", "name": "", "namen": [], "beschreibung": "",
             "phasen": [{"id": "", "name": "", "vpd": ["", ""], "temp": ["", ""], "rlf": ["", ""]}]}
-        z = lambda v: v if isinstance(v, str) else f"{v:g}"
-        feld = lambda n, v, s, k: (f'<input type="number" name="{n}" value="{z(v)}" step="{s}" min="{PROFIL_GRENZEN[k][0]:g}" '
-                                   f'max="{PROFIL_GRENZEN[k][1]:g}" required inputmode="decimal" style="width:5.5em">')
-        reihe = lambda ph: (
-            f'<tr class="phase"><td><input type="hidden" name="ph_id" value="{e(ph["id"])}">'
-            f'<input name="ph_name" value="{e(ph["name"])}" maxlength="40" required style="min-width:9em"></td>'
-            + "".join(f'<td style="white-space:nowrap">{feld(k + "_von", ph[k][0], s, k)} – {feld(k + "_bis", ph[k][1], s, k)}</td>'
-                      for k, s in (("vpd", "0.05"), ("temp", "0.5"), ("rlf", "1")))
-            + '<td style="white-space:nowrap"><button type="button" onclick="phSchieben(this,-1)" title="↑">↑</button>'
-              '<button type="button" onclick="phSchieben(this,1)" title="↓">↓</button>'
-              f'<button type="button" class="gefahr" onclick="phWeg(this)" title="{T("pp.phase_weg")}">✕</button></td></tr>')
+        z = lambda v: "" if v is None else v if isinstance(v, str) else f"{v:g}"
+
+        def feld(n, v, s, unten, oben, pflicht=True, breite="5.5em"):
+            return (f'<input type="number" name="{n}" value="{e(z(v))}" step="{s}" min="{unten:g}" max="{oben:g}"'
+                    f'{" required" if pflicht else ""} inputmode="decimal" style="width:{breite}">')
+
+        def reihe(ph):
+            nacht = ph.get("nacht") if isinstance(ph.get("nacht"), dict) else None
+            n = nacht or {k: ["", ""] for k in PROFIL_GRENZEN}
+            licht = ph.get("licht") if isinstance(ph.get("licht"), list) and len(ph["licht"]) == 2 else ["", ""]
+            zellen = "".join(
+                f'<td style="white-space:nowrap">{feld(k + "_von", ph[k][0], s, *PROFIL_GRENZEN[k])} – '
+                f'{feld(k + "_bis", ph[k][1], s, *PROFIL_GRENZEN[k])}'
+                f'<div class="nachtwerte"{"" if nacht else " hidden"} style="margin-top:4px">🌙 '
+                f'{feld("n_" + k + "_von", n[k][0], s, *PROFIL_GRENZEN[k], pflicht=bool(nacht))} – '
+                f'{feld("n_" + k + "_bis", n[k][1], s, *PROFIL_GRENZEN[k], pflicht=bool(nacht))}</div></td>'
+                for k, s in (("vpd", "0.05"), ("temp", "0.5"), ("rlf", "1")))
+            return (f'<tr class="phase"><td style="text-align:left"><input type="hidden" name="ph_id" value="{e(ph["id"])}">'
+                    f'<input name="ph_name" value="{e(ph["name"])}" maxlength="40" required style="min-width:9em">'
+                    f'<label class="klein" style="display:block;margin:4px 0 0;font-weight:normal;white-space:nowrap">'
+                    f'<input type="checkbox" name="nacht"{" checked" if nacht else ""} onchange="phNacht(this)"> '
+                    f'🌙 {T("pp.nachtwerte")}</label></td>' + zellen
+                    + f'<td style="white-space:nowrap">{feld("licht_von", licht[0], "0.5", *PROFIL_LICHT, pflicht=False, breite="4.5em")} – '
+                      f'{feld("licht_bis", licht[1], "0.5", *PROFIL_LICHT, pflicht=False, breite="4.5em")}</td>'
+                    + '<td style="white-space:nowrap"><button type="button" onclick="phSchieben(this,-1)" title="↑">↑</button>'
+                      '<button type="button" onclick="phSchieben(this,1)" title="↓">↓</button>'
+                      f'<button type="button" class="gefahr" onclick="phWeg(this)" title="{T("pp.phase_weg")}">✕</button></td></tr>')
         leer = reihe({"id": "", "name": "", "vpd": ["", ""], "temp": ["", ""], "rlf": ["", ""]})
         namen = p["namen"] if isinstance(p["namen"], list) else p["namen"].split(",")
         weitere = ", ".join(n.strip() for n in namen if n.strip() and n.strip().lower() != p["name"].strip().lower())
@@ -6359,15 +6431,22 @@ def seite_profile(meldung="", fehler=False, bearbeiten=None):
 <label>{T("pp.namen")}</label><input name="namen" value="{e(weitere)}" maxlength="600">
 <div class="klein">{T("pp.namen_hilfe")}</div>
 <label>{T("pp.beschreibung")}</label><textarea name="beschreibung" maxlength="500" rows="2">{e(p.get("beschreibung", ""))}</textarea>
+<div class="zwei" style="gap:0 12px"><div><label>❄ {T("pp.kaelte")}</label>{feld("kaelte", p.get("kaelte"), "0.5", *PROFIL_KAELTE, pflicht=False, breite="7em")}</div>
+<div><label>🔥 {T("pp.hitze")}</label>{feld("hitze", p.get("hitze"), "0.5", *PROFIL_HITZE, pflicht=False, breite="7em")}</div></div>
+<div class="klein">{T("pp.grenzen_hilfe")}</div>
 <label>{T("pp.phasen")}</label>
 <div style="overflow-x:auto"><table id="phasen"><tr><th style="text-align:left">{T("pp.phase")}</th><th>VPD (kPa)</th>
-<th>{T("klima.temp_kurz")} (°C)</th><th>{T("klima.rlf_kurz")} (%)</th><th></th></tr>{"".join(reihe(ph) for ph in p["phasen"])}</table></div>
+<th>{T("klima.temp_kurz")} (°C)</th><th>{T("klima.rlf_kurz")} (%)</th><th>💡 {T("pp.licht")}</th><th></th></tr>{"".join(reihe(ph) for ph in p["phasen"])}</table></div>
+<div class="klein">{T("pp.nacht_hilfe")}</div>
 <p><button type="button" onclick="phNeu()">➕ {T("pp.phase_neu")}</button></p>
 <p><button>{T("knopf.speichern")}</button> <a href="/profile"><button type="button">{T("pp.abbrechen")}</button></a></p></form></div>
 <template id="phase-leer">{leer}</template>
 <script>
 function phNeu(){{const t=document.getElementById('phasen');if(t.querySelectorAll('tr.phase').length>={PROFIL_MAX_PHASEN})return;
 t.tBodies[0].appendChild(document.getElementById('phase-leer').content.firstElementChild.cloneNode(true))}}
+function phNacht(c){{c.closest('tr').querySelectorAll('.nachtwerte').forEach(d=>{{d.hidden=!c.checked;
+d.querySelectorAll('input').forEach(x=>{{x.required=c.checked;if(c.checked&&!x.value){{
+const t=c.closest('tr').querySelector('[name^="'+x.name.slice(2).replace(/_\\d+$/,'')+'"]');if(t)x.value=t.value}}}})}})}}
 function phWeg(b){{const t=document.getElementById('phasen');if(t.querySelectorAll('tr.phase').length>1)b.closest('tr').remove()}}
 function phSchieben(b,r){{const z=b.closest('tr'),n=r<0?z.previousElementSibling:z.nextElementSibling;
 if(n&&n.classList.contains('phase'))r<0?n.before(z):n.after(z)}}
@@ -6380,10 +6459,18 @@ x.name=x.name.replace(/(_\\d+)?$/,'_'+i)}}));return true}}
 def profil_aus_formular(form):
     wert = lambda k: form.get(k, [""])[0].strip()
     nummern = sorted({int(m.group(1)) for k in form for m in [re.fullmatch(r"ph_name_(\d+)", k)] if m})
-    phasen = [{"id": wert(f"ph_id_{i}"), "name": wert(f"ph_name_{i}"),
-               **{k: [wert(f"{k}_von_{i}"), wert(f"{k}_bis_{i}")] for k in PROFIL_GRENZEN}} for i in nummern]
+    phasen = []
+    for i in nummern:
+        ph = {"id": wert(f"ph_id_{i}"), "name": wert(f"ph_name_{i}"),
+              **{k: [wert(f"{k}_von_{i}"), wert(f"{k}_bis_{i}")] for k in PROFIL_GRENZEN}}
+        if f"nacht_{i}" in form:
+            ph["nacht"] = {k: [wert(f"n_{k}_von_{i}"), wert(f"n_{k}_bis_{i}")] for k in PROFIL_GRENZEN}
+        if wert(f"licht_von_{i}") or wert(f"licht_bis_{i}"):
+            ph["licht"] = [wert(f"licht_von_{i}"), wert(f"licht_bis_{i}")]
+        phasen.append(ph)
     alt = wert("id")
-    roh = {"id": alt, "name": wert("name"), "namen": wert("namen"), "beschreibung": wert("beschreibung"), "phasen": phasen}
+    roh = {"id": alt, "name": wert("name"), "namen": wert("namen"), "beschreibung": wert("beschreibung"),
+           "kaelte": wert("kaelte"), "hitze": wert("hitze"), "phasen": phasen}
     if not alt:                                  # neues Profil: id aus dem Namen, nichts Vorhandenes überschreiben
         roh["id"] = profil_slug(wert("name"), lade_profile())
     elif not PROFIL_ID.fullmatch(alt):
@@ -6423,7 +6510,17 @@ PHASEN_ZIEL = {
     "bluete": {"vpd": (1.2, 1.5), "temp": (20, 26), "rlf": (45, 55)},
     "endbluete": {"vpd": (1.4, 1.6), "temp": (18, 24), "rlf": (35, 45)},
 }
+# nachts (Lampe aus bzw. nach Sonnenuntergang) etwa 4–6 °C kühler; VPD passend dazu, gleiche Blattabweichung
+PHASEN_NACHT = {
+    "wachstum": {"vpd": (0.45, 0.85), "temp": (18, 24), "rlf": (55, 70)},
+    "fruehe_bluete": {"vpd": (0.65, 0.9), "temp": (18, 22), "rlf": (50, 60)},
+    "bluete": {"vpd": (0.7, 0.95), "temp": (17, 21), "rlf": (45, 55)},
+    "endbluete": {"vpd": (0.85, 1.1), "temp": (15, 20), "rlf": (35, 45)},
+}
+CANNABIS_GRENZEN = {"kaelte": 12.0, "hitze": 32.0}
 KLIMA_SENSOR_MIN = 30
+KLIMA_WARN_STUNDEN = 6               # Kälte-/Hitzewarnung je Art höchstens so oft, solange es nicht wieder passt
+KLIMA_WARN_FRISCH = 2                # nur für Werte, die höchstens so viele Stunden alt sind (kein Alarm beim Nachtragen)
 KLIMA_QUELLEN = ("manuell", "kamera", "anzeige")
 KLIMA_MAX_EINTRAEGE = 20000
 SENSOR_FELDER = {"temp": ("temperatur", "temperature", "temp_c"), "rlf": ("luftfeuchte", "humidity", "rh")}
@@ -6479,7 +6576,54 @@ def klima_eintragen(temp, rlf, pflanze=0, zeit=None, quelle="manuell"):
         liste.append(e)
         liste.sort(key=lambda x: x["zeit"])
         speichere_klima(liste)
+    klima_grenzen_pruefen(e)
     return e
+
+
+def klima_grenzen_pruefen(e):
+    """Kälte-/Hitzewarnung nach den Grenzen des Pflanzenprofils – drinnen wie draußen, auch ohne Richtwert-Vergleich.
+    Nur für frische Werte; je Art höchstens alle KLIMA_WARN_STUNDEN Stunden. Erst wenn die Temperatur wieder
+    mindestens 1 °C im Rahmen liegt, warnt die nächste Über-/Unterschreitung sofort."""
+    c = lade_config()
+    if not c.get("klima_warnen", True) or not c.get("grow_laeuft"):
+        return
+    p = grow_profil(c)
+    if not p:
+        return
+    try:
+        if datetime.now() - datetime.fromisoformat(e["zeit"]) > timedelta(hours=KLIMA_WARN_FRISCH):
+            return
+    except (KeyError, ValueError):
+        return
+    temp = e["temp"]
+    for art, grenze, drueber, wieder_gut in (
+            ("kaelte", p.get("kaelte"), lambda g: temp < g, lambda g: temp >= g + 1),
+            ("hitze", p.get("hitze"), lambda g: temp > g, lambda g: temp <= g - 1)):
+        if grenze is None:
+            continue
+        merker = f"{art}_gewarnt"
+        if drueber(grenze):
+            letzte = zustand(merker)
+            try:
+                if letzte and datetime.now() - datetime.fromisoformat(letzte) < timedelta(hours=KLIMA_WARN_STUNDEN):
+                    continue
+            except ValueError:
+                pass
+            zustand(merker, datetime.now().isoformat(timespec="seconds"))
+            werte = {"temp": zahl_text(temp, 1), "grenze": zahl_text(grenze, 1), "profil": p["name"],
+                     "fuer": klima_fuer_text(c, e.get("pflanze", 0))}
+            if art == "kaelte":
+                warnen("kaelte", "warn.kaelte", werte)
+            else:
+                warnen("hitze", "warn.hitze", werte)
+        elif wieder_gut(grenze) and zustand(merker):
+            zustand(merker, "")
+
+
+def zahl_text(v, nachkomma=1):
+    """Zahl in der Schreibweise der Sprache (deutsch mit Komma), ohne überflüssige Nullen."""
+    s = f"{v:.{nachkomma}f}".rstrip("0").rstrip(".") if nachkomma else f"{v:.0f}"
+    return s.replace(".", ",") if SPRACHE["code"] == "de" else s
 
 
 def klima_loeschen(eid):
@@ -6534,11 +6678,71 @@ def klima_stufe(wert, bereich):
     return "ok"
 
 
-def klima_ziel(c):
-    """Richtwerte der eingestellten Phase im Pflanzenprofil des Grows – nur mit eingeschaltetem Vergleich."""
-    if c.get("klima_vergleich", True):
-        return grow_phase(c)
+def tageszeit(cfg, t):
+    """„tag“ oder „nacht“ zum Zeitpunkt t: nach dem Lichtplan (Lampe an/aus), ohne Plan nach der Sonne (bei Tages- oder
+    Mischlicht mit Ort). None, wenn Planty es nicht weiß – dann gelten die Tageswerte."""
+    m = t.hour * 60 + t.minute
+    plan = licht_plan(cfg)
+    if plan:
+        an, aus = plan
+        if an == aus:
+            return "tag"
+        return "tag" if (an <= m < aus if an < aus else (m >= an or m < aus)) else "nacht"
+    if cfg.get("licht_art") in ("tageslicht", "beides") and cfg.get("koordinaten"):
+        try:
+            s = sonne(*koordinaten_lesen(cfg["koordinaten"]), t.date())
+        except ValueError:
+            return None
+        if s in ("tag", "nacht"):
+            return s
+        return "tag" if s[0] <= m < s[1] else "nacht"
     return None
+
+
+def klima_ziel(c, zeit=None):
+    """Richtwerte der eingestellten Phase im Pflanzenprofil des Grows – nur mit eingeschaltetem Vergleich.
+    Zum Zeitpunkt zeit (ISO-Text oder datetime, sonst jetzt): nachts die Nachtwerte der Phase, wenn es welche gibt
+    (dann "ist_nacht": True im Ergebnis)."""
+    if not c.get("klima_vergleich", True):
+        return None
+    ph = grow_phase(c)
+    if not ph or not ph.get("nacht"):
+        return ph
+    if isinstance(zeit, str):
+        try:
+            zeit = datetime.fromisoformat(zeit)
+        except ValueError:
+            zeit = None
+    if tageszeit(c, zeit or datetime.now()) == "nacht":
+        return {**ph, **ph["nacht"], "ist_nacht": True}
+    return ph
+
+
+def licht_hinweis(c, ph):
+    """Passt der Lichtplan (bei Tageslicht: die heutige Tageslänge) zu den Lichtstunden der Phase? Text oder ""."""
+    if not ph or not ph.get("licht"):
+        return ""
+    von, bis = (zahl_text(v) for v in ph["licht"])
+    st = licht_stunden(c)
+    if st is not None:
+        if ph["licht"][0] <= st <= ph["licht"][1]:
+            return ""
+        return T("klima.licht_passt_nicht", stunden=zahl_text(st), von=von, bis=bis)
+    s = sonnenzeiten(c)
+    if isinstance(s, tuple) and (s[1] - s[0]) / 60 < ph["licht"][0]:
+        return T("klima.licht_tag_kurz", stunden=zahl_text((s[1] - s[0]) / 60), von=von, bis=bis)
+    return ""
+
+
+def klima_grenzen_text(profil):
+    """„Warnt unter 10 °C und über 32 °C (Profil Tomate)“ – oder dass das Profil keine Grenzen hat."""
+    if not profil:
+        return T("klima.grenzen_kein_profil")
+    teile = ([T("klima.grenze_kaelte", wert=zahl_text(profil["kaelte"]))] if profil.get("kaelte") is not None else []) \
+        + ([T("klima.grenze_hitze", wert=zahl_text(profil["hitze"]))] if profil.get("hitze") is not None else [])
+    if not teile:
+        return T("klima.grenzen_keine", profil=profil["name"])
+    return T("klima.grenzen", grenzen=T("wort.und").join(teile), profil=profil["name"])
 
 
 def klima_wert_html(wert, einheit, ziel=None, nachkomma=1):
@@ -6575,7 +6779,9 @@ def klima_diagramm(c, liste, ziel):
     b, h, rand = 640, 220, 36
     t0, t1 = punkte[0][0], punkte[-1][0]
     spanne = max((t1 - t0).total_seconds(), 1)
-    hoechst = max(2.0, max(v for _, v, _ in punkte) * 1.1, (ziel["vpd"][1] * 1.2) if ziel else 0)
+    nacht = ziel.get("nacht") if ziel else None
+    hoechst = max(2.0, max(v for _, v, _ in punkte) * 1.1, (ziel["vpd"][1] * 1.2) if ziel else 0,
+                  (nacht["vpd"][1] * 1.2) if nacht else 0)
     x = lambda t: rand + (t - t0).total_seconds() / spanne * (b - rand - 10)
     y = lambda v: h - 24 - v / hoechst * (h - 34)
     svg = [f'<svg viewBox="0 0 {b} {h}" style="width:100%;max-width:{b}px;height:auto" role="img" '
@@ -6583,6 +6789,12 @@ def klima_diagramm(c, liste, ziel):
     if ziel:
         svg.append(f'<rect x="{rand}" y="{y(ziel["vpd"][1]):.1f}" width="{b - rand - 10}" '
                    f'height="{y(ziel["vpd"][0]) - y(ziel["vpd"][1]):.1f}" fill="var(--plus)" opacity="0.15"/>')
+    if nacht and nacht["vpd"] != ziel["vpd"]:
+        svg.append(f'<rect x="{rand}" y="{y(nacht["vpd"][1]):.1f}" width="{b - rand - 10}" '
+                   f'height="{y(nacht["vpd"][0]) - y(nacht["vpd"][1]):.1f}" fill="none" stroke="var(--akzent)" '
+                   f'stroke-dasharray="5 4" opacity="0.8"/>'
+                   f'<text x="{b - 12}" y="12" font-size="11" text-anchor="end" fill="var(--achse)">'
+                   f'{html.escape(T("klima.diagramm_legende"))}</text>')
     for v in (0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0):
         if v <= hoechst:
             svg.append(f'<line x1="{rand}" x2="{b - 10}" y1="{y(v):.1f}" y2="{y(v):.1f}" stroke="var(--linie)" stroke-width="0.5"/>'
@@ -6612,7 +6824,7 @@ def vpd_kachel(c):
                 f'<div class="klein">{T("vpd.eintragen")}</div></a>')
     gesamt = [x for x in liste if not x.get("pflanze")]
     x = (gesamt or liste)[-1]
-    ziel = klima_ziel(c)
+    ziel = klima_ziel(c, x["zeit"])
     vpd = vpd_berechnen(x["temp"], x["rlf"], c.get("blatt_abweichung", 2.0))
     zahl_t = lambda v, n: f"{v:.{n}f}".replace(".", "," if SPRACHE["code"] == "de" else ".")
     zahl = f'{zahl_t(vpd, 2)} <span style="font-size:.55em">kPa</span>'
@@ -6626,7 +6838,7 @@ def vpd_kachel(c):
     if x.get("pflanze"):
         unter += " · " + html.escape(klima_fuer_text(c, x["pflanze"]))
     if ziel:
-        unter += "<br>" + T("vpd.ziel", von=zahl_t(ziel["vpd"][0], 1), bis=zahl_t(ziel["vpd"][1], 1))
+        unter += "<br>" + ("🌙 " if ziel.get("ist_nacht") else "") + T("vpd.ziel", von=zahl_t(ziel["vpd"][0], 1), bis=zahl_t(ziel["vpd"][1], 1))
     try:
         if datetime.now() - datetime.fromisoformat(x["zeit"]) > timedelta(hours=VPD_ALT_STD):
             unter += f'<br><span style="color:var(--akzent)">⏱ {T("vpd.alt", n=VPD_ALT_STD)}</span>'
@@ -6640,19 +6852,20 @@ def klima_karte():
     """Kleine Karte in der Übersicht: neueste Werte mit VPD (und Vergleich mit der Phase)."""
     c = lade_config()
     liste = lade_klima()
-    ziel = klima_ziel(c)
     zeilen = "".join(
         f'<div style="margin-top:6px"><b>{html.escape(klima_fuer_text(c, nr))}</b>: '
         f'{klima_wert_html(x["temp"], "°C", ziel and ziel["temp"])} · {klima_wert_html(x["rlf"], "%", ziel and ziel["rlf"], 0)} · '
         f'VPD {klima_wert_html(vpd_berechnen(x["temp"], x["rlf"], c.get("blatt_abweichung", 2.0)), "kPa", ziel and ziel["vpd"], 2)}'
-        f' <span class="klein">({html.escape(datum_zeit_kurz(x["zeit"]))})</span></div>'
-        for nr, x in klima_aktuell(c, liste))
+        f' <span class="klein">({"🌙 " if ziel and ziel.get("ist_nacht") else ""}{html.escape(datum_zeit_kurz(x["zeit"]))})</span></div>'
+        for nr, x in klima_aktuell(c, liste) for ziel in [klima_ziel(c, x["zeit"])])
     ph = grow_phase(c)
     phase = f' <span class="klein">· {html.escape(ph["name"])}</span>' if ph else ""
+    hinweis = licht_hinweis(c, ph)
+    hinweis = f'<div class="klein" style="margin-top:6px;color:var(--akzent)">💡 {html.escape(hinweis)}</div>' if hinweis else ""
     return (f'<div class="karte"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">'
             f'<h3 style="margin:0">🌡 {T("klima.titel")}{phase}{hilfe_knopf("klima")}</h3>'
             f'<a href="/klima#formular"><button type="button">{T("klima.eintragen_kurz")}</button></a></div>'
-            + (zeilen or f'<p class="klein">{T("klima.leer_kurz")}</p>') + '</div>')
+            + (zeilen or f'<p class="klein">{T("klima.leer_kurz")}</p>') + hinweis + '</div>')
 
 
 def seite_klima(meldung="", fehler=False):
@@ -6660,6 +6873,7 @@ def seite_klima(meldung="", fehler=False):
     e = html.escape
     liste = lade_klima()
     ziel = klima_ziel(c)
+    phase_ziel = grow_phase(c) if ziel else None     # mit Tag- und Nachtwerten (Diagramm, Richtwerte)
     profile = lade_profile()
     profil = grow_profil(c, profile)
     abw = c.get("blatt_abweichung", 2.0)
@@ -6688,6 +6902,9 @@ def seite_klima(meldung="", fehler=False):
         f'<option value="">{T("klima.phase_keine")}</option>{phasen}</select></div>'
         f'<p class="klein" id="kein-profil"{" hidden" if profil else ""}>{T("klima.nur_cannabis")}</p>'
         f'<label><input type="checkbox" name="klima_vergleich"{" checked" if c.get("klima_vergleich", True) else ""}> {T("klima.vergleich")}</label>'
+        + (f'<div class="klein">{T("klima.aussen_hinweis")}</div>' if c.get("standort") == "aussen" else "")
+        + f'<label><input type="checkbox" name="klima_warnen"{" checked" if c.get("klima_warnen", True) else ""}> {T("klima.warnen")}</label>'
+        f'<div class="klein">{e(klima_grenzen_text(profil))}</div>'
         f'<script>const jeProfil={json.dumps(je_profil)},autoProfil={json.dumps(auto["id"] if auto else "")},'
         f'keinePhase={json.dumps(T("klima.phase_keine"))};function profilPhasen(){{'
         f'const id=document.getElementById("profil-wahl").value||autoProfil,s=document.getElementById("phase-wahl"),l=jeProfil[id];'
@@ -6703,28 +6920,43 @@ def seite_klima(meldung="", fehler=False):
         f'<tr><td style="text-align:left">{e(klima_fuer_text(c, nr))}</td><td>{klima_wert_html(x["temp"], "°C", ziel and ziel["temp"])}</td>'
         f'<td>{klima_wert_html(x["rlf"], "%", ziel and ziel["rlf"], 0)}</td>'
         f'<td>{klima_wert_html(vpd_berechnen(x["temp"], x["rlf"], abw), "kPa", ziel and ziel["vpd"], 2)}</td>'
-        f'<td class="klein">{e(datum_zeit_kurz(x["zeit"]))}</td></tr>' for nr, x in klima_aktuell(c, liste))
+        f'<td class="klein">{"🌙 " if ziel and ziel.get("ist_nacht") else ""}{e(datum_zeit_kurz(x["zeit"]))}</td></tr>'
+        for nr, x in klima_aktuell(c, liste) for ziel in [klima_ziel(c, x["zeit"])])
     kopf = (f'<tr><th style="text-align:left">{T("klima.fuer")}</th><th>{T("klima.temp_kurz")}</th><th>{T("klima.rlf_kurz")}</th>'
             f'<th>VPD</th><th>{T("klima.zeit")}</th></tr>')
     soll = ""
-    if ziel:
-        z = lambda b, n=0: f"{b[0]:.{n}f}–{b[1]:.{n}f}"
-        text = T("klima.soll", phase=e(ziel["name"]), temp=z(ziel["temp"]), rlf=z(ziel["rlf"]),
-                 vpd=z(ziel["vpd"], 1))
-        soll = f'<p class="klein">🎯 {text}</p>'
+    if phase_ziel:
+        z = lambda b, n=1: f"{zahl_text(b[0], n)}–{zahl_text(b[1], n)}"
+        nacht = phase_ziel.get("nacht")
+        jetzt_nacht = bool(ziel.get("ist_nacht"))
+        jetzt = f' <b>({T("klima.jetzt")})</b>'
+        text = T("klima.soll", phase=e(phase_ziel["name"]), temp=z(phase_ziel["temp"]), rlf=z(phase_ziel["rlf"]),
+                 vpd=z(phase_ziel["vpd"], 2))
+        soll = f'<p class="klein">🎯 {("☀ " if nacht else "") + text}{jetzt if nacht and not jetzt_nacht else ""}'
+        if nacht:
+            soll += (f'<br>🌙 {T("klima.soll_nacht", temp=z(nacht["temp"]), rlf=z(nacht["rlf"]), vpd=z(nacht["vpd"], 2))}'
+                     f'{jetzt if jetzt_nacht else ""}')
+            if tageszeit(c, datetime.now()) is None:
+                soll += f'<br><span style="color:var(--akzent)">{T("klima.nacht_unbekannt")}</span>'
+        if phase_ziel.get("licht"):
+            soll += "<br>💡 " + T("klima.soll_licht", von=zahl_text(phase_ziel["licht"][0]), bis=zahl_text(phase_ziel["licht"][1]))
+        hinweis = licht_hinweis(c, phase_ziel)
+        if hinweis:
+            soll += f' <span style="color:var(--akzent)">– {e(hinweis)}</span>'
+        soll += "</p>"
     uebersicht = f"""<div class="karte"><h3 style="margin-top:0">📊 {T("klima.aktuell")}</h3>{soll}
 {f'<div style="overflow-x:auto"><table>{kopf}{aktuell}</table></div>' if aktuell else f'<p class="klein">{T("klima.leer")}</p>'}
-{klima_diagramm(c, liste, ziel) if liste else ""}</div>"""
+{klima_diagramm(c, liste, phase_ziel) if liste else ""}</div>"""
     namen = {k["id"]: konto_name(k) for k in lade_konten()}
     zeilen = "".join(
         f'<tr><td class="klein">{e(datum_zeit_kurz(x["zeit"]))}</td><td style="text-align:left">{e(klima_fuer_text(c, x.get("pflanze", 0)))}</td>'
-        f'<td>{klima_wert_html(x["temp"], "°C")}</td><td>{klima_wert_html(x["rlf"], "%", nachkomma=0)}</td>'
-        f'<td>{klima_wert_html(vpd_berechnen(x["temp"], x["rlf"], abw), "kPa", nachkomma=2)}</td>'
+        f'<td>{klima_wert_html(x["temp"], "°C", ziel and ziel["temp"])}</td><td>{klima_wert_html(x["rlf"], "%", ziel and ziel["rlf"], 0)}</td>'
+        f'<td>{klima_wert_html(vpd_berechnen(x["temp"], x["rlf"], abw), "kPa", ziel and ziel["vpd"], 2)}</td>'
         f'<td class="klein" style="text-align:left">{T("klima.quelle_" + x.get("quelle", "manuell")) if x.get("quelle") in KLIMA_QUELLEN else e(str(x.get("quelle")))}'
         f'{" · " + e(namen.get(x.get("konto"), "")) if x.get("konto") in namen else ""}</td>'
         f'<td><form method="post" action="/klima/loeschen" style="margin:0" onsubmit="return confirm({e(json.dumps(T("klima.loeschen_frage")))})">'
         f'<input type="hidden" name="id" value="{e(x.get("id", ""))}"><button class="gefahr" title="{T("klima.loeschen")}">🗑</button></form></td></tr>'
-        for x in reversed(liste[-300:]))
+        for x in reversed(liste[-300:]) for ziel in [klima_ziel(c, x["zeit"])])
     verlauf = (f'<div class="karte"><h3 style="margin-top:0">📋 {T("klima.verlauf", n=len(liste))}</h3>'
                f'<div style="overflow-x:auto"><table><tr><th>{T("klima.zeit")}</th><th style="text-align:left">{T("klima.fuer")}</th>'
                f'<th>{T("klima.temp_kurz")}</th><th>{T("klima.rlf_kurz")}</th><th>VPD</th><th style="text-align:left">{T("klima.quelle")}</th><th></th></tr>'
@@ -6742,7 +6974,8 @@ def klima_einstellung_speichern(form):
     neu = {**cfg, "profil": wert("profil"), "phase": wert("phase")}
     if wert("phase") and not grow_phase(neu, grow_profil(neu, profile)):
         raise ValueError(T("klima.fehler_phase"))
-    cfg.update(profil=neu["profil"], phase=neu["phase"], klima_vergleich="klima_vergleich" in form)
+    cfg.update(profil=neu["profil"], phase=neu["phase"], klima_vergleich="klima_vergleich" in form,
+               klima_warnen="klima_warnen" in form)
     try:
         abw = float(wert("blatt_abweichung").replace(",", ".") or 2)
     except ValueError:
@@ -7841,7 +8074,8 @@ def formular(c, abschnitte, anzahl_waehlbar=False, schritte=False, loeschen=Fals
                           for h in (24, 20, 18, 16, 12, 6))
         js_texte = json.dumps({"dauer": T("form.licht_js_dauer"), "aus": T("form.licht_js_aus")}).replace("</", "<\\/")
         art = c.get("licht_art") or "kunstlicht"
-        texte = {"innen": T("form.standort.innen"), "aussen": T("form.standort.aussen"),
+        texte = {"innen": T("form.standort.innen"), "gewaechshaus": T("form.standort.gewaechshaus"),
+                 "aussen": T("form.standort.aussen"),
                  "kunstlicht": T("form.licht_art.kunstlicht"), "tageslicht": T("form.licht_art.tageslicht"),
                  "beides": T("form.licht_art.beides")}
         auswahl = lambda name, werte, jetzt, js: (
@@ -7851,6 +8085,7 @@ def formular(c, abschnitte, anzahl_waehlbar=False, schritte=False, loeschen=Fals
         inhalt = ('<div class="zwei"><div>'
                   + f'<label>{T("form.standort")}</label>'
                   + auswahl("standort", STANDORTE, c.get("standort") or "innen", "standortGewaehlt(this.value)")
+                  + f'<div class="klein" id="standort_hilfe">{T("form.standort_hilfe")}</div>'
                   + f'</div><div><label>{T("form.licht_art")}</label>'
                   + auswahl("licht_art", LICHTARTEN, art, "lichtartGewaehlt()")
                   + '</div></div><div id="lampe_feld">'
@@ -7880,7 +8115,7 @@ document.getElementById('lampe_feld').style.display=a=='tageslicht'?'none':'';
 document.getElementById('licht_tag').style.display=a=='tageslicht'?'':'none';
 document.getElementById('licht_frei').style.display=a=='beides'?'':'none'}
 function standortGewaehlt(s){const l=document.querySelector('[name=licht_art]');
-if(s=='aussen'&&l.value=='kunstlicht')l.value='tageslicht';if(s=='innen'&&l.value=='tageslicht')l.value='kunstlicht';lichtartGewaehlt()}
+if(s!='innen'&&l.value=='kunstlicht')l.value='tageslicht';if(s=='innen'&&l.value=='tageslicht')l.value='kunstlicht';lichtartGewaehlt()}
 lichtartGewaehlt();
 const ortTexte=""" + json.dumps({"suche": T("form.ort_js_suche"), "keiner": T("form.ort_js_keiner"),
                                   "fehler": T("form.ort_js_fehler")}).replace("</", "<\\/") + """;
@@ -8037,8 +8272,11 @@ def formular_lesen(form, c, abschnitte, anzahl_waehlbar=False, kamera_id=None):
         neu["grow_name"] = ordnername(wert("grow_name"))
     if "licht" in abschnitte:
         art = wert("licht_art") if wert("licht_art") in LICHTARTEN else "kunstlicht"
-        neu.update(standort=wert("standort") if wert("standort") in STANDORTE else "innen",
-                   licht_art=art, lampe=wert("lampe")[:80])
+        standort = wert("standort") if wert("standort") in STANDORTE else "innen"
+        if standort != (c.get("standort") or "innen"):
+            # draußen lässt sich das Klima nicht regeln: Richtwert-Vergleich aus (Kälte-/Hitzewarnung bleibt), sonst an
+            neu["klima_vergleich"] = standort != "aussen"
+        neu.update(standort=standort, licht_art=art, lampe=wert("lampe")[:80])
         ort, koord = wert("ort")[:100], wert("koordinaten")
         if not koord and ort:
             try:
@@ -10009,7 +10247,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.senden(seite_konto(konten=(T("telegram.getrennt_fuer", name=konto_name(k)), False)))
         arten = [a for a in ALLE_NACHRICHTEN if a in form.get("art", [])]
         kameras = [i for i in KAMERAS if i in form.get("kamera", [])]
-        telegram_konto_aendern(k["id"], arten=arten, kameras=None if len(kameras) == len(KAMERAS) else kameras)
+        telegram_konto_aendern(k["id"], arten=arten, arten_stand=NACHRICHTEN_STAND, kameras=None if len(kameras) == len(KAMERAS) else kameras)
         melde(f"Telegram-Nachrichten für Konto {k['id']} geändert ({len(arten)} Arten, "
               f"{'alle Kameras' if len(kameras) == len(KAMERAS) else f'{len(kameras)} Kamera(s)'})")
         return self.senden(seite_konto(konten=(T("telegram.gespeichert_fuer", name=konto_name(k)), False)))

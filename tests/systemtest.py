@@ -934,7 +934,11 @@ def main():
         t = b.get("/k/kamera-1/einstellungen")[2].decode("utf-8", "replace")
         ok("📷" in t.split('data-bereich="puffer"')[1][:6000] and 'name="kamera_immer" checked' in t, "Immer-Modus als aktiv angezeigt")
         vorher = len(zeilen())
-        puffer_foto(FAKE["boot"], fake_uptime() - 25, int(time.time()) - 25, "p")
+        # eine Sekunde ohne eigenes Planty-Foto wählen, sonst gilt das Kamerafoto zu Recht als doppelt
+        belegt, jetzt = {z[:19] for z in zeilen()}, int(time.time())
+        s_ = next(x for x in range(25, 90) if not any(time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(jetzt - x + d)) in belegt
+                                                       for d in (-2, -1, 0, 1, 2)))
+        puffer_foto(FAKE["boot"], fake_uptime() - s_, jetzt - s_, "p")
         b.post("/k/kamera-1/puffer", {"aktion": "speichern", "puffer_an": "on", "kamera_immer": "on"})
         ok(warten(lambda: not FAKE["puffer"] and len(zeilen()) == vorher + 1, 30), "Foto der Kamera automatisch abgeholt und gemessen")
         b.post("/k/kamera-1/puffer", {"aktion": "speichern", "puffer_an": "on"})

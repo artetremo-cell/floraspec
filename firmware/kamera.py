@@ -39,8 +39,11 @@ def partition(name):
 
 def bauen():
     build = SKETCH / "build" / "allgemein"
-    subprocess.run([programm("arduino-cli"), "compile", "--fqbn", FQBN, "--build-path", str(build), str(SKETCH)],
-                   check=True)
+    # Eigene Ordnerpfade (Benutzername!) nicht in die Firmware schreiben: __FILE__ in Fehlermeldungen → „~/…“
+    pfade = f"-ffile-prefix-map={Path.home()}=~"
+    eigenschaften = [a for art in ("c", "cpp", "S") for a in ("--build-property", f"compiler.{art}.extra_flags={pfade}")]
+    subprocess.run([programm("arduino-cli"), "compile", "--fqbn", FQBN, "--build-path", str(build), *eigenschaften,
+                    str(SKETCH)], check=True)
     ZIEL.mkdir(parents=True, exist_ok=True)
     boot_app0 = next(Path.home().glob(".arduino15/packages/esp32/hardware/esp32/*/tools/partitions/boot_app0.bin"))
     teile = [("0x0", build / "PlantyCam.ino.bootloader.bin", "bootloader.bin"),

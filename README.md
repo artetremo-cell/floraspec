@@ -367,6 +367,7 @@ Camera firmware **planty-7** or newer (re-flash older cameras via USB). If Plant
 - **Without a card (emergency mode):** internal storage (8 MB), at most 1 photo per hour. From 80 % usage each new photo replaces the oldest, so the storage never overflows.
 - When Planty is back, it fetches the photos, analyses them like its own (without belated warnings), inserts them at the right spot in the measurement series and then deletes them on the camera.
 - **Time:** Each photo carries the camera's restart number and uptime in its EXIF header. After a restart, Planty works out the real capture time from these and corrects it in the photo (with "keep", on the card too). Estimated times are noted in the log.
+- **Camera always takes the photos itself** (SD card only): Planty then takes no photos of its own; the camera shoots to the card at the set rate and Planty fetches them every few minutes or right after it starts. So Planty doesn't need to run all the time – everything is caught up at the next start. Planty passes exposure and image settings to the camera at every sync; autofocus doesn't run in this mode. Without a card Planty automatically takes the photos itself again.
 - Controls under **Settings → Camera photo storage**: on/off, keep, "Fetch now", "Delete all photos on the camera".
 - SD slot: diymore/Freenove ESP32-S3 CAM (1-bit mode, GPIO 39/38/40). *New, so far only tested with a simulated camera.*
 

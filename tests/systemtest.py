@@ -233,7 +233,7 @@ def fake_kamera(port):
                         return
                     FAKE["fokus"] = int(q["val"][0])
                 daten, typ = b"", "text/plain"
-            elif pfad.startswith("/puffer/") and FAKE["firmware"] == "planty-7":
+            elif pfad.startswith("/puffer/") and FAKE["firmware"] in ("planty-7", FAKE["ota_neu"]):
                 erg = fake_puffer(pfad, urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query))
                 if erg is None:
                     self.send_response(404)
@@ -888,6 +888,19 @@ def main():
         ok(warten(lambda: FAKE["firmware"] == FAKE["ota_neu"], 60), "Firmware per WLAN zur Kamera übertragen (Prüfsumme stimmt)")
         ok(warten(lambda: "✅" in b.get("/k/kamera-1/einstellungen")[2].decode("utf-8", "replace").split('id="kamera-firmware"')[1][:3000], 60),
            "Kamera meldet sich mit neuer Firmware zurück")
+
+        # Modus „Kamera fotografiert immer selbst“ (nur mit SD-Karte): Planty holt nur ab
+        FAKE["speicher"] = "sd"
+        b.post("/k/kamera-1/puffer", {"aktion": "speichern", "puffer_an": "on", "kamera_immer": "on"})
+        ok(warten(lambda: (FAKE["plan"] or {}).get("immer") == ["1"], 30), "Plan an die Kamera: immer selbst fotografieren")
+        t = b.get("/k/kamera-1/einstellungen")[2].decode("utf-8", "replace")
+        ok("📷" in t.split('data-bereich="puffer"')[1][:6000] and 'name="kamera_immer" checked' in t, "Immer-Modus als aktiv angezeigt")
+        vorher = len(zeilen())
+        puffer_foto(FAKE["boot"], fake_uptime() - 25, int(time.time()) - 25, "p")
+        b.post("/k/kamera-1/puffer", {"aktion": "speichern", "puffer_an": "on", "kamera_immer": "on"})
+        ok(warten(lambda: not FAKE["puffer"] and len(zeilen()) == vorher + 1, 30), "Foto der Kamera automatisch abgeholt und gemessen")
+        b.post("/k/kamera-1/puffer", {"aktion": "speichern", "puffer_an": "on"})
+        ok(warten(lambda: (FAKE["plan"] or {}).get("immer") == ["0"], 30), "Immer-Modus aus: Planty fotografiert wieder selbst")
 
         # Sicherheit: Kopfzeilen gegen Einbetten/fremde Skripte, fremde Seiten und fremde Namen werden abgewiesen
         kontext = kontext_ohne_pruefung()

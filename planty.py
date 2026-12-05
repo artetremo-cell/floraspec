@@ -149,6 +149,7 @@ STANDARD = {
     "fokus_wert": 400,              # Linsenposition 0–1023 (wird vor jedem Foto gesetzt, außer bei „aus“)
     "puffer_an": True,              # Kamera (ab planty-7) fotografiert selbst weiter, wenn Planty nicht erreichbar ist
     "puffer_behalten": False,       # abgeholte Fotos auf der SD-Karte der Kamera lassen (sonst dort löschen)
+    "kamera_immer": False,          # Kamera fotografiert immer selbst auf die SD-Karte, Planty holt nur ab
 }
 FREI_INTERVALLE = (0, 1, 2, 5, 10, 15, 30, 60, 120, 180, 240, 360, 480, 720, 1440)
 FREI_DATEI = re.compile(r"\d{2}-\d{2}-\d{2}(?: \(\d+\))?\.jpg")     # von der Freecam gemachte Fotos
@@ -1122,6 +1123,21 @@ def neustart_pruefen(status):
         melde(f"Kamera wurde neu gestartet (vor {jetzt // 60} Min.) – Grund: {text}")
 
 
+def bild_einstellungen_anwenden(cfg, status):
+    """Belichtung und Bildregler, die von den Einstellungen abweichen, an die Kamera schicken. True = etwas geändert."""
+    umgestellt = False
+    for var, wert in belichtung_soll(cfg).items():
+        if status.get(var) != wert:
+            try:
+                kamera_anfrage(cfg, f"/control?var={var}&val={wert}", 5)
+                umgestellt = True
+            except KameraHttpFehler as e:       # Sensor kennt die Einstellung nicht – Foto trotzdem machen
+                if var not in _regler_gemeldet:
+                    _regler_gemeldet.add(var)
+                    melde(f"Kamera übernimmt die Einstellung {var}={wert} nicht ({e})")
+    return umgestellt
+
+
 def foto_machen(cfg, anzahl=1):
     """Holt Fotos in hoher Auflösung und stellt danach die alte Auflösung (fürs Livebild) wieder her.
     Die Auflösung wird nur einmal umgeschaltet, auch bei mehreren Fotos – häufiges Umschalten kann die
@@ -1140,16 +1156,7 @@ def foto_machen(cfg, anzahl=1):
     alt = status.get("framesize")
     ziel = cfg["foto_aufloesung"]
     try:
-        umgestellt = False
-        for var, wert in belichtung_soll(cfg).items():
-            if status.get(var) != wert:
-                try:
-                    kamera_anfrage(cfg, f"/control?var={var}&val={wert}", 5)
-                    umgestellt = True
-                except KameraHttpFehler as e:       # Sensor kennt die Einstellung nicht – Foto trotzdem machen
-                    if var not in _regler_gemeldet:
-                        _regler_gemeldet.add(var)
-                        melde(f"Kamera übernimmt die Einstellung {var}={wert} nicht ({e})")
+        umgestellt = bild_einstellungen_anwenden(cfg, status)
         if alt != ziel:
             kamera_anfrage(cfg, f"/control?var=framesize&val={ziel}", 5)
             umgestellt = True
@@ -3461,7 +3468,10 @@ def _aufnahme(kam):
             cfg = lade_config()
             # Nach einer Pause hat „Fertig“ die Fotos schon gemacht (bzw. „Abbrechen“ braucht
             # keins) – also kein Extra-Foto außer der Reihe, nur den Plan neu berechnen.
-            if kontrolle or not (nur_planen or nach_pause or im_dunkeln(cfg, datetime.now())):
+            if kamera_immer(cfg):
+                # Die Kamera fotografiert selbst (zur gleichen Rasterzeit) – kurz danach abholen lassen
+                threading.Timer(90, P().puffer_wecken.set).start()
+            elif kontrolle or not (nur_planen or nach_pause or im_dunkeln(cfg, datetime.now())):
                 try:
                     eine_runde()
                     if kontrolle:
@@ -10077,13 +10087,19 @@ def puffer_dunkel(cfg):
     return plan[1], plan[0]
 
 
+def kamera_immer(cfg):
+    """Modus „Kamera fotografiert immer selbst“ wirksam? Nur mit SD-Karte (ohne Karte: Planty fotografiert wieder)."""
+    return bool(cfg.get("kamera_immer") and cfg.get("puffer_an") and puffer_moeglich(cfg)
+                and puffer_zustand().get("speicher") == "sd")
+
+
 def puffer_plan(cfg, an=None):
     von, bis = puffer_dunkel(cfg)
     iv = max(1, min(1440, int(cfg["intervall_minuten"])))
     tz = int(datetime.now().astimezone().utcoffset().total_seconds())
     return {"zeit": int(time.time()), "tz": tz, "an": int(puffer_soll_an(cfg) if an is None else an), "iv": iv,
             "warten": min(2880, iv + PUFFER_WARTEN_MIN), "fs": int(cfg["foto_aufloesung"]), "dvon": von, "dbis": bis,
-            "beh": int(bool(cfg.get("puffer_behalten")))}
+            "beh": int(bool(cfg.get("puffer_behalten"))), "immer": int(kamera_immer(cfg))}
 
 
 def puffer_moeglich(cfg):
@@ -10149,6 +10165,7 @@ def puffer_abholen(cfg):
     z = puffer_zustand()
     vorher_zeiten = [datetime.fromisoformat(m["zeit"]).timestamp() for m in lese_messungen()]
     behalten = bool(cfg.get("puffer_behalten"))
+    immer = kamera_immer(cfg)
     for _ in range(100_000):
         liste = json.loads(kamera_anfrage(cfg, f"/puffer/liste?ab={z.get('bis', 0) + 1}", 20))
         if liste.get("id") != z.get("liste_id"):          # andere SD-Karte / neu formatiert: von vorn
@@ -10188,7 +10205,9 @@ def puffer_abholen(cfg):
                     melde(f"Foto {f['n']} ({zeit:%d.%m. %H:%M}) aus dem Kameraspeicher nicht gewertet – "
                           + ("es gibt schon ein Foto von da" if doppelt else "gehört zu keinem laufenden Grow"))
                 else:
-                    auswerten(cfg, zeit, daten, nachtrag=True)
+                    # Modus „immer selbst“: frische Fotos wie eigene auswerten (mit Prüfungen und Warnungen)
+                    frisch = immer and time.time() - t < 2 * 60 * max(1, int(cfg["intervall_minuten"]))
+                    auswerten(cfg, zeit, daten, nachtrag=not frisch)
                     vorher_zeiten.append(t)
                     gewertet += 1
             if sd_behalten:
@@ -10208,9 +10227,25 @@ def puffer_abholen(cfg):
 
 def puffer_abgleich(cfg, an=None):
     """Plan schicken (= Lebenszeichen), Zustand merken und gespeicherte Fotos abholen."""
-    antwort = json.loads(kamera_anfrage(cfg, "/puffer/plan?" + urllib.parse.urlencode(puffer_plan(cfg, an)), 10))
+    immer = kamera_immer(cfg)
+    try:
+        antwort = json.loads(kamera_anfrage(cfg, "/puffer/plan?" + urllib.parse.urlencode(puffer_plan(cfg, an)), 10))
+        if immer:                       # Planty fotografiert nicht selbst: Bildeinstellungen hier an die Kamera geben
+            with P().foto_sperre:
+                status = json.loads(kamera_anfrage(cfg, "/status", 5))
+                neustart_pruefen(status)
+                kamera_info_merken(status)
+                klima_aus_status(status)
+                bild_einstellungen_anwenden(cfg, status)
+    except (OSError, http.client.HTTPException, KameraHttpFehler, ValueError) as e:
+        if immer:
+            erreichbarkeit_merken(False, str(e))
+        raise
+    if immer:
+        erreichbarkeit_merken(True)
     z = puffer_zustand_merken(speicher=antwort.get("speicher"), frei=antwort.get("frei"), gesamt=antwort.get("gesamt"),
                               voll=antwort.get("voll"), an=antwort.get("an"), behalten=antwort.get("behalten"),
+                              immer=antwort.get("immer", 0),
                               zeit=datetime.now().replace(microsecond=0).isoformat(), fehler="")
     if antwort.get("id") == z.get("liste_id") and antwort.get("naechste_nr", 0) <= z.get("bis", 0) + 1:
         return                                      # nichts Neues auf der Kamera
@@ -10220,6 +10255,8 @@ def puffer_abgleich(cfg, an=None):
         abgeholt, gewertet = puffer_abholen(lade_config())
     if abgeholt:
         melde(f"{abgeholt} Fotos aus dem Kameraspeicher abgeholt, {gewertet} davon ausgewertet")
+        if immer:
+            aufraeumen(lade_config())       # sonst macht das eine_runde() nach jedem eigenen Foto
         try:
             pruefen(lade_config())
         except Exception as e:
@@ -10291,6 +10328,8 @@ def puffer_karte(meldung="", fehler=False):
 <label><input type="checkbox" name="puffer_an"{" checked" if c.get("puffer_an") else ""}> {T("puffer.an")}</label><br>
 <label><input type="checkbox" name="puffer_behalten"{" checked" if c.get("puffer_behalten") else ""}{"" if sd else " disabled"}> {T("puffer.behalten")}</label>
 <p class="klein">{T("puffer.behalten_hilfe")}</p>
+<label><input type="checkbox" name="kamera_immer"{" checked" if c.get("kamera_immer") else ""}{"" if sd else " disabled"}> {T("puffer.immer")}</label>
+<p class="klein">{T("puffer.immer_hilfe")}</p>{f'<p class="plus"><b>{T("puffer.immer_aktiv")}</b></p>' if kamera_immer(c) else ""}
 <p><button>{T("knopf.speichern")}</button></p></form>
 <form method="post" action="/puffer" style="display:inline"><input type="hidden" name="aktion" value="abholen">
 <button>📥 {T("puffer.abholen")}</button></form>
@@ -10306,9 +10345,11 @@ def puffer_post(form):
         cfg["puffer_an"] = "puffer_an" in form
         if puffer_zustand().get("speicher") == "sd" or "puffer_behalten" in form:
             cfg["puffer_behalten"] = "puffer_behalten" in form
+            cfg["kamera_immer"] = "kamera_immer" in form
         speichere_config(cfg)
         melde(f"Kameraspeicher: selbst weiterfotografieren {'an' if cfg['puffer_an'] else 'aus'}, "
-              f"auf SD-Karte behalten {'an' if cfg['puffer_behalten'] else 'aus'}")
+              f"auf SD-Karte behalten {'an' if cfg['puffer_behalten'] else 'aus'}, "
+              f"Kamera fotografiert immer selbst {'an' if cfg.get('kamera_immer') else 'aus'}")
         P().puffer_wecken.set()
         return T("puffer.gespeichert"), False
     if not puffer_moeglich(cfg):

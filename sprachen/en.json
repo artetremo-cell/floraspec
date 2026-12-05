@@ -1395,5 +1395,8 @@
   "kfw.hinweis_link": "Update now",
   "kfw.release": "This update contains new camera firmware ({version}) – for the cameras and sensors attached to them.",
   "kfw.release_kameras": "Update afterwards (Settings → Camera firmware): {kameras}",
-  "kfw.keine_betroffen": "none of the connected cameras"
+  "kfw.keine_betroffen": "none of the connected cameras",
+  "puffer.immer": "Camera always takes the photos itself (Planty only fetches them)",
+  "puffer.immer_hilfe": "SD card only. Planty then takes no photos of its own: the camera shoots to the card at the set rate, and Planty fetches and analyses them every few minutes or right after it starts. Planty doesn't have to run all the time – everything is caught up at the next start. Planty passes exposure and image settings to the camera at every sync; autofocus doesn't run in this mode. If the card is removed, Planty automatically takes the photos itself again.",
+  "puffer.immer_aktiv": "📷 Active: the camera takes the photos, Planty only fetches them."
 }

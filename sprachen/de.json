@@ -1395,5 +1395,8 @@
   "kfw.hinweis_link": "Jetzt aktualisieren",
   "kfw.release": "Dieses Update enthält neue Kamera-Firmware ({version}) – für die Kameras und daran angeschlossene Sensoren.",
   "kfw.release_kameras": "Danach aktualisieren (Einstellungen → Kamera-Firmware): {kameras}",
-  "kfw.keine_betroffen": "keine der eingebundenen Kameras"
+  "kfw.keine_betroffen": "keine der eingebundenen Kameras",
+  "puffer.immer": "Kamera fotografiert immer selbst (Planty holt die Fotos nur ab)",
+  "puffer.immer_hilfe": "Nur mit SD-Karte. Planty macht dann keine eigenen Fotos mehr: Die Kamera fotografiert im eingestellten Takt auf die Karte, Planty holt die Fotos alle paar Minuten bzw. gleich nach dem Start ab und wertet sie aus. Planty muss dafür nicht dauernd laufen – beim nächsten Start wird alles nachgeholt. Belichtung und Bildregler gibt Planty bei jedem Abgleich an die Kamera; der Autofokus läuft in diesem Modus nicht. Wird die Karte entfernt, fotografiert Planty automatisch wieder selbst.",
+  "puffer.immer_aktiv": "📷 Aktiv: Die Kamera fotografiert selbst, Planty holt nur ab."
 }

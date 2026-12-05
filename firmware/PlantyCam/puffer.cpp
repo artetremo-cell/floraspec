@@ -38,6 +38,7 @@ static char speicherId[17] = "";
 static struct {
   bool an = false;
   bool behalten = false;
+  bool immer = false;           // „Kamera fotografiert immer selbst“: auch wenn Planty da ist (Planty holt nur ab)
   uint32_t intervall = 30;      // Minuten
   uint32_t warten = 45;         // Minuten ohne Planty, bis die Kamera selbst fotografiert
   int framesize = FRAMESIZE_UXGA;
@@ -62,6 +63,7 @@ void pufferKontakt() { kontaktUs = esp_timer_get_time(); }
 static void planLaden() {
   plan.an = prefs.getBool("an", false);
   plan.behalten = prefs.getBool("beh", false);
+  plan.immer = prefs.getBool("immer", false);
   plan.intervall = prefs.getUInt("iv", 30);
   plan.warten = prefs.getUInt("warten", 45);
   plan.framesize = prefs.getInt("fs", FRAMESIZE_UXGA);
@@ -73,6 +75,7 @@ static void planLaden() {
 static void planSpeichern() {
   prefs.putBool("an", plan.an);
   prefs.putBool("beh", plan.behalten);
+  prefs.putBool("immer", plan.immer);
   prefs.putUInt("iv", plan.intervall);
   prefs.putUInt("warten", plan.warten);
   prefs.putInt("fs", plan.framesize);
@@ -254,14 +257,15 @@ static void pufferAufgabe(void *) {
       zeitGesichert = u;
     }
     bool ohnePlanty = (esp_timer_get_time() - kontaktUs) / 1000000LL > (int64_t)plan.warten * 60;
-    if (!pufferAktiv() || !ohnePlanty) {
+    if (!pufferAktiv() || !(ohnePlanty || plan.immer)) {
       selbst = false;
       continue;
     }
     if (!selbst) {                               // Planty ist gerade weggefallen: ab dem nächsten Rasterpunkt
       selbst = true;
       naechste = naechsteAufnahme();
-      Serial.println("Planty meldet sich nicht – Kamera fotografiert selbst weiter");
+      Serial.println(plan.immer ? "Kamera fotografiert selbst (Modus „immer“)"
+                                : "Planty meldet sich nicht – Kamera fotografiert selbst weiter");
     }
     if (u >= naechste) {
       if (!imDunkeln(jetzt())) fotoSpeichern();
@@ -320,10 +324,10 @@ static esp_err_t json_senden(httpd_req_t *req, const char *json) {
 static int zustandJson(char *p, size_t n) {
   return snprintf(p, n,
                   "\"speicher\":\"%s\",\"id\":\"%s\",\"gesamt\":%llu,\"frei\":%llu,\"voll\":%d,\"boot\":%lu,"
-                  "\"uptime_s\":%lu,\"zeit\":%lu,\"zeit_q\":\"%c\",\"an\":%d,\"behalten\":%d,\"intervall\":%lu,"
+                  "\"uptime_s\":%lu,\"zeit\":%lu,\"zeit_q\":\"%c\",\"an\":%d,\"immer\":%d,\"behalten\":%d,\"intervall\":%lu,"
                   "\"warten\":%lu,\"naechste_nr\":%lu,\"fotos_seit_start\":%lu,\"ring_prozent\":%d,\"notfall_min\":%d",
                   speicherArt, speicherId, (unsigned long long)gesamtBytes(), (unsigned long long)freiBytes(), voll ? 1 : 0,
-                  (unsigned long)bootNr, (unsigned long)uptimeS(), (unsigned long)jetzt(), zeitQ, plan.an ? 1 : 0,
+                  (unsigned long)bootNr, (unsigned long)uptimeS(), (unsigned long)jetzt(), zeitQ, plan.an ? 1 : 0, plan.immer ? 1 : 0,
                   plan.behalten ? 1 : 0, (unsigned long)plan.intervall, (unsigned long)plan.warten, (unsigned long)seq,
                   (unsigned long)fotosSeitStart, INTERN_RING_PROZENT, NOTFALL_INTERVALL_MIN);
 }
@@ -341,6 +345,7 @@ static esp_err_t plan_handler(httpd_req_t *req) {
   if (zahl(q, "tz", &v) && v >= -14 * 3600 && v <= 14 * 3600) plan.tz = v;
   if (zahl(q, "an", &v)) plan.an = v != 0;
   if (zahl(q, "beh", &v)) plan.behalten = v != 0;
+  if (zahl(q, "immer", &v)) plan.immer = v != 0;
   if (zahl(q, "iv", &v) && v >= 1 && v <= 1440) plan.intervall = v;
   if (zahl(q, "warten", &v) && v >= 5 && v <= 2880) plan.warten = v;
   if (zahl(q, "fs", &v) && v >= 0 && v < FRAMESIZE_INVALID) plan.framesize = v;

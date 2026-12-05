@@ -365,6 +365,7 @@ Kamera-Firmware **planty-7** oder neuer (ältere Kameras per USB neu einbinden).
 - **Ohne Karte (Notfallmodus):** interner Speicher (8 MB), höchstens 1 Foto pro Stunde. Ab 80 % Belegung ersetzt jedes neue Foto das älteste, der Speicher läuft also nie über.
 - Ist Planty wieder da, holt es die Fotos ab, wertet sie wie eigene aus (ohne nachträgliche Warnungen), sortiert sie an der richtigen Stelle der Messreihe ein und löscht sie dann auf der Kamera.
 - **Uhrzeit:** Jedes Foto trägt die Neustart-Nummer und Laufzeit der Kamera im EXIF-Kopf. Nach einem Neustart rechnet Planty die echte Aufnahmezeit daraus zurück und berichtigt sie im Foto, bei „behalten“ auch auf der Karte. Geschätzte Zeiten stehen im Protokoll.
+- **Kamera fotografiert immer selbst** (nur mit SD-Karte): Planty macht dann keine eigenen Fotos mehr, die Kamera fotografiert im eingestellten Takt auf die Karte, und Planty holt alle paar Minuten bzw. gleich nach dem Start ab. Planty muss also nicht dauernd laufen, beim nächsten Start wird alles nachgeholt. Belichtung und Bildregler gibt Planty bei jedem Abgleich an die Kamera; der Autofokus läuft in diesem Modus nicht. Ohne Karte fotografiert Planty automatisch wieder selbst.
 - Knöpfe unter **Einstellungen → Fotospeicher der Kamera**: ein/aus, behalten, „Jetzt abholen“, „Alle Fotos auf der Kamera löschen“.
 - SD-Steckplatz: diymore/Freenove ESP32-S3 CAM (1-Bit-Modus, GPIO 39/38/40). *Neu und bisher nur mit simulierter Kamera getestet.*
 

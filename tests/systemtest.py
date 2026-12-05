@@ -571,6 +571,20 @@ def main():
         t = b.get("/k/kamera-1/")[2].decode("utf-8", "replace")
         ok("Zu kalt" in t or "Too cold" in t, "Klima: Kältewarnung nach der Profil-Grenze")
         b.post("/k/kamera-1/klima/einstellung", {"profil": "", "phase": "bluete", "klima_vergleich": "on", "blatt_abweichung": "2"})
+        # Einstellungen/Grow-Einrichtung: Art ↔ Profil, Profil und Startphase direkt wählbar
+        t = b.get("/k/kamera-1/einstellungen")[2].decode("utf-8", "replace")
+        ok('id="pp-wahl"' in t and '<option value="tomate"' in t and '<option value="Tomate">' in t
+           and '<option value="bluete" selected>' in t and 'href="/k/kamera-1/profile?bearbeiten="' in t,
+           "Einstellungen: Profil und Phase wählbar, Profile als Art-Vorschläge, Phase bleibt erhalten")
+        abschicken(b, "/k/kamera-1/einstellungen", "/einstellungen", {"profil": "tomate", "phase": "fruchtbildung"})
+        t = b.get("/k/kamera-1/klima")[2].decode("utf-8", "replace")
+        ok("Fruchtbildung" in t and "🎯" in t, "Einstellungen: Profil und Phase gespeichert, gelten unter Klima")
+        abschicken(b, "/k/kamera-1/einstellungen", "/einstellungen", {"profil": "", "phase": "gibtsnicht"})
+        t = b.get("/k/kamera-1/klima")[2].decode("utf-8", "replace")
+        ok("🎯" not in t, "Einstellungen: unbekannte Phase wird verworfen")
+        b.post("/k/kamera-1/klima/einstellung", {"profil": "", "phase": "bluete", "klima_vergleich": "on", "blatt_abweichung": "2"})
+        t = b.get("/k/kamera-1/profile?bearbeiten=&name=Gurke")[2].decode("utf-8", "replace")
+        ok('name="name" value="Gurke"' in t, "Profile: „Profil anlegen“ aus der Einrichtung übernimmt den Namen der Art")
         b.post("/k/kamera-1/profile/loeschen", {"id": "tomate-2"})
         ok("id=tomate-2" not in b.get("/k/kamera-1/profile")[2].decode("utf-8", "replace"), "Profile: löschen")
         ok("profile/speichern" not in w.get("/k/kamera-1/profile?bearbeiten=tomate")[2].decode("utf-8", "replace"),

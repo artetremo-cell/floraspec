@@ -6362,7 +6362,7 @@ def grow_phase(c, profil=None):
     return None
 
 
-def seite_profile(meldung="", fehler=False, bearbeiten=None):
+def seite_profile(meldung="", fehler=False, bearbeiten=None, name=""):
     e = html.escape
     profile = lade_profile()
     meldung = f'<p class="{"minus" if fehler else "plus"}"><b>{e(meldung)}</b></p>' if meldung else ""
@@ -6376,14 +6376,15 @@ def seite_profile(meldung="", fehler=False, bearbeiten=None):
                    f'onsubmit="return confirm({e(json.dumps(frage))})"><input type="hidden" name="id" value="{e(p["id"])}">'
                    f'<button class="gefahr">{"↺ " + T("pp.zuruecksetzen") if p.get("geaendert") else "🗑 " + T("pp.loeschen")}</button></form>')
         zeilen.append(
-            f'<tr><td style="text-align:left"><b>{e(p["name"])}</b><div class="klein">{e(", ".join(p["namen"]))}</div></td>'
-            f'<td>{len(p["phasen"])}</td><td class="klein">{art}</td><td style="white-space:nowrap">'
-            f'<a href="/profile?bearbeiten={urllib.parse.quote(p["id"])}#editor"><button type="button">✏ {T("pp.bearbeiten")}</button></a> '
-            f'<a href="/profile/export?id={urllib.parse.quote(p["id"])}"><button type="button">⬇ {T("pp.export")}</button></a> {weg}</td></tr>')
+            f'<tr><td style="text-align:left"><b>{e(p["name"])}</b><div class="klein">{e(", ".join(p["namen"]))}</div>'
+            f'<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">'
+            f'<a href="/profile?bearbeiten={urllib.parse.quote(p["id"])}#editor"><button type="button">✏ {T("pp.bearbeiten")}</button></a>'
+            f'<a href="/profile/export?id={urllib.parse.quote(p["id"])}"><button type="button">⬇ {T("pp.export")}</button></a>{weg}</div></td>'
+            f'<td>{len(p["phasen"])}</td><td class="klein">{art}</td></tr>')
     liste = f"""<div class="karte"><h3 style="margin-top:0">📚 {T("pp.titel")}{hilfe_knopf("profile")}</h3>{meldung}
 <p class="klein">{T("pp.einleitung")}</p>
-<div style="overflow-x:auto"><table><tr><th style="text-align:left">{T("pp.name")}</th><th>{T("pp.phasen")}</th><th>{T("pp.art")}</th><th></th></tr>
-{"".join(zeilen)}</table></div>
+<table><tr><th style="text-align:left">{T("pp.name")}</th><th>{T("pp.phasen")}</th><th>{T("pp.art")}</th></tr>
+{"".join(zeilen)}</table>
 <p><a href="/profile?bearbeiten=#editor"><button type="button">➕ {T("pp.neu")}</button></a></p></div>
 <div class="karte"><h3 style="margin-top:0">⬆ {T("pp.import")}</h3><p class="klein">{T("pp.import_text")}</p>
 <form method="post" action="/profile/import" enctype="multipart/form-data">
@@ -6391,7 +6392,7 @@ def seite_profile(meldung="", fehler=False, bearbeiten=None):
     editor = ""
     if bearbeiten is not None:
         p = bearbeiten if isinstance(bearbeiten, dict) else profile.get(bearbeiten) or {
-            "id": "", "name": "", "namen": [], "beschreibung": "",
+            "id": "", "name": name.strip()[:60], "namen": [], "beschreibung": "",
             "phasen": [{"id": "", "name": "", "vpd": ["", ""], "temp": ["", ""], "rlf": ["", ""]}]}
         z = lambda v: "" if v is None else v if isinstance(v, str) else f"{v:g}"
 
@@ -6403,23 +6404,30 @@ def seite_profile(meldung="", fehler=False, bearbeiten=None):
             nacht = ph.get("nacht") if isinstance(ph.get("nacht"), dict) else None
             n = nacht or {k: ["", ""] for k in PROFIL_GRENZEN}
             licht = ph.get("licht") if isinstance(ph.get("licht"), list) and len(ph["licht"]) == 2 else ["", ""]
-            zellen = "".join(
-                f'<td style="white-space:nowrap">{feld(k + "_von", ph[k][0], s, *PROFIL_GRENZEN[k])} – '
-                f'{feld(k + "_bis", ph[k][1], s, *PROFIL_GRENZEN[k])}'
-                f'<div class="nachtwerte"{"" if nacht else " hidden"} style="margin-top:4px">🌙 '
+            titel = {"vpd": "VPD (kPa)", "temp": f'{T("klima.temp_kurz")} (°C)', "rlf": f'{T("klima.rlf_kurz")} (%)'}
+            werte = "".join(
+                f'<div><div class="klein"><b>{titel[k]}</b></div><div style="white-space:nowrap">☀ '
+                f'{feld(k + "_von", ph[k][0], s, *PROFIL_GRENZEN[k])} – {feld(k + "_bis", ph[k][1], s, *PROFIL_GRENZEN[k])}</div>'
+                f'<div class="nachtwerte"{"" if nacht else " hidden"} style="margin-top:4px;white-space:nowrap">🌙 '
                 f'{feld("n_" + k + "_von", n[k][0], s, *PROFIL_GRENZEN[k], pflicht=bool(nacht))} – '
-                f'{feld("n_" + k + "_bis", n[k][1], s, *PROFIL_GRENZEN[k], pflicht=bool(nacht))}</div></td>'
+                f'{feld("n_" + k + "_bis", n[k][1], s, *PROFIL_GRENZEN[k], pflicht=bool(nacht))}</div></div>'
                 for k, s in (("vpd", "0.05"), ("temp", "0.5"), ("rlf", "1")))
-            return (f'<tr class="phase"><td style="text-align:left"><input type="hidden" name="ph_id" value="{e(ph["id"])}">'
-                    f'<input name="ph_name" value="{e(ph["name"])}" maxlength="40" required style="min-width:9em">'
-                    f'<label class="klein" style="display:block;margin:4px 0 0;font-weight:normal;white-space:nowrap">'
+            werte += (f'<div><div class="klein"><b>💡 {T("pp.licht")}</b></div><div style="white-space:nowrap">'
+                      f'{feld("licht_von", licht[0], "0.5", *PROFIL_LICHT, pflicht=False, breite="4.5em")} – '
+                      f'{feld("licht_bis", licht[1], "0.5", *PROFIL_LICHT, pflicht=False, breite="4.5em")}</div></div>')
+            return (f'<div class="phase" style="border:1px solid var(--linie);border-radius:10px;padding:10px 12px;margin:8px 0">'
+                    f'<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">'
+                    f'<input type="hidden" name="ph_id" value="{e(ph["id"])}">'
+                    f'<input name="ph_name" value="{e(ph["name"])}" maxlength="40" required placeholder="{e(T("pp.phase"))}" '
+                    f'style="flex:1 1 12em;min-width:0;font-weight:600">'
+                    '<span style="white-space:nowrap;display:flex;gap:4px">'
+                    '<button type="button" onclick="phSchieben(this,-1)" title="↑">↑</button>'
+                    '<button type="button" onclick="phSchieben(this,1)" title="↓">↓</button>'
+                    f'<button type="button" class="gefahr" onclick="phWeg(this)" title="{T("pp.phase_weg")}">✕</button></span></div>'
+                    f'<div style="display:flex;flex-wrap:wrap;gap:10px 22px;margin-top:8px">{werte}</div>'
+                    f'<label class="klein" style="display:block;margin:8px 0 0;font-weight:normal">'
                     f'<input type="checkbox" name="nacht"{" checked" if nacht else ""} onchange="phNacht(this)"> '
-                    f'🌙 {T("pp.nachtwerte")}</label></td>' + zellen
-                    + f'<td style="white-space:nowrap">{feld("licht_von", licht[0], "0.5", *PROFIL_LICHT, pflicht=False, breite="4.5em")} – '
-                      f'{feld("licht_bis", licht[1], "0.5", *PROFIL_LICHT, pflicht=False, breite="4.5em")}</td>'
-                    + '<td style="white-space:nowrap"><button type="button" onclick="phSchieben(this,-1)" title="↑">↑</button>'
-                      '<button type="button" onclick="phSchieben(this,1)" title="↓">↓</button>'
-                      f'<button type="button" class="gefahr" onclick="phWeg(this)" title="{T("pp.phase_weg")}">✕</button></td></tr>')
+                    f'🌙 {T("pp.nachtwerte")}</label></div>')
         leer = reihe({"id": "", "name": "", "vpd": ["", ""], "temp": ["", ""], "rlf": ["", ""]})
         namen = p["namen"] if isinstance(p["namen"], list) else p["namen"].split(",")
         weitere = ", ".join(n.strip() for n in namen if n.strip() and n.strip().lower() != p["name"].strip().lower())
@@ -6427,30 +6435,29 @@ def seite_profile(meldung="", fehler=False, bearbeiten=None):
 {f'<p class="klein">{T("pp.eingebaut_hinweis")}</p>' if p.get("eingebaut") and not p.get("geaendert") else ""}
 <form method="post" action="/profile/speichern" onsubmit="return phNummern(this)">
 <input type="hidden" name="id" value="{e(p["id"])}">
-<label>{T("pp.name")}</label><input name="name" value="{e(p["name"])}" maxlength="60" required>
-<label>{T("pp.namen")}</label><input name="namen" value="{e(weitere)}" maxlength="600">
+<label>{T("pp.name")}</label><input name="name" value="{e(p["name"])}" maxlength="60" required style="width:100%;max-width:28em;box-sizing:border-box">
+<label>{T("pp.namen")}</label><input name="namen" value="{e(weitere)}" maxlength="600" style="width:100%;max-width:40em;box-sizing:border-box">
 <div class="klein">{T("pp.namen_hilfe")}</div>
 <label>{T("pp.beschreibung")}</label><textarea name="beschreibung" maxlength="500" rows="2">{e(p.get("beschreibung", ""))}</textarea>
-<div class="zwei" style="gap:0 12px"><div><label>❄ {T("pp.kaelte")}</label>{feld("kaelte", p.get("kaelte"), "0.5", *PROFIL_KAELTE, pflicht=False, breite="7em")}</div>
+<div style="display:flex;flex-wrap:wrap;gap:0 24px"><div><label>❄ {T("pp.kaelte")}</label>{feld("kaelte", p.get("kaelte"), "0.5", *PROFIL_KAELTE, pflicht=False, breite="7em")}</div>
 <div><label>🔥 {T("pp.hitze")}</label>{feld("hitze", p.get("hitze"), "0.5", *PROFIL_HITZE, pflicht=False, breite="7em")}</div></div>
 <div class="klein">{T("pp.grenzen_hilfe")}</div>
 <label>{T("pp.phasen")}</label>
-<div style="overflow-x:auto"><table id="phasen"><tr><th style="text-align:left">{T("pp.phase")}</th><th>VPD (kPa)</th>
-<th>{T("klima.temp_kurz")} (°C)</th><th>{T("klima.rlf_kurz")} (%)</th><th>💡 {T("pp.licht")}</th><th></th></tr>{"".join(reihe(ph) for ph in p["phasen"])}</table></div>
+<div id="phasen">{"".join(reihe(ph) for ph in p["phasen"])}</div>
 <div class="klein">{T("pp.nacht_hilfe")}</div>
 <p><button type="button" onclick="phNeu()">➕ {T("pp.phase_neu")}</button></p>
-<p><button>{T("knopf.speichern")}</button> <a href="/profile"><button type="button">{T("pp.abbrechen")}</button></a></p></form></div>
+<p style="display:flex;flex-wrap:wrap;gap:8px"><button>{T("knopf.speichern")}</button><a href="/profile"><button type="button">{T("pp.abbrechen")}</button></a></p></form></div>
 <template id="phase-leer">{leer}</template>
 <script>
-function phNeu(){{const t=document.getElementById('phasen');if(t.querySelectorAll('tr.phase').length>={PROFIL_MAX_PHASEN})return;
-t.tBodies[0].appendChild(document.getElementById('phase-leer').content.firstElementChild.cloneNode(true))}}
-function phNacht(c){{c.closest('tr').querySelectorAll('.nachtwerte').forEach(d=>{{d.hidden=!c.checked;
+function phNeu(){{const t=document.getElementById('phasen');if(t.querySelectorAll('.phase').length>={PROFIL_MAX_PHASEN})return;
+t.appendChild(document.getElementById('phase-leer').content.firstElementChild.cloneNode(true))}}
+function phNacht(c){{const z=c.closest('.phase');z.querySelectorAll('.nachtwerte').forEach(d=>{{d.hidden=!c.checked;
 d.querySelectorAll('input').forEach(x=>{{x.required=c.checked;if(c.checked&&!x.value){{
-const t=c.closest('tr').querySelector('[name^="'+x.name.slice(2).replace(/_\\d+$/,'')+'"]');if(t)x.value=t.value}}}})}})}}
-function phWeg(b){{const t=document.getElementById('phasen');if(t.querySelectorAll('tr.phase').length>1)b.closest('tr').remove()}}
-function phSchieben(b,r){{const z=b.closest('tr'),n=r<0?z.previousElementSibling:z.nextElementSibling;
+const t=z.querySelector('[name^="'+x.name.slice(2).replace(/_\\d+$/,'')+'"]');if(t)x.value=t.value}}}})}})}}
+function phWeg(b){{const t=document.getElementById('phasen');if(t.querySelectorAll('.phase').length>1)b.closest('.phase').remove()}}
+function phSchieben(b,r){{const z=b.closest('.phase'),n=r<0?z.previousElementSibling:z.nextElementSibling;
 if(n&&n.classList.contains('phase'))r<0?n.before(z):n.after(z)}}
-function phNummern(f){{f.querySelectorAll('tr.phase').forEach((z,i)=>z.querySelectorAll('[name]').forEach(x=>{{
+function phNummern(f){{f.querySelectorAll('.phase').forEach((z,i)=>z.querySelectorAll('[name]').forEach(x=>{{
 x.name=x.name.replace(/(_\\d+)?$/,'_'+i)}}));return true}}
 </script>"""
     return seite(T("pp.titel"), liste + editor, aktiv="klima")
@@ -8036,6 +8043,7 @@ def formular(c, abschnitte, anzahl_waehlbar=False, schritte=False, loeschen=Fals
                        + '<div class="zwei" style="gap:0 10px"><div>'
                        + feld(f"art{i}", T("form.art"), c["pflanzen"][i - 1].get("art", "") if i <= n else "",
                               extra=f'maxlength="40" list="arten" placeholder="{ART_STANDARD}" oninput="pflanzeExtras({i})"')
+                       + f'<div class="klein" id="artprofil{i}"></div>'
                        + '</div><div>'
                        + feld(f"sorte{i}", T("form.sorte"), c["pflanzen"][i - 1].get("sorte", "") if i <= n else "",
                               extra=f'maxlength="80" placeholder="{html.escape(T("form.sorte_bsp"))}"')
@@ -8044,8 +8052,52 @@ def formular(c, abschnitte, anzahl_waehlbar=False, schritte=False, loeschen=Fals
                        + "".join(f'<option value="{x}"{" selected" if x == typ else ""}>{typ_text(x, leer=True)}</option>'
                                  for x in CANNABIS_TYPEN)
                        + '</select></div></div>')
-        arten = [a.strip() for a in T("form.art_vorschlaege").split(",") if a.strip()]
+        # Pflanzenart ↔ Pflanzenprofil: Vorschläge zuerst aus den Profilen, darunter je Pflanze, welches Profil passt
+        profile = lade_profile()
+        arten = list(dict.fromkeys([p["name"] for p in profile.values()]
+                                   + [a.strip() for a in T("form.art_vorschlaege").split(",") if a.strip()]))
         inhalt += '<datalist id="arten">' + "".join(f'<option value="{html.escape(a)}">' for a in arten) + '</datalist>'
+        wahl = "".join(f'<option value="{e(p["id"])}"{" selected" if c.get("profil") == p["id"] else ""}>{e(p["name"])}</option>'
+                       for p in profile.values())
+        # „Profil anlegen“: Profile gelten für alle Kameras, die Seite gibt es aber nur unter einer Kamera
+        auto = grow_profil({**c, "profil": ""}, profile)
+        auto_text = T("pp.automatisch", name=auto["name"]) if auto else T("pp.automatisch_keins")
+        anlegen = ("/profile?bearbeiten=" if _aktuell.get() else
+                   f"/k/{urllib.parse.quote(next(iter(KAMERAS)))}/profile?bearbeiten=" if KAMERAS else "")
+        profil_block = (f'<div style="border-top:1px solid var(--linie);margin-top:14px;padding-top:4px">'
+                   '<input type="hidden" name="profil_feld" value="1">'
+                   f'<label>📚 {T("pp.profil")}</label><select name="profil" id="pp-wahl" onchange="ppAnzeigen()">'
+                   f'<option value=""{"" if c.get("profil") in profile else " selected"}>{e(auto_text)}</option>{wahl}</select>'
+                   f'<label>{T("form.startphase")}</label><select name="phase" id="pp-phase">'
+                   f'<option value="">{T("klima.phase_keine")}</option>'
+                   + "".join(f'<option value="{e(ph["id"])}"{" selected" if ph["id"] == c.get("phase") else ""}>{e(ph["name"])}</option>'
+                             for ph in (grow_profil(c, profile) or {}).get("phasen", []))
+                   + '</select>'
+                   f'<div class="klein">{T("form.profil_hilfe")}</div>'
+                   + (f'<a id="pp-anlegen" href="{e(anlegen)}" hidden></a>' if anlegen else "") + '</div>')
+        pp_daten = [{"id": p["id"], "name": p["name"], "namen": p["namen"],
+                     "phasen": [[ph["id"], ph["name"]] for ph in p["phasen"]]} for p in profile.values()]
+        pp_texte = {"passt": T("form.art_profil", name="{name}"), "keins": T("form.art_kein_profil", art="{art}"),
+                    "anlegen": T("form.profil_anlegen"), "auto": T("pp.automatisch", name="{name}"),
+                    "auto_keins": T("pp.automatisch_keins"), "phase_keine": T("klima.phase_keine")}
+        js = lambda d: json.dumps(d, ensure_ascii=False).replace("</", "<\\/")
+        profil_block += ("<script>const ppDaten=" + js(pp_daten) + ",ppTexte=" + js(pp_texte)
+                   + ",ppStandard=" + js(ART_STANDARD) + ",ppPhase=" + js(c.get("phase", "")) + ",ppMax=" + str(MAX_PFLANZEN) + """;
+function ppFuer(art){const a=(art.trim()||ppStandard).toLowerCase();return ppDaten.find(p=>p.namen.includes(a))}
+function ppAnzeigen(){const s=document.querySelector('[name=anzahl]'),n=s?+s.value:document.querySelectorAll('.pfl').length;
+let auto=null;for(let i=1;i<=ppMax;i++){const a=document.querySelector('[name=art'+i+']'),d=document.getElementById('artprofil'+i);
+if(!a||!d)continue;const p=ppFuer(a.value);if(i<=n&&p&&!auto)auto=p;d.replaceChildren();
+const z=document.getElementById('pp-anlegen');if(p){d.textContent='📚 '+ppTexte.passt.replace('{name}',p.name)}else{
+d.append(ppTexte.keins.replace('{art}',a.value.trim()||ppStandard)+' ');if(!z)continue;const l=document.createElement('a');
+l.href=z.href+'&name='+encodeURIComponent(a.value.trim()||ppStandard)+'#editor';
+l.target='_blank';l.rel='noopener';l.textContent=ppTexte.anlegen;d.append(l)}}
+const w=document.getElementById('pp-wahl'),o=w.options[0];o.textContent=auto?ppTexte.auto.replace('{name}',auto.name):ppTexte.auto_keins;
+const p=w.value?ppDaten.find(x=>x.id==w.value):auto,ph=document.getElementById('pp-phase'),alt=ph.value||ppPhase;
+const l=p?p.phasen:[];ph.replaceChildren(new Option(ppTexte.phase_keine,''),...l.map(x=>new Option(x[1],x[0])));
+ph.value=l.some(x=>x[0]==alt)?alt:(l.length?l[0][0]:'');ph.disabled=!l.length}
+document.addEventListener('input',ev=>{if(/^art\\d+$/.test(ev.target.name||''))ppAnzeigen()});
+document.addEventListener('change',ev=>{if((ev.target.name||'')=='anzahl')ppAnzeigen()});
+ppAnzeigen()</script>""")
         inhalt += ("<script>const cannabisNamen=" + json.dumps(CANNABIS_NAMEN) + ";"
                    "function pflanzeExtras(i){const h=document.querySelector('[name=herkunft'+i+']'),"
                    "a=document.querySelector('[name=art'+i+']'),k=document.getElementById('keim'+i),"
@@ -8059,14 +8111,14 @@ def formular(c, abschnitte, anzahl_waehlbar=False, schritte=False, loeschen=Fals
                    "<script>function wieEins(){const s=document.querySelector('[name=anzahl]'),"
                    f"n=s?+s.value:{n};for(let i=2;i<=n;i++){{for(const f of ['art','sorte','herkunft','keimung','typ'])"
                    "{const q=document.querySelector('[name='+f+'1]'),z=document.querySelector('[name='+f+i+']');"
-                   "if(q&&z)z.value=q.value}pflanzeExtras(i)}}</script>")
+                   "if(q&&z)z.value=q.value}pflanzeExtras(i)}if(window.ppAnzeigen)ppAnzeigen()}</script>")
         if anzahl_waehlbar:
             inhalt += ('<script>function pflanzenZeigen(n){document.querySelectorAll(".pfl").forEach('
                        'd=>d.style.display=+d.dataset.nr<=+n?"":"none");'
                        'document.getElementById("wie1").hidden=+n<2}pflanzenZeigen(document.querySelector("[name=anzahl]").value)</script>')
         else:
             inhalt += f'<div class="klein">{T("form.anzahl_fest")}</div>'
-        teile.append((T("form.pflanzen"), inhalt))
+        teile.append((T("form.pflanzen"), inhalt + profil_block))
     if "licht" in abschnitte:
         st = licht_stunden(c)
         an = c["licht_an"] if licht_plan(c) else ""
@@ -8270,6 +8322,12 @@ def formular_lesen(form, c, abschnitte, anzahl_waehlbar=False, kamera_id=None):
                                     "herkunft": herkunft, "keimung": keimung, "art": art, "typ": typ,
                                     "sorte": wert(f"sorte{i}")[:80]})
         neu["grow_name"] = ordnername(wert("grow_name"))
+        if "profil_feld" in form:                   # Pflanzenprofil und Startphase (wie unter Klima; leer = automatisch)
+            profile = lade_profile()
+            pid = wert("profil") if wert("profil") in profile else ""
+            prof = grow_profil({**c, **neu, "profil": pid}, profile)
+            phase = wert("phase") if prof and any(ph["id"] == wert("phase") for ph in prof["phasen"]) else ""
+            neu.update(profil=pid, phase=phase)
     if "licht" in abschnitte:
         art = wert("licht_art") if wert("licht_art") in LICHTARTEN else "kunstlicht"
         standort = wert("standort") if wert("standort") in STANDORTE else "innen"
@@ -10401,8 +10459,9 @@ class Handler(BaseHTTPRequestHandler):
             if pfad == "/klima":
                 return self.senden(seite_klima())
             if pfad == "/profile":
-                b = urllib.parse.parse_qs(u.query, keep_blank_values=True).get("bearbeiten")
-                return self.senden(seite_profile(bearbeiten=b[0] if b else None))
+                q = urllib.parse.parse_qs(u.query, keep_blank_values=True)
+                b = q.get("bearbeiten")
+                return self.senden(seite_profile(bearbeiten=b[0] if b else None, name=q.get("name", [""])[0]))
             if pfad == "/profile/export":
                 p = lade_profile().get(urllib.parse.parse_qs(u.query).get("id", [""])[0])
                 if not p:

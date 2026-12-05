@@ -356,11 +356,15 @@ At the top it shows which camera is connected (name, sensor, chip, Wi-Fi strengt
 - **Live measurement:** Planty keeps fetching pictures and measures the edge sharpness inside the yellow frame (around the marked plants, otherwise the centre). Big value, a bar up to the best value measured so far and a trend (↑ sharper / ↓ blurrier) – so you can adjust a **fixed lens by hand** precisely. Step-by-step guide in the **❓ FAQ**.
 - **Autofocus** (only cameras with a focus motor, e.g. **OV5640 AF**, camera firmware **planty-6** or newer – connect older cameras again via USB): Planty moves the lens step by step, measures the sharpness each time and takes the best position (contrast autofocus, about 30 s). Modes: **Automatic** (refocus once a day while the light is on), **Fixed** (position via slider, moves the lens right away) or **Off**. The position is set before every photo. The firmware drives the lens motor directly via the sensor's registers (without the manufacturer's autofocus firmware). *New and so far only tested with a simulated camera.*
 
+### Updating the camera firmware
+
+Planty ships the matching camera firmware, including with every Planty update. If a camera runs an older version, its overview shows a notice. Under **Settings → Camera firmware** you install the new version **over Wi-Fi** (camera firmware planty-7 or newer, Planty password required). The camera verifies the checksum, restarts and reports back with the new version. Name, Wi-Fi, keys and photos in the camera storage are kept. Connect older cameras via USB once. If a Planty update brings new camera firmware (for cameras and sensors attached to them), the update page says so and lists the affected cameras. *New, so far only tested with a simulated camera.*
+
 ### Camera photo storage
 
 Camera firmware **planty-7** or newer (re-flash older cameras via USB). If Planty can't be reached (PC off, Wi-Fi down …), the camera keeps taking photos by itself and skips the dark hours. It starts once Planty has been silent for one photo interval plus 15 minutes. Every 5 minutes Planty sends it the current plan (time, interval, resolution, light times), which doubles as a heartbeat.
 - **With a microSD card:** same rate as Planty. Optionally **"keep on the SD card"**: photos stay on the card, and Planty still fetches each one only once.
-- **Without a card (emergency mode):** internal storage (12 MB), at most 1 photo per hour. From 80 % usage each new photo replaces the oldest, so the storage never overflows.
+- **Without a card (emergency mode):** internal storage (8 MB), at most 1 photo per hour. From 80 % usage each new photo replaces the oldest, so the storage never overflows.
 - When Planty is back, it fetches the photos, analyses them like its own (without belated warnings), inserts them at the right spot in the measurement series and then deletes them on the camera.
 - **Time:** Each photo carries the camera's restart number and uptime in its EXIF header. After a restart, Planty works out the real capture time from these and corrects it in the photo (with "keep", on the card too). Estimated times are noted in the log.
 - Controls under **Settings → Camera photo storage**: on/off, keep, "Fetch now", "Delete all photos on the camera".

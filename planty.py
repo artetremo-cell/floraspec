@@ -31,6 +31,8 @@ import re
 import secrets
 import socket
 import ssl
+import base64
+import binascii
 import ipaddress
 import subprocess
 import urllib.error
@@ -808,20 +810,25 @@ def kamera_lesen(r):
     return daten
 
 
-def kamera_anfrage(cfg, pfad, timeout=15):
+def kamera_anfrage(cfg, pfad, timeout=15, methode="GET", daten=None, kopf=None):
     """Holt pfad (z. B. "/capture") von der Kamera. https:// (Planty-Firmware ab planty-2): verschlüsselt, mit
-    Kamera-Passwort und geprüftem Zertifikat. http://: ältere Firmware ohne Schutz (geht weiter, bis neu geflasht)."""
+    Kamera-Passwort und geprüftem Zertifikat. http://: ältere Firmware ohne Schutz (geht weiter, bis neu geflasht).
+    methode="POST" mit daten (bytes): z. B. Firmware-Update (/ota)."""
     url = urllib.parse.urlsplit(cfg["kamera_url"].rstrip("/") + pfad)
     if url.scheme != "https":
-        with urllib.request.urlopen(url.geturl(), timeout=timeout) as r:
-            return kamera_lesen(r)
+        anfrage = urllib.request.Request(url.geturl(), data=daten, headers=dict(kopf or {}), method=methode)
+        try:
+            with urllib.request.urlopen(anfrage, timeout=timeout) as r:
+                return kamera_lesen(r)
+        except urllib.error.HTTPError as e:
+            raise KameraHttpFehler(f"HTTP {e.code}: {e.read(300).decode('utf-8', 'replace')}") from None
     kontext = kamera_tls()
     verbindung = http.client.HTTPSConnection(url.hostname, url.port or 443, timeout=timeout, context=kontext)
     try:
         verbindung.connect()
         zertifikat_pruefen(cfg, hashlib.sha256(verbindung.sock.getpeercert(binary_form=True)).hexdigest())
-        verbindung.request("GET", url.path + (f"?{url.query}" if url.query else ""),
-                           headers={"Authorization": "Bearer " + (cfg.get("kamera_passwort") or "")})
+        verbindung.request(methode, url.path + (f"?{url.query}" if url.query else ""), body=daten,
+                           headers=dict(kopf or {}, Authorization="Bearer " + (cfg.get("kamera_passwort") or "")))
         antwort = verbindung.getresponse()
         daten = kamera_lesen(antwort)
     finally:
@@ -829,7 +836,8 @@ def kamera_anfrage(cfg, pfad, timeout=15):
     if antwort.status == 401:
         raise KameraFehler(T("kamera.passwort_falsch"))
     if antwort.status != 200:
-        raise KameraHttpFehler(f"HTTP {antwort.status}")
+        raise KameraHttpFehler(f"HTTP {antwort.status}" + (f": {daten[:300].decode('utf-8', 'replace')}"
+                                                          if methode == "POST" else ""))
     return daten
 
 
@@ -4857,7 +4865,8 @@ def werksreset_cli():
 # Kamera-Passwort (die Kamera bekommt nur seinen Hash) und schreibt sie zusammen mit Name und WLAN in die
 # Partition „planty“. Nichts passiert automatisch: Geräte werden nur angezeigt; gelöscht und bespielt wird
 # erst nach „Prüfen“, Bestätigung und Klick – und nur das geprüfte Gerät (gleiche MAC).
-FIRMWARE_ORDNER = Path(__file__).resolve().parent / "firmware" / "bin" / "esp32s3-cam"
+FIRMWARE_ORDNER = Path(os.environ.get("PLANTY_FIRMWARE_ORDNER")       # Umgebungsvariable nur für Tests
+                       or Path(__file__).resolve().parent / "firmware" / "bin" / "esp32s3-cam")
 USB_HERSTELLER = {"303a": "Espressif", "10c4": "Silicon Labs CP210x", "1a86": "WCH CH340/CH9102", "0403": "FTDI"}
 FLASH = {"laeuft": False, "schritt": "", "prozent": 0, "log": [], "ergebnis": None, "fehler": "", "geprueft": None}
 flash_sperre = threading.Lock()
@@ -5756,7 +5765,7 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
         frei = kc.get("modus") == "frei"
         if hinweise:
             inhalt = (speicher_hinweis() + ausfall_hinweis() + ("" if frei else grow_hinweis() + pause_hinweis())
-                      + warn_hinweis() + inhalt)
+                      + warn_hinweis() + firmware_hinweis() + inhalt)
         # /usb, /wlan, /werksreset und /konto gibt es nur einmal (nicht je Kamera): nicht mit dem Kamera-Präfix versehen
         # nur echte HTML-Attribute (mit Leerraum davor) – nicht location.href="/…" oder bild.src="/…" im JavaScript
         inhalt = re.sub(r'(?<=\s)(href|formaction|action|src)="/(?!/|usb\b|wlan\b|werksreset\b|hintergrund/|konto\b|fehlerbericht\b|update\b|sicherung\.zip|aenderungen\b|profil\b|logo/|marke/|faq\b)', lambda m: f'{m.group(1)}="{kam.basis}/', inhalt)
@@ -8952,7 +8961,7 @@ def update_karte():
 
 
 KACHEL_IDS = ("kamera", "pflanzen", "licht", "fotos", "bild", "aufbewahrung", "warnungen", "erkennung", "abschluss",
-              "frei", "modus", "usb", "kamera_wlan", "telegram", "konten", "netz", "hintergrund", "speicher", "brand", "update", "puffer",
+              "frei", "modus", "usb", "kamera_wlan", "telegram", "konten", "netz", "hintergrund", "speicher", "brand", "update", "puffer", "firmware",
               "protokoll", "werksreset")
 FORM_BEREICHE = ("kamera", "pflanzen", "licht", "fotos", "bild", "aufbewahrung", "warnungen", "erkennung", "frei")
 
@@ -8996,7 +9005,7 @@ document.addEventListener("invalid",function(ev){{var b=ev.target.closest("[data
 
 def seite_einstellungen(meldung="", form=None, telegram=("", False), speicher=("", False), netz="",
                         wlan=("", False), reset="", hintergrund=("", False), profil=("", False), brand=("", False),
-                        logo=("", False), puffer=("", False)):
+                        logo=("", False), puffer=("", False), kfw=("", False)):
     c = lade_config()
     if form:
         c = form_werte(c, form)
@@ -9004,12 +9013,12 @@ def seite_einstellungen(meldung="", form=None, telegram=("", False), speicher=("
     b = lambda bereich, inhalt: f'<div data-bereich="{bereich}">{inhalt}</div>'
     usb_karte = f"""<div class="karte"><h3 style="margin-top:0">🔌 {T("usb.neu_titel")}{hilfe_knopf("flashen")}</h3>
 <p>{T("usb.neu_text")}</p><p><a href="/usb?kamera={e(P().id)}"><button type="button">🔌 {T("usb.knopf")}</button></a></p></div>"""
-    gemeinsam = (b("usb", usb_karte) + b("kamera_wlan", wlan_karte(*wlan, zurueck=P().basis + "/einstellungen"))
+    gemeinsam = (b("usb", usb_karte) + b("firmware", kamera_update_karte(*kfw)) + b("kamera_wlan", wlan_karte(*wlan, zurueck=P().basis + "/einstellungen"))
                  + b("telegram", telegram_karte(*telegram)) + b("konten", profil_karte(*profil) + konto_verweis())
                  + b("netz", netz_karte(netz)) + b("hintergrund", logo_karte(*logo) + hintergrund_karte(*hintergrund))
                  + b("speicher", speicher_karte(*speicher)) + b("brand", brand_karte(*brand)) + b("update", update_karte())
                  + b("protokoll", aenderungen_karte()) + b("werksreset", werksreset_karte(_client_ip.get(), reset)))
-    kacheln_gemeinsam = [("usb", "🔌"), ("kamera_wlan", "📡"), ("telegram", "📨"), ("konten", "👥"), ("netz", "📶"),
+    kacheln_gemeinsam = [("usb", "🔌"), ("firmware", "🔄"), ("kamera_wlan", "📡"), ("telegram", "📨"), ("konten", "👥"), ("netz", "📶"),
                          ("hintergrund", "🖼"), ("speicher", "💾"), ("brand", "🔥"), ("update", "⬆"), ("protokoll", "📜"),
                          ("werksreset", "🧨")]
     meldung = f'<p><b>{e(meldung)}</b></p>' if meldung else ""
@@ -9585,9 +9594,32 @@ def update_suchen():
             if unsauber:
                 info["neuer"] = False
                 info["hinweis"] = T("upd.git_geaendert")
+    info["firmware"] = release_firmware(neu["tag_name"])
     with update_sperre:
         UPDATE.update(info=info, fehler="")
     return info
+
+
+def release_firmware(tag):
+    """Version der Kamera-Firmware, die ein Release mitbringt ("" = unbekannt) – für den Hinweis auf der Update-Seite."""
+    try:
+        roh = github_json(f"/repositories/{REPO_ID}/contents/firmware/bin/esp32s3-cam/firmware.json"
+                          f"?ref={urllib.parse.quote(tag)}")
+        fw = str(json.loads(base64.b64decode(str(roh.get("content") or ""))).get("version") or "")
+    except (ValueError, TypeError, AttributeError, binascii.Error):
+        return ""
+    return fw if re.fullmatch(r"planty-\d+", fw) else ""
+
+
+def release_firmware_hinweis(info):
+    """Hinweis, wenn das Update neue Firmware für Kameras (und daran angeschlossene Sensoren) mitbringt."""
+    neu = info.get("firmware") or ""
+    if not firmware_nr(neu) or firmware_nr(neu) <= firmware_nr(firmware_mitgeliefert()):
+        return ""
+    betroffen = [name for _, name, fw in kameras_firmware() if firmware_nr(fw) and firmware_nr(neu) > firmware_nr(fw)]
+    liste = ", ".join(html.escape(n) for n in betroffen) or T("kfw.keine_betroffen")
+    return f'<p>📷 <b>{T("kfw.release", version=html.escape(neu))}</b><br>{T("kfw.release_kameras", kameras=liste)}</p>'
+
 
 
 def sicherung_teile(komplett=False):
@@ -9781,6 +9813,7 @@ def seite_update(meldung="", fehler=False):
                            sha=e(info["sha256"])) if info["art"] == "windows"
                          else T("upd.geprueft_git", commit=e(info["commit"][:12])))
                 teil += f"""{kopf}{notizen}
+{release_firmware_hinweis(info)}
 <p class="klein">✅ {T("upd.echt", repo=e(REPO_NAME), nummer=REPO_ID)}<br>{pruef}</p>
 <form method="post" action="/update/installieren" autocomplete="off"
  onsubmit="return confirm({e(json.dumps(T("upd.frage", tag=info["tag"])))})">
@@ -9988,7 +10021,7 @@ def brand_karte(meldung="", fehler=False):
 
 # ---------------------------------------------------------------- Fotospeicher der Kamera (Firmware ab planty-7)
 # Meldet sich Planty länger nicht bei der Kamera (PC aus, WLAN weg …), fotografiert sie nach dem zuletzt geschickten
-# Plan selbst weiter – auf die SD-Karte, ohne Karte in ihren internen Speicher (12 MB). Planty schickt den Plan alle
+# Plan selbst weiter – auf die SD-Karte, ohne Karte in ihren internen Speicher (8 MB). Planty schickt den Plan alle
 # PUFFER_ABSTAND_S Sekunden (das ist zugleich das Lebenszeichen) und holt danach gespeicherte Fotos ab: in
 # Aufnahme-Reihenfolge, Zeit berichtigt, ausgewertet wie ein eigenes Foto, dann auf der Kamera gelöscht – außer
 # „auf der SD-Karte behalten“ ist an (dann wird dort nur die Zeit im Foto berichtigt).
@@ -10296,6 +10329,129 @@ def puffer_post(form):
     except (OSError, http.client.HTTPException, KameraHttpFehler, ValueError) as e:
         return T("puffer.nicht_erreichbar", fehler=str(e)[:200]), True
     return "", False
+
+
+# ---------------------------------------------------------------- Kamera-Firmware über WLAN aktualisieren (ab planty-7)
+# Planty bringt die Kamera-Firmware mit (firmware/bin/esp32s3-cam, kommt mit jedem Planty-Update). Ist sie neuer als
+# die auf der Kamera, kann man sie per Knopf über WLAN aufspielen: POST /ota mit SHA-256, die Kamera prüft, startet
+# neu und meldet sich mit der neuen Version. Name, WLAN, Schlüssel und gespeicherte Fotos bleiben erhalten.
+OTA_FIRMWARE = 7                        # ab dieser Version kann die Kamera per WLAN aktualisiert werden
+OTA_WARTEN_S = 150                      # so lange auf die neu gestartete Kamera warten
+KAMERA_UPDATE = {}                      # Kamera-ID → {"laeuft", "schritt", "fehler", "ergebnis"}
+
+
+def firmware_mitgeliefert():
+    return str(firmware_info().get("version") or "")
+
+
+def firmware_veraltet(fw):
+    """True, wenn die mitgelieferte Firmware neuer ist als fw (nur Planty-Firmware, sonst False)."""
+    return bool(firmware_nr(fw)) and firmware_nr(firmware_mitgeliefert()) > firmware_nr(fw)
+
+
+def kameras_firmware():
+    """[(ID, Name, Firmware)] aller Kameras – aus dem zuletzt gemerkten /status."""
+    erg = []
+    for e in lade_gesamt().get("kameras", []):
+        info = json_lesen(KAMERA_ORDNER / e["id"] / "kamera_info.json", {})
+        erg.append((e["id"], e.get("name") or e["id"], str(info.get("firmware") or "")))
+    return erg
+
+
+def kamera_update_lauf(kid):
+    z = KAMERA_UPDATE[kid]
+    try:
+        cfg = lade_config()
+        neu = firmware_mitgeliefert()
+        daten = (FIRMWARE_ORDNER / "firmware.bin").read_bytes()
+        pruefsumme = hashlib.sha256(daten).hexdigest()
+        alt = kamera_info().get("firmware") or "?"
+        with P().foto_sperre:                   # keine Fotos, solange die Kamera neue Firmware bekommt
+            z["schritt"] = T("kfw.senden", groesse=platz_text(len(daten)))
+            melde(f"Kamera-Firmware wird aktualisiert: {alt} → {neu}")
+            kamera_anfrage(cfg, "/ota", 300, methode="POST", daten=daten,
+                           kopf={"X-Planty-Sha256": pruefsumme, "Content-Type": "application/octet-stream"})
+            z["schritt"] = T("kfw.neustart")
+            time.sleep(8)
+            ende, status = time.time() + OTA_WARTEN_S, None
+            while time.time() < ende:
+                try:
+                    status = json.loads(kamera_anfrage(cfg, "/status", 5))
+                    break
+                except KameraFehler:
+                    raise
+                except Exception:
+                    time.sleep(3)
+            if status is None:
+                raise OSError(T("kfw.nicht_zurueck", s=OTA_WARTEN_S))
+            neustart_pruefen(status)
+            kamera_info_merken(status)
+        if status.get("firmware") != neu:
+            raise OSError(T("kfw.version_falsch", ist=status.get("firmware") or "?", soll=neu))
+        melde(f"Kamera-Firmware aktualisiert: jetzt {neu}")
+        z["ergebnis"] = T("kfw.fertig", version=neu)
+        P().puffer_wecken.set()
+    except Exception as e:
+        melde(f"Kamera-Firmware-Update fehlgeschlagen: {e}")
+        z["fehler"] = str(e)[:300]
+    finally:
+        z["laeuft"] = False
+
+
+def kamera_update_starten(form, ip):
+    login_bestaetigen(ip, (form.get("login_passwort") or [""])[0])
+    kid = P().id
+    if KAMERA_UPDATE.get(kid, {}).get("laeuft"):
+        raise ValueError(T("kfw.laeuft_schon"))
+    fw = kamera_info().get("firmware")
+    if firmware_nr(fw) < OTA_FIRMWARE:
+        raise ValueError(T("kfw.nur_usb", firmware=fw or "?"))
+    if not firmware_veraltet(fw):
+        raise ValueError(T("kfw.aktuell", version=fw))
+    KAMERA_UPDATE[kid] = {"laeuft": True, "schritt": T("kfw.start"), "fehler": "", "ergebnis": ""}
+    threading.Thread(target=contextvars.copy_context().run, args=(kamera_update_lauf, kid), daemon=True,
+                     name=f"kamera-update-{kid}").start()
+
+
+def kamera_update_karte(meldung="", fehler=False):
+    e = html.escape
+    fw = kamera_info().get("firmware") or ""
+    neu = firmware_mitgeliefert()
+    z = KAMERA_UPDATE.get(P().id, {})
+    meldung = f'<p class="{"minus" if fehler else "plus"}"><b>{e(meldung)}</b></p>' if meldung else ""
+    if z.get("fehler"):
+        meldung += f'<p class="minus"><b>{T("kfw.fehler", fehler=e(z["fehler"]))}</b></p>'
+    elif z.get("ergebnis"):
+        meldung += f'<p class="plus"><b>✅ {e(z["ergebnis"])}</b></p>'
+    stand = f'<p>{T("kfw.stand", kamera=e(fw or "?"), neu=e(neu or "?"))}</p>'
+    if z.get("laeuft"):
+        teil = (f'<p><b>⏳ {e(z.get("schritt", ""))}</b></p><p class="klein">{T("kfw.nicht_ausstecken")}</p>'
+                '<script>setTimeout(function(){location.reload()},4000)</script>')
+    elif not fw:
+        teil = f'<p>{T("kfw.unbekannt")}</p>'
+    elif firmware_nr(fw) < OTA_FIRMWARE:
+        teil = (f'<p>{T("kfw.nur_usb", firmware=e(fw))}</p>'
+                f'<p><a href="/usb?kamera={e(P().id)}"><button type="button">🔌 {T("usb.knopf")}</button></a></p>')
+    elif firmware_veraltet(fw):
+        frage = json.dumps(T("kfw.frage", alt=fw, neu=neu))
+        teil = f"""<p>{T("kfw.text")}</p>
+<form method="post" action="/kamera_update" autocomplete="off" onsubmit="return confirm({e(frage)})">
+<label>{T("usb.login_passwort")}</label><input type="password" name="login_passwort" autocomplete="current-password" required>
+<p><button>🔄 {T("kfw.knopf", alt=e(fw), neu=e(neu))}</button></p></form>"""
+    else:
+        teil = f'<p>✅ {T("kfw.aktuell", version=e(fw))}</p>'
+    return f"""<div class="karte" id="kamera-firmware"><h3 style="margin-top:0">🔄 {T("kfw.titel")}</h3>{meldung}{stand}{teil}</div>"""
+
+
+def firmware_hinweis():
+    """Kameraseiten (nur Admins): Hinweis, wenn Planty neuere Kamera-Firmware mitbringt."""
+    if not ist_admin():
+        return ""
+    fw = kamera_info().get("firmware") or ""
+    if not firmware_veraltet(fw) or KAMERA_UPDATE.get(P().id, {}).get("laeuft"):
+        return ""
+    return (f'<div class="karte"><p>🔄 {T("kfw.hinweis", alt=html.escape(fw), neu=html.escape(firmware_mitgeliefert()))} '
+            f'<a href="/einstellungen#firmware">{T("kfw.hinweis_link")}</a></p></div>')
 
 
 def kamera_starten(pid):
@@ -11167,6 +11323,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.senden(json.dumps({"ok": not fehler, "meldung": meldung}), "application/json; charset=utf-8",
                                    400 if fehler else 200)
             return self.senden(seite_schaerfe(meldung, fehler))
+        if pfad == "/kamera_update":
+            try:
+                kamera_update_starten(form, _client_ip.get())
+            except ValueError as e:
+                return self.senden(seite_einstellungen(kfw=(str(e), True)))
+            return self.weiter("/einstellungen#firmware")
         if pfad == "/puffer":
             return self.senden(seite_einstellungen(puffer=puffer_post(form)))
         if pfad == "/brand":

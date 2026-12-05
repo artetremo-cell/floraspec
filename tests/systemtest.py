@@ -121,7 +121,7 @@ FAKE = {"bild": None, "abrufe": 0,      # Fake-Kamera: aktuelles Bild und Zahl d
         "firmware": "planty-5",
         # Fotospeicher (planty-7): Fotos {Name: Bytes}, Neustart-Nr., Startzeit (→ uptime), letzter Plan, Aufrufe
         "puffer": {}, "boot": 3, "start": time.time() - 7200, "speicher": "intern", "plan": None, "zeit_aufrufe": [],
-        "naechste_nr": 1}
+        "naechste_nr": 1, "ota_neu": ""}
 FAKE_SCHARF_BEI = 600
 
 
@@ -244,6 +244,23 @@ def fake_kamera(port):
                 self.send_response(404)
                 self.end_headers()
                 return
+            self.antwort(daten, typ)
+
+        def do_POST(self):
+            import hashlib
+            daten = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            if self.path != "/ota" or FAKE["firmware"] != "planty-7":
+                self.send_response(404)
+                self.end_headers()
+                return
+            if hashlib.sha256(daten).hexdigest() != self.headers.get("X-Planty-Sha256"):
+                self.send_response(400)
+                self.end_headers()
+                return
+            FAKE["firmware"] = FAKE["ota_neu"]
+            self.antwort(b'{"ok":1,"neustart":1}', "application/json")
+
+        def antwort(self, daten, typ):
             self.send_response(200)
             self.send_header("Content-Type", typ)
             self.send_header("Content-Length", str(len(daten)))
@@ -473,6 +490,16 @@ def main():
     umgebung = dict(os.environ, PYTHONIOENCODING="utf-8")
     umgebung["PLANTY_BRAND_SEKUNDEN"] = "2"            # Rauch-/Flammenprüfung im Test alle 2 s
     umgebung["PLANTY_PUFFER_DOPPELT_S"] = "1"          # Fotospeicher: Fotos dürfen dicht an Planty-Fotos liegen
+    # Kamera-Firmware-Update: Planty bringt im Test eine „neuere“ Firmware mit (Kopie mit höherer Versionsnummer)
+    fw_test = Path(tempfile.mkdtemp(prefix="planty-fw-"))
+    fw_echt = Path(args.planty).parent / "firmware" / "bin" / "esp32s3-cam"
+    for f in fw_echt.glob("*"):
+        shutil.copy(f, fw_test / f.name)
+    fw_json = json.loads((fw_test / "firmware.json").read_text(encoding="utf-8"))
+    FAKE["ota_neu"] = "planty-" + str(int(fw_json["version"].split("-")[1]) + 1)
+    fw_json["version"] = FAKE["ota_neu"]
+    (fw_test / "firmware.json").write_text(json.dumps(fw_json), encoding="utf-8")
+    umgebung["PLANTY_FIRMWARE_ORDNER"] = str(fw_test)
     if args.ohne_datenordner:
         if os.name == "nt":
             daten = Path(os.environ["LOCALAPPDATA"]) / "Planty healthcare"
@@ -850,6 +877,18 @@ def main():
         ok(code == 200 and not FAKE["puffer"], "„Alle Fotos auf der Kamera löschen“")
         b.post("/k/kamera-1/puffer", {"aktion": "speichern", "puffer_an": "on"})
 
+        # Kamera-Firmware über WLAN aktualisieren
+        t = b.get("/k/kamera-1/")[2].decode("utf-8", "replace")
+        ok("#firmware" in t and FAKE["ota_neu"] in t, "Hinweis auf neue Kamera-Firmware auf der Übersicht")
+        t = b.get("/k/kamera-1/einstellungen")[2].decode("utf-8", "replace")
+        ok('data-bereich="firmware"' in t and 'action="/k/kamera-1/kamera_update"' in t, "Knopf „Kamera-Firmware aktualisieren“")
+        code, _, t = b.post("/k/kamera-1/kamera_update", {"login_passwort": "falsch"})
+        ok(FAKE["firmware"] == "planty-7" and "minus" in t.decode("utf-8", "replace"), "Firmware-Update nur mit Planty-Passwort")
+        b.post("/k/kamera-1/kamera_update", {"login_passwort": pw})
+        ok(warten(lambda: FAKE["firmware"] == FAKE["ota_neu"], 60), "Firmware per WLAN zur Kamera übertragen (Prüfsumme stimmt)")
+        ok(warten(lambda: "✅" in b.get("/k/kamera-1/einstellungen")[2].decode("utf-8", "replace").split('id="kamera-firmware"')[1][:3000], 60),
+           "Kamera meldet sich mit neuer Firmware zurück")
+
         # Sicherheit: Kopfzeilen gegen Einbetten/fremde Skripte, fremde Seiten und fremde Namen werden abgewiesen
         kontext = kontext_ohne_pruefung()
 
@@ -984,6 +1023,7 @@ def main():
         ausgabe = (daten / "systemtest-ausgabe.txt").read_text(encoding="utf-8", errors="replace")
         ok("Traceback" not in ausgabe, "keine Python-Fehler in der Ausgabe von Planty")
         print("---- Ausgabe von Planty ----\n" + ausgabe[-6000:])
+        shutil.rmtree(fw_test, ignore_errors=True)
         if not args.ohne_datenordner and not FEHLER:
             shutil.rmtree(daten, ignore_errors=True)               # Testordner nur bei Erfolg aufräumen
     print(f"\n{'ALLES OK' if not FEHLER else f'{len(FEHLER)} FEHLER: ' + '; '.join(FEHLER)}")

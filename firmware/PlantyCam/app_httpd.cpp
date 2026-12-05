@@ -25,6 +25,7 @@
 //     Planty (Kontrast-Autofokus). /status meldet "af" (1 = Sensor kann es) und "fokus" (-1 = noch nicht gesetzt)
 //   - planty-7: Fotospeicher (puffer.cpp) – /puffer/plan, /liste, /foto, /loeschen, /zeit; Kamerazugriffe über
 //     kameraSperre, damit eigene Fotos und Anfragen von Planty sich nicht in die Quere kommen; /status meldet "puffer"
+//   - planty-7: Firmware-Update über WLAN (ota.cpp, POST /ota)
 
 #include "Arduino.h"
 #include "esp_https_server.h"
@@ -36,6 +37,7 @@
 #include "SHA2Builder.h"
 #include "konfig.h"          // Name, Zertifikat, Schlüssel, Passwort-Hash – von Planty beim Einbinden geschrieben
 #include "puffer.h"
+void otaHandlerRegistrieren(httpd_handle_t server);   // ota.cpp
 
 #define PLANTY_FIRMWARE "planty-7"
 
@@ -191,6 +193,7 @@ void startCameraServer() {
     httpd_register_uri_handler(planty_httpd, &cmd_uri);
     httpd_register_uri_handler(planty_httpd, &capture_uri);
     pufferHandlerRegistrieren(planty_httpd);
+    otaHandlerRegistrieren(planty_httpd);
   } else {
     log_e("HTTPS-Server startet nicht");
   }

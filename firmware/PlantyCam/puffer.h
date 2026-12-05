@@ -1,6 +1,6 @@
 // Fotospeicher der Kamera (planty-7): Meldet sich Planty länger nicht (PC aus, WLAN weg …), fotografiert die
 // Kamera nach dem zuletzt von Planty geschickten Plan selbst weiter und legt die Fotos auf die SD-Karte – ohne
-// Karte in den internen Flash (Partition „fotos“, 12 MB). Ist Planty wieder da, holt es die Fotos ab, wertet sie
+// Karte in den internen Flash (Partition „fotos“, 8 MB). Ist Planty wieder da, holt es die Fotos ab, wertet sie
 // aus und löscht sie dann auf der Kamera (außer „auf der SD-Karte behalten“ ist an).
 #pragma once
 #include <Arduino.h>

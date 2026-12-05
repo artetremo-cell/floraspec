@@ -6258,7 +6258,7 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
                       + warn_hinweis() + firmware_hinweis() + inhalt)
         # /usb, /wlan, /werksreset, /system und /konto gibt es nur einmal (nicht je Kamera): nicht mit dem Kamera-Präfix versehen
         # nur echte HTML-Attribute (mit Leerraum davor) – nicht location.href="/…" oder bild.src="/…" im JavaScript
-        inhalt = re.sub(r'(?<=\s)(href|formaction|action|src)="/(?!/|usb\b|wlan\b|werksreset\b|hintergrund/|konto\b|fehlerbericht\b|update\b|sicherung\.zip|aenderungen\b|profil\b|logo/|marke/|faq\b|system\b|suche\b|kamera_verwalten\b|kamera_zuordnen\b|kamera_loeschen\b|k/)', lambda m: f'{m.group(1)}="{kam.basis}/', inhalt)
+        inhalt = re.sub(r'(?<=\s)(href|formaction|action|src)="/(?!/|usb\b|wlan\b|werksreset\b|hintergrund/|konto\b|fehlerbericht\b|update\b|sicherung\.zip|aenderungen\b|profil\b|logo/|marke/|faq\b|system\b|suche\b|kamera_verwalten\b|kamera_zuordnen\b|kamera_loeschen\b|planty_dienst\b|k/)', lambda m: f'{m.group(1)}="{kam.basis}/', inhalt)
         titel = f"{html.escape(kc['name'])} – {titel}"
     elif hinweise and not oeffentlich:
         inhalt = speicher_hinweis() + inhalt
@@ -9426,6 +9426,44 @@ def netz_karte(meldung=""):
 <p><button>{T("knopf.speichern")}</button></p></form></div>"""
 
 
+def als_dienst():
+    """Läuft Planty als systemd-Dienst (Autostart unter Linux/Pi)?"""
+    return bool(os.environ.get("INVOCATION_ID")) and os.name != "nt"
+
+
+def wieder_starten_text():
+    if os.name == "nt":
+        return T("dienst.start_windows")
+    if als_dienst():
+        return T("dienst.start_dienst", befehl="systemctl --user start planty-healthcare")
+    return T("dienst.start_hand", befehl=f'python3 "{Path(__file__).resolve()}"')
+
+
+def dienst_karte(meldung=""):
+    """Planty beenden (Dienst stoppen) oder neu starten – mit Planty-Passwort."""
+    e = html.escape
+    meldung = f'<p class="minus"><b>{e(meldung)}</b></p>' if meldung else ""
+    return f"""<div class="karte"><h3 style="margin-top:0">⏹ {T("dienst.titel")}</h3>{meldung}
+<p>{T("dienst.text")}</p><p class="klein">{T("dienst.wieder_starten")} {e(wieder_starten_text())}</p>
+<form method="post" action="/planty_dienst" autocomplete="off">
+<label>{T("usb.login_passwort")}</label><input type="password" name="login_passwort" autocomplete="current-password" required>
+<p><button name="aktion" value="neustart">🔁 {T("dienst.neustart")}</button>
+<button class="gefahr" name="aktion" value="beenden" onclick="return confirm({e(json.dumps(T("dienst.beenden_frage")))})">⏹ {T("dienst.beenden")}</button></p>
+</form></div>"""
+
+
+def dienst_ausfuehren(aktion):
+    """Im Hintergrund: Antwort ausliefern, laufende Fotos abwarten, dann beenden (Exit 0 – systemd startet bei
+    Restart=on-failure nicht neu) bzw. neu starten."""
+    time.sleep(1.5)
+    for k in list(KAMERAS.values()):
+        k.foto_sperre.acquire(timeout=60)
+    if aktion == "neustart":
+        neu_ausfuehren()
+    PID_DATEI.unlink(missing_ok=True)
+    os._exit(0)
+
+
 def update_karte():
     return (f'<div class="karte"><h3 style="margin-top:0">⬆ {T("upd.titel")}{hilfe_knopf("update")}</h3>'
             f'<p>{T("upd.karte_text")}</p><p><a href="/update"><button type="button">⬆ {T("upd.zur_seite")}</button>'
@@ -9444,7 +9482,7 @@ SYSTEM_THEMEN = {"kameras": (("kameraliste", "📷"), ("usb", "🔌"), ("kamera_
                  "warnungen": (("warnungen", "⚠"), ("telegram", "📨"), ("brand", "🔥"), ("speicher", "💾")),
                  "zugang": (("konten", "👥"), ("netz", "📶")),
                  "aussehen": (("hintergrund", "🖼"),),
-                 "wartung": (("update", "⬆"), ("protokoll", "📜"), ("werksreset", "🧨"))}
+                 "wartung": (("update", "⬆"), ("protokoll", "📜"), ("dienst", "⏹"), ("werksreset", "🧨"))}
 # alte Anker der Einstellungsseite, die jetzt unter /system liegen
 NACH_SYSTEM = {t: b for b, themen in SYSTEM_THEMEN.items() for t, _ in themen if t != "warnungen"} | {
     "netzwerk": "zugang", "warnungen": "warnungen"}
@@ -9654,7 +9692,7 @@ def warnungen_karten(meldungen):
             thema("brand", *brand))
 
 
-def seite_system(meldung="", telegram=("", False), speicher=("", False), netz="", wlan=("", False), reset="",
+def seite_system(meldung="", telegram=("", False), speicher=("", False), netz="", wlan=("", False), reset="", dienst="",
                  hintergrund=("", False), profil=("", False), logo=("", False), meldungen=None):
     """Alles, was für ganz Planty gilt (nicht für eine Kamera): Kameras, Warnungen, Zugang, Aussehen, Wartung."""
     warn, brand = warnungen_karten(meldungen or {})
@@ -9663,7 +9701,7 @@ def seite_system(meldung="", telegram=("", False), speicher=("", False), netz=""
               + warn + thema("telegram", telegram_karte(*telegram)) + brand + thema("speicher", speicher_karte(*speicher))
               + thema("konten", profil_karte(*profil), konto_verweis()) + thema("netz", netz_karte(netz))
               + thema("hintergrund", logo_karte(*logo), hintergrund_karte(*hintergrund))
-              + thema("update", update_karte()) + thema("protokoll", aenderungen_karte())
+              + thema("update", update_karte()) + thema("protokoll", aenderungen_karte()) + thema("dienst", dienst_karte(dienst))
               + thema("werksreset", werksreset_karte(_client_ip.get(), reset)))
     reiter = [(b, T("nav.system_" + b), SYSTEM_THEMEN[b]) for b in SYSTEM_BEREICHE]
     return seite(T("nav.system"), reiter_rahmen(reiter, inhalt, T("nav.system"), "einstellungen", meldung), aktiv="system")
@@ -12259,6 +12297,27 @@ class Handler(BaseHTTPRequestHandler):
                 if zurueck == "/system" or re.fullmatch(r"/k/([^/]+)/einstellungen", zurueck):
                     return self.system_antwort(wlan=ergebnis)
                 return self.senden(seite_usb(wlan=ergebnis))
+            if roh_pfad == "/planty_dienst":
+                aktion = wert("aktion")
+                try:
+                    if aktion not in ("beenden", "neustart"):
+                        raise ValueError(T("http.nicht_gefunden"))
+                    login_bestaetigen(self.client_address[0], wert("login_passwort"))
+                except ValueError as e:
+                    return self.system_antwort(dienst=str(e))
+                if aktion == "beenden":
+                    melde(f"Planty wird von {self.client_address[0]} über die Weboberfläche beendet")
+                    inhalt = (f'<h2 style="margin-top:0">⏹ {T("dienst.beendet")}</h2><p>{T("dienst.beendet_text")}</p>'
+                              f'<p><b>{html.escape(wieder_starten_text())}</b></p>')
+                else:
+                    melde(f"Planty wird von {self.client_address[0]} über die Weboberfläche neu gestartet")
+                    inhalt = (f'<h2 style="margin-top:0">🔁 {T("dienst.startet_neu")}</h2><p>{T("dienst.startet_neu_text")}</p>'
+                              '<script>setTimeout(function(){setInterval(function(){fetch("/login",{cache:"no-store"})'
+                              '.then(function(r){if(r.ok)location.href="/system#dienst"}).catch(function(){})},2000)},4000)</script>')
+                self.senden(seite(T("dienst.titel"), f'<div class="karte" style="max-width:560px;margin:30px auto">{inhalt}</div>',
+                                  hinweise=False, oeffentlich=True))
+                threading.Thread(target=dienst_ausfuehren, args=(aktion,), daemon=True, name="dienst").start()
+                return
             if roh_pfad == "/kamera_zuordnen":
                 quelle = wert("quelle")
                 try:

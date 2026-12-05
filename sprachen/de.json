@@ -1498,5 +1498,20 @@
   "wlan.suche_nicht_moeglich": "Auf diesem System kann Planty keine WLANs suchen. Den Namen einfach eintippen.",
   "wlan.nur_5ghz": "nur 5 GHz – geht nicht mit der Kamera",
   "wlan.zeigen": "Schlüssel beim Tippen anzeigen",
-  "wlan.zeigen_warnung": "Der Schlüssel ist jetzt sichtbar – jeder, der auf den Bildschirm schaut, kann mitlesen."
+  "wlan.zeigen_warnung": "Der Schlüssel ist jetzt sichtbar – jeder, der auf den Bildschirm schaut, kann mitlesen.",
+  "dienst.titel": "Planty beenden oder neu starten",
+  "dienst.text": "Beenden hält Planty ganz an: keine Fotos, keine Warnungen, die Weboberfläche ist weg, bis Planty wieder gestartet wird. Laufende Fotos werden noch abgewartet.",
+  "dienst.wieder_starten": "Wieder starten:",
+  "dienst.start_windows": "Startmenü → Planty healthcare (oder den Rechner neu starten)",
+  "dienst.start_dienst": "{befehl} im Terminal – oder den Rechner neu starten (Autostart)",
+  "dienst.start_hand": "{befehl} im Terminal",
+  "dienst.neustart": "Neu starten",
+  "dienst.beenden": "Planty beenden",
+  "dienst.beenden_frage": "Planty wirklich beenden? Bis zum nächsten Start gibt es keine Fotos und keine Warnungen.",
+  "dienst.beendet": "Planty wird beendet",
+  "dienst.beendet_text": "In wenigen Sekunden ist Planty aus. So startest du es wieder:",
+  "dienst.startet_neu": "Planty startet neu",
+  "dienst.startet_neu_text": "Die Seite lädt von selbst, sobald Planty wieder da ist.",
+  "kachel.dienst": "Beenden & Neustart",
+  "kachel.dienst_text": "Planty anhalten oder neu starten"
 }

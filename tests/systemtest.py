@@ -1133,6 +1133,19 @@ def main():
         if not args.ohne_datenordner:
             ok([x.exists() for x in neben] == neben_vorher, "nichts neben planty.py angelegt (Daten nur im Datenordner)")
 
+        # Knopf „Neu starten“ / „Planty beenden“ (System → Wartung)
+        t = b.get("/system")[2].decode("utf-8", "replace")
+        ok('action="/planty_dienst"' in t, "System: Karte Beenden/Neustart")
+        b.post("/planty_dienst", {"aktion": "beenden", "login_passwort": "falsch"})
+        time.sleep(3)
+        ok(erreichbar(port), "Beenden mit falschem Passwort abgelehnt")
+        vorher = starts()
+        code, _, t = b.post("/planty_dienst", {"aktion": "neustart", "login_passwort": pw})
+        ok(code == 200 and warten(lambda: starts() > vorher and erreichbar(port), 90, 1), "Knopf „Neu starten“")
+        code, _, t = b.post("/planty_dienst", {"aktion": "beenden", "login_passwort": pw})
+        ok(code == 200 and warten(lambda: not erreichbar(port) and proc.poll() is not None, 90, 1)
+           and proc.returncode == 0, f"Knopf „Planty beenden“ (Exit-Code {proc.returncode})")
+
         # Beenden
         r = subprocess.run([args.python, args.planty, "--beenden"], env=umgebung, capture_output=True, text=True,
                            encoding="utf-8", errors="replace", timeout=60)

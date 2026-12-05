@@ -1498,5 +1498,20 @@
   "wlan.suche_nicht_moeglich": "Planty can't search for Wi-Fi on this system. Just type the name.",
   "wlan.nur_5ghz": "5 GHz only – won't work with the camera",
   "wlan.zeigen": "Show key while typing",
-  "wlan.zeigen_warnung": "The key is now visible – anyone looking at the screen can read it."
+  "wlan.zeigen_warnung": "The key is now visible – anyone looking at the screen can read it.",
+  "dienst.titel": "Stop or restart Planty",
+  "dienst.text": "Stopping halts Planty completely: no photos, no warnings, the web interface is gone until Planty is started again. Photos in progress are finished first.",
+  "dienst.wieder_starten": "To start again:",
+  "dienst.start_windows": "Start menu → Planty healthcare (or restart the computer)",
+  "dienst.start_dienst": "{befehl} in a terminal – or restart the computer (autostart)",
+  "dienst.start_hand": "{befehl} in a terminal",
+  "dienst.neustart": "Restart",
+  "dienst.beenden": "Stop Planty",
+  "dienst.beenden_frage": "Really stop Planty? There will be no photos and no warnings until it is started again.",
+  "dienst.beendet": "Planty is stopping",
+  "dienst.beendet_text": "Planty will be off in a few seconds. To start it again:",
+  "dienst.startet_neu": "Planty is restarting",
+  "dienst.startet_neu_text": "This page reloads by itself as soon as Planty is back.",
+  "kachel.dienst": "Stop & restart",
+  "kachel.dienst_text": "Stop or restart Planty"
 }

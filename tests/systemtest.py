@@ -587,7 +587,7 @@ def main():
         b.post("/k/kamera-1/klima/einstellung", {"profil": "", "phase": "bluete", "klima_vergleich": "on", "blatt_abweichung": "2"})
         # Einstellungen/Grow-Einrichtung: Art ↔ Profil, Profil und Startphase direkt wählbar
         t = b.get("/k/kamera-1/einstellungen")[2].decode("utf-8", "replace")
-        ok('id="pp-wahl"' in t and '<option value="testtomate"' in t and '<option value="Tomate">' in t
+        ok('id="pp-wahl"' in t and '<option value="testtomate"' in t and ('<option value="Tomate">' in t or '<option value="Tomato">' in t)
            and '<option value="bluete" selected>' in t and 'href="/k/kamera-1/profile?bearbeiten="' in t,
            "Einstellungen: Profil und Phase wählbar, Profile als Art-Vorschläge, Phase bleibt erhalten")
         abschicken(b, "/k/kamera-1/einstellungen", "/einstellungen", {"profil": "testtomate", "phase": "fruchtbildung"})

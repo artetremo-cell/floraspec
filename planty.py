@@ -141,6 +141,8 @@ STANDARD = {
     "anzeige_drehung": 0,           # Drehung der Anzeige im Bild (0/90/180/270°, beim Speichern erkannt)
     "anzeige_fuer": 0,              # Werte gelten für: 0 = ganzer Grow, sonst Pflanze Nr.
     "brand_an": False,              # Rauch-/Flammenverdacht alle 2 Min. prüfen (aus = keine Prüfbilder)
+    "fokus_modus": "aus",           # Kameras mit Fokusmotor (OV5640 AF): "aus", "auto" (täglich scharfstellen), "manuell"
+    "fokus_wert": 400,              # Linsenposition 0–1023 (wird vor jedem Foto gesetzt, außer bei „aus“)
 }
 FREI_INTERVALLE = (0, 1, 2, 5, 10, 15, 30, 60, 120, 180, 240, 360, 480, 720, 1440)
 FREI_DATEI = re.compile(r"\d{2}-\d{2}-\d{2}(?: \(\d+\))?\.jpg")     # von der Freecam gemachte Fotos
@@ -398,6 +400,8 @@ def sprachen_pruefen():
     benutzt |= {f"klima.stufe_{x}" for x in ("ok", "niedrig", "hoch")}
     benutzt |= {f"profil.{p}{x}" for p in PROFILE for x in ("", "_text")} | {f"profil.grenzen_{p}" for p in PROFILE}
     benutzt |= {f"warnung.brand_{a}.{x}" for a in ("flamme", "rauch") for x in ("titel", "text")}
+    benutzt |= {f"faq.{k}.{x}" for k in FAQ_THEMEN for x in ("frage", "antwort")}
+    benutzt |= {f"fokus.modus_{m}" for m in FOKUS_MODI}
     benutzt = {k for k in benutzt if not k.endswith((".", "_"))}
     fehlende_knoepfe = [k for k in HILFE_THEMEN if f'hilfe_knopf("{k}")' not in quelle]
     if fehlende_knoepfe:
@@ -832,7 +836,7 @@ _regler_gemeldet = set()
 
 def kamera_info_merken(status):
     """Was für eine Kamera da hängt (Name, Sensor, Chip, WLAN …) – für die Anzeige in den Einstellungen."""
-    info = {k: status[k] for k in ("name", "sensor", "chip", "psram_mb", "rssi", "firmware", "uptime_s")
+    info = {k: status[k] for k in ("name", "sensor", "chip", "psram_mb", "rssi", "firmware", "uptime_s", "af")
             if k in status}
     info["zeit"] = datetime.now().replace(microsecond=0).isoformat()
     json_schreiben(P().ordner / "kamera_info.json", info)
@@ -877,6 +881,8 @@ def belichtung_soll(cfg):
         soll[var] = min(b[1], max(b[0], v)) if b else v
     for k, var, _, _, std in BILD:
         setzen(k, var, std)
+    if fokus_moeglich() and cfg.get("fokus_modus") in ("auto", "manuell"):
+        soll["fokus"] = min(FOKUS_MAX, max(0, int(cfg.get("fokus_wert", STANDARD["fokus_wert"]))))
     if cfg.get("belichtung") == "manuell":
         soll.update(aec=0, agc=0)
         setzen("belichtungszeit", "aec_value", 300)
@@ -931,6 +937,152 @@ def livebild(cfg):
         return kamera_anfrage(cfg, "/capture", 8)
     finally:
         P().foto_sperre.release()
+
+
+# ---------------------------------------------------------------- Schärfe & Fokus
+# Die meisten ESP32-Kameras haben eine fest eingeschraubte Linse (von Hand drehbar) – dafür misst der
+# Schärfe-Assistent live, wie scharf das Bild ist. Kameras mit Fokusmotor (OV5640 „AF“) stellt Planty selbst
+# scharf: Linse in Schritten verfahren, jeweils die Schärfe messen, die beste Stelle nehmen (Kontrast-Autofokus,
+# ohne die Autofokus-Firmware des Sensorherstellers). Ab Kamera-Firmware planty-6.
+FOKUS_MAX = 1023
+FOKUS_MODI = ("aus", "auto", "manuell")
+FOKUS_TAGE = 1                          # Automatik: so oft neu scharfstellen (dazu beim Umschalten und auf Knopfdruck)
+FOKUS_MIN_HELL = 35                     # dunklere Bilder taugen nicht zum Scharfstellen (Licht aus)
+FOKUS_MIN_UNTERSCHIED = 1.12            # beste/schlechteste Schärfe – darunter bewegt sich keine Linse
+AUTOFOKUS = {}                          # Kamera-ID → {"laeuft", "prozent", "meldung", "fehler", "ergebnis"}
+autofokus_sperre = threading.Lock()
+
+
+def fokus_moeglich(info=None):
+    """Hat diese Kamera einen Fokusmotor, den die Firmware steuern kann? (meldet /status „af“: 1)"""
+    info = (kamera_info() if _aktuell.get() else {}) if info is None else info
+    return bool(info.get("af"))
+
+
+def schaerfe_bereich(punkte=None):
+    """Messbereich (links, oben, rechts, unten als Anteil 0–1): um die markierten Pflanzen, sonst die Bildmitte."""
+    if punkte:
+        xs, ys = [p[0] for p in punkte], [p[1] for p in punkte]
+        rand = 0.15
+        b = [max(0.0, min(xs) - rand), max(0.0, min(ys) - rand), min(1.0, max(xs) + rand), min(1.0, max(ys) + rand)]
+        if b[2] - b[0] >= 0.1 and b[3] - b[1] >= 0.1:
+            return b
+    return [0.25, 0.25, 0.75, 0.75]
+
+
+def schaerfe_messen(daten, bereich=None):
+    """JPEG → (Schärfe, Helligkeit). Schärfe = Stärke der Kanten im Messbereich, geteilt durch die Helligkeit
+    (heller ≠ schärfer). Nur innerhalb einer Messreihe mit gleicher Auflösung und gleichem Licht vergleichbar."""
+    with Image.open(io.BytesIO(daten)) as roh:
+        bild = roh.convert("L")
+    x1, y1, x2, y2 = bereich or schaerfe_bereich()
+    w, h = bild.size
+    bild = bild.crop((int(x1 * w), int(y1 * h), max(int(x1 * w) + 8, int(x2 * w)), max(int(y1 * h) + 8, int(y2 * h))))
+    if bild.width > 900:                     # große Fotos: gleiche Rechenzeit wie beim Livebild
+        bild = bild.resize((900, max(8, round(bild.height * 900 / bild.width))), Image.BILINEAR)
+    hell = ImageStat.Stat(bild).mean[0]
+    kanten = ImageStat.Stat(bild.filter(ImageFilter.FIND_EDGES).crop((1, 1, bild.width - 1, bild.height - 1))).rms[0]
+    return round(kanten / max(hell, 10.0) * 1000), round(hell)
+
+
+def fokus_setzen(cfg, wert):
+    kamera_anfrage(cfg, f"/control?var=fokus&val={min(FOKUS_MAX, max(0, int(wert)))}", 5)
+
+
+def autofokus_lauf(cfg, fortschritt=None):
+    """Kontrast-Autofokus (Aufrufer hält P().foto_sperre): grob in 64er-Schritten, dann fein um das Beste herum.
+    Gibt (Position, Schärfe) zurück; ValueError mit lesbarem Text, wenn es nicht geht (zu dunkel, kein Motor)."""
+    bereich = schaerfe_bereich(punkte_fuer())
+    werte = {}
+    alt = int(cfg.get("fokus_wert", STANDARD["fokus_wert"]))
+
+    def messen(pos):
+        fokus_setzen(cfg, pos)
+        time.sleep(0.25)                     # Linse einschwingen lassen
+        kamera_anfrage(cfg, "/capture", 8)   # Bild aus dem Puffer der Kamera ist noch von vorher
+        werte[pos], hell = schaerfe_messen(kamera_anfrage(cfg, "/capture", 8), bereich)
+        return hell
+    grob = list(range(0, FOKUS_MAX, 64)) + [FOKUS_MAX]
+    for i, pos in enumerate(grob):
+        hell = messen(pos)
+        if i == 0 and hell < FOKUS_MIN_HELL:
+            fokus_setzen(cfg, alt)
+            raise ValueError(T("fokus.zu_dunkel"))
+        if fortschritt:
+            fortschritt(int(70 * (i + 1) / len(grob)))
+    beste = max(werte, key=werte.get)
+    fein = [p for p in range(max(0, beste - 48), min(FOKUS_MAX, beste + 48) + 1, 16) if p not in werte]
+    for i, pos in enumerate(fein):
+        messen(pos)
+        if fortschritt:
+            fortschritt(70 + int(30 * (i + 1) / max(1, len(fein))))
+    beste = max(werte, key=werte.get)
+    if werte[beste] < FOKUS_MIN_UNTERSCHIED * max(1, min(werte.values())):
+        fokus_setzen(cfg, alt)
+        raise ValueError(T("fokus.kein_motor"))
+    fokus_setzen(cfg, beste)
+    return beste, werte[beste]
+
+
+def autofokus_speichern(pos, schaerfe):
+    with config_sperre:
+        roh = lade_gesamt()
+        for e in roh["kameras"]:
+            if e["id"] == P().id:
+                e["fokus_wert"] = pos
+        speichere_gesamt(roh)
+    json_schreiben(P().ordner / "fokus.json", {"zeit": datetime.now().replace(microsecond=0).isoformat(),
+                                               "wert": pos, "schaerfe": schaerfe})
+    melde(f"Autofokus: Linse auf {pos} von {FOKUS_MAX} (Schärfe {schaerfe})")
+
+
+def autofokus_starten():
+    """Knopf „Jetzt scharfstellen“: Suchlauf im Hintergrund, Fortschritt über AUTOFOKUS[Kamera-ID]."""
+    kid = P().id
+    with autofokus_sperre:
+        if AUTOFOKUS.get(kid, {}).get("laeuft"):
+            return
+        AUTOFOKUS[kid] = {"laeuft": True, "prozent": 0, "meldung": "", "fehler": False}
+
+    def lauf():
+        zustand = AUTOFOKUS[kid]
+        try:
+            if not P().foto_sperre.acquire(timeout=180):
+                raise ValueError(T("kamera.beschaeftigt"))
+            try:
+                pos, schaerfe = autofokus_lauf(lade_config(), lambda n: zustand.update(prozent=n))
+            finally:
+                P().foto_sperre.release()
+            autofokus_speichern(pos, schaerfe)
+            zustand.update(meldung=T("fokus.fertig", wert=pos, max=FOKUS_MAX), fehler=False)
+        except Exception as e:
+            zustand.update(meldung=str(e), fehler=True)
+            melde(f"Autofokus nicht möglich: {e}")
+        finally:
+            zustand.update(laeuft=False, prozent=100)
+    threading.Thread(target=contextvars.copy_context().run, args=(lauf,), daemon=True, name=f"autofokus-{kid}").start()
+
+
+def fokus_automatisch(cfg):
+    """Vor einem Foto (Aufrufer hält P().foto_sperre): bei Fokus „auto“ einmal am Tag neu scharfstellen."""
+    if cfg.get("fokus_modus") != "auto" or not fokus_moeglich():
+        return
+    zuletzt = json_lesen(P().ordner / "fokus.json", {}).get("zeit", "")
+    try:
+        if zuletzt and datetime.now() - datetime.fromisoformat(zuletzt) < timedelta(days=FOKUS_TAGE):
+            return
+    except ValueError:
+        pass
+    try:
+        autofokus_speichern(*autofokus_lauf(cfg))
+        cfg["fokus_wert"] = lade_config()["fokus_wert"]
+    except ValueError as e:
+        if str(e) == T("fokus.kein_motor"):          # nicht jedes Foto wieder probieren
+            json_schreiben(P().ordner / "fokus.json", {"zeit": datetime.now().replace(microsecond=0).isoformat(),
+                                                       "fehler": str(e)})
+            melde(f"Autofokus: {e}")
+    except Exception as e:
+        melde(f"Autofokus übersprungen: {e}")
 
 
 # esp_reset_reason_t der ESP32-Firmware
@@ -1490,6 +1642,7 @@ def eine_runde(anzahl=1):
     """Fotografiert (anzahl Fotos am Stück) und wertet jedes aus. Gibt die Anzahl zurück."""
     cfg = lade_config()
     with P().foto_sperre:
+        fokus_automatisch(cfg)
         try:
             fotos = foto_machen(cfg, anzahl)
         except Exception as e:
@@ -5408,7 +5561,7 @@ HILFE_THEMEN = ["uebersicht", "werte", "protokoll", "warnung", "kamera_weg", "ta
                 "einstellungen", "kamera", "pflanzen", "licht", "fotos", "bild", "belichtung", "bildwerte", "farbe",
                 "experte", "aufbewahrung", "warnungen", "erkennung", "neu_messen", "telegram", "speicher", "zugang",
                 "netz", "konten", "abschliessen", "umhaengen", "ausrichten", "livebild", "einrichten", "login", "flashen", "wlan", "werksreset", "update", "klima", "anzeige", "brand",
-                "freecam", "hintergrund"]
+                "freecam", "hintergrund", "schaerfe"]
 
 
 def hilfe_knopf(thema):
@@ -5583,7 +5736,7 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
                       + warn_hinweis() + inhalt)
         # /usb, /wlan, /werksreset und /konto gibt es nur einmal (nicht je Kamera): nicht mit dem Kamera-Präfix versehen
         # nur echte HTML-Attribute (mit Leerraum davor) – nicht location.href="/…" oder bild.src="/…" im JavaScript
-        inhalt = re.sub(r'(?<=\s)(href|formaction|action|src)="/(?!/|usb\b|wlan\b|werksreset\b|hintergrund/|konto\b|fehlerbericht\b|update\b|sicherung\.zip|aenderungen\b|profil\b|logo/|marke/)', lambda m: f'{m.group(1)}="{kam.basis}/', inhalt)
+        inhalt = re.sub(r'(?<=\s)(href|formaction|action|src)="/(?!/|usb\b|wlan\b|werksreset\b|hintergrund/|konto\b|fehlerbericht\b|update\b|sicherung\.zip|aenderungen\b|profil\b|logo/|marke/|faq\b)', lambda m: f'{m.group(1)}="{kam.basis}/', inhalt)
         name = html.escape(kc["name"])
         grow_menue = ("" if frei else
                       f'<em><a href="{kam.basis}/tagebuch"{akt("tagebuch")}>{T("nav.tagebuch")}</a>{hilfe_knopf("tagebuch")}</em>'
@@ -5591,7 +5744,8 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
                       f'<em><a href="{kam.basis}/grows"{akt("grows")}>{T("nav.grows")}</a>{hilfe_knopf("grows")}</em>')
         menue = (f'<nav><em><a href="{kam.basis}/"{akt("start")}>{T("nav.uebersicht")}</a>{hilfe_knopf("uebersicht")}</em>'
                  + grow_menue +
-                 f'<em><a href="/">{T("nav.alle")}</a>{hilfe_knopf("alle")}</em><i></i><span>{"📹" if frei else "📷"} {name}</span>'
+                 f'<em><a href="/">{T("nav.alle")}</a>{hilfe_knopf("alle")}</em><a href="/faq">{T("nav.faq")}</a>'
+                 f'<i></i><span>{"📹" if frei else "📷"} {name}</span>'
                  + ("" if waechter else
                     f'<em><a href="{kam.basis}/einstellungen"{akt("einstellungen")}>{T("nav.einstellungen")}</a>'
                     f'{hilfe_knopf("einstellungen")}</em>') + '</nav>'
@@ -5613,6 +5767,8 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
         elif not waechter and not oeffentlich:
             menue += f'<a href="/einrichten">{T("nav.einstellungen")}</a>'
         menue += f'<em><a href="/"{akt("alle")}>{T("nav.alle")}</a>{hilfe_knopf("alle")}</em>'
+        if not oeffentlich:
+            menue += f'<a href="/faq"{akt("faq")}>{T("nav.faq")}</a>'
         if len(kams) > 1:
             menue += "<i></i>" + "".join(f'<a href="{k.basis}/">📷 {html.escape(kamera_name(k))}</a>' for k in kams)
         menue += "</nav>"
@@ -6206,6 +6362,42 @@ def klima_diagramm(c, liste, ziel):
     return "".join(svg)
 
 
+VPD_ALT_STD = 6                      # älterer Wert: Hinweis in der Kachel
+
+
+def vpd_kachel(c):
+    """Große Kachel in der Übersicht: aktueller VPD (neuester Wert für den ganzen Grow, sonst der neueste überhaupt)."""
+    liste = lade_klima()
+    if not liste:
+        return (f'<a class="kachel" href="/klima#formular" style="text-decoration:none;color:inherit">'
+                f'<div class="titel">💧 {T("vpd.titel")}</div><div class="zahl">–</div>'
+                f'<div class="klein">{T("vpd.eintragen")}</div></a>')
+    gesamt = [x for x in liste if not x.get("pflanze")]
+    x = (gesamt or liste)[-1]
+    ziel = klima_ziel(c)
+    vpd = vpd_berechnen(x["temp"], x["rlf"], c.get("blatt_abweichung", 2.0))
+    zahl_t = lambda v, n: f"{v:.{n}f}".replace(".", "," if SPRACHE["code"] == "de" else ".")
+    zahl = f'{zahl_t(vpd, 2)} <span style="font-size:.55em">kPa</span>'
+    if ziel:
+        stufe = klima_stufe(vpd, ziel["vpd"])
+        farbe = {"ok": "var(--plus)", "niedrig": "var(--akzent)", "hoch": "var(--gefahr)"}[stufe]
+        zeichen = {"ok": "✓", "niedrig": "↓", "hoch": "↑"}[stufe]
+        zahl = (f'<span style="color:{farbe};white-space:nowrap">{zahl}</span>'
+                f'<div style="font-size:15px;font-weight:600;color:{farbe}">{zeichen} {T("klima.stufe_" + stufe)}</div>')
+    unter = T("vpd.werte", temp=zahl_t(x["temp"], 1), rlf=zahl_t(x["rlf"], 0), zeit=html.escape(datum_zeit_kurz(x["zeit"])))
+    if x.get("pflanze"):
+        unter += " · " + html.escape(klima_fuer_text(c, x["pflanze"]))
+    if ziel:
+        unter += "<br>" + T("vpd.ziel", von=zahl_t(ziel["vpd"][0], 1), bis=zahl_t(ziel["vpd"][1], 1))
+    try:
+        if datetime.now() - datetime.fromisoformat(x["zeit"]) > timedelta(hours=VPD_ALT_STD):
+            unter += f'<br><span style="color:var(--akzent)">⏱ {T("vpd.alt", n=VPD_ALT_STD)}</span>'
+    except ValueError:
+        pass
+    return (f'<a class="kachel" href="/klima" style="text-decoration:none;color:inherit" title="{html.escape(T("vpd.erklaerung"))}">'
+            f'<div class="titel">💧 {T("vpd.titel")}</div><div class="zahl">{zahl}</div><div class="klein">{unter}</div></a>')
+
+
 def klima_karte():
     """Kleine Karte in der Übersicht: neueste Werte mit VPD (und Vergleich mit der Phase)."""
     c = lade_config()
@@ -6633,6 +6825,124 @@ def anzeige_karte():
             f'<p class="klein" style="margin-bottom:0">{text}</p></div>')
 
 
+def seite_schaerfe(meldung="", fehler=False):
+    """Schärfe-Assistent (Linse von Hand drehen, Planty misst live) und – bei Kameras mit Fokusmotor – Autofokus."""
+    c = lade_config()
+    e = html.escape
+    info = kamera_info()
+    af = fokus_moeglich(info)
+    sensor = str(info.get("sensor") or "")
+    x1, y1, x2, y2 = schaerfe_bereich(punkte_fuer())
+    if af:
+        art = T("schaerfe.mit_motor")
+    elif sensor.upper() == "OV5640":
+        art = T("schaerfe.ov5640_ohne", fw=e(str(info.get("firmware") or "?")))
+    else:
+        art = T("schaerfe.ohne_motor", sensor=e(sensor or "?"))
+    meldung_html = (f'<p class="{"minus" if fehler else "plus"}"><b>{e(meldung)}</b></p>' if meldung else "")
+    assistent = f"""<div class="karte"><h3 style="margin-top:0">🔍 {T("schaerfe.titel")}{hilfe_knopf("schaerfe")}</h3>
+{meldung_html}{kamera_info_html(info)}<p>{art}</p>
+<p><button type="button" id="sch-knopf" onclick="schUmschalten()">▶ {T("schaerfe.start")}</button>
+<button type="button" onclick="schBest=0;schZeigen()">{T("schaerfe.best_vergessen")}</button>
+<a href="/faq#linse">{T("schaerfe.anleitung_link")}</a></p>
+<div style="display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start">
+<div style="position:relative;max-width:640px;flex:1 1 320px"><img id="sch-bild" alt="" style="width:100%;border-radius:8px;background:var(--bg);min-height:120px;display:block">
+<div title="{e(T("schaerfe.bereich"))}" style="position:absolute;left:{x1 * 100:.1f}%;top:{y1 * 100:.1f}%;width:{(x2 - x1) * 100:.1f}%;height:{(y2 - y1) * 100:.1f}%;border:2px dashed #ffd400;border-radius:6px;pointer-events:none"></div></div>
+<div style="flex:1 1 220px;min-width:220px"><div class="klein">{T("schaerfe.wert")}</div>
+<div id="sch-zahl" style="font-size:52px;font-weight:700;line-height:1.1">–</div>
+<div id="sch-trend" style="font-size:20px;min-height:28px"></div>
+<div style="background:var(--bg);border-radius:8px;height:22px;overflow:hidden;margin:8px 0"><div id="sch-balken" style="height:100%;width:0;background:var(--plus);transition:width .3s"></div></div>
+<div class="klein" id="sch-best">{T("schaerfe.best_leer")}</div>
+<div class="klein" id="sch-hinweis" style="margin-top:8px"></div></div></div>
+<p class="klein">{T("schaerfe.erklaerung")}</p></div>"""
+    fokus = ""
+    if af:
+        modus = c.get("fokus_modus", "aus")
+        wert = int(c.get("fokus_wert", STANDARD["fokus_wert"]))
+        letzt = json_lesen(P().ordner / "fokus.json", {})
+        stand = ""
+        if letzt.get("zeit"):
+            stand = (T("fokus.stand_fehler", zeit=e(datum_zeit_kurz(letzt["zeit"])), fehler=e(letzt["fehler"])) if letzt.get("fehler")
+                     else T("fokus.stand", zeit=e(datum_zeit_kurz(letzt["zeit"])), wert=int(letzt.get("wert", 0)), max=FOKUS_MAX))
+        optionen = "".join(f'<option value="{m}"{" selected" if m == modus else ""}>{T("fokus.modus_" + m)}</option>' for m in FOKUS_MODI)
+        fokus = f"""<div class="karte"><h3 style="margin-top:0">🎯 {T("fokus.titel")}</h3>
+<form method="post" action="/fokus"><input type="hidden" name="aktion" value="speichern">
+<label>{T("fokus.modus")}</label><select name="fokus_modus">{optionen}</select>
+<label>{T("fokus.position", max=FOKUS_MAX)}</label>
+<div style="display:flex;gap:10px;align-items:center"><input type="range" name="fokus_wert" id="fokus-wert" min="0" max="{FOKUS_MAX}" value="{wert}" style="flex:1"
+oninput="this.nextElementSibling.value=this.value" onchange="fokusBewegen(this.value)"><output style="min-width:3em">{wert}</output></div>
+<p class="klein">{T("fokus.position_hilfe")}</p>
+<p><button>{T("fokus.speichern")}</button> <button type="button" id="af-knopf" onclick="autofokus()">⚡ {T("fokus.jetzt")}</button>
+<span id="af-stand" class="klein">{stand}</span></p></form><p class="klein">{T("fokus.erklaerung")}</p></div>"""
+    texte = json.dumps({"start": "▶ " + T("schaerfe.start"), "stop": "⏸ " + T("schaerfe.stop"), "besser": "↑ " + T("schaerfe.besser"),
+                        "schlechter": "↓ " + T("schaerfe.schlechter"), "gleich": "→ " + T("schaerfe.gleich"),
+                        "best": T("schaerfe.best"), "dunkel": T("schaerfe.dunkel"), "fehler": T("schaerfe.fehler"),
+                        "af_laeuft": T("fokus.laeuft")}).replace("<", "\\u003c")
+    skript = """<script>
+const schT=%s;let schAn=false,schBest=0,schLetzt=[],schUrl=null,schVor=null;
+function schZeigen(w){const z=document.getElementById("sch-zahl"),b=document.getElementById("sch-balken");
+if(w!==undefined){z.textContent=w;schBest=Math.max(schBest,w)}
+const jetzt=schLetzt.length?schLetzt.reduce((a,x)=>a+x,0)/schLetzt.length:0;
+b.style.width=(schBest?Math.min(100,jetzt/schBest*100):0)+"%%";
+document.getElementById("sch-best").textContent=schBest?schT.best.replace("{wert}",schBest):"";}
+function schHolen(){if(!schAn)return;fetch("schaerfe.jpg?t="+Date.now()).then(r=>{if(!r.ok)throw new Error(r.status);
+const w=+r.headers.get("X-Planty-Schaerfe"),h=+r.headers.get("X-Planty-Helligkeit");return r.blob().then(b=>({b,w,h}))})
+.then(({b,w,h})=>{if(schUrl)URL.revokeObjectURL(schUrl);schUrl=URL.createObjectURL(b);document.getElementById("sch-bild").src=schUrl;
+schLetzt.push(w);if(schLetzt.length>3)schLetzt.shift();const t=document.getElementById("sch-trend");
+if(schVor!==null)t.textContent=w>schVor*1.03?schT.besser:w<schVor*0.97?schT.schlechter:schT.gleich;schVor=w;
+document.getElementById("sch-hinweis").textContent=h<%d?schT.dunkel:"";schZeigen(w);setTimeout(schHolen,250)})
+.catch(()=>{document.getElementById("sch-hinweis").textContent=schT.fehler;setTimeout(schHolen,3000)})}
+function schUmschalten(){schAn=!schAn;document.getElementById("sch-knopf").textContent=schAn?schT.stop:schT.start;if(schAn){schVor=null;schHolen()}}
+function fokusBewegen(v){fetch("fokus",{method:"POST",body:new URLSearchParams({aktion:"bewegen",fokus_wert:v})});schVor=null}
+function autofokus(){const k=document.getElementById("af-knopf");k.disabled=true;
+fetch("fokus",{method:"POST",body:new URLSearchParams({aktion:"auto"})}).then(()=>afStand())}
+function afStand(){fetch("fokus/status").then(r=>r.json()).then(d=>{const s=document.getElementById("af-stand");
+if(d.laeuft){s.textContent=schT.af_laeuft.replace("{prozent}",d.prozent);setTimeout(afStand,1000)}
+else{s.textContent=d.meldung||"";document.getElementById("af-knopf").disabled=false;
+if(!d.fehler&&d.wert!==undefined){const r=document.getElementById("fokus-wert");if(r){r.value=d.wert;r.nextElementSibling.value=d.wert}}}})}
+</script>""" % (texte, FOKUS_MIN_HELL)
+    return seite(T("schaerfe.titel"), assistent + fokus + skript, aktiv="einstellungen")
+
+
+def fokus_post(form):
+    """POST /k/<id>/fokus: aktion speichern (Formular), bewegen / auto (aus dem Skript, Antwort JSON).
+    Gibt (Meldung, Fehler, als_json) zurück."""
+    aktion = form.get("aktion", [""])[0]
+    als_json = aktion in ("bewegen", "auto")
+    if not fokus_moeglich():
+        return T("fokus.nicht_moeglich"), True, als_json
+    if aktion == "auto":
+        autofokus_starten()
+        return T("fokus.gestartet"), False, True
+    try:
+        wert = int(form.get("fokus_wert", [""])[0])
+    except ValueError:
+        return T("fehler.zahl", feld=T("fokus.position", max=FOKUS_MAX)), True, als_json
+    if not 0 <= wert <= FOKUS_MAX:
+        return T("fehler.bereich", feld=T("fokus.position", max=FOKUS_MAX), von=0, bis=FOKUS_MAX), True, als_json
+    cfg = lade_config()
+    if aktion == "bewegen":
+        if AUTOFOKUS.get(P().id, {}).get("laeuft") or not P().foto_sperre.acquire(timeout=20):
+            return T("kamera.beschaeftigt"), True, True
+        try:
+            fokus_setzen(cfg, wert)
+        finally:
+            P().foto_sperre.release()
+        return "", False, True
+    if aktion != "speichern":
+        return T("http.nicht_gefunden"), True, False
+    modus = form.get("fokus_modus", [""])[0]
+    if modus not in FOKUS_MODI:
+        return T("http.ungueltig"), True, False
+    cfg.update(fokus_modus=modus, fokus_wert=wert)
+    speichere_config(cfg)
+    melde(f"Fokus: {modus}" + (f", Linse {wert}" if modus == "manuell" else ""))
+    if modus == "auto":
+        autofokus_starten()
+        return T("fokus.gespeichert_auto"), False, False
+    return T("meldung.gespeichert"), False, False
+
+
 def seite_anzeige(meldung="", fehler=False, werte=None, erg=None):
     c = dict(lade_config(), **(werte or {}))
     e = html.escape
@@ -6858,7 +7168,7 @@ def seite_start(tag=""):
     return seite(T("seite.uebersicht"), f"""
 {held}
 {netz_status()}
-<div class="kacheln">{k_html}</div>
+<div class="kacheln">{k_html}{vpd_kachel(cfg)}</div>
 <div class="karte">{svg_diagramme(tage, messungen, infos)}</div>
 {pflanzen_html}
 <div class="karte">{foto}{knoepfe}</div>
@@ -7128,7 +7438,8 @@ def bild_formular(c, testfoto=False):
                  + "".join(f'<option value="{w}"{" selected" if w == aufl else ""}>{n}</option>'
                            for w, n in FOTO_AUFLOESUNGEN.items()) + "</select>")
     lo, hi = bereich("bild_verstaerkung_max", sensor)
-    kopf = (kamera_info_html(info) + f'<p class="klein">{T("bild.nur_diese_kamera")}'
+    kopf = (kamera_info_html(info) + f'<p><a href="/schaerfe"><button type="button">🔍 {T("schaerfe.titel")}</button></a> '
+            f'<span class="klein">{T("schaerfe.link_hilfe")}</span></p><p class="klein">{T("bild.nur_diese_kamera")}'
             + (f' {T("bild.sensor_bereiche", sensor=e(sensor))}' if sensor else "") + "</p>") if _aktuell.get() else ""
     teil = (kopf + f'<h4 style="margin:4px 0">{T("bild.teil_belichtung")} {hilfe_knopf("belichtung")}</h4>'
             f'<label>{T("form.belichtung_modus")}</label><select name="belichtung" onchange="belichtungZeigen(this.value)">'
@@ -8357,6 +8668,44 @@ def meldeweg_hinweis(w):
     return T("fb.ziel_kopieren", name=html.escape(w["name"]))
 
 
+FAQ_THEMEN = ["esp32", "kameras", "linse", "autofokus"]      # Reihenfolge = Reihenfolge auf der Seite
+
+
+def faq_kameras_html():
+    """Für die Anleitung: welche Kameras hier hängen und ob sie einen Fokusmotor haben."""
+    zeilen = []
+    for k in KAMERAS.values():
+        info = json_lesen(k.ordner / "kamera_info.json", {})
+        if not info.get("sensor"):
+            fokus = T("faq.unbekannt")
+        elif info.get("af"):
+            fokus = T("faq.fokus_motor")
+        else:
+            fokus = T("faq.fokus_fest")
+        zeilen.append(f'<li>{T("faq.kamera_zeile", name=html.escape(kamera_name(k)), sensor=html.escape(str(info.get("sensor") or "?")), fokus=fokus)}'
+                      + (f' – <a href="{k.basis}/schaerfe">🔍 {T("schaerfe.titel")}</a>' if ist_admin() else "") + '</li>')
+    if not zeilen:
+        return ""
+    return f'<div style="background:var(--bg);border-radius:8px;padding:8px 12px;margin:8px 0"><b>{T("faq.deine_kameras")}</b><ul style="margin:4px 0">{"".join(zeilen)}</ul></div>'
+
+
+def seite_faq():
+    teile = []
+    for k in FAQ_THEMEN:
+        extra = faq_kameras_html() if k == "linse" else ""
+        teile.append(f'<details class="karte faq" id="{k}"><summary><b>{T(f"faq.{k}.frage")}</b></summary>'
+                     f'<div class="faq-text">{extra}{T(f"faq.{k}.antwort")}</div></details>')
+    inhalt = (f'<div class="karte"><h2 style="margin-top:0">❓ {T("faq.titel")}</h2><p>{T("faq.intro")}</p>'
+              f'<p>' + " · ".join(f'<a href="#{k}" onclick="faqAuf(\'{k}\')">{T(f"faq.{k}.frage")}</a>' for k in FAQ_THEMEN) + '</p></div>'
+              + "".join(teile)
+              + '<style>details.faq summary{cursor:pointer;font-size:17px}details.faq[open] summary{margin-bottom:10px}'
+                '.faq-text table{border-collapse:collapse;width:100%}.faq-text td,.faq-text th{border-bottom:1px solid var(--linie);'
+                'padding:6px;text-align:left;vertical-align:top}.faq-text li{margin:4px 0}</style>'
+              '<script>function faqAuf(k){const d=document.getElementById(k);if(d)d.open=true}'
+              'if(location.hash)faqAuf(location.hash.slice(1))</script>')
+    return seite(T("faq.titel"), inhalt, aktiv="faq")
+
+
 def seite_fehlerbericht():
     import platform
     e = html.escape
@@ -9468,6 +9817,8 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if u.path == "/konto":
                 return self.senden(seite_konto())
+            if u.path == "/faq":
+                return self.senden(seite_faq())
             if u.path == "/fehlerbericht":
                 return self.senden(seite_fehlerbericht()) if ist_admin() else self.umleiten("/")
             if u.path == "/aenderungen":
@@ -9556,6 +9907,21 @@ class Handler(BaseHTTPRequestHandler):
                 return self.senden(seiten[pfad]())
             if pfad == "/klima":
                 return self.senden(seite_klima())
+            if pfad == "/schaerfe":
+                return self.senden(seite_schaerfe())
+            if pfad == "/schaerfe.jpg":
+                try:
+                    daten = livebild(lade_config())
+                    wert, hell = schaerfe_messen(daten, schaerfe_bereich(punkte_fuer()))
+                except Exception as e:
+                    return self.senden(T("http.kamera_weg", fehler=e), "text/plain; charset=utf-8", 502)
+                return self.senden(daten, "image/jpeg", kopf=[("X-Planty-Schaerfe", str(wert)),
+                                                               ("X-Planty-Helligkeit", str(hell))])
+            if pfad == "/fokus/status":
+                zustand = dict(AUTOFOKUS.get(P().id, {"laeuft": False, "prozent": 0, "meldung": "", "fehler": False}))
+                if not zustand["laeuft"] and not zustand["fehler"]:
+                    zustand["wert"] = lade_config().get("fokus_wert")
+                return self.senden(json.dumps(zustand), "application/json; charset=utf-8")
             if pfad == "/anzeige":
                 if "neu" in urllib.parse.parse_qs(u.query):
                     P().anzeige_bild = None
@@ -9833,7 +10199,7 @@ class Handler(BaseHTTPRequestHandler):
         cfg = lade_config()
         if cfg.get("modus") == "frei" and pfad not in (
                 "/einstellungen", "/modus", "/telegram", "/speicher", "/kamera_vertrauen",
-                "/netzwerk", "/hintergrund", "/logo"):
+                "/netzwerk", "/hintergrund", "/logo", "/fokus"):
             return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
         if pfad == "/modus":
             try:
@@ -9867,6 +10233,12 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as e:
                 return self.senden(seite_klima(str(e), True))
             return self.weiter("/klima")
+        if pfad == "/fokus":
+            meldung, fehler, als_json = fokus_post(form)
+            if als_json:
+                return self.senden(json.dumps({"ok": not fehler, "meldung": meldung}), "application/json; charset=utf-8",
+                                   400 if fehler else 200)
+            return self.senden(seite_schaerfe(meldung, fehler))
         if pfad == "/brand":
             cfg = lade_config()
             cfg["brand_an"] = "brand_an" in form

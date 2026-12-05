@@ -18,6 +18,9 @@ Planty takes a top-down photo every 30 minutes, measures the visible leaf area a
 - **Up to 4 plants per camera**: each plant is marked with a click in the picture and measured on its own while it stands apart. Once plants grow together, Planty measures only their **combined leaf area (total mass)** and tells you once. If they separate again, individual values come back automatically
 - **Location and origin**: per camera indoor/outdoor, artificial light, daylight or both (e.g. greenhouse) and the lamp used, per plant species (empty = Cannabis, then also photoperiod or autoflower), strain (e.g. “AK-48 Auto (Zamnesia)”) and seed or cutting – shown on the overview. For seeds you can enter the planting date: the grow then counts from that day, and the days until the first camera photo show up as germination. With daylight there is no light schedule and no light warnings (it is simply dark outside at night), dark photos are just not measured. With a place (e.g. “Manchester”, looked up once at OpenStreetMap, or latitude, longitude directly) Planty calculates sunrise and sunset itself – no internet needed – and takes no photos at night at all
 - **🌡 Climate & VPD**: enter temperature and humidity by hand – for the whole grow or single plants. Planty calculates the **VPD** (leaf vapour pressure deficit, leaf 2 °C cooler than the air by default) and shows the last 14 days. For cannabis you can choose the **phase** (vegetative, early flower, flower, late flower); Planty then compares every value with common guide values (✓ / ↓ / ↑, can be switched off). Prepared for a sensor on the camera – or reads a hygrometer in the camera picture itself (see [Reading a hygrometer in the picture](#reading-a-hygrometer-in-the-picture))
+- **💧 VPD at a glance**: the overview shows the current VPD as a large tile – coloured with “within/below/above the guide value”, plus temperature, humidity and time (note if the value is older than 6 h)
+- **🔍 Sharpness & focus**: live sharpness measurement for focusing the lens by hand and **autofocus** for cameras with a focus motor (OV5640 AF, firmware planty-6 or newer) – see [Sharpness & focus](#sharpness--focus)
+- **❓ FAQ** in the menu: what is an ESP32, which camera for what, focusing guide, autofocus
 - **Diary** per grow: thoughts, observations, care and problems with date, affected plants and photos (upload from your phone or attach the camera's current photo). Searchable, filterable by type, sorted by grow day. Notes pinned with 📌 show up again for the next grow; when the grow is finished, the diary moves into the archive
 - **Several cameras**: an overview of all cameras, and for each its own settings, measurements, grows, log and daily photo folder
 - Automatic photos at a fixed interval (default every 30 min, at :00 and :30)
@@ -345,6 +348,13 @@ Under **Settings → Image and exposure** you find all the sliders of the camera
 
 At the top it shows which camera is connected (name, sensor, chip, Wi-Fi strength, firmware). Sliders and ranges adapt to the sensor (OV2640, OV3660, OV5640). **📷 Test photo with these values** shows the result before saving, **↺ All to default** restores the camera's start values.
 
+### Sharpness & focus
+
+*Settings → Image & exposure → 🔍 Sharpness & focus* (admins only):
+
+- **Live measurement:** Planty keeps fetching pictures and measures the edge sharpness inside the yellow frame (around the marked plants, otherwise the centre). Big value, a bar up to the best value measured so far and a trend (↑ sharper / ↓ blurrier) – so you can adjust a **fixed lens by hand** precisely. Step-by-step guide in the **❓ FAQ**.
+- **Autofocus** (only cameras with a focus motor, e.g. **OV5640 AF**, camera firmware **planty-6** or newer – connect older cameras again via USB): Planty moves the lens step by step, measures the sharpness each time and takes the best position (contrast autofocus, about 30 s). Modes: **Automatic** (refocus once a day while the light is on), **Fixed** (position via slider, moves the lens right away) or **Off**. The position is set before every photo. The firmware drives the lens motor directly via the sensor's registers (without the manufacturer's autofocus firmware). *New and so far only tested with a simulated camera.*
+
 ### Update & backup
 
 *Settings → ⬆ Update & backup* (admins only):
@@ -428,6 +438,8 @@ All settings are in the web page and are stored in `config.json` (created on fir
 | `blatt_abweichung` | `2.0` | VPD: leaf this many °C cooler than the air |
 | `anzeige_an`, `anzeige_temp`, `anzeige_rlf`, `anzeige_drehung`, `anzeige_fuer` | off | Read hygrometer display in the picture: on/off, rectangles (share of the picture), rotation, for whom |
 | `brand_an` | `false` | Check for smoke and flames every 2 minutes |
+| `fokus_modus` | `"aus"` | Cameras with a focus motor: `"aus"` (off), `"auto"` (focus daily) or `"manuell"` (fixed) |
+| `fokus_wert` | `400` | Lens position 0–1023 (set by Planty in `auto`) |
 | `kamera_url` | `https://planty-cam1.local` | Address of the camera (`http://` only for old firmware, unencrypted) |
 | `kamera_passwort` | empty | Camera password (filled in by Planty when connecting via USB, encrypted) |
 | `kamera_zertifikat` | empty | Fingerprint of the camera certificate, remembered on first contact |
@@ -493,6 +505,7 @@ Paths are relative to the Planty folder. With the Windows installer, `config.jso
 | `sicherungen/` | backups made before updates (ZIP, only if ticked when updating; never deleted automatically) |
 | `update/` | Windows installer downloaded by the update button (removed at the next start) |
 | `daten/kameras/<id>/kamera_info.json` | Which camera answered last (name, sensor, chip, Wi-Fi, firmware) |
+| `daten/kameras/<id>/fokus.json` | Last autofocus (time, lens position, sharpness) |
 | `daten/speicher.json` | Last level of the storage warning (ok, low, full) |
 | `daten/kameras/<id>/status.json` | Which daily photo was archived for which day |
 | `daten/kameras/<id>/pause.json` | Exists only while the camera is being moved, swapped or set up (recording paused) |

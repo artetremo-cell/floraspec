@@ -17,6 +17,9 @@ Planty macht alle 30 Minuten ein Foto von oben, misst die sichtbare Blattfläche
 - **Standort und Herkunft**: je Kamera innen/außen, Kunstlicht, Tageslicht oder beides (z. B. Gewächshaus) und die verwendete Lampe, je Pflanze Art (leer = Cannabis, dann auch Photoperiodisch oder Autoflower), Sorte (z. B. „AK-48 Auto (Zamnesia)“) und Samen oder Steckling – steht in der Übersicht. Bei Samen lässt sich das Saatdatum eintragen: Der Grow zählt dann ab diesem Tag, die Tage bis zum ersten Kamerafoto erscheinen als Keimphase. Bei Tageslicht gibt es keinen Lichtplan und keine Lichtwarnungen (draußen ist es nachts eben dunkel), dunkle Fotos werden einfach nicht gemessen. Mit eingetragenem Ort (z. B. „Hamburg“, einmalig über OpenStreetMap gesucht, oder direkt Breite, Länge) berechnet Planty Sonnenauf- und -untergang selbst – ohne Internet – und macht nachts gar keine Fotos
 - **Tagebuch** je Grow: Gedanken, Beobachtungen, Pflege und Probleme mit Datum, betroffenen Pflanzen und Fotos (vom Handy hochladen oder das aktuelle Kamerafoto anhängen). Durchsuchbar und nach Art filterbar, nach Grow-Tagen sortiert. Mit 📌 gemerkte Notizen erscheinen beim nächsten Grow wieder; beim Abschließen wandert das Tagebuch mit ins Archiv
 - **🌡 Klima & VPD**: Temperatur und Luftfeuchte von Hand eintragen – für den ganzen Grow oder einzelne Pflanzen. Planty berechnet das **VPD** (Dampfdruckdefizit am Blatt, Blatt standardmäßig 2 °C kühler als die Luft) und zeigt den Verlauf der letzten 14 Tage. Bei Cannabis lässt sich die **Phase** wählen (Wachstum, Frühe Blüte, Blüte, Endblüte); dann vergleicht Planty jeden Wert mit üblichen Richtwerten (✓ / ↓ / ↑, abschaltbar). Vorbereitet für einen Sensor an der Kamera – oder liest ein Hygrometer im Kamerabild selbst ab (siehe [Hygrometer im Bild ablesen](#hygrometer-im-bild-ablesen))
+- **💧 VPD auf einen Blick**: Die Übersicht zeigt den aktuellen VPD als große Kachel – farbig mit „im/unter/über dem Richtwert“, dazu Temperatur, Luftfeuchte und Zeitpunkt (Hinweis, wenn der Wert älter als 6 Std. ist)
+- **🔍 Schärfe & Fokus**: Live-Schärfemessung zum Scharfstellen der Linse von Hand und **Autofokus** für Kameras mit Fokusmotor (OV5640 AF, ab Firmware planty-6) – siehe [Schärfe & Fokus](#schärfe--fokus)
+- **❓ FAQ** im Menü: Was ist ein ESP32, welche Kamera wofür, Anleitung zum Scharfstellen, Autofokus
 - **Mehrere Kameras**: Übersicht aller Kameras, für jede eigene Einstellungen, Messwerte, Grows, Protokoll und Tagesfoto-Ordner
 - Automatische Fotos in festem Abstand (Standard alle 30 Min., jeweils zur vollen und halben Stunde)
 - Erkennung der Blattfläche (grüne Pixel) mit Vorschau, was gemessen wird
@@ -343,6 +346,13 @@ Unter **Einstellungen → Bild und Belichtung** gibt es alle Regler der frühere
 
 Oben steht, welche Kamera angeschlossen ist (Name, Sensor, Chip, WLAN-Stärke, Firmware). Regler und Bereiche passen sich dem Sensor an (OV2640, OV3660, OV5640). **📷 Testfoto mit diesen Werten** zeigt das Ergebnis vor dem Speichern, **↺ Alle auf Standard** stellt die Startwerte der Kamera wieder her.
 
+### Schärfe & Fokus
+
+*Einstellungen → Bild & Belichtung → 🔍 Schärfe & Fokus* (nur Admins):
+
+- **Live-Messung:** Planty holt laufend Bilder und misst die Kantenschärfe im gelben Rahmen (um die markierten Pflanzen, sonst die Bildmitte). Großer Wert, Balken bis zum besten bisher gemessenen Wert und Trend (↑ schärfer / ↓ unschärfer) – damit lässt sich eine **feste Linse von Hand** genau einstellen. Schritt-für-Schritt-Anleitung in der **❓ FAQ**.
+- **Autofokus** (nur Kameras mit Fokusmotor, z. B. **OV5640 AF**, Kamera-Firmware **planty-6** oder neuer – ältere Kameras per USB neu einbinden): Planty fährt die Linse in Schritten durch, misst jeweils die Schärfe und nimmt die beste Stelle (Kontrast-Autofokus, ca. 30 s). Modi: **Automatisch** (einmal am Tag bei Licht neu scharfstellen), **Fest** (Position per Regler, bewegt die Linse sofort) oder **Aus**. Die Position wird vor jedem Foto gesetzt. Die Firmware stellt den Linsenmotor direkt über die Register des Sensors (ohne die Autofokus-Firmware des Herstellers). *Neu und erst mit simulierter Kamera getestet.*
+
 ### Update & Sicherung
 
 *Einstellungen → ⬆ Update & Sicherung* (nur Admins):
@@ -426,6 +436,8 @@ Alle Einstellungen gibt es auf der Webseite. Sie werden in `config.json` gespeic
 | `blatt_abweichung` | `2.0` | VPD: Blatt so viel °C kühler als die Luft |
 | `anzeige_an`, `anzeige_temp`, `anzeige_rlf`, `anzeige_drehung`, `anzeige_fuer` | aus | Hygrometer-Anzeige im Bild ablesen: an/aus, Rechtecke (Anteil des Bildes), Drehung, für wen |
 | `brand_an` | `false` | Rauch- und Flammenverdacht alle 2 Minuten prüfen |
+| `fokus_modus` | `"aus"` | Kameras mit Fokusmotor: `"aus"`, `"auto"` (täglich scharfstellen) oder `"manuell"` |
+| `fokus_wert` | `400` | Linsenposition 0–1023 (bei `auto` von Planty gesetzt) |
 | `kamera_url` | `https://planty-cam1.local` | Adresse der Kamera (`http://` nur für alte Firmware, unverschlüsselt) |
 | `kamera_passwort` | leer | Kamera-Passwort (trägt Planty beim Einbinden per USB ein, verschlüsselt) |
 | `kamera_zertifikat` | leer | Fingerabdruck des Kamera-Zertifikats, beim ersten Kontakt gemerkt |
@@ -491,6 +503,7 @@ Die Pfade gelten ab dem Planty-Ordner. Mit dem Windows-Installer liegen `config.
 | `sicherungen/` | Sicherungen vor Updates (ZIP, nur wenn beim Update angehakt; werden nie automatisch gelöscht) |
 | `update/` | vom Update-Knopf heruntergeladener Windows-Installer (wird beim nächsten Start entfernt) |
 | `daten/kameras/<id>/kamera_info.json` | Was für eine Kamera zuletzt geantwortet hat (Name, Sensor, Chip, WLAN, Firmware) |
+| `daten/kameras/<id>/fokus.json` | Letzter Autofokus (Zeit, Linsenposition, Schärfe) |
 | `daten/speicher.json` | Letzte Stufe der Speicherwarnung (ok, knapp, voll) |
 | `daten/kameras/<id>/status.json` | Welches Tagesfoto für welchen Tag archiviert wurde |
 | `daten/kameras/<id>/pause.json` | Gibt es nur, solange die Kamera umgehängt, getauscht oder eingerichtet wird (Aufnahme pausiert) |

@@ -20,6 +20,9 @@
 //   - keine Webseite, kein Livestream: nur /capture (Foto), /status und /control
 //     (alle Bildeinstellungen der früheren Kamera-Webseite, ohne Testbild und Register-Zugriff)
 //   - /status meldet zusätzlich Name, Sensor, Chip, PSRAM, WLAN-Stärke, uptime_s, reset_grund und firmware
+//   - planty-6: Fokusmotor (OV5640 „AF“) über /control?var=fokus&val=0…1023 – Linsenposition direkt im Sensor
+//     setzen (VCM-Register laut Datenblatt), ohne die Autofokus-Firmware des Herstellers; scharfgestellt wird in
+//     Planty (Kontrast-Autofokus). /status meldet "af" (1 = Sensor kann es) und "fokus" (-1 = noch nicht gesetzt)
 
 #include "Arduino.h"
 #include "esp_https_server.h"
@@ -31,10 +34,23 @@
 #include "SHA2Builder.h"
 #include "konfig.h"          // Name, Zertifikat, Schlüssel, Passwort-Hash – von Planty beim Einbinden geschrieben
 
-#define PLANTY_FIRMWARE "planty-5"
+#define PLANTY_FIRMWARE "planty-6"
 
 extern int letzterResetGrund;
 static httpd_handle_t planty_httpd = NULL;
+static int fokusWert = -1;
+
+// Linse eines OV5640 mit Fokusmotor verfahren: 10-Bit-Strom für den Schwingspulenmotor (VCM),
+// 0x3603[5:0] = Bit 9..4, 0x3602[7:4] = Bit 3..0 (die übrigen Bits bleiben, wie sie sind)
+static int fokusSetzen(sensor_t *s, int wert) {
+  if (s->id.PID != OV5640_PID) return -1;
+  if (wert < 0) wert = 0;
+  if (wert > 1023) wert = 1023;
+  if (s->set_reg(s, 0x3603, 0x3F, (wert >> 4) & 0x3F) < 0) return -1;
+  if (s->set_reg(s, 0x3602, 0xF0, (wert & 0x0F) << 4) < 0) return -1;
+  fokusWert = wert;
+  return 0;
+}
 
 // Passwort prüfen: Hash vergleichen, ohne durch die Laufzeit zu verraten, ab welchem Byte er abweicht
 static bool passwortRichtig(const char *pw) {
@@ -113,6 +129,7 @@ static esp_err_t cmd_handler(httpd_req_t *req) {
   else if (!strcmp(variable, "gainceiling")) res = s->set_gainceiling(s, (gainceiling_t)val);
   else if (!strcmp(variable, "hmirror")) res = s->set_hmirror(s, val);
   else if (!strcmp(variable, "vflip")) res = s->set_vflip(s, val);
+  else if (!strcmp(variable, "fokus")) res = fokusSetzen(s, val);
   else res = -1;
   if (res < 0) return httpd_resp_send_500(req);
   return httpd_resp_send(req, NULL, 0);
@@ -129,7 +146,8 @@ static esp_err_t status_handler(httpd_req_t *req) {
            "\"saturation\":%d,\"sharpness\":%d,\"denoise\":%u,\"special_effect\":%u,\"wb_mode\":%u,"
            "\"awb\":%u,\"awb_gain\":%u,\"aec\":%u,\"aec2\":%u,\"ae_level\":%d,\"aec_value\":%u,"
            "\"agc\":%u,\"agc_gain\":%u,\"gainceiling\":%u,\"bpc\":%u,\"wpc\":%u,\"raw_gma\":%u,"
-           "\"lenc\":%u,\"dcw\":%u,\"hmirror\":%u,\"vflip\":%u,\"uptime_s\":%lu,\"reset_grund\":%d}",
+           "\"lenc\":%u,\"dcw\":%u,\"hmirror\":%u,\"vflip\":%u,\"uptime_s\":%lu,\"reset_grund\":%d,"
+           "\"af\":%d,\"fokus\":%d}",
            konfig.name, info ? info->name : "?", (unsigned)s->id.PID, ESP.getChipModel(),
            (unsigned)(ESP.getPsramSize() / (1024 * 1024)), (int)WiFi.RSSI(),
            PLANTY_FIRMWARE, s->status.framesize, s->status.quality, s->status.brightness, s->status.contrast,
@@ -137,7 +155,8 @@ static esp_err_t status_handler(httpd_req_t *req) {
            s->status.wb_mode, s->status.awb, s->status.awb_gain, s->status.aec, s->status.aec2,
            s->status.ae_level, s->status.aec_value, s->status.agc, s->status.agc_gain, s->status.gainceiling,
            s->status.bpc, s->status.wpc, s->status.raw_gma, s->status.lenc, s->status.dcw, s->status.hmirror,
-           s->status.vflip, (unsigned long)(esp_timer_get_time() / 1000000ULL), letzterResetGrund);
+           s->status.vflip, (unsigned long)(esp_timer_get_time() / 1000000ULL), letzterResetGrund,
+           s->id.PID == OV5640_PID ? 1 : 0, fokusWert);
   httpd_resp_set_type(req, "application/json");
   return httpd_resp_send(req, json, HTTPD_RESP_USE_STRLEN);
 }

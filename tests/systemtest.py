@@ -115,7 +115,22 @@ def testbild_flamme():
     return puffer.getvalue()
 
 
-FAKE = {"bild": None, "abrufe": 0}      # Fake-Kamera: aktuelles Bild und Zahl der /capture-Abrufe
+FAKE = {"bild": None, "abrufe": 0,      # Fake-Kamera: aktuelles Bild und Zahl der /capture-Abrufe
+        "af": False, "fokus": -1, "unscharf": {}}   # Fokusmotor (OV5640 AF): scharf bei Linsenposition 600
+FAKE_SCHARF_BEI = 600
+
+
+def fake_bild():
+    """Bild der Fake-Kamera – mit Fokusmotor umso unschärfer, je weiter die Linse von FAKE_SCHARF_BEI weg ist."""
+    if not FAKE["af"] or FAKE["fokus"] < 0:
+        return FAKE["bild"]
+    from PIL import Image, ImageFilter
+    radius = round(abs(FAKE["fokus"] - FAKE_SCHARF_BEI) / 40, 1)
+    if (FAKE["bild"], radius) not in FAKE["unscharf"]:
+        puffer = io.BytesIO()
+        Image.open(io.BytesIO(FAKE["bild"])).filter(ImageFilter.GaussianBlur(radius)).save(puffer, "JPEG", quality=90)
+        FAKE["unscharf"] = {(FAKE["bild"], radius): puffer.getvalue()}
+    return FAKE["unscharf"][(FAKE["bild"], radius)]
 
 
 def fake_kamera(port):
@@ -130,11 +145,19 @@ def fake_kamera(port):
             if pfad == "/status":
                 daten, typ = json.dumps({"framesize": 13, "name": "fakecam", "sensor": "OV3660", "chip": "ESP32-S3",
                                          "psram_mb": 8, "rssi": -55, "firmware": "planty-5", "uptime_s": 999999,
-                                         "reset_grund": 1, "temperatur": 24.5, "luftfeuchte": 58.0}).encode(), "application/json"
+                                         "reset_grund": 1, "temperatur": 24.5, "luftfeuchte": 58.0,
+                                         "af": 1 if FAKE["af"] else 0, "fokus": FAKE["fokus"]}).encode(), "application/json"
             elif pfad == "/capture":
                 FAKE["abrufe"] += 1
-                daten, typ = FAKE["bild"], "image/jpeg"
+                daten, typ = fake_bild(), "image/jpeg"
             elif pfad == "/control":
+                q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+                if q.get("var") == ["fokus"]:
+                    if not FAKE["af"]:
+                        self.send_response(500)
+                        self.end_headers()
+                        return
+                    FAKE["fokus"] = int(q["val"][0])
                 daten, typ = b"", "text/plain"
             else:
                 self.send_response(404)
@@ -175,6 +198,15 @@ class Browser:
 
     def get(self, pfad):
         return self._auf(urllib.request.Request(self.basis + pfad))
+
+    def kopfzeilen(self, pfad):
+        """GET → (Status, Kopfzeilen) – z. B. für Werte, die Planty im Kopf mitschickt."""
+        try:
+            with self.op.open(urllib.request.Request(self.basis + pfad), timeout=120) as r:
+                r.read()
+                return r.status, r.headers
+        except urllib.error.HTTPError as e:
+            return e.code, e.headers
 
     def post(self, pfad, daten):
         return self._auf(urllib.request.Request(self.basis + pfad, urllib.parse.urlencode(daten, doseq=True).encode()))
@@ -559,6 +591,52 @@ def main():
                 break
         time.sleep(8)
         ok(ruhig >= 3 and FAKE["abrufe"] == vorher, "Rauch/Flammen: ausgeschaltet keine Prüfbilder mehr")
+
+        # VPD gut sichtbar in der Übersicht (Klimawert wurde oben eingetragen)
+        t = b.get("/k/kamera-1/")[2].decode("utf-8", "replace")
+        kacheln = t.split('class="kacheln"', 1)[-1].split('class="karte"', 1)[0]
+        ok('class="kachel" href="/k/kamera-1/klima"' in kacheln and "kPa" in kacheln, "VPD-Kachel in der Übersicht")
+
+        # FAQ für alle Konten, Anleitung zeigt die eigenen Kameras
+        code, _, t = b.get("/faq")
+        t = t.decode("utf-8", "replace")
+        ok(code == 200 and all(f'id="{k}"' in t for k in ("esp32", "kameras", "linse", "autofokus"))
+           and "OV3660" in t and "/k/kamera-1/schaerfe" in t, "FAQ mit Anleitung und eigenen Kameras")
+        code, url, t = w.get("/faq")
+        t = t.decode("utf-8", "replace")
+        ok(code == 200 and url.endswith("/faq") and 'id="autofokus"' in t and "/schaerfe" not in t, "FAQ für Wächter (ohne Admin-Links)")
+        ok('href="/faq"' in b.get("/k/kamera-1/")[2].decode("utf-8", "replace"), "FAQ im Menü (ohne Kamera-Präfix)")
+
+        # Schärfe-Assistent (feste Linse) und Autofokus (Fake-Kamera mit Fokusmotor)
+        code, _, t = b.get("/k/kamera-1/schaerfe")
+        t = t.decode("utf-8", "replace")
+        ok(code == 200 and 'id="sch-bild"' in t and "/faq#linse" in t and 'action="/k/kamera-1/fokus"' not in t,
+           "Schärfe-Assistent (feste Linse: ohne Autofokus-Teil)")
+        code, kopf = b.kopfzeilen("/k/kamera-1/schaerfe.jpg")
+        wert = kopf.get("X-Planty-Schaerfe") or ""
+        ok(code == 200 and wert.isdigit() and int(wert) > 0, f"Live-Schärfewert ({wert})")
+        ok(w.get("/k/kamera-1/schaerfe")[1].endswith("/k/kamera-1/"), "Schärfe-Assistent nicht für Wächter")
+        FAKE["af"] = True
+        b.post("/k/kamera-1/jetzt", {})                 # Kamera meldet jetzt „af“
+        code, _, t = b.get("/k/kamera-1/schaerfe")
+        ok('action="/k/kamera-1/fokus"' in t.decode("utf-8", "replace"), "Autofokus-Teil bei Kamera mit Fokusmotor")
+        b.post("/k/kamera-1/fokus", {"aktion": "bewegen", "fokus_wert": "123"})
+        ok(FAKE["fokus"] == 123, "Linse per Regler sofort bewegt")
+        b.post("/k/kamera-1/fokus", {"aktion": "auto"})
+        zustand = {}
+        for _ in range(120):
+            time.sleep(1)
+            zustand = json.loads(b.get("/k/kamera-1/fokus/status")[2])
+            if not zustand.get("laeuft"):
+                break
+        ok(not zustand.get("fehler") and abs(int(zustand.get("wert") or 0) - FAKE_SCHARF_BEI) <= 32,
+           f"Autofokus findet die scharfe Stelle ({zustand.get('wert')}, soll {FAKE_SCHARF_BEI})")
+        b.post("/k/kamera-1/fokus", {"aktion": "speichern", "fokus_modus": "manuell", "fokus_wert": "300"})
+        b.post("/k/kamera-1/jetzt", {})
+        ok(FAKE["fokus"] == 300, "fester Fokus wird vor dem Foto gesetzt")
+        b.post("/k/kamera-1/fokus", {"aktion": "speichern", "fokus_modus": "aus", "fokus_wert": "300"})
+        FAKE.update(af=False, fokus=-1)
+        b.post("/k/kamera-1/jetzt", {})
 
         # Sicherheit: Kopfzeilen gegen Einbetten/fremde Skripte, fremde Seiten und fremde Namen werden abgewiesen
         kontext = kontext_ohne_pruefung()

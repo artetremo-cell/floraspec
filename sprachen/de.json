@@ -1513,5 +1513,9 @@
   "dienst.startet_neu": "Planty startet neu",
   "dienst.startet_neu_text": "Die Seite lädt von selbst, sobald Planty wieder da ist.",
   "kachel.dienst": "Beenden & Neustart",
-  "kachel.dienst_text": "Planty anhalten oder neu starten"
+  "kachel.dienst_text": "Planty anhalten oder neu starten",
+  "ausreisser.titel": "Ausreißer (nicht gewertet)",
+  "ausreisser.text": "Diese Werte fielen aus dem Rahmen. Die Kontrollmessung {min} Min. später sah wieder aus wie vorher, darum zählen sie nicht für Tageswerte, Diagramme und Warnungen.",
+  "ausreisser.flaeche": "Blattfläche {wert} % (vorher {vorher} %, Kontrolle {nachher} %)",
+  "ausreisser.klima": "Klima {wert} (vorher {vorher}, Kontrolle {nachher})"
 }

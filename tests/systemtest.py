@@ -104,6 +104,16 @@ def testbild():
     return puffer.getvalue()
 
 
+def testbild_hand():
+    """Testbild mit einem großen grünen Fleck über der Pflanze (z. B. ein Blatt direkt vor der Linse)."""
+    from PIL import Image, ImageDraw
+    b = Image.open(io.BytesIO(testbild())).convert("RGB")
+    ImageDraw.Draw(b).ellipse([450, 250, 1250, 1000], fill=(50, 180, 60))
+    puffer = io.BytesIO()
+    b.save(puffer, "JPEG", quality=85)
+    return puffer.getvalue()
+
+
 def testbild_flamme():
     """Testbild mit einer hellen orange-gelben „Flamme“ oben rechts."""
     from PIL import Image, ImageDraw, ImageFilter
@@ -504,6 +514,7 @@ def main():
     fake_kamera(kamport)
     umgebung = dict(os.environ, PYTHONIOENCODING="utf-8")
     umgebung["PLANTY_BRAND_SEKUNDEN"] = "2"            # Rauch-/Flammenprüfung im Test alle 2 s
+    umgebung["PLANTY_NACHMESSEN_S"] = "4"              # Ausreißer: Kontrollfoto nach 4 s statt 10 Min.
     umgebung["PLANTY_PUFFER_DOPPELT_S"] = "1"          # Fotospeicher: Fotos dürfen dicht an Planty-Fotos liegen
     # Kamera-Firmware-Update: Planty bringt im Test eine „neuere“ Firmware mit (Kopie mit höherer Versionsnummer)
     fw_test = Path(tempfile.mkdtemp(prefix="planty-fw-"))
@@ -954,6 +965,24 @@ def main():
         ok("filter:grayscale(1)" in t, "Effekt als Filter über den Fotos der Übersicht")
         abschicken(b, "/k/kamera-1/einstellungen", "/einstellungen", {"bild_effekt": "0"})
         ok("filter:" not in b.get("/k/kamera-1/")[2].decode("utf-8", "replace").split("<main>")[1][:300], "ohne Effekt kein Filter")
+
+        # Ausreißer: Blattfläche springt → Kontrollfoto nach (im Test) 4 s → sieht aus wie vorher → nicht gewertet
+        ausr = daten / "daten" / "kameras" / "kamera-1" / "ausreisser.json"
+        normal = FAKE["bild"]
+        FAKE["bild"] = testbild_hand()
+        b.post("/k/kamera-1/jetzt", {})
+        ok(warten(lambda: ausr.exists() and json.loads(ausr.read_text(encoding="utf-8")).get("offen", {}).get("flaeche"), 30),
+           "Sprung der Blattfläche: Verdacht, Kontrollfoto geplant")
+        FAKE["bild"] = normal
+        ok(warten(lambda: json.loads(ausr.read_text(encoding="utf-8"))["liste"], 40), "Kontrollfoto: Ausreißer vermerkt")
+        a_ = json.loads(ausr.read_text(encoding="utf-8"))["liste"][-1]
+        aus_ = json.loads((daten / "daten" / "kameras" / "kamera-1" / "ausgeschlossen.json").read_text(encoding="utf-8"))["zeiten"]
+        ok(a_["zeit"] in aus_ and a_["wert"] > a_["vorher"], f"Ausreißer wird nicht gewertet ({a_})")
+        t = b.get("/k/kamera-1/")[2].decode("utf-8", "replace")
+        ok("🧐" in t and a_["zeit"][11:16] in t, "Übersicht zeigt den Ausreißer mit Uhrzeit")
+        ok(not any(w.get("art") == "sprung" for w in json.loads((daten / "daten" / "kameras" / "kamera-1" / "warnungen.json")
+                                                                  .read_text(encoding="utf-8")).get("liste", [])
+                   if w.get("foto_zeit") == a_["zeit"]), "kein Sprung-Alarm für den Ausreißer")
 
         # WLAN der Kameras: Netze suchen (JSON, je nach Rechner auch leer/Fehler) und Schlüssel sichtbar schalten
         code, _, t = b.get("/wlan/netze.json")

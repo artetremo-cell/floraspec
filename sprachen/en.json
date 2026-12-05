@@ -1513,5 +1513,9 @@
   "dienst.startet_neu": "Planty is restarting",
   "dienst.startet_neu_text": "This page reloads by itself as soon as Planty is back.",
   "kachel.dienst": "Stop & restart",
-  "kachel.dienst_text": "Stop or restart Planty"
+  "kachel.dienst_text": "Stop or restart Planty",
+  "ausreisser.titel": "Outliers (not counted)",
+  "ausreisser.text": "These values were out of line. The check {min} min later looked like before again, so they don't count for daily values, charts and warnings.",
+  "ausreisser.flaeche": "Leaf area {wert} % (before {vorher} %, check {nachher} %)",
+  "ausreisser.klima": "Climate {wert} (before {vorher}, check {nachher})"
 }

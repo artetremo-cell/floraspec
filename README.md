@@ -434,6 +434,13 @@ If a thermo-/hygrometer with a digital display (LCD, 7-segment) is in the camera
 - Readable: display facing the camera, no reflections, digits at least about 30 pixels high. Very small decimal digits of some devices are usually not readable in the camera picture – then whole numbers are read.
 - Everything with Pillow, no extra programs – works on Windows and on the Raspberry Pi too.
 
+### Outliers: re-check first, then believe
+
+If the leaf area suddenly jumps (from the configured jump limit, otherwise from 25 %) or an automatic climate value (sensor on the camera, read display) is out of line (more than 5 °C or 15 % RH), Planty doesn't believe it right away. 10 minutes later it takes a check photo or measurement and compares before, suspicious and after:
+
+- **The check looks like before**: the value was an outlier, for example a hand in the picture, a leaf in front of the lens or a misreading. Planty notes it with a timestamp in the **🧐 Outliers** card on the overview and in the log. It doesn't go into daily values, charts or warnings. A photo can still be counted again at any time.
+- **The check confirms the jump**: the value is real. Only then do jump, cold or heat warnings go out, so that not every outlier triggers a Telegram alarm.
+
 ### Smoke and flames
 
 > [!CAUTION]

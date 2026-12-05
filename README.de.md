@@ -432,6 +432,13 @@ Liegt ein Thermo-/Hygrometer mit Ziffernanzeige (LCD, 7-Segment) im Kamerabild, 
 - Gut lesbar: Display zur Kamera, keine Spiegelung, Ziffern mindestens etwa 30 Pixel hoch. Sehr kleine Nachkommastellen mancher Geräte sind im Kamerabild meist nicht lesbar – dann wird ganzzahlig abgelesen.
 - Alles mit Pillow, ohne zusätzliche Programme – läuft auch unter Windows und auf dem Raspberry Pi.
 
+### Ausreißer: erst nachmessen, dann glauben
+
+Springt die Blattfläche plötzlich (ab der eingestellten Sprung-Grenze, sonst ab 25 %) oder fällt ein automatischer Klimawert (Sensor an der Kamera, abgelesene Anzeige) aus dem Rahmen (mehr als 5 °C oder 15 % rLF), glaubt Planty dem Wert nicht sofort. 10 Minuten später macht es ein Kontrollfoto bzw. eine Kontrollmessung und vergleicht vorher, verdächtig und nachher:
+
+- **Kontrolle sieht aus wie vorher**: Der Wert war ein Ausreißer, zum Beispiel eine Hand im Bild, ein Blatt vor der Linse oder ein Lesefehler. Planty vermerkt ihn mit Zeitstempel in der Karte **🧐 Ausreißer** auf der Übersicht und im Protokoll. In Tageswerte, Diagramme und Warnungen geht er nicht ein. Ein Foto lässt sich trotzdem jederzeit wieder werten.
+- **Kontrolle bestätigt den Sprung**: Der Wert ist echt. Erst jetzt kommen Sprung-, Kälte- oder Hitzewarnung, damit nicht jeder Ausreißer einen Telegram-Alarm auslöst.
+
 ### Rauch und Flammen
 
 > [!CAUTION]

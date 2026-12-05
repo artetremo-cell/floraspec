@@ -2387,16 +2387,11 @@ def pruefen(cfg):
             zustand("licht_gewarnt", False)
 
     if neu["zaehlt"]:
-        # 1. Sprung: Vergleich mit den letzten Fotos derselben Kamera-Position (höchstens 3 Std. alt)
-        grenze = cfg["sprung_warnung_prozent"] / 100
-        vorige = [m for m in messungen[:-1] if m["zaehlt"] and m["position"] == neu["position"]
-                  and jetzt - datetime.fromisoformat(m["zeit"]) <= timedelta(hours=3)][-3:]
-        if grenze > 0 and vorige and not any(w["art"] == "sprung" for w in offene_warnungen()):
-            vorher = statistics.median(float(m["flaeche_prozent"]) for m in vorige)
-            jetzt_wert = float(neu["flaeche_prozent"])
-            if vorher > 0 and abs(jetzt_wert / vorher - 1) > grenze:
-                warnen("sprung", "warn.sprung", {"prozent": f"{(jetzt_wert / vorher - 1) * 100:+.0f}",
-                                                  "jetzt": f"{jetzt_wert:.2f}", "vorher": f"{vorher:.2f}"}, neu)
+        # 1. Sprung: Vergleich mit den letzten Fotos derselben Kamera-Position (höchstens 3 Std. alt). Ein Sprung
+        # wird erst geglaubt, wenn ein Kontrollfoto 10 Min. später ihn bestätigt – sonst war es ein Ausreißer
+        # (Hand im Bild, Blatt bewegt, Lichtblitz): vermerkt, aber nicht gewertet.
+        if flaeche_ausreisser_pruefen(cfg, messungen, neu, jetzt):
+            return
         # 2. Gelb: Median der letzten 3 Fotos, damit ein einzelnes Foto keinen Alarm macht
         grenze = cfg["gelb_warnung_prozent"]
         letzte = [float(m["gelb_prozent"]) for m in messungen if m["zaehlt"] and m.get("gelb_prozent")][-3:]
@@ -2435,6 +2430,155 @@ def pruefen(cfg):
         zustand("licht_gewarnt", True)
         dauer = (jetzt - seit).total_seconds() / 3600
         warnen("licht_aus", "warn.licht_lange", {"stunden": f"{dauer:.0f}", "seit": f"{seit:%d.%m. %H:%M}"}, neu)
+
+
+NACHMESSEN_MIN = int(os.environ.get("PLANTY_NACHMESSEN_S") or 600) / 60   # Kontrollfoto/-messung nach einem Ausreißer
+AUSREISSER_GRENZE = 0.25                # ohne Sprung-Warnung: ab so viel Abweichung nachmessen
+AUSREISSER_MAX_STD = 2                  # so lange wartet ein Verdacht höchstens auf seine Kontrolle
+KLIMA_SPRUNG = {"temp": 5.0, "rlf": 15.0}   # größere Sprünge von Messung zu Messung: erst nachmessen
+
+
+def nachmessen_text():
+    return f"{NACHMESSEN_MIN:g} Min." if NACHMESSEN_MIN >= 1 else f"{NACHMESSEN_MIN * 60:.0f} s"
+
+
+def lade_ausreisser():
+    return json_lesen(P().ordner / "ausreisser.json", {"liste": [], "offen": {}})
+
+
+def ausreisser_merken(art, zeit, text_werte):
+    """Atypischen Wert mit Zeitstempel vermerken (er fließt nicht in Tageswerte und Diagramme ein)."""
+    d = lade_ausreisser()
+    d["liste"] = (d["liste"] + [{"art": art, "zeit": zeit, **text_werte}])[-200:]
+    json_schreiben(P().ordner / "ausreisser.json", d)
+
+
+def ausreisser_offen(art, wert=None, loeschen=False):
+    d = lade_ausreisser()
+    if loeschen:
+        d["offen"].pop(art, None)
+    elif wert is not None:
+        d["offen"][art] = wert
+    else:
+        return d["offen"].get(art)
+    json_schreiben(P().ordner / "ausreisser.json", d)
+
+
+def nachmessen_planen(kam, art):
+    """In NACHMESSEN_MIN Minuten noch einmal messen: Foto (Blattfläche, Anzeige) bzw. Sensor abfragen."""
+    def los():
+        if kam.entfernt:
+            return
+        if art == "kamera":
+            token = _aktuell.set(kam)
+            try:
+                cfg = lade_config()
+                klima_aus_status(json.loads(kamera_anfrage(cfg, "/status", 10)), nachpruefen=True)
+            except Exception as e:
+                melde(f"Nachmessen (Sensor) nicht möglich: {e}")
+            finally:
+                _aktuell.reset(token)
+        else:
+            kam.jetzt_foto.set()            # Aufnahme-Faden macht sofort ein Foto (auch für die Anzeige)
+    t = threading.Timer(NACHMESSEN_MIN * 60, los)
+    t.daemon = True
+    t.start()
+
+
+def flaeche_ausreisser_pruefen(cfg, messungen, neu, jetzt):
+    """True = Prüfungen für dieses Foto abbrechen (Verdacht offen oder Foto als Ausreißer ausgeschlossen)."""
+    grenze = cfg["sprung_warnung_prozent"] / 100
+    pruef_grenze = grenze if grenze > 0 else AUSREISSER_GRENZE
+    jetzt_wert = float(neu["flaeche_prozent"])
+    offen = ausreisser_offen("flaeche")
+    if offen:
+        try:
+            alt = jetzt - datetime.fromisoformat(offen["zeit"]) > timedelta(hours=AUSREISSER_MAX_STD)
+        except (KeyError, ValueError):
+            alt = True
+        ausreisser_offen("flaeche", loeschen=True)
+        if not alt and offen["zeit"] != neu["zeit"]:
+            vorher, verdacht = offen["vorher"], offen["wert"]
+            if vorher > 0 and abs(jetzt_wert / vorher - 1) <= pruef_grenze / 2 and \
+                    abs(jetzt_wert - vorher) < abs(jetzt_wert - verdacht):
+                # Kontrollfoto sieht aus wie vorher → das verdächtige Foto war ein Ausreißer
+                foto_werten(offen["zeit"], False)
+                ausreisser_merken("flaeche", offen["zeit"], {"wert": round(verdacht, 2), "vorher": round(vorher, 2),
+                                                             "nachher": round(jetzt_wert, 2)})
+                melde(f"Ausreißer: Foto {offen['zeit'][11:16]} ({verdacht:.2f} % statt ~{vorher:.2f} %) – "
+                      f"Kontrollfoto zeigt {jetzt_wert:.2f} %, wird nicht gewertet")
+                return False
+            # bestätigt: der Sprung ist echt
+            melde(f"Sprung bestätigt: Kontrollfoto zeigt {jetzt_wert:.2f} % (vorher ~{vorher:.2f} %)")
+            if grenze > 0 and abs(jetzt_wert / vorher - 1) > grenze \
+                    and not any(w["art"] == "sprung" for w in offene_warnungen()):
+                warnen("sprung", "warn.sprung", {"prozent": f"{(jetzt_wert / vorher - 1) * 100:+.0f}",
+                                                  "jetzt": f"{jetzt_wert:.2f}", "vorher": f"{vorher:.2f}"}, neu)
+            return False
+    vorige = [m for m in messungen[:-1] if m["zaehlt"] and m["position"] == neu["position"]
+              and jetzt - datetime.fromisoformat(m["zeit"]) <= timedelta(hours=3)][-3:]
+    if not vorige:
+        return False
+    vorher = statistics.median(float(m["flaeche_prozent"]) for m in vorige)
+    if vorher > 0 and abs(jetzt_wert / vorher - 1) > pruef_grenze:
+        ausreisser_offen("flaeche", {"zeit": neu["zeit"], "wert": jetzt_wert, "vorher": vorher})
+        melde(f"Blattfläche springt von ~{vorher:.2f} % auf {jetzt_wert:.2f} % – Kontrollfoto in {nachmessen_text()}")
+        nachmessen_planen(P(), "flaeche")
+        return True
+    return False
+
+
+def klima_plausibel(werte, quelle, zeit, kam=None):
+    """Automatische Klimawerte (Sensor, Anzeige): Fällt ein Wert aus dem Rahmen, wird er erst nach einer
+    Kontrollmessung NACHMESSEN_MIN Minuten später geglaubt. Liefert die Liste der Werte zum Eintragen:
+    [] (Verdacht offen), [werte] oder [verdacht, werte] (Sprung bestätigt)."""
+    art = "klima_" + quelle
+    offen = ausreisser_offen(art)
+    nah = lambda a, b, teiler=1: all(abs(a[k] - b[k]) <= KLIMA_SPRUNG[k] / teiler for k in ("temp", "rlf"))
+    vorher = next((x for x in reversed(lade_klima()) if x.get("quelle") == quelle), None)
+    if vorher and zeit - datetime.fromisoformat(vorher["zeit"]) > timedelta(hours=3):
+        vorher = None
+    if offen:
+        ausreisser_offen(art, loeschen=True)
+        try:
+            frisch = zeit - datetime.fromisoformat(offen["zeit"]) <= timedelta(hours=AUSREISSER_MAX_STD)
+        except (KeyError, ValueError):
+            frisch = False
+        if frisch:
+            if nah(werte, offen, 2):
+                melde(f"Klimawert bestätigt ({werte['temp']:g} °C / {werte['rlf']:g} %)")
+                return [offen, {**werte, "zeit": zeit.isoformat(timespec="seconds")}]
+            if vorher and nah(werte, vorher):
+                ausreisser_merken(art, offen["zeit"], {"temp": offen["temp"], "rlf": offen["rlf"],
+                                                       "vorher": f'{vorher["temp"]:g} °C / {vorher["rlf"]:g} %',
+                                                       "nachher": f'{werte["temp"]:g} °C / {werte["rlf"]:g} %'})
+                melde(f"Ausreißer: {offen['temp']:g} °C / {offen['rlf']:g} % um {offen['zeit'][11:16]} – "
+                      f"Kontrolle zeigt {werte['temp']:g} °C / {werte['rlf']:g} %, wird nicht eingetragen")
+                return [{**werte, "zeit": zeit.isoformat(timespec="seconds")}]
+    if vorher and not nah(werte, vorher):
+        ausreisser_offen(art, {**werte, "zeit": zeit.isoformat(timespec="seconds")})
+        melde(f"Klimawert {werte['temp']:g} °C / {werte['rlf']:g} % weicht stark ab – Kontrollmessung in {nachmessen_text()}")
+        nachmessen_planen(kam or P(), quelle)
+        return []
+    return [{**werte, "zeit": zeit.isoformat(timespec="seconds")}]
+
+
+def ausreisser_karte():
+    """Übersicht: zuletzt verworfene Ausreißer (7 Tage) mit Zeitstempel."""
+    grenze = (datetime.now() - timedelta(days=7)).isoformat()
+    liste = [a for a in lade_ausreisser()["liste"] if a.get("zeit", "") >= grenze][-8:]
+    if not liste:
+        return ""
+    zeilen = ""
+    for a in reversed(liste):
+        if a["art"] == "flaeche":
+            was = T("ausreisser.flaeche", wert=zahl_text(a["wert"], 2), vorher=zahl_text(a["vorher"], 2),
+                    nachher=zahl_text(a["nachher"], 2))
+        else:
+            was = T("ausreisser.klima", wert=f'{a["temp"]:g} °C / {a["rlf"]:g} %', vorher=a["vorher"], nachher=a["nachher"])
+        zeilen += f'<tr><td style="white-space:nowrap">{html.escape(a["zeit"][:16].replace("T", " "))}</td><td>{html.escape(was)}</td></tr>'
+    return (f'<div class="karte"><h3 style="margin-top:0">🧐 {T("ausreisser.titel")}</h3>'
+            f'<p class="klein">{T("ausreisser.text", min=f"{max(1, round(NACHMESSEN_MIN))}")}</p><table>{zeilen}</table></div>')
 
 
 def licht_plan(cfg):
@@ -7205,20 +7349,27 @@ def sensor_wert(status, art):
     return None
 
 
-def klima_aus_status(status):
-    """Vorbereitet für einen Sensor an der Kamera (z. B. SHT31/BME280 am ESP32): Werte aus /status übernehmen."""
+def klima_aus_status(status, nachpruefen=False):
+    """Vorbereitet für einen Sensor an der Kamera (z. B. SHT31/BME280 am ESP32): Werte aus /status übernehmen.
+    nachpruefen=True: Kontrollmessung nach einem Ausreißer-Verdacht (ohne Mindestabstand)."""
     if not isinstance(status, dict) or not lade_config()["grow_laeuft"]:
         return
     temp, rlf = sensor_wert(status, "temp"), sensor_wert(status, "rlf")
     if temp is None or rlf is None:
         return
     letzte = next((x for x in reversed(lade_klima()) if x.get("quelle") == "kamera"), None)
-    if letzte and datetime.now() - datetime.fromisoformat(letzte["zeit"]) < timedelta(minutes=KLIMA_SENSOR_MIN - 5):
+    if (not nachpruefen and not ausreisser_offen("klima_kamera") and letzte
+            and datetime.now() - datetime.fromisoformat(letzte["zeit"]) < timedelta(minutes=KLIMA_SENSOR_MIN - 5)):
         return
     try:
-        klima_eintragen(temp, rlf, 0, quelle="kamera")
-    except ValueError as e:
-        melde(f"Sensorwert verworfen ({temp} °C, {rlf} %): {e}")
+        werte = {"temp": round(float(temp), 1), "rlf": round(float(rlf), 1)}
+    except (TypeError, ValueError):
+        return
+    for w in klima_plausibel(werte, "kamera", datetime.now().replace(microsecond=0)):
+        try:
+            klima_eintragen(w["temp"], w["rlf"], 0, zeit=w["zeit"], quelle="kamera")
+        except ValueError as e:
+            melde(f"Sensorwert verworfen ({w['temp']} °C, {w['rlf']} %): {e}")
 
 
 def klima_stufe(wert, bereich):
@@ -7552,7 +7703,6 @@ SEGMENT_ZONEN = (  # Anteil der Ziffernbox x1, y1, x2, y2 für a … g
     (0.25, 0.0, 0.75, 0.2), (0.65, 0.12, 1.0, 0.45), (0.65, 0.55, 1.0, 0.88), (0.25, 0.8, 0.75, 1.0),
     (0.0, 0.55, 0.35, 0.88), (0.0, 0.12, 0.35, 0.45), (0.25, 0.4, 0.75, 0.6))
 ANZEIGE_GRENZEN = {"temp": (-20, 60), "rlf": (1, 100)}
-ANZEIGE_SPRUNG = {"temp": 8, "rlf": 25}      # größere Sprünge erst glauben, wenn das nächste Foto sie bestätigt
 
 
 def _otsu(hist):
@@ -7754,24 +7904,18 @@ def anzeige_auswerten(cfg, zeit, daten):
         json_schreiben(P().ordner / "anzeige.json", zustand)
         return
     vorher = next((x for x in reversed(lade_klima()) if x.get("quelle") == "anzeige"), None)
-    if vorher and datetime.now() - datetime.fromisoformat(vorher["zeit"]) < timedelta(minutes=KLIMA_SENSOR_MIN - 5):
+    if (not ausreisser_offen("klima_anzeige") and vorher
+            and datetime.now() - datetime.fromisoformat(vorher["zeit"]) < timedelta(minutes=KLIMA_SENSOR_MIN - 5)):
         json_schreiben(P().ordner / "anzeige.json", zustand)
         return
-    # unglaubwürdiger Sprung? Erst glauben, wenn das nächste Foto ungefähr dasselbe zeigt
-    if vorher and datetime.now() - datetime.fromisoformat(vorher["zeit"]) < timedelta(hours=3) and any(
-            abs(werte[k] - vorher[k]) > ANZEIGE_SPRUNG[k] for k in werte):
-        k = zustand.get("kandidat")
-        if not k or any(abs(werte[x] - k.get(x, -999)) > ANZEIGE_SPRUNG[x] / 4 for x in werte):
-            zustand["kandidat"] = werte
-            json_schreiben(P().ordner / "anzeige.json", zustand)
-            melde(f"Anzeige: {werte['temp']:g} °C / {werte['rlf']:g} % weicht stark ab – warte auf Bestätigung")
-            return
     zustand.pop("kandidat", None)
     json_schreiben(P().ordner / "anzeige.json", zustand)
-    try:
-        klima_eintragen(werte["temp"], werte["rlf"], cfg.get("anzeige_fuer", 0), quelle="anzeige")
-    except ValueError as e:
-        melde(f"Anzeige: Wert verworfen ({e})")
+    # unglaubwürdiger Sprung? Erst glauben, wenn die Kontrollmessung (Foto 10 Min. später) ihn bestätigt
+    for w in klima_plausibel(werte, "anzeige", zeit.replace(microsecond=0)):
+        try:
+            klima_eintragen(w["temp"], w["rlf"], cfg.get("anzeige_fuer", 0), zeit=w["zeit"], quelle="anzeige")
+        except ValueError as e:
+            melde(f"Anzeige: Wert verworfen ({e})")
 
 
 def bild_daten_url(bild, breite=320):
@@ -8213,6 +8357,7 @@ def seite_start(tag=""):
 {pflanzen_html}
 <div class="karte">{foto}{knoepfe}</div>
 {zusatz_karte()}
+{ausreisser_karte()}
 {tagebuch_karte()}
 {klima_karte()}
 <div class="karte"><h3 style="margin-top:0">{T("start.tage")}{zusammen}{hilfe_knopf("werte")}</h3><table><tr><th>{T("start.tage.tag")}</th><th>{T("start.tage.flaeche")}</th>

@@ -1479,6 +1479,15 @@
   "loeschen.grow_warnung": "Hier läuft noch ein Grow. Besser vorher abschließen (Einstellungen → Grow → Abschluss).",
   "loeschen.grow_verstanden": "Trotzdem löschen – der laufende Grow landet nur in der Sicherung",
   "loeschen.grow_laeuft": "Hier läuft noch ein Grow – bitte bestätigen, dass er nur in der Sicherung landen soll.",
-  "loeschen.hat_zusatz": "An diesem Grow hängen noch Zusatzkameras – erst diese anders zuordnen oder löschen.",
-  "zusatz.an": "Zusatzkamera an {grow}"
+  "zusatz.an": "Zusatzkamera an {grow}",
+  "zuordnen.zusatz": "zusätzlich an {grow}",
+  "zuordnen.zusatz_hilfe": "weitere Ansicht derselben Pflanzen; gemessen wird weiter mit der Hauptkamera",
+  "zusatz.titel": "Weitere Kameras an diesem Grow",
+  "zusatz.text": "Zusatzkameras zeigen die Pflanzen aus einem anderen Winkel. Wachstum und Warnungen kommen von der Hauptkamera.",
+  "zusatz.noch_kein_foto": "Noch kein Foto.",
+  "zusatz.ansehen": "Alle Fotos",
+  "zusatz.zur_haupt": "Zur Hauptkamera machen …",
+  "zusatz.keiner": "– keinem (eigenständige Freecam) –",
+  "zusatz.feld": "Gehört als Zusatzkamera zu diesem Grow",
+  "zusatz.feld_hilfe": "Die Fotos erscheinen dann auch in der Übersicht des Grows. Im Dunkeln des Grows macht sie keine Fotos."
 }

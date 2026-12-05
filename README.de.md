@@ -266,6 +266,8 @@ Jede Kamera lässt sich jederzeit einem anderen Platz geben: **⚙ System → Ka
 
 Typischer Fall: Eine neue Kamera wurde per USB eingebunden und hängt in keinem Grow. Auf ihrer Übersicht **Kamera einem bestehenden Grow zuordnen** wählen, den Grow auswählen und „Platz danach löschen“ anhaken. Dann übernimmt der Grow die neue Kamera, und die alte verschwindet aus Planty.
 
+**Mehrere Kameras an einer Pflanze**: Wächst eine Pflanze aus dem Bild, kommt eine weitere Kamera dazu. Ziel **zusätzlich an <Grow>** macht sie zur *Zusatzkamera*. Das ist eine Freecam, deren Fotos auch in der Übersicht des Grows erscheinen. Sie fotografiert im Takt des Grows und nicht, während dort das Licht aus ist. Gemessen und gewarnt wird weiter über die Hauptkamera. **Zur Hauptkamera machen** tauscht die beiden Kameras, danach wird wie beim Kamera-Tausch neu ausgerichtet. In den Freecam-Einstellungen lässt sich die Zugehörigkeit jederzeit ändern.
+
 **Platz löschen** entfernt einen Platz mit seiner Kamera. Dafür ist das Planty-Passwort nötig, bei einem laufenden Grow zusätzlich eine Bestätigung. Alle Daten (Grows, Messungen, Tagebuch) wandern vorher nach `sicherungen/geloeschte-kamera-<Name>-<Zeit>`. Tagesfotos im Archivordner bleiben, wo sie sind.
 
 ### Freecam

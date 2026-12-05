@@ -1479,6 +1479,15 @@
   "loeschen.grow_warnung": "A grow is still running here. Better finish it first (Settings → Grow → Finish).",
   "loeschen.grow_verstanden": "Delete anyway – the running grow only ends up in the backup",
   "loeschen.grow_laeuft": "A grow is still running – please confirm that it should only end up in the backup.",
-  "loeschen.hat_zusatz": "Extra cameras are still attached to this grow – reassign or delete them first.",
-  "zusatz.an": "Extra camera at {grow}"
+  "zusatz.an": "Extra camera at {grow}",
+  "zuordnen.zusatz": "additionally at {grow}",
+  "zuordnen.zusatz_hilfe": "another view of the same plants; measuring stays with the main camera",
+  "zusatz.titel": "More cameras at this grow",
+  "zusatz.text": "Extra cameras show the plants from another angle. Growth and warnings come from the main camera.",
+  "zusatz.noch_kein_foto": "No photo yet.",
+  "zusatz.ansehen": "All photos",
+  "zusatz.zur_haupt": "Make main camera …",
+  "zusatz.keiner": "– none (standalone Freecam) –",
+  "zusatz.feld": "Belongs to this grow as an extra camera",
+  "zusatz.feld_hilfe": "Its photos then also appear on the grow's overview. It takes no photos while the grow's light is off."
 }

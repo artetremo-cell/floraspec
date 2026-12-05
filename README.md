@@ -268,6 +268,8 @@ Any camera can be given to another place at any time: **⚙ System → Cameras �
 
 Typical case: a new camera was connected via USB and isn't part of any grow. On its overview choose **Assign camera to an existing grow**, pick the grow and tick "delete the place afterwards". The grow then takes over the new camera and the old one disappears from Planty.
 
+**Several cameras for one plant**: when a plant grows out of the frame, add another camera. The target **additionally at <grow>** makes it an *extra camera*: a Freecam whose photos also appear on the grow's overview. It takes photos at the grow's interval and not while the grow's light is off. Measuring and warnings stay with the main camera. **Make main camera** swaps the two cameras, which are then re-aligned like after a camera swap. The assignment can be changed at any time in the Freecam settings.
+
 **Delete place** removes a place and its camera. It needs the Planty password, and for a running grow an extra confirmation. All data (grows, measurements, diary) is first moved to `sicherungen/geloeschte-kamera-<name>-<time>`. Daily photos in the archive folder stay where they are.
 
 ### Freecam

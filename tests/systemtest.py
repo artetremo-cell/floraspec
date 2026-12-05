@@ -322,18 +322,31 @@ class Browser:
 
 
 class Formulare(HTMLParser):
-    """Liest Formulare samt aktueller Werte – zum unveränderten Abschicken."""
+    """Liest Formulare samt aktueller Werte – zum unveränderten Abschicken. Felder mit form="<id>" gehören wie im
+    Browser zu dem Formular mit dieser id, egal wo sie auf der Seite stehen."""
 
     def __init__(self):
         super().__init__()
         self.liste, self.akt, self.auswahl, self.text = [], None, None, None
+        self.extern, self.ziel = {}, None       # form-id → Felder; Ziel des gerade gelesenen Feldes
+
+    def ablage(self):
+        return self.ziel if self.ziel is not None else (self.akt["felder"] if self.akt is not None else None)
+
+    def close(self):
+        super().close()
+        for f in self.liste:
+            f["felder"] += self.extern.get(f.get("id"), [])
 
     def handle_starttag(self, tag, a):
         a = dict(a)
         if tag == "form":
-            self.akt = {"action": a.get("action", ""), "method": (a.get("method") or "get").lower(), "felder": []}
+            self.akt = {"action": a.get("action", ""), "method": (a.get("method") or "get").lower(), "felder": [],
+                        "id": a.get("id")}
             self.liste.append(self.akt)
-        if self.akt is None:
+        if tag in ("input", "select", "textarea"):
+            self.ziel = self.extern.setdefault(a["form"], []) if a.get("form") else None
+        if self.ablage() is None:
             return
         if tag == "input" and a.get("name"):
             art = (a.get("type") or "text").lower()
@@ -341,7 +354,7 @@ class Formulare(HTMLParser):
                 return
             if art in ("submit", "button", "file", "image"):
                 return
-            self.akt["felder"].append((a["name"], a.get("value") or ("on" if art in ("checkbox", "radio") else "")))
+            self.ablage().append((a["name"], a.get("value") or ("on" if art in ("checkbox", "radio") else "")))
         elif tag == "select" and a.get("name"):
             self.auswahl = [a["name"], None, None]
         elif tag == "option" and self.auswahl is not None:
@@ -357,12 +370,12 @@ class Formulare(HTMLParser):
             self.text[1] += d
 
     def handle_endtag(self, tag):
-        if tag == "select" and self.auswahl and self.akt is not None:
+        if tag == "select" and self.auswahl and self.ablage() is not None:
             n, gew, erste = self.auswahl
-            self.akt["felder"].append((n, gew if gew is not None else (erste or "")))
+            self.ablage().append((n, gew if gew is not None else (erste or "")))
             self.auswahl = None
-        elif tag == "textarea" and self.text and self.akt is not None:
-            self.akt["felder"].append(tuple(self.text))
+        elif tag == "textarea" and self.text and self.ablage() is not None:
+            self.ablage().append(tuple(self.text))
             self.text = None
         elif tag == "form":
             self.akt = None
@@ -372,6 +385,7 @@ def formular(b, seite, endung):
     code, url, inhalt = b.get(seite)
     p = Formulare()
     p.feed(inhalt.decode("utf-8", "replace"))
+    p.close()
     for f in p.liste:
         if f["action"].split("#")[0].split("?")[0].endswith(endung):
             return urllib.parse.urljoin(url, f["action"].split("#")[0]), f["felder"]
@@ -582,12 +596,36 @@ def main():
         ok(code == 200 and "fbSenden" in fb and "bug.yml" in fb and "kamera-2" in fb and "===== planty.log" in fb,
            "Fehlerbericht-Seite (System, Kameras, Protokoll)")
 
-        # Einstellungen als Kacheln, Einstellungen auch auf globalen Seiten im Menü
+        # Einstellungen je Kamera in Reitern (Grow | Kamera), was für alle gilt unter /system; Menü auch auf globalen Seiten
         code, _, t = b.get("/k/kamera-1/einstellungen")
         t = t.decode("utf-8", "replace")
-        ok(code == 200 and 'class="kachel" href="#licht"' in t and 'data-bereich="licht"' in t
-           and 'data-bereich="protokoll"' in t, "Einstellungen mit Kacheln")
-        ok('id="zu-einstellungen"' in b.get("/konto")[2].decode("utf-8", "replace"), "Einstellungen im Menü der Konto-Seite")
+        ok(code == 200 and 'data-reiter="grow"' in t and 'data-reiter="kamera"' in t and 'href="#licht"' in t
+           and 'data-bereich="licht"' in t and 'data-bereich="firmware"' in t and 'data-bereich="protokoll"' not in t
+           and 'name="gelb_warnung_prozent"' not in t and 'form="einst"' in t, "Einstellungen in Reitern Grow/Kamera")
+        code, _, t = b.get("/system")
+        t = t.decode("utf-8", "replace")
+        ok(code == 200 and all(f'data-reiter="{r}"' in t for r in ("kameras", "warnungen", "zugang", "aussehen", "wartung"))
+           and 'data-bereich="protokoll"' in t and 'action="/k/kamera-1/warnungen"' in t and 'action="/k/kamera-2/warnungen"' in t
+           and 'action="/telegram#telegram"' in t, "System-Seite: Kameras, Warnungen je Kamera, Zugang, Aussehen, Wartung")
+        k = b.get("/konto")[2].decode("utf-8", "replace")
+        ok('data-kam="/einstellungen#kamera"' in k and 'href="/system#warnungen"' in k and 'id="suche"' in k,
+           "Menü auf der Konto-Seite: Kamera-Einstellungen, System, Suche")
+        # Warnungen je Kamera unter System speichern
+        lade_kamera = lambda i: next((e for e in json.loads((daten / "config.json").read_text(encoding="utf-8"))["kameras"]
+                                      if e["id"] == i), {})
+        code, _, t = abschicken(b, "/system", "/k/kamera-2/warnungen", {"gelb_warnung_prozent": "33"})
+        ok(code == 200 and 'value="33"' in t and lade_kamera("kamera-2").get("gelb_warnung_prozent") == 33,
+           "System: Warnungen von Kamera 2 gespeichert")
+        code, _, t = abschicken(b, "/system", "/k/kamera-2/warnungen", {"gelb_warnung_prozent": "300"})
+        ok(code == 200 and lade_kamera("kamera-2").get("gelb_warnung_prozent") == 33, "System: ungültige Warn-Grenze abgelehnt")
+        # Suche: Einstellungen (jedes Feld), Seiten, Kameras, Hilfe
+        code, _, j = b.get("/suche.json")
+        idx = json.loads(j) if code == 200 else []
+        urls = {x["u"] for x in idx}
+        ok(code == 200 and "/k/kamera-1/einstellungen#kamera_passwort" in urls and "/k/kamera-1/einstellungen#intervall_minuten" in urls
+           and "/system#telegram" in urls and "/k/kamera-1/tagebuch" in urls and any(u.startswith("#hilfe:") for u in urls)
+           and "/system#warn-kamera-2" in urls and "/k/kamera-1/einstellungen#puffer" in urls,
+           f"Suche: Index mit {len(idx)} Einträgen")
 
         # Profil „Wächtergrow“: ein Admin, höchstens 3 Wächter
         def konto_neu(rolle, name):

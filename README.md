@@ -57,7 +57,8 @@ Planty takes a top-down photo every 30 minutes, measures the visible leaf area a
 - Light, dark or automatic theme (follows the system setting), chosen in the page header; background with finely drawn leaves and flowers or your own picture (club logo, cat photo …)
 - **Choice of language** (German, English) in the page header – also used for warnings and Telegram. All texts live in language files, so adding your own language is easy (see [Your own language](#your-own-language))
 - **Profiles**: chosen during setup – **single grow** (just you, no watchers), **watcher grow** (one admin, up to 3 watchers) or **mega grow** (up to 10 admins, any number of watchers); can be changed later
-- **Settings as tiles**: tap a topic and only that area opens. **⚙ Settings** and **Overview** are in the menu on every page
+- **Tidy menu**: at the top the camera picker and the drop-down menus **🌱 Grow** (overview, diary, climate, grows), **📷 Camera** (live view, image, memory card, firmware, replace) and **⚙ System** (everything that applies to all cameras: cameras, warnings, access, appearance, maintenance). A camera's settings have two tabs: **🌱 Grow** and **📷 Camera**
+- **🔍 Search** at the top of every page (**Ctrl+K** or **/**): finds every setting, cameras, plants, grows, diary entries, help and FAQ and jumps straight to the field
 - **📜 Change log**: every change to the settings with who, when, from where and what (old → new) – admins only
 - **Several accounts**: **admins** can do everything, **watchers** only see pictures and the info about cameras, plants and grows. New accounts get a one-time code (24 h, valid once) and set their own login (see [Accounts](#accounts-admins-and-watchers))
 - **Protected**: login with username and a secure password (8–256 characters with letters, numbers and special characters), web interface over HTTPS, lockout after failed attempts. The connection to the camera is encrypted too and secured with a camera password (see [Security](#security))
@@ -143,8 +144,8 @@ On the first visit the browser warns that the connection is not secure. That's b
 - The installer asks for the **language** (German/English) and the **folder**. Without admin rights it installs for you only (`%LOCALAPPDATA%\Programs\Planty healthcare`); with admin rights you can choose "for all users" (`Program Files`).
 - Options: **desktop shortcut** and **start automatically at sign-in** (recommended – Planty only takes photos while it is running). The Start menu gets *Planty healthcare*, *Stop Planty*, *Planty data folder*, *reset login* and *uninstall*.
 - Your **data** (settings, login, measurements, photos, grows) lives in `%LOCALAPPDATA%\Planty healthcare`, separate from the program: updates keep it. On uninstall you are asked whether to delete it (default: keep). Daily photos go to your *Pictures* folder (also if it is in OneDrive).
-- **Update:** in Planty under *Settings → ⬆ Update & backup* (checks only when you click, verifies the file, restarts afterwards) – or run the newer installer yourself. A running Planty is stopped and started again.
-- **Wi-Fi access** (Settings → 📶): when you switch it on, Windows asks once whether *Python* may communicate on networks – allow *private networks*.
+- **Update:** in Planty under *⚙ System → 🛠 Maintenance & update* (checks only when you click, verifies the file, restarts afterwards) – or run the newer installer yourself. A running Planty is stopped and started again.
+- **Wi-Fi access** (⚙ System → 👥 Access & accounts → 📶 Wi-Fi access): when you switch it on, Windows asks once whether *Python* may communicate on networks – allow *private networks*.
 - Desktop notifications appear in the Windows notification area. The camera address `https://planty-cam1.local` works on Windows 10/11; if not, enter the camera's IP address (see your router).
 - Forgot your password: Start menu → *Planty – reset login*.
 
@@ -174,7 +175,7 @@ cd planty-healthcare
 echo '{"web_adresse": "0.0.0.0", "kameras": []}' > config.json
 ```
 
-If Planty is already running, it's easier in the web page under **Settings → 📶 Wi-Fi access** (or set `"web_adresse"` to `"0.0.0.0"` in `config.json` and restart Planty). The page is then at **https://raspberrypi.local:8090** (or `https://<name-of-the-pi>.local:8090` or `https://<ip-address>:8090`), with login. Still, only use it in your home network and do **not** forward a port in your router. Telegram still works, it only sends outwards.
+If Planty is already running, it's easier in the web page under **⚙ System → 👥 Access & accounts → 📶 Wi-Fi access** (or set `"web_adresse"` to `"0.0.0.0"` in `config.json` and restart Planty). The page is then at **https://raspberrypi.local:8090** (or `https://<name-of-the-pi>.local:8090` or `https://<ip-address>:8090`), with login. Still, only use it in your home network and do **not** forward a port in your router. Telegram still works, it only sends outwards.
 
 **3. Start automatically.**
 
@@ -191,7 +192,7 @@ journalctl --user -u planty-healthcare -f      # watch the log live (Ctrl+C to s
 systemctl --user restart planty-healthcare     # restart
 ```
 
-**4. Update:** in the browser under *Settings → ⬆ Update & backup* (only at the push of a button, fetches the verified version from GitHub and restarts) – or by hand:
+**4. Update:** in the browser under *⚙ System → 🛠 Maintenance & update* (only at the push of a button, fetches the verified version from GitHub and restarts) – or by hand:
 
 ```bash
 cd ~/planty-healthcare && git pull && systemctl --user restart planty-healthcare
@@ -201,7 +202,7 @@ cd ~/planty-healthcare && git pull && systemctl --user restart planty-healthcare
 
 - **Power supply:** Use the official power supply (or an equally strong one). Weak power supplies are the most common cause of crashes and broken SD cards.
 - **SD card:** Use a brand-name card (A1/A2), or better a USB SSD. Planty writes its files in a way that a power cut doesn't damage them. Should a state file ever be broken anyway, Planty puts it aside as `….kaputt` and carries on.
-- **Storage:** One measurement photo is about 100 KB, that's roughly 4–5 MB per day and camera (with a photo every 30 min), so about 400 MB for a 3-month grow, plus one daily photo per day. The [storage warning](#storage-space) tells you in time. Under **Settings → Keeping photos** you can delete old measurement photos automatically or with a button.
+- **Storage:** One measurement photo is about 100 KB, that's roughly 4–5 MB per day and camera (with a photo every 30 min), so about 400 MB for a 3-month grow, plus one daily photo per day. The [storage warning](#storage-space) tells you in time. Under **Settings → 📷 Camera → Keeping photos** you can delete old measurement photos automatically or with a button.
 - **Without a desktop** there are no desktop notifications: set up [Telegram](#warnings-on-your-phone-telegram) for warnings on your phone.
 - Without a desktop the daily photos go to `~/Pictures/Planty healthcare/<camera name>` (can be changed in the settings).
 - The camera address `https://planty-cam1.local` works out of the box on Raspberry Pi OS.
@@ -228,7 +229,7 @@ Then you get a fresh photo: **align the camera**, press **Neues Foto** (new phot
 Check the right picture on the overview: every plant should be coloured in its colour, nothing else.
 - Too little detected → lower the *Grün-Schwelle* (green threshold) in the settings, e.g. 0.04
 - Soil or pot detected → raise it, e.g. 0.08
-- A plant "nicht gefunden" (not found) → **Einstellungen → Pflanzen neu markieren** (mark plants again)
+- A plant "nicht gefunden" (not found) → **Settings → 🌱 Grow → Mark plants again**
 
 The growth figure becomes meaningful from the second day on.
 
@@ -264,13 +265,13 @@ A camera without a grow: just the **live view** and, if you like, **scheduled ph
 
 ### Logo and background
 
-**Own logo:** at the top left of every page there is a round frame – with the Planty logo by default. Under **Settings → Logo & background** you can put your own picture in it (a photo of your plant, a club logo …; cropped round, shrunk to 512 pixels and stored without metadata), go back to the Planty logo or switch the frame off completely. Your own picture is only visible after logging in.
+**Own logo:** at the top left of every page there is a round frame – with the Planty logo by default. Under **⚙ System → 🖼 Appearance** you can put your own picture in it (a photo of your plant, a club logo …; cropped round, shrunk to 512 pixels and stored without metadata), go back to the Planty logo or switch the frame off completely. Your own picture is only visible after logging in.
 
-**Background:** Under **Einstellungen → Background**: the Planty pattern (default), your own picture (fill, tiled or once in the middle, e.g. a logo) or no background, plus the strength. Uploaded pictures may be at most 15 MB. Planty shrinks them to at most 2560 pixels and stores them without location data or other metadata. Your own picture is only visible after logging in.
+**Background:** Under **⚙ System → 🖼 Appearance**: the Planty pattern (default), your own picture (fill, tiled or once in the middle, e.g. a logo) or no background, plus the strength. Uploaded pictures may be at most 15 MB. Planty shrinks them to at most 2560 pixels and stores them without location data or other metadata. Your own picture is only visible after logging in.
 
 ### Finishing a grow and starting a new one
 
-Under **Einstellungen → Grow abschließen** you can give the finished grow a name (pre-filled with the name from the setup). The date range is added automatically, e.g. `Seedling 1 – 2026-12-03 bis 2027-02-15`. This
+Under **Settings → 🌱 Grow → Finish grow** you can give the finished grow a name (pre-filled with the name from the setup). The date range is added automatically, e.g. `Seedling 1 – 2026-12-03 bis 2027-02-15`. This
 
 - moves the measurements, working photos and settings of the grow to `daten/kameras/<id>/grows/<name>/`,
 - moves the daily photos in your daily photo folder into a subfolder `<name>/`,
@@ -292,7 +293,7 @@ Under **📦 Grows**, press **Fortsetzen** (resume) next to the grow. Planty mov
 - **Fortsetzen** (resume) brings a finished grow back (see above).
 - **🗑 Delete** removes a finished grow **permanently**: measurements, measurement photos, diary and its daily photos. You get a warning first, because gone is gone. Best download it as ZIP before. The running grow can't be deleted here.
 
-**Downloading to your phone or laptop over Wi-Fi:** tick the box under **Settings → 📶 Wi-Fi access** and save. Planty restarts briefly and is then reachable in your whole home network, e.g. at `https://<computer-name>.local:8090` or `https://<ip-address>:8090` (both are shown on the page). Only someone who knows the username and password gets in. Still, only use it in your home network and don't forward a port in your router. On the phone you get the same certificate warning as above on the first visit. If you don't want this permanently, switch it off again after downloading. If the computer runs a firewall (e.g. `ufw`), port 8090 must be allowed in the home network.
+**Downloading to your phone or laptop over Wi-Fi:** tick the box under **⚙ System → 👥 Access & accounts → 📶 Wi-Fi access** and save. Planty restarts briefly and is then reachable in your whole home network, e.g. at `https://<computer-name>.local:8090` or `https://<ip-address>:8090` (both are shown on the page). Only someone who knows the username and password gets in. Still, only use it in your home network and don't forward a port in your router. On the phone you get the same certificate warning as above on the first visit. If you don't want this permanently, switch it off again after downloading. If the computer runs a firewall (e.g. `ufw`), port 8090 must be allowed in the home network.
 
 ### Warnings on your phone (Telegram)
 
@@ -301,7 +302,7 @@ Planty can send every warning to your phone through your own Telegram bot, toget
 **An admin sets up the bot once:**
 
 1. In Telegram, open **@BotFather**, send `/newbot`, choose a name and a username (ending in "bot"). BotFather replies with a **token**.
-2. In Planty, enter the token under **Einstellungen → Warnungen aufs Handy (Telegram)** (Settings → Warnings to your phone) and save.
+2. In Planty, enter the token under **⚙ System → ⚠ Warnings → Telegram** and save.
 
 **Who gets what** is decided by an admin under **👤 Account → Accounts**: expand 📱 at each account.
 
@@ -318,14 +319,14 @@ Token and chats are stored only encrypted in `config.json`. If the internet is b
 
 ### Storage space
 
-Under **Settings → Storage space** you can see how much space is free on the drives Planty writes to (data folder and daily photo folders). Planty checks this every 5 minutes and warns at the top of every page, as a desktop notification and – if set up and the internet is available – via Telegram:
+Under **⚙ System → ⚠ Warnings → Storage space** you can see how much space is free on the drives Planty writes to (data folder and daily photo folders). Planty checks this every 5 minutes and warns at the top of every page, as a desktop notification and – if set up and the internet is available – via Telegram:
 
 - **Storage low**: less free than set (default 2 GB), can be switched off.
 - **Storage full**: less than 200 MB free – soon no more photos can be saved. A separate warning, can also be switched off.
 
 Each level warns once. The warning goes away by itself as soon as there is enough space again. The setting applies to all cameras.
 
-To make room, go to **Settings → Keeping photos**: it shows the number and size of the measurement photos of the running grow, with three buttons: delete **all except the last 24 h**, **all except the last 7 days**, or **all**. The measurements are kept. Daily photos, diary and finished grows are not touched. Deleted measurement photos can no longer be viewed or re-measured, though.
+To make room, go to **Settings → 📷 Camera → Keeping photos**: it shows the number and size of the measurement photos of the running grow, with three buttons: delete **all except the last 24 h**, **all except the last 7 days**, or **all**. The measurements are kept. Daily photos, diary and finished grows are not touched. Deleted measurement photos can no longer be viewed or re-measured, though.
 
 ### Your own language
 
@@ -340,7 +341,7 @@ If a text is missing in a pack, Planty uses the English one, then the German one
 
 ### Image and exposure
 
-Under **Settings → Image and exposure** you find all the sliders of the camera's former web page – **separate for each camera**, saved permanently and sent to the camera before every photo (even after the camera restarts):
+Under **Settings → 📷 Camera → Image & exposure** you find all the sliders of the camera's former web page – **separate for each camera**, saved permanently and sent to the camera before every photo (even after the camera restarts):
 
 - **Exposure:** automatic with correction (darker/brighter), night mode and maximum gain, or manual with fixed exposure time and gain – fixed values make measurements under a grow light especially consistent
 - **Image:** brightness, contrast, saturation, sharpness, noise reduction, JPEG quality, photo resolution
@@ -351,14 +352,14 @@ At the top it shows which camera is connected (name, sensor, chip, Wi-Fi strengt
 
 ### Sharpness & focus
 
-*Settings → Image & exposure → 🔍 Sharpness & focus* (admins only):
+*📷 Camera → 🔍 Live view & focus* (admins only):
 
 - **Live measurement:** Planty keeps fetching pictures and measures the edge sharpness inside the yellow frame (around the marked plants, otherwise the centre). Big value, a bar up to the best value measured so far and a trend (↑ sharper / ↓ blurrier) – so you can adjust a **fixed lens by hand** precisely. Step-by-step guide in the **❓ FAQ**.
 - **Autofocus** (only cameras with a focus motor, e.g. **OV5640 AF**, camera firmware **planty-6** or newer – connect older cameras again via USB): Planty moves the lens step by step, measures the sharpness each time and takes the best position (contrast autofocus, about 30 s). Modes: **Automatic** (refocus once a day while the light is on), **Fixed** (position via slider, moves the lens right away) or **Off**. The position is set before every photo. The firmware drives the lens motor directly via the sensor's registers (without the manufacturer's autofocus firmware). *New and so far only tested with a simulated camera.*
 
 ### Updating the camera firmware
 
-Planty ships the matching camera firmware, including with every Planty update. If a camera runs an older version, its overview shows a notice. Under **Settings → Camera firmware** you install the new version **over Wi-Fi** (camera firmware planty-7 or newer, Planty password required). The camera verifies the checksum, restarts and reports back with the new version. Name, Wi-Fi, keys and photos in the camera storage are kept. Connect older cameras via USB once. If a Planty update brings new camera firmware (for cameras and sensors attached to them), the update page says so and lists the affected cameras. *New, so far only tested with a simulated camera.*
+Planty ships the matching camera firmware, including with every Planty update. If a camera runs an older version, its overview shows a notice. Under **Settings → 📷 Camera → 🔄 Firmware** you install the new version **over Wi-Fi** (camera firmware planty-7 or newer, Planty password required). The camera verifies the checksum, restarts and reports back with the new version. Name, Wi-Fi, keys and photos in the camera storage are kept. Connect older cameras via USB once. If a Planty update brings new camera firmware (for cameras and sensors attached to them), the update page says so and lists the affected cameras. *New, so far only tested with a simulated camera.*
 
 ### Camera photo storage
 
@@ -368,12 +369,12 @@ Camera firmware **planty-7** or newer (re-flash older cameras via USB). If Plant
 - When Planty is back, it fetches the photos, analyses them like its own (without belated warnings), inserts them at the right spot in the measurement series and then deletes them on the camera.
 - **Time:** Each photo carries the camera's restart number and uptime in its EXIF header. After a restart, Planty works out the real capture time from these and corrects it in the photo (with "keep", on the card too). Estimated times are noted in the log.
 - **Camera always takes the photos itself** (SD card only): Planty then takes no photos of its own; the camera shoots to the card at the set rate and Planty fetches them every few minutes or right after it starts. So Planty doesn't need to run all the time – everything is caught up at the next start. Planty passes exposure and image settings to the camera at every sync; autofocus doesn't run in this mode. Without a card Planty automatically takes the photos itself again.
-- Controls under **Settings → Camera photo storage**: on/off, keep, "Fetch now", "Delete all photos on the camera".
+- Controls under **Settings → 📷 Camera → 💾 Memory card**: on/off, keep, "Fetch now", "Delete all photos on the camera".
 - SD slot: diymore/Freenove ESP32-S3 CAM (1-bit mode, GPIO 39/38/40). *New, so far only tested with a simulated camera.*
 
 ### Update & backup
 
-*Settings → ⬆ Update & backup* (admins only):
+*⚙ System → 🛠 Maintenance & update* (admins only):
 
 - **Check for updates** asks GitHub for the newest version – only when you click. Planty never checks or installs anything by itself.
 - **Authenticity:** Planty asks via the fixed number of the original repository (a copy or a redirected name would have a different one), only via HTTPS with a verified certificate and only at GitHub addresses. The Windows installer must have exactly the SHA-256 checksum GitHub lists for it and must have been uploaded by the project. With a `git clone` (Linux, Raspberry Pi) the fetched version must be exactly the commit GitHub lists for the release; it only fast-forwards – own changes are never overwritten.
@@ -382,7 +383,7 @@ Camera firmware **planty-7** or newer (re-flash older cameras via USB). If Plant
 
 ### Help
 
-Next to the menu items and at almost every section there is a small **?**. It opens a window with help on the topic – what it does, when you need it, what to watch out for. **📖 All help topics** at the bottom of the window leads to the index. The texts live in the language files (`hilfe.*`).
+At almost every section there is a small **?** (help for the current page is in the menu at the top right). It opens a window with help on the topic – what it does, when you need it, what to watch out for. **📖 All help topics** at the bottom of the window leads to the index. The texts live in the language files (`hilfe.*`).
 
 ### Accounts: admins and watchers
 
@@ -407,7 +408,7 @@ Click your name (👤) at the top right → **Account** page. There you change y
 - **Camera:** with the Planty firmware the connection to the camera is encrypted too and protected by the camera password. If a device with a different certificate answers at the camera address, Planty stops taking photos and warns. When connecting via USB, Planty records the new fingerprint itself. Only if the camera was flashed outside Planty: press **Trust new certificate** at the camera in the settings.
 - **Connection to the camera:** TLS 1.2 with ECDHE (forward secrecy) and AES-256-GCM, certificate pinned by fingerprint, camera password with 256 bits of randomness. Anyone listening on the Wi-Fi only sees encrypted data; a device posing as the camera is refused. Planty does not accept answers over 16 MB or pictures over 60 megapixels (no memory overflow from a foreign device).
 - **Limits, honestly:** anyone who gets **hold of a camera** can read its memory via USB – it contains the Wi-Fi password and the key of that one camera (not the camera password, only its hash). So: put the cameras into their **own guest or IoT Wi-Fi** and replace a lost camera by connecting a new one (the old one becomes worthless). And: anyone with access to the user account of the computer running Planty can also get `daten/geheim.key` – so protect that computer well.
-- **Factory reset:** **Settings → 🧨 Factory reset** deletes all data (settings, login, Wi-Fi, measurements, photos, grows, logs, keys, certificates; optionally the daily photos – there only Planty's own files) and restarts with the first login. Only the language and Wi-Fi reachability are kept. Works **only on the device itself** (browser on the computer running Planty), only as an admin and only with your username and password. Raspberry Pi without a screen: stop Planty, `python3 planty.py --werksreset`.
+- **Factory reset:** **⚙ System → 🛠 Maintenance & update → 🧨 Factory reset** deletes all data (settings, login, Wi-Fi, measurements, photos, grows, logs, keys, certificates; optionally the daily photos – there only Planty's own files) and restarts with the first login. Only the language and Wi-Fi reachability are kept. Works **only on the device itself** (browser on the computer running Planty), only as an admin and only with your username and password. Raspberry Pi without a screen: stop Planty, `python3 planty.py --werksreset`.
 - **Browser protection:** Planty cannot be embedded in other sites (clickjacking), loads scripts and sends forms only to itself (Content-Security-Policy), rejects requests from other websites (Origin/Sec-Fetch-Site) and foreign names (DNS rebinding) and reveals no version numbers. One device may keep at most 48 connections open at once, all together 300; the login lockout counts per IPv6 network (/64), so changing addresses cannot bypass it.
 - **Nothing in plain text:** passwords are stored only as hashes (scrypt), usernames encrypted, one-time codes only as hashes. Camera passwords, the remembered Wi-Fi password and the Telegram token and chats are encrypted in `config.json`, the key is kept separately in `daten/geheim.key` (both readable only by your user). The log contains no usernames, and grow downloads (ZIP) contain no camera passwords.
 
@@ -424,7 +425,7 @@ If a thermo-/hygrometer with a digital display (LCD, 7-segment) is in the camera
 > [!CAUTION]
 > **Not a replacement for a smoke alarm.** A real smoke alarm (ideally connected) in or at the tent is a must – the camera is only an extra.
 
-Switch on **Settings → 🔥 Smoke & flames**. Planty then takes a small picture every 2 minutes at live-view resolution (without switching resolution) and compares it with the last unremarkable pictures:
+Switch on **⚙ System → ⚠ Warnings → 🔥 Smoke & flames**. Planty then takes a small picture every 2 minutes at live-view resolution (without switching resolution) and compares it with the last unremarkable pictures:
 
 - **Flames:** new, very bright, red-orange-yellow spots that weren't there before – also with the light off. Very small flames (below about 15×25 pixels in the live view) are missed.
 - **Smoke:** the picture suddenly gets hazy – edges and colours vanish at similar brightness. Not detectable in the dark.
@@ -489,7 +490,7 @@ All settings are in the web page and are stored in `config.json` (created on fir
 | `gelb_ausblenden` | `true` | Don't count yellow things (sticky traps, labels): green must exceed red by 10 %. Very yellowed leaves then count less, too |
 | `datumsformat` | `iso` | Date format in the folder name of a finished grow: `iso` = 2026-12-03, `de` = 03.12.2026 |
 | `foto_aufloesung` | `15` | Camera *framesize* used for photos. 15 = UXGA 1600×1200 with the current esp32-camera driver; older drivers number differently. Only in `config.json` |
-| `web_adresse` | `127.0.0.1` | `0.0.0.0` makes the page reachable from other devices in your network (with login). Switch under Settings → Wi-Fi access |
+| `web_adresse` | `127.0.0.1` | `0.0.0.0` makes the page reachable from other devices in your network (with login). Switch under ⚙ System → Access & accounts → Wi-Fi access |
 | `web_port` | `8090` | Port of the web page. Only in `config.json` |
 | `sprache` | system language | `de`, `en` or your own language pack (selector in the page header) |
 | `telegram` | off | Bot token, bot name and on/off for warnings on your phone (all cameras); chats and who gets what are stored with the accounts |

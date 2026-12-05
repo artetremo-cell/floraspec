@@ -12,6 +12,7 @@ import csv
 import hashlib
 import hmac
 import html
+import html.parser
 import http.client
 import io
 import json
@@ -175,7 +176,7 @@ def pflanzen_farbe(i, css=True):
     liste = FARBEN_CSS if css else FARBEN
     return liste[(i - 1) % len(liste)]
 ABSCHNITTE = ("kamera", "pflanzen", "licht", "fotos", "belichtung", "aufbewahrung", "warnungen", "erkennung")
-EINSTELLUNGEN = ABSCHNITTE          # Einstellungsseite: alles (Anzahl der Pflanzen nur per neuem Grow)
+EINSTELLUNGEN = tuple(a for a in ABSCHNITTE if a != "warnungen")   # Einstellungsseite je Kamera (Warnungen: /system)
 GROB = (200, 150)                   # Raster für zusammenhängende Flächen
 SUCHRADIUS = 25                     # so weit (Rasterpunkte) darf eine Markierung neben der Pflanze liegen
 LICHT_KONTROLLE = 10                # Minuten nach dem Einschalten: erstes Foto des Tages
@@ -404,6 +405,7 @@ def sprachen_pruefen():
         benutzt |= {f"hilfe.{k}.titel", f"hilfe.{k}.text"}
     # zusammengesetzte Schlüssel (T("kachel." + b) usw.)
     benutzt |= {f"kachel.{k}{x}" for k in KACHEL_IDS for x in ("", "_text")}
+    benutzt |= {f"nav.system_{b}" for b in SYSTEM_BEREICHE}
     benutzt |= {f"pp.wert_{k}" for k in PROFIL_GRENZEN}
     benutzt |= {f"klima.phase_{p}" for p in PHASEN} | {f"klima.quelle_{q}" for q in KLIMA_QUELLEN}
     benutzt |= {f"klima.stufe_{x}" for x in ("ok", "niedrig", "hoch")}
@@ -5650,12 +5652,34 @@ html[data-thema=dunkel]{{{DUNKEL};color-scheme:dark}}
 body{{font-family:system-ui,sans-serif;margin:0;background:var(--bg);color:var(--text)}}
 header{{background:linear-gradient(120deg,var(--kopf),var(--kopf2));color:#fff;padding:12px 24px;display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;box-shadow:0 2px 8px var(--schatten)}}
 header h1{{margin:0 10px 0 0;font-size:22px;letter-spacing:.2px}}
-nav{{display:flex;gap:4px;flex-wrap:wrap;align-items:center}}
-nav a,nav span{{color:var(--kopf-link);text-decoration:none;padding:6px 12px;border-radius:999px;font-size:15px;white-space:nowrap}}
-nav a:hover{{background:#ffffff1f;color:#fff}} nav a.aktiv{{background:#ffffff2e;color:#fff;font-weight:600}}
-nav span{{color:#fff;font-weight:600;border:1px solid #ffffff40}} nav em{{display:inline-flex;align-items:center;font-style:normal;white-space:nowrap}} nav i{{width:1px;height:20px;background:#ffffff40;margin:0 4px}}
-header select{{margin-left:auto;background:transparent;color:#fff;border:1px solid var(--kopf-link);border-radius:6px;padding:4px 6px}}
-header select option{{color:#000}}
+nav{{display:flex;gap:6px;flex-wrap:wrap;align-items:center;flex:1}}
+nav>a,.dd>summary{{color:var(--kopf-link);text-decoration:none;padding:6px 12px;border-radius:999px;font-size:15px;white-space:nowrap;cursor:pointer;list-style:none;user-select:none}}
+.dd>summary::-webkit-details-marker{{display:none}} .dd>summary::after{{content:" ▾";font-size:11px;opacity:.8}}
+nav>a:hover,.dd>summary:hover,.dd[open]>summary{{background:#ffffff1f;color:#fff}} nav>a.aktiv,.dd>summary.aktiv{{background:#ffffff2e;color:#fff;font-weight:600}}
+.dd{{position:relative}} .dd[data-dd=kamera_wahl]>summary{{color:#fff;font-weight:600;border:1px solid #ffffff40}}
+.dd.rechts{{margin-left:auto}} .dd.rechts .dd-menue{{left:auto;right:0}}
+.dd-menue{{position:absolute;top:calc(100% + 6px);left:0;z-index:60;min-width:230px;max-height:75vh;overflow:auto;background:var(--karte);color:var(--text);
+border-radius:12px;padding:6px;box-shadow:0 8px 28px var(--schatten),0 0 0 1px var(--linie)}}
+.dd-menue a,.dd-zeile{{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:8px;color:var(--text);text-decoration:none;font-size:15px;white-space:nowrap;margin:0}}
+.dd-menue a:hover{{background:var(--chip)}} .dd-menue a.aktiv{{background:var(--chip);font-weight:600}}
+.dd-menue hr{{border:0;border-top:1px solid var(--linie);margin:5px 4px}}
+.dd-menue select{{margin:0;flex:1;background:var(--feld);color:var(--text);border:1px solid var(--linie);border-radius:6px;padding:4px 6px}}
+.dd-menue .hilfe-knopf{{margin:0}} .dd-abmelden{{width:100%;text-align:left;background:transparent;color:var(--text);border:0;padding:0;font:inherit;cursor:pointer}}
+.dd-zeile:has(.dd-abmelden):hover{{background:var(--chip)}}
+.suche{{position:relative;flex:0 1 260px;min-width:150px}}
+.suche input{{width:100%;box-sizing:border-box;margin:0;padding:7px 12px;border-radius:999px;border:1px solid #ffffff40;background:#ffffff1f;color:#fff;font-size:15px}}
+.suche input::placeholder{{color:var(--kopf-link);opacity:.85}} .suche input:focus{{outline:none;background:var(--karte);color:var(--text)}}
+#suche-liste{{position:absolute;top:calc(100% + 6px);left:0;z-index:70;width:min(460px,92vw);max-height:70vh;overflow:auto;background:var(--karte);color:var(--text);
+border-radius:12px;padding:6px;box-shadow:0 8px 28px var(--schatten),0 0 0 1px var(--linie)}}
+#suche-liste a{{display:block;padding:8px 10px;border-radius:8px;color:var(--text);text-decoration:none}}
+#suche-liste a.an,#suche-liste a:hover{{background:var(--chip)}} #suche-liste small{{display:block;color:var(--leise);font-size:12px}}
+#suche-liste .gruppe{{font-size:12px;color:var(--leise);font-weight:600;padding:8px 10px 2px;text-transform:uppercase;letter-spacing:.4px}}
+#suche-liste .leer{{padding:10px;color:var(--leise)}}
+.kopf-rechts{{margin-left:auto}} .kopf-rechts select{{background:transparent;color:#fff;border:1px solid var(--kopf-link);border-radius:6px;padding:4px 6px}}
+.gefunden{{animation:gefunden 2.4s ease-out}} @keyframes gefunden{{0%,40%{{box-shadow:0 0 0 4px var(--akzent)}}100%{{box-shadow:0 0 0 0 transparent}}}}
+@media(max-width:760px){{header{{padding:10px 12px}} .suche{{flex:1 1 100%;order:9}} .dd-menue{{position:fixed;left:10px;right:10px;top:auto;min-width:0}}
+.dd.rechts .dd-menue{{left:10px;right:10px}} #suche-liste{{width:auto;left:0;right:0}}}}
+.kopf-rechts select option{{color:#000}}
 main{{max-width:1150px;margin:auto;padding:20px;display:grid;grid-template-columns:minmax(0,1fr);gap:20px}}
 .karte{{background:var(--karte);border-radius:14px;padding:20px;box-shadow:0 1px 3px var(--schatten),0 4px 14px #0000000a}}
 .karte h3{{font-size:18px}}
@@ -5680,14 +5704,13 @@ display:flex;gap:22px;align-items:center;flex-wrap:wrap}}
 .zahl{{font-size:34px;font-weight:700}} .klein{{color:var(--leise);font-size:13px}}
 .hilfe-knopf{{display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;padding:0;margin-left:6px;border-radius:50%;background:transparent;border:1.5px solid var(--leise);color:var(--leise);font-size:12px;font-weight:700;line-height:1;cursor:pointer;vertical-align:middle;flex:none}}
 .hilfe-knopf:hover{{background:var(--akzent);border-color:var(--akzent);color:#fff}}
-nav .hilfe-knopf{{border-color:var(--kopf-link);color:var(--kopf-link);margin:0 4px 0 -8px;width:14px;height:14px;font-size:9px;border-width:1px;opacity:.75}}
 #hilfe-dlg{{max-width:640px;width:calc(100% - 40px);max-height:80vh;border:0;border-radius:12px;padding:18px 20px;background:var(--karte);color:var(--text);box-shadow:0 10px 40px var(--schatten)}}
 #hilfe-dlg::backdrop{{background:#0006}} #hilfe-text{{max-height:60vh;overflow:auto;line-height:1.5}}
 .hilfe-kopf{{display:flex;justify-content:space-between;align-items:center;font-size:18px;margin-bottom:8px}}
 .hilfe-kopf button{{background:transparent;color:var(--text);border:0;font-size:18px;cursor:pointer;padding:2px 6px}}
 .plus{{color:var(--plus)}} .minus{{color:var(--minus)}}
 a{{color:var(--plus)}}
-table{{border-collapse:collapse;width:100%}} td,th{{padding:6px 10px;border-bottom:1px solid var(--linie);text-align:right}}
+table{{border-collapse:collapse;width:100%}} td,th{{padding:6px 10px;border-bottom:1px solid var(--linie);text-align:right}} table.links td,table.links th{{text-align:left}}
 td:first-child,th:first-child{{text-align:left}}
 img.foto{{width:100%;border-radius:8px}}
 .zwei{{display:grid;grid-template-columns:1fr 1fr;gap:20px}} @media(max-width:800px){{.zwei{{grid-template-columns:1fr}}}}
@@ -5746,7 +5769,314 @@ KACHEL_CSS = (".kacheln{display:grid;grid-template-columns:repeat(auto-fill,minm
               ".kachel{display:flex;flex-direction:column;gap:4px;padding:14px;border-radius:12px;background:var(--karte);"
               "border:1px solid var(--linie);text-decoration:none;color:inherit;box-shadow:0 1px 4px var(--schatten)}"
               ".kachel:hover{border-color:var(--akzent);transform:translateY(-1px)}"
-              ".kachel-symbol{font-size:28px;line-height:1}")
+              ".kachel-symbol{font-size:28px;line-height:1}"
+              # Reiter (Einstellungen, System): Reiter oben, darunter die Themen des Reiters als Sprungmarken
+              ".reiter-kopf{padding-bottom:14px}.reiter-leiste{display:flex;gap:6px;flex-wrap:wrap;border-bottom:2px solid var(--linie);margin-bottom:12px}"
+              ".reiter-knopf{padding:9px 16px;border-radius:10px 10px 0 0;color:var(--leise);text-decoration:none;font-weight:600;"
+              "margin-bottom:-2px;border-bottom:3px solid transparent}"
+              ".reiter-knopf:hover{color:var(--text);background:var(--chip)}"
+              ".reiter-knopf.aktiv{color:var(--akzent);border-bottom-color:var(--akzent)}"
+              ".themen{display:flex;gap:6px;flex-wrap:wrap}.themen[hidden]{display:none}"
+              ".themen a{padding:5px 12px;border-radius:999px;background:var(--chip);color:var(--text);text-decoration:none;font-size:14px}"
+              ".themen a:hover{background:var(--akzent);color:#fff}"
+              ".formular-karte fieldset{border:0;padding:0;margin:0}.formular-karte legend{font-size:18px;font-weight:700;padding:0;margin-bottom:6px}"
+              ".speichern-leiste{position:sticky;bottom:0;z-index:20;display:flex;justify-content:flex-end;align-items:center;gap:12px;"
+              "padding:12px 20px;margin:0 -4px;background:var(--karte);border-radius:14px 14px 0 0;box-shadow:0 -4px 16px var(--schatten)}"
+              ".speichern-leiste button{font-size:16px;padding:9px 22px}"
+              ".meldung-karte{border-left:5px solid var(--akzent)}.system-verweis{text-align:center}"
+              "[data-bereich]{scroll-margin-top:12px}[data-bereich]>.karte+.karte{margin-top:20px}")
+
+
+def thema_wahl():
+    return (f'<select id="thema" title="{T("kopf.darstellung")}" onchange="localStorage.setItem(\'planty-thema\',this.value);'
+            f'document.documentElement.dataset.thema=this.value"><option value="auto">{T("kopf.thema_auto")}</option>'
+            f'<option value="hell">{T("kopf.thema_hell")}</option><option value="dunkel">{T("kopf.thema_dunkel")}</option></select>')
+
+
+# Hilfe zur gerade offenen Seite (im Menü „Hilfe“), je hervorgehobenem Menüpunkt
+SEITEN_HILFE = {"start": "uebersicht", "tagebuch": "tagebuch", "klima": "klima", "grows": "grows", "alle": "alle",
+                "einstellungen": "einstellungen", "system": "einstellungen", "konto": "konten"}
+
+
+def menue_html(kam, aktiv, waechter):
+    """Obere Leiste: Kamera-Wahl, Grow, Kamera, System und Konto als Klapp-Menüs, dazu die Suche.
+    Ohne gewählte Kamera (Alle Kameras, System, Konto …) führen Grow/Kamera zur zuletzt besuchten Kamera."""
+    e = html.escape
+    kams = list(KAMERAS.values())
+    knopf = {"uebersicht": hilfe_knopf("uebersicht"), "tagebuch": hilfe_knopf("tagebuch"), "klima": hilfe_knopf("klima"),
+             "grows": hilfe_knopf("grows"), "alle": hilfe_knopf("alle"), "einstellungen": hilfe_knopf("einstellungen"),
+             "konten": hilfe_knopf("konten")}
+    basis = kam.basis if kam else (kams[0].basis if kams else "")
+
+    def link(href, text, an=False, kamera=False):
+        """kamera=True: Adresse unter der Kamera – ohne gewählte Kamera ersetzt das Skript sie durch die zuletzt besuchte."""
+        extra = f' data-kam="{e(href)}"' if kamera and not kam else ""
+        ziel = basis + href if kamera else href
+        return f'<a href="{e(ziel)}"{extra}{" class=aktiv" if an else ""}>{text}</a>'
+
+    def klapp(name, titel, eintraege, an=False, rechts=False):
+        return (f'<details class="dd{" rechts" if rechts else ""}" data-dd="{name}"><summary{" class=aktiv" if an else ""}>'
+                f'{titel}</summary><div class="dd-menue">{eintraege}</div></details>')
+
+    teile = []
+    frei = kam is not None and lade_config().get("modus") == "frei"
+    # 1) Welche Kamera? – immer sichtbar, damit klar ist, wo man gerade ist
+    liste = "".join(f'<a href="{k.basis}/"{" class=aktiv" if k is kam else ""}>'
+                    f'{"📹" if kamera_modus(k) == "frei" else "📷"} {e(kamera_name(k))}</a>' for k in kams)
+    liste += ("<hr>" if kams else "") + link("/", T("nav.alle"), aktiv == "alle")
+    if not waechter:
+        liste += link("/usb", T("nav.neue_kamera")) if kams else link("/einrichten", T("nav.einrichten"))
+    titel = (f'{"📹" if frei else "📷"} {e(lade_config()["name"])}' if kam else T("nav.alle"))
+    teile.append(klapp("kamera_wahl", titel, liste, an=not kam and aktiv == "alle"))
+    if kams:
+        # 2) Grow: alles rund um die Pflanzen dieser Kamera
+        if frei:
+            teile.append(link("/", T("nav.uebersicht"), aktiv == "start", kamera=True))
+        else:
+            eintraege = (link("/", T("nav.uebersicht"), aktiv == "start", kamera=True)
+                         + link("/tagebuch", T("nav.tagebuch"), aktiv == "tagebuch", kamera=True)
+                         + link("/klima", T("nav.klima"), aktiv == "klima", kamera=True)
+                         + link("/grows", T("nav.grows"), aktiv == "grows", kamera=True))
+            if not waechter:
+                eintraege += "<hr>" + link("/einstellungen#grow", T("nav.grow_einstellungen"), kamera=True)
+            teile.append(klapp("grow", T("nav.grow"), eintraege, an=aktiv in ("start", "tagebuch", "klima", "grows")))
+        # 3) Kamera: das Gerät selbst
+        if not waechter:
+            eintraege = (link("/schaerfe", T("nav.livebild"), aktiv == "schaerfe", kamera=True)
+                         + link("/einstellungen#kamera", T("nav.kamera_einstellungen"), kamera=True)
+                         + link("/einstellungen#bild", T("nav.bild"), kamera=True)
+                         + link("/einstellungen#puffer", T("nav.speicherkarte"), kamera=True)
+                         + link("/einstellungen#firmware", T("nav.firmware"), kamera=True)
+                         + link("/einstellungen#tauschen", T("nav.tauschen"), kamera=True))
+            teile.append(klapp("kamera", T("nav.kamera"), eintraege, an=aktiv in ("einstellungen", "schaerfe")))
+    # 4) System: gilt für ganz Planty
+    if not waechter:
+        eintraege = "".join(link(f"/system#{b}", T(f"nav.system_{b}"))
+                            for b in SYSTEM_BEREICHE)
+        if kams:
+            eintraege += link("/profile", T("nav.profile"), kamera=True)
+        eintraege += "<hr>" + link("/update", T("nav.update"), aktiv == "update") + link("/aenderungen", T("nav.protokoll"), aktiv == "aenderungen")
+        teile.append(klapp("system", T("nav.system"), eintraege, an=aktiv in ("system", "update", "aenderungen")))
+    # 5) Suche
+    teile.append(f'<div class="suche"><input type="search" id="suche" autocomplete="off" placeholder="{e(T("suche.platzhalter"))}" '
+                 f'aria-label="{e(T("suche.titel"))}"><div id="suche-liste" hidden></div></div>')
+    # 6) Konto & Hilfe (rechts): Konto, Hilfe, Sprache, Hell/Dunkel, Abmelden
+    k = _konto.get() or {}
+    hilfe = SEITEN_HILFE.get(aktiv)
+    eintraege = (link("/konto", T("nav.konto"), aktiv == "konto") + link("/faq", T("nav.faq"), aktiv == "faq")
+                 + (f'<span class="dd-zeile">{knopf[hilfe]} {T("nav.hilfe_seite")}</span>' if hilfe else "")
+                 + f'<a href="#" onclick="hilfe(\'index\');return false">{T("nav.hilfe")}</a><hr>')
+    if len(sprachen()) > 1 and not waechter:       # Sprache gilt für alle – Einstellung
+        optionen = "".join(f'<option value="{e(c)}"{" selected" if c == SPRACHE["code"] else ""}>{e(n)}</option>'
+                           for c, n in sprachen())
+        eintraege += (f'<label class="dd-zeile">🌐 <select id="sprache" title="{T("kopf.sprache")}" '
+                      f'onchange="spracheWechseln(this.value)">{optionen}</select></label>' + SPRACH_JS)
+    eintraege += (f'<label class="dd-zeile">🌓 {thema_wahl()}</label>'
+                  f'<form method="post" action="/abmelden" class="dd-zeile"><button class="dd-abmelden">'
+                  f'🚪 {T("zugang.abmelden")}</button></form>')
+    teile.append(klapp("konto", f'{"👁" if waechter else "🛡"} {e(konto_name(k))}', eintraege,
+                       an=aktiv in ("konto", "faq"), rechts=True))
+    skript = (f'<script>(function(){{var b=localStorage.getItem("planty-kamera"),basen={json.dumps([x.basis for x in kams])};'
+              + (f'localStorage.setItem("planty-kamera","{kam.basis}");' if kam else
+                 'if(basen.indexOf(b)>=0)document.querySelectorAll("a[data-kam]").forEach(function(a){a.href=b+a.dataset.kam});')
+              + MENUE_JS + '})()</script>' + suche_js())
+    return '<nav>' + "".join(teile) + '</nav>' + skript
+
+
+# Klapp-Menüs: immer nur eines offen, Klick daneben oder Esc schließt; Strg+K bzw. „/“ springt in die Suche
+MENUE_JS = """var dds=document.querySelectorAll("details.dd");
+dds.forEach(function(d){d.addEventListener("toggle",function(){if(d.open)dds.forEach(function(x){if(x!==d)x.open=false})})});
+document.addEventListener("click",function(ev){dds.forEach(function(d){if(!d.contains(ev.target))d.open=false})});
+document.addEventListener("keydown",function(ev){if(ev.key==="Escape")dds.forEach(function(d){d.open=false})});
+document.querySelectorAll(".dd-menue a[href*='#']").forEach(function(a){a.addEventListener("click",function(){dds.forEach(function(d){d.open=false})})});"""
+
+
+# ---------------------------------------------------------------- Suche (Feld oben in der Leiste, Strg+K)
+class _FelderFinden(html.parser.HTMLParser):
+    """Liest aus einer fertigen Seite alle Eingabefelder mit ihrer Beschriftung, dazu die Überschriften – je Thema
+    (data-bereich). So landet jede neue Einstellung von selbst in der Suche, ohne Liste, die man pflegen muss."""
+    LEER = {"input", "br", "img", "hr", "meta", "link", "source"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.stapel = []            # (tag, Thema, id)
+        self.text = None            # Text der gerade offenen Beschriftung/Überschrift
+        self.label_feld = None      # Feld innerhalb der offenen <label>
+        self.letzte = ""            # Beschriftung vor dem nächsten Feld (<label>Titel</label><input …>)
+        self.treffer = []           # ((Thema, Karten-id), Titel, Feldname oder "")
+
+    def thema(self):
+        """(Thema, id der nächsten umgebenden Karte mit id)"""
+        return (next((t for _, t, _ in reversed(self.stapel) if t), ""),
+                next((i for _, _, i in reversed(self.stapel) if i), ""))
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag not in self.LEER:
+            self.stapel.append((tag, a.get("data-bereich") or "", a.get("id") or ""))
+        if tag in ("label", "h3", "legend", "summary"):
+            self.text, self.label_feld = [], None
+        elif tag in ("input", "select", "textarea") and a.get("name") and a.get("type") not in ("hidden", "submit", "button", "file"):
+            if self.text is not None and self.stapel and any(t == "label" for t, _, _ in self.stapel):
+                self.label_feld = a["name"]
+            elif self.letzte:
+                self.treffer.append((self.thema(), self.letzte, a["name"]))
+                self.letzte = ""
+
+    def handle_endtag(self, tag):
+        if tag in ("label", "h3", "legend", "summary") and self.text is not None:
+            titel = re.sub(r"\s+", " ", "".join(self.text)).strip(" ?:")
+            self.text = None
+            if titel and tag == "label":
+                if self.label_feld:
+                    self.treffer.append((self.thema(), titel, self.label_feld))
+                else:
+                    self.letzte = titel
+            elif titel:
+                self.treffer.append((self.thema(), titel, ""))
+        if tag not in self.LEER:
+            while self.stapel:
+                if self.stapel.pop()[0] == tag:
+                    break
+
+    def handle_data(self, data):
+        if self.text is not None:
+            self.text.append(data)
+
+
+def felder_finden(seite_html):
+    p = _FelderFinden()
+    p.feed(seite_html.split("<main>", 1)[-1].split("</main>", 1)[0])
+    return p.treffer
+
+
+def suchindex():
+    """Alles, was die Suche findet: Seiten, Einstellungen (jedes Feld), Kameras, Pflanzen, Grows, Tagebuch, Hilfe, FAQ.
+    Je Eintrag: g = Gruppe, t = Titel, u = Adresse, s = wo (Unterzeile), w = weitere Suchwörter."""
+    admin = ist_admin()
+    liste, gesehen = [], set()
+
+    def neu(gruppe, titel, url, wo="", worte=""):
+        titel = re.sub(r"<[^>]+>", "", str(titel)).strip()
+        if titel and (titel, url) not in gesehen:
+            gesehen.add((titel, url))
+            liste.append({"g": gruppe, "t": titel, "u": url, "s": wo, "w": re.sub(r"<[^>]+>", " ", str(worte))[:300]})
+
+    def themen_eintraege(seite_html, basis, wo, themen):
+        """Erst die Themen (Sprungmarken), dann jedes Feld und jede Überschrift der Seite. Gibt es einen Feldnamen
+        mehrmals (z. B. je Kamera), springt der Treffer zur Karte bzw. zum Thema statt zu irgendeinem gleichnamigen Feld."""
+        for th, sym in themen:
+            neu(T("suche.g_einstellungen"), f"{sym} {T('kachel.' + th)}", f"{basis}#{th}", wo, T("kachel." + th + "_text"))
+        treffer = felder_finden(seite_html)
+        anzahl = {}
+        for _, _, feld in treffer:
+            anzahl[feld] = anzahl.get(feld, 0) + 1
+        kamera_von = {f"warn-{k.id}": k for k in KAMERAS.values()}
+        for (thema_name, karte), titel, feld in treffer:
+            bereich = T("kachel." + thema_name) if thema_name in KACHEL_IDS else ""
+            unter = [wo, bereich]
+            if karte in kamera_von:                 # Warnungen einer bestimmten Kamera
+                unter.append(kamera_name(kamera_von[karte]))
+                ziel = feld if feld and anzahl[feld] == 1 else karte
+            else:
+                ziel = feld if feld and anzahl[feld] == 1 else (karte or thema_name)
+            url = f"{basis}#{ziel}"
+            if not feld and any(x["u"] == url for x in liste):
+                continue                            # Überschrift eines Themas, das schon als Sprungmarke drin ist
+            neu(T("suche.g_einstellungen"), titel, url, " › ".join(x for x in unter if x))
+
+    alt = _aktuell.get()
+    try:
+        for k in KAMERAS.values():
+            _aktuell.set(k)
+            c = lade_config()
+            name = c["name"]
+            frei = c.get("modus") == "frei"
+            neu(T("suche.g_kameras"), f'{"📹" if frei else "📷"} {name}', k.basis + "/", c["kamera_url"] if admin else "",
+                " ".join(p["name"] for p in c["pflanzen"]))
+            seiten = [("nav.uebersicht", "/")] + ([] if frei else [("nav.tagebuch", "/tagebuch"), ("nav.klima", "/klima"), ("nav.grows", "/grows")])
+            if admin:
+                seiten += [("nav.livebild", "/schaerfe"), ("nav.profile", "/profile")] + ([] if frei else [("anzeige.titel", "/anzeige")])
+            for schluessel, pfad in seiten:
+                neu(T("suche.g_seiten"), T(schluessel), k.basis + pfad, name)
+            if not frei:
+                for i, pf in enumerate(c["pflanzen"], 1):
+                    neu(T("suche.g_pflanzen"), f'🌱 {pf["name"]}', k.basis + "/", f'{name} · {sorte_text(pf)}',
+                        " ".join(str(pf.get(x, "")) for x in ("art", "sorte")))
+                if c.get("grow_name"):
+                    neu(T("suche.g_grows"), f'📦 {c["grow_name"]}', k.basis + "/", f'{name} · {T("grows.laeuft")}')
+                for g in fruehere_grows():
+                    neu(T("suche.g_grows"), f'📦 {g["name"]}', k.basis + "/grows", name)
+                for e in lade_tagebuch():
+                    text = e.get("text", "")
+                    if text:
+                        neu(T("suche.g_tagebuch"), f'📓 {text[:70]}{"…" if len(text) > 70 else ""}',
+                            f'{k.basis}/tagebuch#e-{e["id"]}', f'{name} · {str(e.get("zeit", ""))[:10]}', text)
+            if admin:
+                themen_eintraege(seite_einstellungen(), k.basis + "/einstellungen", f"⚙ {name}",
+                                 REITER_FREI if frei else REITER_GROW + REITER_KAMERA)
+        if admin and KAMERAS:
+            _aktuell.set(None)
+            themen_eintraege(seite_system(), "/system", "⚙ " + T("nav.system"),
+                             [x for b in SYSTEM_BEREICHE for x in SYSTEM_THEMEN[b]])
+            for schluessel, pfad in (("nav.update", "/update"), ("nav.protokoll", "/aenderungen"), ("nav.neue_kamera", "/usb")):
+                neu(T("suche.g_seiten"), T(schluessel), pfad)
+    finally:
+        _aktuell.set(alt)
+    neu(T("suche.g_seiten"), T("nav.alle"), "/")
+    neu(T("suche.g_seiten"), T("nav.konto"), "/konto")
+    for k in FAQ_THEMEN:
+        neu(T("suche.g_hilfe"), "❓ " + T(f"faq.{k}.frage"), f"/faq#{k}", T("nav.faq"), T(f"faq.{k}.antwort"))
+    for k in HILFE_THEMEN:
+        neu(T("suche.g_hilfe"), "📖 " + T(f"hilfe.{k}.titel"), f"#hilfe:{k}", T("nav.hilfe"), T(f"hilfe.{k}.text"))
+    return liste
+
+
+SUCHE_JS = """<script>(function(){
+var feld=document.getElementById("suche"),box=document.getElementById("suche-liste");if(!feld)return;
+var hier=(location.pathname.match(/^\\/k\\/[^\\/]+/)||[""])[0],index=null,laden=null,auswahl=0,treffer=[],T=""" + "__SUCHE_TEXTE__" + """;
+function norm(s){return (s||"").toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").replace(/ß/g,"ss")}
+function holen(){if(!laden)laden=fetch("/suche.json").then(function(r){return r.json()}).then(function(d){
+  index=d.map(function(x){x.nt=norm(x.t);x.na=norm(x.s+" "+x.g+" "+x.w);return x});suchen()});return laden}
+function wert(x,woerter){var p=0;for(var i=0;i<woerter.length;i++){var w=woerter[i],j=x.nt.indexOf(w);
+  if(j===0)p+=10;else if(j>0)p+=(x.nt.charAt(j-1)===" "?7:5);else if(x.na.indexOf(w)>=0)p+=1;else return 0}
+  return p+(x.g===T.g_einstellungen?0.5:0)+(hier&&x.u.indexOf(hier+"/")===0?0.3:0)}
+function suchen(){var q=norm(feld.value).trim();if(!q){box.hidden=true;return}
+  if(!index){box.replaceChildren(neu("div","leer",T.laedt));box.hidden=false;holen();return}
+  var woerter=q.split(/\\s+/);treffer=index.map(function(x){return [wert(x,woerter),x]}).filter(function(a){return a[0]>0})
+    .sort(function(a,b){return b[0]-a[0]}).slice(0,40).map(function(a){return a[1]});
+  auswahl=0;zeichnen()}
+function neu(tag,klasse,text){var e=document.createElement(tag);if(klasse)e.className=klasse;if(text)e.textContent=text;return e}
+function zeichnen(){box.replaceChildren();box.hidden=false;
+  if(!treffer.length){box.append(neu("div","leer",T.nichts));return}
+  var gruppen=[],nach={};treffer.forEach(function(x){if(!nach[x.g]){nach[x.g]=[];gruppen.push(x.g)}nach[x.g].push(x)});
+  var reihe=[];gruppen.forEach(function(g){box.append(neu("div","gruppe",g));nach[g].forEach(function(x){
+    var a=neu("a",reihe.length===auswahl?"an":"",x.t);a.setAttribute("href",x.u);a.dataset.n=reihe.length;
+    if(x.s)a.append(neu("small","",x.s));box.append(a);reihe.push(x)})});
+  treffer=reihe}
+function oeffnen(x){box.hidden=true;feld.blur();
+  if(x.u.indexOf("#hilfe:")===0){hilfe(x.u.slice(7));return}
+  var u=new URL(x.u,location.href);
+  if(u.pathname===location.pathname&&u.hash){if(location.hash===u.hash)location.hash="";location.hash=u.hash}else location.href=x.u}
+feld.addEventListener("focus",function(){holen();if(feld.value)suchen()});
+feld.addEventListener("input",suchen);
+feld.addEventListener("keydown",function(ev){
+  if(ev.key==="ArrowDown"||ev.key==="ArrowUp"){ev.preventDefault();if(!treffer.length)return;
+    auswahl=(auswahl+(ev.key==="ArrowDown"?1:-1)+treffer.length)%treffer.length;zeichnen();
+    var a=box.querySelector("a.an");if(a)a.scrollIntoView({block:"nearest"})}
+  else if(ev.key==="Enter"){ev.preventDefault();if(treffer[auswahl])oeffnen(treffer[auswahl])}
+  else if(ev.key==="Escape"){feld.value="";box.hidden=true;feld.blur()}});
+box.addEventListener("mousedown",function(ev){var a=ev.target.closest("a[data-n]");if(a){ev.preventDefault();oeffnen(treffer[+a.dataset.n])}});
+feld.addEventListener("blur",function(){setTimeout(function(){box.hidden=true},150)});
+document.addEventListener("keydown",function(ev){var t=ev.target.tagName;
+  if(((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==="k")||(ev.key==="/"&&!/INPUT|TEXTAREA|SELECT/.test(t)&&!ev.target.isContentEditable)){
+    ev.preventDefault();feld.focus();feld.select()}});
+})()</script>"""
+
+
+def suche_js():
+    texte = {"laedt": T("suche.laedt"), "nichts": T("suche.nichts"), "g_einstellungen": T("suche.g_einstellungen")}
+    return SUCHE_JS.replace("__SUCHE_TEXTE__", json.dumps(texte, ensure_ascii=False).replace("</", "<\\/"))
 
 
 def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=False):
@@ -5756,72 +6086,24 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
     sprachen_laden()
     neu = "<script>setTimeout(()=>location.reload(),300000)</script>" if nachladen else ""
     kam = _aktuell.get()
-    akt = lambda t: ' class="aktiv"' if aktiv == t else ""
     if not TLS["an"]:
         inhalt = f'<div class="karte" style="border:3px solid var(--gefahr)"><p>⚠ {T("zugang.tls_aus")}</p></div>' + inhalt
     waechter = not oeffentlich and not ist_admin()
-    abmelden = ("" if oeffentlich else
-                f'<a href="/konto" title="{html.escape(T("kopf.konto"))}" style="color:#fff;text-decoration:none;'
-                f'border:1px solid var(--kopf-link);border-radius:6px;padding:4px 8px;margin-left:6px;font-size:14px;white-space:nowrap'
-                f'{";background:#ffffff2e" if aktiv == "konto" else ""}">{"🛡" if not waechter else "👁"} '
-                f'{html.escape(konto_name(_konto.get() or {}))}</a>'
-                f'<form method="post" action="/abmelden" style="margin:0"><button '
-                f'style="background:transparent;border:1px solid var(--kopf-link);border-radius:6px;padding:4px 8px;margin-left:6px;color:#fff;cursor:pointer">'
-                f'{T("zugang.abmelden")}</button></form>')
-    if oeffentlich:
-        menue = ""
-    elif kam:
+    if kam and not oeffentlich:
         kc = lade_config()
         frei = kc.get("modus") == "frei"
         if hinweise:
             inhalt = (speicher_hinweis() + ausfall_hinweis() + ("" if frei else grow_hinweis() + pause_hinweis())
                       + warn_hinweis() + firmware_hinweis() + inhalt)
-        # /usb, /wlan, /werksreset und /konto gibt es nur einmal (nicht je Kamera): nicht mit dem Kamera-Präfix versehen
+        # /usb, /wlan, /werksreset, /system und /konto gibt es nur einmal (nicht je Kamera): nicht mit dem Kamera-Präfix versehen
         # nur echte HTML-Attribute (mit Leerraum davor) – nicht location.href="/…" oder bild.src="/…" im JavaScript
-        inhalt = re.sub(r'(?<=\s)(href|formaction|action|src)="/(?!/|usb\b|wlan\b|werksreset\b|hintergrund/|konto\b|fehlerbericht\b|update\b|sicherung\.zip|aenderungen\b|profil\b|logo/|marke/|faq\b)', lambda m: f'{m.group(1)}="{kam.basis}/', inhalt)
-        name = html.escape(kc["name"])
-        grow_menue = ("" if frei else
-                      f'<em><a href="{kam.basis}/tagebuch"{akt("tagebuch")}>{T("nav.tagebuch")}</a>{hilfe_knopf("tagebuch")}</em>'
-                      f'<em><a href="{kam.basis}/klima"{akt("klima")}>{T("nav.klima")}</a>{hilfe_knopf("klima")}</em>'
-                      f'<em><a href="{kam.basis}/grows"{akt("grows")}>{T("nav.grows")}</a>{hilfe_knopf("grows")}</em>')
-        menue = (f'<nav><em><a href="{kam.basis}/"{akt("start")}>{T("nav.uebersicht")}</a>{hilfe_knopf("uebersicht")}</em>'
-                 + grow_menue +
-                 f'<em><a href="/">{T("nav.alle")}</a>{hilfe_knopf("alle")}</em><a href="/faq">{T("nav.faq")}</a>'
-                 f'<i></i><span>{"📹" if frei else "📷"} {name}</span>'
-                 + ("" if waechter else
-                    f'<em><a href="{kam.basis}/einstellungen"{akt("einstellungen")}>{T("nav.einstellungen")}</a>'
-                    f'{hilfe_knopf("einstellungen")}</em>') + '</nav>'
-                 f'<script>localStorage.setItem("planty-kamera","{kam.basis}")</script>')
-        titel = f"{name} – {titel}"
-    else:
-        # Ohne gewählte Kamera: Übersicht führt zur zuletzt besuchten Kamera, dazu jede Kamera direkt
-        if hinweise:
-            inhalt = speicher_hinweis() + inhalt
-        kams = list(KAMERAS.values())
-        menue = "<nav>"
-        if kams:
-            basen = json.dumps([k.basis for k in kams])
-            menue += (f'<a id="zur-uebersicht" href="{kams[0].basis}/">{T("nav.uebersicht")}</a>'
-                      + ("" if waechter else f'<a id="zu-einstellungen" href="{kams[0].basis}/einstellungen">{T("nav.einstellungen")}</a>')
-                      + f'<script>(function(){{var b=localStorage.getItem("planty-kamera");'
-                      f'if({basen}.indexOf(b)>=0){{document.getElementById("zur-uebersicht").href=b+"/";'
-                      f'var s=document.getElementById("zu-einstellungen");if(s)s.href=b+"/einstellungen"}}}})()</script>')
-        elif not waechter and not oeffentlich:
-            menue += f'<a href="/einrichten">{T("nav.einstellungen")}</a>'
-        menue += f'<em><a href="/"{akt("alle")}>{T("nav.alle")}</a>{hilfe_knopf("alle")}</em>'
-        if not oeffentlich:
-            menue += f'<a href="/faq"{akt("faq")}>{T("nav.faq")}</a>'
-        if len(kams) > 1:
-            menue += "<i></i>" + "".join(f'<a href="{k.basis}/">📷 {html.escape(kamera_name(k))}</a>' for k in kams)
-        menue += "</nav>"
+        inhalt = re.sub(r'(?<=\s)(href|formaction|action|src)="/(?!/|usb\b|wlan\b|werksreset\b|hintergrund/|konto\b|fehlerbericht\b|update\b|sicherung\.zip|aenderungen\b|profil\b|logo/|marke/|faq\b|system\b|suche\b)', lambda m: f'{m.group(1)}="{kam.basis}/', inhalt)
+        titel = f"{html.escape(kc['name'])} – {titel}"
+    elif hinweise and not oeffentlich:
+        inhalt = speicher_hinweis() + inhalt
+    menue = f'<div class="kopf-rechts">{thema_wahl()}</div>' if oeffentlich else menue_html(kam, aktiv, waechter)
     if waechter and aktiv != "konto":
         inhalt = nur_ansehen(inhalt)
-    wahl = ""
-    if len(sprachen()) > 1 and not oeffentlich and not waechter:       # Sprache gilt für alle – Einstellung
-        optionen = "".join(f'<option value="{html.escape(c)}"{" selected" if c == SPRACHE["code"] else ""}>'
-                           f'{html.escape(n)}</option>' for c, n in sprachen())
-        wahl = (f'<select id="sprache" title="{T("kopf.sprache")}" style="margin-left:auto" '
-                f'onchange="spracheWechseln(this.value)">{optionen}</select>' + SPRACH_JS)
     rahmen = logo_rahmen_html(oeffentlich)
     # Planty-Zeichen im Titel, wenn der Rahmen es nicht schon zeigt (aus oder eigenes Bild)
     titel_zeichen = ("" if rahmen and 'eigen"' not in rahmen.split(">")[0]
@@ -5832,10 +6114,8 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
 <title>{titel}</title><link rel="icon" href="/marke/planty-app-icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/marke/planty-app-icon-180.png">
 <style>{CSS}{KACHEL_CSS}{LOGO_CSS}{hintergrund_css(oeffentlich)}</style></head><body{' class="mit-logo"' if rahmen else ''}>
-{rahmen}<header><h1>{titel_zeichen}Planty healthcare</h1>{menue}{wahl}
-<select id="thema" title="{T("kopf.darstellung")}" {"" if wahl else 'style="margin-left:auto" '}onchange="localStorage.setItem('planty-thema',this.value);document.documentElement.dataset.thema=this.value">
-<option value="auto">{T("kopf.thema_auto")}</option><option value="hell">{T("kopf.thema_hell")}</option><option value="dunkel">{T("kopf.thema_dunkel")}</option></select>{abmelden}</header>
-<script>document.getElementById("thema").value=document.documentElement.dataset.thema</script>
+{rahmen}<header><h1><a href="/" style="color:inherit;text-decoration:none">{titel_zeichen}Planty healthcare</a></h1>{menue}</header>
+<script>var th=document.getElementById("thema");if(th)th.value=document.documentElement.dataset.thema</script>
 <main>{inhalt}</main>{marke_html()}{hilfe_rahmen()}{neu}</body></html>"""
 
 
@@ -8067,6 +8347,8 @@ def formular(c, abschnitte, anzahl_waehlbar=False, schritte=False, loeschen=Fals
     e = html.escape
 
     def feld(name, titel, wert, typ="text", extra="", hilfe=""):
+        if isinstance(wert, float) and wert.is_integer():
+            wert = int(wert)                # 33 statt 33.0
         return (f'<label>{titel}</label><input type="{typ}" name="{name}" '
                 f'value="{e("" if wert is None else str(wert))}" {extra}>'
                 + (f'<div class="klein">{hilfe}</div>' if hilfe else ""))
@@ -8904,7 +9186,7 @@ def seite_grows(meldung="", fehler=False):
     if im_wlan():
         wlan = T("grows.wlan_an", adressen=" · ".join(f'<a href="{a}">{a}</a>' for a in netz_adressen()))
     else:
-        wlan = T("grows.wlan_aus", link='<a href="/einstellungen#netzwerk">' + T("netz.titel") + "</a>")
+        wlan = T("grows.wlan_aus", link='<a href="/system#netz">' + T("netz.titel") + "</a>")
     if not liste:
         inhalt = f"<p>{T('grows.keine')}</p>"
     else:
@@ -8970,111 +9252,239 @@ def update_karte():
             f'</a></p></div>')
 
 
-KACHEL_IDS = ("kamera", "pflanzen", "licht", "fotos", "bild", "aufbewahrung", "warnungen", "erkennung", "abschluss",
-              "frei", "modus", "usb", "kamera_wlan", "telegram", "konten", "netz", "hintergrund", "speicher", "brand", "update", "puffer", "firmware",
-              "protokoll", "werksreset")
-FORM_BEREICHE = ("kamera", "pflanzen", "licht", "fotos", "bild", "aufbewahrung", "warnungen", "erkennung", "frei")
+# Einstellungen je Kamera: zwei Reiter (Grow = die Pflanzen, Kamera = das Gerät); was für ganz Planty gilt, steht unter /system.
+# (Thema, Symbol) – das Thema ist zugleich der Anker in der Adresse (#licht) und die Suche springt dorthin.
+REITER_GROW = (("pflanzen", "🌱"), ("licht", "💡"), ("erkennung", "🔬"), ("abschluss", "📦"))
+REITER_KAMERA = (("kamera", "📡"), ("tauschen", "🔁"), ("fotos", "📸"), ("aufbewahrung", "🗂"), ("bild", "🎨"),
+                 ("puffer", "💾"), ("firmware", "🔄"))
+REITER_FREI = (("frei", "📹"), ("kamera", "📡"), ("bild", "🎨"), ("firmware", "🔄"), ("modus", "🌱"))
+SYSTEM_BEREICHE = ("kameras", "warnungen", "zugang", "aussehen", "wartung")
+SYSTEM_POSTS = ("/telegram", "/netzwerk", "/hintergrund", "/logo", "/speicher")   # gehen auch ohne /k/<id>/
+SYSTEM_THEMEN = {"kameras": (("kameraliste", "📷"), ("usb", "🔌"), ("kamera_wlan", "📡")),
+                 "warnungen": (("warnungen", "⚠"), ("telegram", "📨"), ("brand", "🔥"), ("speicher", "💾")),
+                 "zugang": (("konten", "👥"), ("netz", "📶")),
+                 "aussehen": (("hintergrund", "🖼"),),
+                 "wartung": (("update", "⬆"), ("protokoll", "📜"), ("werksreset", "🧨"))}
+# alte Anker der Einstellungsseite, die jetzt unter /system liegen
+NACH_SYSTEM = {t: b for b, themen in SYSTEM_THEMEN.items() for t, _ in themen if t != "warnungen"} | {
+    "netzwerk": "zugang", "warnungen": "warnungen"}
+KACHEL_IDS = tuple(dict.fromkeys([t for t, _ in REITER_GROW + REITER_KAMERA + REITER_FREI]
+                                 + [t for th in SYSTEM_THEMEN.values() for t, _ in th]))
+FORM_BEREICHE = ("kamera", "pflanzen", "licht", "fotos", "bild", "aufbewahrung", "erkennung", "frei")
 
 
-def einstellungen_rahmen(kacheln, inhalt):
-    """Einstellungen als Kacheln: zuerst nur die Themen, ein Klick zeigt nur dieses Thema (#thema in der Adresse,
-    Zurück-Taste des Browsers funktioniert). Alles bleibt ein einziges Formular – nichts geht verloren."""
-    liste = "".join(f'<a class="kachel" href="#{b}"><span class="kachel-symbol">{symbol}</span>'
-                    f'<b>{T("kachel." + b)}</b><span class="klein">{T("kachel." + b + "_text")}</span></a>'
-                    for b, symbol in kacheln)
-    return f"""<div id="kacheln"><div class="karte"><h3 style="margin-top:0">{T("kachel.titel")}{hilfe_knopf("einstellungen")}</h3>
-<p class="klein">{T("kachel.text")}</p></div><div class="kacheln">{liste}</div></div>
-<p id="kachel-zurueck" hidden><a href="#">← {T("kachel.zurueck")}</a></p>
-{inhalt}
+def reiter_rahmen(reiter, inhalt, titel, hilfe, meldung="", formular_ziel="", umleiten=None):
+    """Seite mit Reitern (z. B. Grow | Kamera). reiter: [(id, Titel, ((Thema, Symbol), …))].
+    Jedes Stück des Inhalts trägt data-bereich="<Thema>". Die Adresse merkt sich Reiter bzw. Thema (#bild → Reiter
+    Kamera, scrollt zu „Bild“), die Zurück-Taste funktioniert, und die Suche springt mit #<feldname> direkt zu einem Feld.
+    formular_ziel: Alle Felder der Formular-Themen gehören zu EINEM Formular (form="einst"), gespeichert wird mit der
+    Leiste unten. umleiten: {alter Anker: neue Adresse}."""
+    e = html.escape
+    knoepfe = "".join(f'<a class="reiter-knopf" href="#{r}" data-reiter="{r}">{t}</a>' for r, t, _ in reiter)
+    chips = "".join(f'<div class="themen" data-themen="{r}">'
+                    + "".join(f'<a href="#{th}">{sym} {T("kachel." + th)}</a>' for th, sym in themen) + '</div>'
+                    for r, _, themen in reiter)
+    leiste = ""
+    if formular_ziel:
+        leiste = (f'<div class="speichern-leiste" id="speichern-leiste"><form id="einst" method="post" action="{e(formular_ziel)}"></form>'
+                  f'<span class="klein" id="geaendert" hidden>● {T("einst.geaendert")}</span>'
+                  f'<button form="einst" type="submit">💾 {T("knopf.speichern")}</button></div>')
+    meldung = f'<div class="karte meldung-karte"><b>{e(meldung)}</b></div>' if meldung else ""
+    daten = {r: [th for th, _ in themen] for r, _, themen in reiter}
+    return f"""<div class="karte reiter-kopf"><h2 style="margin:0 0 10px">{titel}{hilfe_knopf(hilfe)}</h2>
+<div class="reiter-leiste">{knoepfe}</div>{chips}</div>{meldung}
+{inhalt}{leiste}
 <script>(function(){{
-var formular={json.dumps(list(FORM_BEREICHE))},kacheln={json.dumps([b for b, _ in kacheln])};
-function bereichVon(h){{
-  if(!h||kacheln.indexOf(h)>=0)return h;
-  var el=document.getElementById(h),b=el&&el.closest("[data-bereich]");
-  while(b&&b.dataset.bereich==="@formular"){{b=null}}
-  return b?b.dataset.bereich:"";
+var reiter={json.dumps(daten)},formular={json.dumps(list(FORM_BEREICHE))},umleiten={json.dumps(umleiten or {})},erst={json.dumps(reiter[0][0])};
+function reiterVon(h){{
+  if(!h)return erst;if(reiter[h])return h;
+  for(var r in reiter)if(reiter[r].indexOf(h)>=0)return r;
+  var el=document.getElementById(h)||document.querySelector('[name="'+CSS.escape(h)+'"]'),b=el&&el.closest("[data-bereich]");
+  return b?reiterVon(b.dataset.bereich):erst;
 }}
 function zeigen(){{
-  var h=decodeURIComponent(location.hash.slice(1)),t=bereichVon(h);
-  document.getElementById("kacheln").hidden=!!t;
-  document.getElementById("kachel-zurueck").hidden=!t;
-  document.querySelectorAll("[data-bereich]").forEach(function(x){{
-    var b=x.dataset.bereich;
-    x.hidden=!t||(b==="@formular"?formular.indexOf(t)<0:b!==t);
-  }});
-  var ziel=h&&h!==t&&document.getElementById(h);
-  if(ziel)ziel.scrollIntoView();else window.scrollTo(0,0);
+  var h=decodeURIComponent(location.hash.slice(1));
+  if(umleiten[h]){{location.replace(umleiten[h]);return}}
+  var r=reiterVon(h),themen=reiter[r];
+  document.querySelectorAll("[data-reiter]").forEach(function(x){{x.classList.toggle("aktiv",x.dataset.reiter===r)}});
+  ["grow","kamera"].forEach(function(m){{var s=document.querySelector('details[data-dd="'+m+'"]>summary');
+    if(s&&reiter[m])s.classList.toggle("aktiv",m===r)}});
+  document.querySelectorAll("[data-themen]").forEach(function(x){{x.hidden=x.dataset.themen!==r}});
+  document.querySelectorAll("[data-bereich]").forEach(function(x){{x.hidden=themen.indexOf(x.dataset.bereich)<0}});
+  var l=document.getElementById("speichern-leiste");
+  if(l)l.hidden=!themen.some(function(t){{return formular.indexOf(t)>=0}});
+  var ziel=null;
+  if(h&&h!==r)ziel=document.querySelector('[data-bereich="'+CSS.escape(h)+'"]')||document.getElementById(h)
+    ||document.querySelector('[name="'+CSS.escape(h)+'"]');
+  if(ziel){{
+    var feld=ziel.matches("input,select,textarea")?ziel:null,mark=feld?(feld.closest("label,div")||feld):ziel;
+    mark.scrollIntoView({{block:feld?"center":"start"}});mark.classList.remove("gefunden");void mark.offsetWidth;mark.classList.add("gefunden");
+    if(feld&&feld.type!=="hidden")feld.focus({{preventScroll:true}});
+  }}else window.scrollTo(0,0);
 }}
 window.addEventListener("hashchange",zeigen);zeigen();
 document.querySelectorAll("form").forEach(function(f){{f.addEventListener("submit",function(){{
   var t=location.hash.slice(1);if(t&&f.getAttribute("action")&&f.action.indexOf("#")<0)f.action+="#"+t;}})}});
 document.addEventListener("invalid",function(ev){{var b=ev.target.closest("[data-bereich]");
-  if(b&&b.hidden&&b.dataset.bereich!=="@formular")location.hash=b.dataset.bereich}},true);
+  if(b&&b.hidden)location.hash=b.dataset.bereich}},true);
+var g=document.getElementById("geaendert");
+if(g)document.addEventListener("input",function(ev){{if(ev.target.form&&ev.target.form.id==="einst")g.hidden=false}});
 }})()</script>"""
 
 
-def seite_einstellungen(meldung="", form=None, telegram=("", False), speicher=("", False), netz="",
-                        wlan=("", False), reset="", hintergrund=("", False), profil=("", False), brand=("", False),
-                        logo=("", False), puffer=("", False), kfw=("", False)):
+def zum_formular(teil, form_id="einst"):
+    """Alle Eingabefelder dieses Stücks gehören zum Formular form_id, wo auch immer sie auf der Seite stehen."""
+    return re.sub(r'<(input|select|textarea|button)\b(?![^>]*\sform=)', rf'<\1 form="{form_id}"', teil)
+
+
+def thema(name, *karten):
+    return f'<div data-bereich="{name}">' + "".join(karten) + '</div>'
+
+
+def formular_karte(c, abschnitt, extra=""):
+    """Ein Abschnitt aus formular() als eigene Karte, Felder gehören zum Formular „einst“."""
+    return f'<div class="karte formular-karte">{zum_formular(formular(c, (abschnitt,), loeschen=True))}{extra}</div>'
+
+
+def tauschen_karte(c):
+    """Kamera kaputt oder durch eine bessere ersetzt: Tausch starten (Aufnahme pausiert, dann neue Kamera einbinden)."""
+    e = html.escape
+    if c.get("modus") == "frei" or not c["grow_laeuft"]:
+        knopf = f'<p class="klein">{T("tauschen.ohne_grow")}</p>'
+    else:
+        knopf = (f'<form method="post" action="/tauschen" style="margin:0" onsubmit="return confirm({e(json.dumps(T("start.tauschen_frage")))})">'
+                 f'<button>{T("start.tauschen")}</button></form>')
+    return (f'<div class="karte"><h3 style="margin-top:0">🔁 {T("tauschen.titel")}{hilfe_knopf("umhaengen")}</h3>'
+            f'<p>{T("start.tauschen_hilfe")}</p><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">{knopf}'
+            + (f'<a href="/umhaengen"><button type="button">{T("start.umhaengen")}</button></a>' if c["grow_laeuft"] and c.get("modus") != "frei" else "")
+            + '</div></div>')
+
+
+def usb_karte():
+    kam = _aktuell.get()
+    ziel = f"/usb?kamera={urllib.parse.quote(kam.id)}" if kam else "/usb"
+    return (f'<div class="karte"><h3 style="margin-top:0">🔌 {T("usb.neu_titel")}{hilfe_knopf("flashen")}</h3>'
+            f'<p>{T("usb.neu_text")}</p><p><a href="{ziel}"><button type="button">🔌 {T("usb.knopf")}</button></a></p></div>')
+
+
+def seite_einstellungen(meldung="", form=None, puffer=("", False), kfw=("", False)):
+    """Einstellungen dieser Kamera in zwei Reitern: 🌱 Grow (Pflanzen, Licht, Messung, Abschluss) und 📷 Kamera
+    (Verbindung, Tauschen, Fotos, Aufbewahrung, Bild, Speicherkarte, Firmware)."""
     c = lade_config()
     if form:
         c = form_werte(c, form)
     e = html.escape
-    b = lambda bereich, inhalt: f'<div data-bereich="{bereich}">{inhalt}</div>'
-    usb_karte = f"""<div class="karte"><h3 style="margin-top:0">🔌 {T("usb.neu_titel")}{hilfe_knopf("flashen")}</h3>
-<p>{T("usb.neu_text")}</p><p><a href="/usb?kamera={e(P().id)}"><button type="button">🔌 {T("usb.knopf")}</button></a></p></div>"""
-    gemeinsam = (b("usb", usb_karte) + b("firmware", kamera_update_karte(*kfw)) + b("kamera_wlan", wlan_karte(*wlan, zurueck=P().basis + "/einstellungen"))
-                 + b("telegram", telegram_karte(*telegram)) + b("konten", profil_karte(*profil) + konto_verweis())
-                 + b("netz", netz_karte(netz)) + b("hintergrund", logo_karte(*logo) + hintergrund_karte(*hintergrund))
-                 + b("speicher", speicher_karte(*speicher)) + b("brand", brand_karte(*brand)) + b("update", update_karte())
-                 + b("protokoll", aenderungen_karte()) + b("werksreset", werksreset_karte(_client_ip.get(), reset)))
-    kacheln_gemeinsam = [("usb", "🔌"), ("firmware", "🔄"), ("kamera_wlan", "📡"), ("telegram", "📨"), ("konten", "👥"), ("netz", "📶"),
-                         ("hintergrund", "🖼"), ("speicher", "💾"), ("brand", "🔥"), ("update", "⬆"), ("protokoll", "📜"),
-                         ("werksreset", "🧨")]
-    meldung = f'<p><b>{e(meldung)}</b></p>' if meldung else ""
+    firmware = thema("firmware", kamera_update_karte(*kfw), usb_karte())
+    kamera = thema("kamera", formular_karte(c, "kamera"))
+    bild = thema("bild", formular_karte(c, "belichtung"))
     if c.get("modus") == "frei":
-        inhalt = f"""<div class="karte" data-bereich="@formular">{meldung}
-<form method="post" action="/einstellungen">
-<div data-bereich="frei">{frei_felder(c)}</div>
-{formular(c, ("kamera", "belichtung"), loeschen=True)}
-<p><input type="submit" value="{T("knopf.speichern")}"></p></form></div>
-{gemeinsam}
-<div data-bereich="modus"><div class="karte"><h3 style="margin-top:0">🌱 {T("frei.zurueck_titel")}</h3><p>{T("frei.zurueck_text")}</p>
+        inhalt = (thema("frei", f'<div class="karte formular-karte">{zum_formular(frei_felder(c))}</div>') + kamera + bild + firmware
+                  + thema("modus", f"""<div class="karte"><h3 style="margin-top:0">🌱 {T("frei.zurueck_titel")}</h3><p>{T("frei.zurueck_text")}</p>
 <form method="post" action="/modus" onsubmit="return confirm({e(json.dumps(T("frei.zurueck_frage")))})">
-<input type="hidden" name="modus" value="pflanzen"><button>🌱 {T("frei.zurueck_knopf")}</button></form></div></div>"""
-        kacheln = [("frei", "📹"), ("kamera", "📷"), ("bild", "🎨")] + kacheln_gemeinsam[:-1] + [("modus", "🌱"), ("werksreset", "🧨")]
-        return seite(T("seite.einstellungen"), einstellungen_rahmen(kacheln, inhalt), aktiv="einstellungen")
-    gemeinsam = b("puffer", puffer_karte(*puffer)) + gemeinsam
-    abschluss = ""
-    if c["grow_laeuft"] or c["einrichtung"]:
-        abschluss = f"""<p>{T("abschluss.text", pfad=f"daten/kameras/{P().id}/grows/&lt;Name&gt;")}</p>
+<input type="hidden" name="modus" value="pflanzen"><button>🌱 {T("frei.zurueck_knopf")}</button></form></div>"""))
+        reiter = [("kamera", T("reiter.freecam"), REITER_FREI)]
+    else:
+        abschluss = ""
+        if c["grow_laeuft"] or c["einrichtung"]:
+            abschluss = f"""<p>{T("abschluss.text", pfad=f"daten/kameras/{P().id}/grows/&lt;Name&gt;")}</p>
 <form method="post" action="/abschliessen" onsubmit="return confirm({e(json.dumps(T("abschluss.frage")))})">
 <label>{T("abschluss.name")}</label>
 <input type="text" name="name" value="{e(c["grow_name"])}" placeholder="{e(T("form.grow_name_bsp"))}">
 <p><button class="gefahr">{T("abschluss.knopf")}</button></p></form>"""
-    markieren = ""
-    if c["grow_laeuft"]:
-        markieren = (f'<p><a href="/ausrichten"><button type="button">{T("einstellungen.markieren")}</button></a> '
-                     f'<span class="klein">{T("einstellungen.markieren_hilfe")}</span></p>')
-    kein_grow = f"<p>{T('abschluss.kein_grow')} <a href='/einrichten'>{T('hinweis.kein_grow.knopf')}</a></p>"
-    alte = fruehere_grows()
-    tabelle = (f'<p><a href="/grows"><button type="button">📦 {T("grows.zur_seite", n=len(alte))}</button></a></p>'
-               if alte else "")
-    inhalt = f"""<div class="karte" data-bereich="@formular">{meldung}
-<form method="post" action="/einstellungen">
-{formular(c, EINSTELLUNGEN, loeschen=True)}
-<p><input type="submit" value="{T("knopf.speichern")}"></p></form>
-<div data-bereich="pflanzen">{markieren}</div>
-<div data-bereich="erkennung"><form method="post" action="/neuberechnen"><button>{T("einstellungen.neu_messen")}</button>{hilfe_knopf("neu_messen")}</form>
-<p class="klein">{T("einstellungen.neu_messen_hilfe")}</p></div></div>
-<div data-bereich="abschluss"><div class="karte"><h3 style="margin-top:0">{T("abschluss.titel")}{hilfe_knopf("abschliessen")}</h3>
-{abschluss or kein_grow}
-{tabelle}
-</div></div>
-{gemeinsam}"""
-    kacheln = [("kamera", "📷"), ("pflanzen", "🌱"), ("licht", "💡"), ("fotos", "📸"), ("puffer", "📥"), ("bild", "🎨"),
-               ("aufbewahrung", "🗂"), ("warnungen", "⚠"), ("erkennung", "🔬"), ("abschluss", "📦")] + kacheln_gemeinsam
-    return seite(T("seite.einstellungen"), einstellungen_rahmen(kacheln, inhalt), aktiv="einstellungen")
+        markieren = ""
+        if c["grow_laeuft"]:
+            markieren = (f'<p><a href="/ausrichten"><button type="button">{T("einstellungen.markieren")}</button></a> '
+                         f'<span class="klein">{T("einstellungen.markieren_hilfe")}</span></p>')
+        kein_grow = f"<p>{T('abschluss.kein_grow')} <a href='/einrichten'>{T('hinweis.kein_grow.knopf')}</a></p>"
+        alte = fruehere_grows()
+        tabelle = (f'<p><a href="/grows"><button type="button">📦 {T("grows.zur_seite", n=len(alte))}</button></a></p>'
+                   if alte else "")
+        neu_messen = (f'<div style="border-top:1px solid var(--linie);margin-top:14px;padding-top:12px">'
+                      f'<form method="post" action="/neuberechnen"><button>{T("einstellungen.neu_messen")}</button>{hilfe_knopf("neu_messen")}</form>'
+                      f'<p class="klein">{T("einstellungen.neu_messen_hilfe")}</p></div>')
+        inhalt = (thema("pflanzen", formular_karte(c, "pflanzen", markieren))
+                  + thema("licht", formular_karte(c, "licht"))
+                  + thema("erkennung", formular_karte(c, "erkennung", neu_messen))
+                  + thema("abschluss", f'<div class="karte"><h3 style="margin-top:0">{T("abschluss.titel")}{hilfe_knopf("abschliessen")}</h3>'
+                                       f'{abschluss or kein_grow}{tabelle}</div>')
+                  + kamera + thema("tauschen", tauschen_karte(c))
+                  + thema("fotos", formular_karte(c, "fotos")) + thema("aufbewahrung", formular_karte(c, "aufbewahrung"))
+                  + bild + thema("puffer", puffer_karte(*puffer)) + firmware)
+        reiter = [("grow", T("reiter.grow"), REITER_GROW), ("kamera", T("reiter.kamera"), REITER_KAMERA)]
+    verweis = (f'<p class="klein system-verweis">⚙ {T("einst.system_verweis")} '
+               f'<a href="/system">{T("nav.system")}</a></p>')
+    return seite(T("seite.einstellungen"),
+                 reiter_rahmen(reiter, inhalt + verweis, f'⚙ {T("seite.einstellungen")}', "einstellungen", meldung,
+                               formular_ziel="/einstellungen",
+                               umleiten={a: f"/system#{b}" for a, b in NACH_SYSTEM.items()}),
+                 aktiv="einstellungen")
+
+
+def kameras_liste_karte():
+    e = html.escape
+    zeilen = []
+    for k in KAMERAS.values():
+        token = _aktuell.set(k)
+        try:
+            c = lade_config()
+            info = kamera_info()
+        finally:
+            _aktuell.reset(token)
+        frei = c.get("modus") == "frei"
+        stand = (T("kameras.freecam") if frei else
+                 (e(c["grow_name"]) or T("kameras.grow_laeuft")) if c["grow_laeuft"] else T("kameras.kein_grow"))
+        zeilen.append(f'<tr><td><b>{"📹" if frei else "📷"} {e(c["name"])}</b><div class="klein">{e(c["kamera_url"])}</div></td>'
+                      f'<td>{stand}</td><td class="klein">{e(info.get("firmware") or "–")}</td>'
+                      f'<td style="white-space:nowrap"><a href="{k.basis}/">{T("nav.uebersicht")}</a> · '
+                      f'<a href="{k.basis}/einstellungen#kamera">{T("nav.kamera_einstellungen")}</a></td></tr>')
+    tabelle = (f'<div style="overflow-x:auto"><table class="links"><tr><th>{T("kameras.name")}</th><th>{T("kameras.stand")}</th>'
+               f'<th>{T("kameras.firmware")}</th><th></th></tr>{"".join(zeilen)}</table></div>' if zeilen
+               else f'<p>{T("kameras.keine")}</p>')
+    return (f'<div class="karte"><h3 style="margin-top:0">📷 {T("kameras.titel")}{hilfe_knopf("alle")}</h3>{tabelle}'
+            f'<p><a href="/usb"><button type="button">➕ {T("nav.neue_kamera")}</button></a></p></div>')
+
+
+def warnungen_karten(meldungen):
+    """Warnungen und ihre Grenzen je Kamera (eigenes Formular je Kamera), dazu der Brandverdacht je Kamera."""
+    e = html.escape
+    warn, brand = [], []
+    for k in KAMERAS.values():
+        token = _aktuell.set(k)
+        try:
+            c = lade_config()
+            m, fehler = meldungen.get(("warnungen", k.id), ("", False))
+            mtext = f'<p class="{"minus" if fehler else "plus"}"><b>{e(m)}</b></p>' if m else ""
+            fid = f"warn-{k.id}"
+            if c.get("modus") != "frei":
+                felder = re.sub(r"<legend>.*?</legend>", f'<legend>{"📹" if c.get("modus") == "frei" else "📷"} {e(c["name"])}</legend>',
+                                zum_formular(formular(c, ("warnungen",)), fid + "-f"), count=1, flags=re.S)
+                warn.append(f'<div class="karte formular-karte" id="{e(fid)}">{mtext}'
+                            f'<form id="{e(fid)}-f" method="post" action="{k.basis}/warnungen"></form>' + felder
+                            + f'<p><button form="{e(fid)}-f">💾 {T("knopf.speichern")}</button></p></div>')
+            if c.get("modus") != "frei":        # Brandverdacht gibt es nur im Grow-Modus
+                b = brand_karte(*meldungen.get(("brand", k.id), ("", False)))
+                b = re.sub(r'(?<=\s)(action|href|formaction)="/(?!/)', lambda x: f'{x.group(1)}="{k.basis}/', b)
+                brand.append(b.replace("</h3>", f' <span class="klein">– {e(c["name"])}</span></h3>', 1))
+        finally:
+            _aktuell.reset(token)
+    hinweis = f'<p class="klein">{T("system.warnungen_text")}</p>'
+    return (thema("warnungen", f'<div class="karte"><h3 style="margin-top:0">⚠ {T("form.warnungen")}{hilfe_knopf("warnungen")}</h3>{hinweis}</div>', *warn),
+            thema("brand", *brand))
+
+
+def seite_system(meldung="", telegram=("", False), speicher=("", False), netz="", wlan=("", False), reset="",
+                 hintergrund=("", False), profil=("", False), logo=("", False), meldungen=None):
+    """Alles, was für ganz Planty gilt (nicht für eine Kamera): Kameras, Warnungen, Zugang, Aussehen, Wartung."""
+    warn, brand = warnungen_karten(meldungen or {})
+    inhalt = (thema("kameraliste", kameras_liste_karte()) + thema("usb", usb_karte())
+              + thema("kamera_wlan", wlan_karte(*wlan, zurueck="/system"))
+              + warn + thema("telegram", telegram_karte(*telegram)) + brand + thema("speicher", speicher_karte(*speicher))
+              + thema("konten", profil_karte(*profil), konto_verweis()) + thema("netz", netz_karte(netz))
+              + thema("hintergrund", logo_karte(*logo), hintergrund_karte(*hintergrund))
+              + thema("update", update_karte()) + thema("protokoll", aenderungen_karte())
+              + thema("werksreset", werksreset_karte(_client_ip.get(), reset)))
+    reiter = [(b, T("nav.system_" + b), SYSTEM_THEMEN[b]) for b in SYSTEM_BEREICHE]
+    return seite(T("nav.system"), reiter_rahmen(reiter, inhalt, T("nav.system"), "einstellungen", meldung), aktiv="system")
 
 
 def profil_karte(meldung="", fehler=False):
@@ -9326,7 +9736,8 @@ def seite_faq():
                 '.faq-text table{border-collapse:collapse;width:100%}.faq-text td,.faq-text th{border-bottom:1px solid var(--linie);'
                 'padding:6px;text-align:left;vertical-align:top}.faq-text li{margin:4px 0}</style>'
               '<script>function faqAuf(k){const d=document.getElementById(k);if(d)d.open=true}'
-              'if(location.hash)faqAuf(location.hash.slice(1))</script>')
+              'if(location.hash)faqAuf(location.hash.slice(1));'
+              'addEventListener("hashchange",function(){faqAuf(location.hash.slice(1))})</script>')
     return seite(T("faq.titel"), inhalt, aktiv="faq")
 
 
@@ -10538,6 +10949,11 @@ class Handler(BaseHTTPRequestHandler):
         if ip.startswith("::ffff:") and "." in ip:        # IPv4 über den IPv6-Anschluss → wie gewohnt 192.168.…
             self.client_address = (ip[7:],) + tuple(self.client_address[1:])
 
+    def system_antwort(self, **kw):
+        """Antwort auf ein Formular der System-Seite: ohne Kamera-Präfix (die Seite gilt für alle Kameras)."""
+        _aktuell.set(None)
+        return self.senden(seite_system(**kw))
+
     def senden(self, inhalt, typ="text/html; charset=utf-8", code=200, kopf=()):
         if isinstance(inhalt, str):
             inhalt = inhalt.encode()
@@ -10944,6 +11360,12 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError:
                     nr = 1
                 return self.senden(seite_aenderungen(nr))
+            if u.path == "/suche.json":
+                return self.senden(json.dumps(suchindex(), ensure_ascii=False), "application/json; charset=utf-8")
+            if u.path == "/system":
+                if not ist_admin():
+                    return self.umleiten("/")
+                return self.senden(seite_system()) if KAMERAS else self.weiter("/einrichten")
             if u.path in ("/update", "/update/status"):
                 if not ist_admin():
                     return self.umleiten("/")
@@ -11189,6 +11611,9 @@ class Handler(BaseHTTPRequestHandler):
         pfad = self.kamera_waehlen()
         if pfad is False:
             return self.senden(T("http.kamera_unbekannt"), "text/plain; charset=utf-8", 404)
+        if pfad is None and roh_pfad in SYSTEM_POSTS and KAMERAS:
+            _aktuell.set(next(iter(KAMERAS.values())))      # Einstellungen für alle: irgendeine Kamera als Rahmen
+            pfad = roh_pfad
         if pfad is None:
             if self.path == "/sprache":
                 try:
@@ -11240,10 +11665,9 @@ class Handler(BaseHTTPRequestHandler):
                     melde(f"Profil: {wert('profil')}")
                 except ValueError as e:
                     ergebnis = (str(e), True)
-                if not kam:
+                if not kam or zurueck == "/konto":
                     return self.senden(seite_konto(konten=ergebnis))
-                _aktuell.set(kam)
-                return self.senden(seite_einstellungen(profil=ergebnis))
+                return self.system_antwort(profil=ergebnis)
             if roh_pfad == "/sicherung.zip":
                 # enthält Schlüssel und verschlüsselte Passwörter (WLAN, Kameras) – nur mit dem Planty-Passwort
                 try:
@@ -11281,7 +11705,7 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError as e:
                     if not KAMERAS:
                         return self.senden(T("http.verboten") + " " + str(e), "text/plain; charset=utf-8", 403)
-                    return self.senden(seite_einstellungen(reset=str(e)))
+                    return self.system_antwort(reset=str(e))
                 mit = "tagesfotos" in form
                 melde(f"WERKSRESET von {ip} gestartet{' (mit Tagesfotos)' if mit else ''}")
 
@@ -11304,10 +11728,8 @@ class Handler(BaseHTTPRequestHandler):
                     ergebnis = (wlan_speichern(form, self.client_address[0]), False)
                 except ValueError as e:
                     ergebnis = (str(e), True)
-                m = re.fullmatch(r"/k/([^/]+)/einstellungen", zurueck)
-                if m and m.group(1) in KAMERAS:
-                    _aktuell.set(KAMERAS[m.group(1)])
-                    return self.senden(seite_einstellungen(wlan=ergebnis))
+                if zurueck == "/system" or re.fullmatch(r"/k/([^/]+)/einstellungen", zurueck):
+                    return self.system_antwort(wlan=ergebnis)
                 return self.senden(seite_usb(wlan=ergebnis))
             if roh_pfad == "/usb/fertig":
                 with flash_sperre:
@@ -11378,7 +11800,15 @@ class Handler(BaseHTTPRequestHandler):
             speichere_config(cfg)
             P().brand_wecken.set()
             melde(f"Rauch-/Flammenprüfung {'an' if cfg['brand_an'] else 'aus'}")
-            return self.senden(seite_einstellungen(brand=(T("brand.an_ok") if cfg["brand_an"] else T("brand.aus_ok"), False)))
+            return self.system_antwort(meldungen={("brand", P().id): (T("brand.an_ok") if cfg["brand_an"] else T("brand.aus_ok"), False)})
+        if pfad == "/warnungen":
+            try:
+                cfg.update(formular_lesen(form, cfg, ("warnungen",), kamera_id=P().id))
+            except ValueError as e:
+                return self.system_antwort(meldungen={("warnungen", P().id): (T("meldung.nicht_gespeichert", fehler=e), True)})
+            speichere_config(cfg)
+            melde("Warnungen gespeichert")
+            return self.system_antwort(meldungen={("warnungen", P().id): (T("meldung.gespeichert"), False)})
         if pfad == "/anzeige":
             aktion = wert("aktion") if wert("aktion") in ("testen", "speichern") else "testen"
             try:
@@ -11466,14 +11896,14 @@ class Handler(BaseHTTPRequestHandler):
         if pfad == "/netzwerk":
             neu = "0.0.0.0" if "wlan" in form else "127.0.0.1"
             if neu == web_config()["web_adresse"]:
-                return self.senden(seite_einstellungen(netz=T("netz.unveraendert")))
+                return self.system_antwort(netz=T("netz.unveraendert"))
             with config_sperre:
                 roh = lade_gesamt()
                 roh["web_adresse"] = neu
                 speichere_gesamt(roh)
             melde(f"Zugriff im WLAN {'eingeschaltet' if neu == '0.0.0.0' else 'ausgeschaltet'} (web_adresse {neu})")
             self.senden(seite(T("netz.titel"), f'<div class="karte"><p><b>{T("netz.neustart")}</b></p></div>'
-                              f'<script>setTimeout(function(){{location.href="{P().basis}/einstellungen#netzwerk"}},5000)</script>'))
+                              f'<script>setTimeout(function(){{location.href="/system#netz"}},5000)</script>'))
             threading.Timer(1.0, neu_starten).start()
             return
         if pfad == "/abschliessen":
@@ -11484,7 +11914,7 @@ class Handler(BaseHTTPRequestHandler):
                 antwort = (telegram_formular(form), False)
             except ValueError as e:
                 antwort = (str(e), True)
-            return self.senden(seite_einstellungen(telegram=antwort))
+            return self.system_antwort(telegram=antwort)
         if pfad == "/kamera_vertrauen":
             cfg["kamera_zertifikat"] = ""
             speichere_config(cfg)
@@ -11498,19 +11928,19 @@ class Handler(BaseHTTPRequestHandler):
                 antwort = (hintergrund_speichern(form, dateien), False)
             except ValueError as e:
                 antwort = (str(e), True)
-            return self.senden(seite_einstellungen(hintergrund=antwort))
+            return self.system_antwort(hintergrund=antwort)
         if pfad == "/logo":
             try:
                 antwort = (logo_speichern(form, dateien), False)
             except ValueError as e:
                 antwort = (str(e), True)
-            return self.senden(seite_einstellungen(logo=antwort))
+            return self.system_antwort(logo=antwort)
         if pfad == "/speicher":
             try:
                 antwort = (speicher_formular(form), False)
             except ValueError as e:
                 antwort = (str(e), True)
-            return self.senden(seite_einstellungen(speicher=antwort))
+            return self.system_antwort(speicher=antwort)
         if pfad == "/messbilder_loeschen":
             tage = {"0": 0, "1": 1, "7": 7}.get(wert("behalten"))
             if tage is None:

@@ -1,5 +1,6 @@
 config.json
 daten/
+pflanzenprofile/
 __pycache__/
 *.tmp
 firmware/*/wlan_daten.h

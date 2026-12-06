@@ -67,8 +67,10 @@ def zusatz_karte():
                 bild = (f'<a href="{k.basis}/"><img class="foto" src="{k.basis}/freifoto?f={f}&klein=1" loading="lazy"></a>'
                         f'<div class="klein">{e(tag)} {e(fotos[-1][:8].replace("-", ":"))}</div>')
                 break
-        teile.append(f'<div><b>📹 {e(c["name"])}</b>{bild}<p class="klein"><a href="{k.basis}/">{T("zusatz.ansehen")}</a> · '
-                     f'<a href="/kamera_verwalten?kamera={urllib.parse.quote(k.id)}">{T("zusatz.zur_haupt")}</a></p></div>')
+        verwalten = (f' · <a href="/kamera_verwalten?kamera={urllib.parse.quote(k.id)}">{T("zusatz.zur_haupt")}</a>'
+                     if darf_pfad("GET", "/kamera_verwalten") else "")
+        teile.append(f'<div><b>📹 {e(c["name"])}</b>{bild}<p class="klein"><a href="{k.basis}/">{T("zusatz.ansehen")}</a>'
+                     f'{verwalten}</p></div>')
     if not teile:
         return ""
     return (f'<div class="karte"><h3 style="margin-top:0">📹 {T("zusatz.titel")}</h3><p class="klein">{T("zusatz.text")}</p>'

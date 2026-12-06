@@ -658,18 +658,20 @@ def kameras_liste_karte():
         finally:
             _aktuell.reset(token)
         frei = c.get("modus") == "frei"
+        # nur Links, die dieses Konto benutzen darf (sonst bleiben nach dem Ausblenden „· ·“ stehen)
+        links = [f'<a href="{h}">{t}</a>' for h, t in (
+            (f"{k.basis}/", T("nav.uebersicht")), (f"{k.basis}/einstellungen#kamera", T("nav.kamera_einstellungen")),
+            (f"/kamera_verwalten?kamera={urllib.parse.quote(k.id)}", "🔀 " + T("zuordnen.kurz"))) if darf_recht(link_recht(h))]
         stand = (e(T("zusatz.an", grow=kamera_name(zusatz_haupt(c)))) if zusatz_haupt(c) else T("kameras.freecam") if frei else
                  (e(c["grow_name"]) or T("kameras.grow_laeuft")) if c["grow_laeuft"] else T("kameras.kein_grow"))
         zeilen.append(f'<tr><td><b>{"📹" if frei else "📷"} {e(c["name"])}</b><div class="klein">{e(c["kamera_url"] or T("zuordnen.keine_kamera_kurz"))}</div></td>'
                       f'<td>{stand}</td><td class="klein">{e(info.get("firmware") or "–")}</td>'
-                      f'<td style="white-space:nowrap"><a href="{k.basis}/">{T("nav.uebersicht")}</a> · '
-                      f'<a href="{k.basis}/einstellungen#kamera">{T("nav.kamera_einstellungen")}</a> · '
-                      f'<a href="/kamera_verwalten?kamera={urllib.parse.quote(k.id)}">🔀 {T("zuordnen.kurz")}</a></td></tr>')
+                      f'<td style="white-space:nowrap">{" · ".join(links)}</td></tr>')
     tabelle = (f'<div style="overflow-x:auto"><table class="links"><tr><th>{T("kameras.name")}</th><th>{T("kameras.stand")}</th>'
                f'<th>{T("kameras.firmware")}</th><th></th></tr>{"".join(zeilen)}</table></div>' if zeilen
                else f'<p>{T("kameras.keine")}</p>')
     return (f'<div class="karte"><h3 style="margin-top:0">📷 {T("kameras.titel")}{hilfe_knopf("alle")}</h3>{tabelle}'
-            f'<p><a href="/usb"><button type="button">➕ {T("nav.neue_kamera")}</button></a></p></div>')
+            f'<p><a href="/usb"><button type="button">{T("nav.neue_kamera")}</button></a></p></div>')
 
 
 def warnungen_karten(meldungen):

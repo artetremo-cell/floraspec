@@ -20,14 +20,14 @@
 #include "verbund_intern.h"
 #include "esp_sntp.h"
 
-extern const char *plantyFirmware;              // app_httpd.cpp
+extern const char *floraspecFirmware;              // app_httpd.cpp
 
 // diymore/Freenove ESP32-S3 CAM: microSD-Steckplatz im 1-Bit-Modus
 #define SD_CLK 39
 #define SD_CMD 38
 #define SD_D0 40
 
-#define ORDNER "/planty"
+#define ORDNER "/floraspec"
 #define RESERVE_SD (2UL * 1024 * 1024)         // so viel bleibt frei
 #define RESERVE_INTERN (1200UL * 1024)          // LittleFS wird fast voll sehr langsam
 #define ZEIT_SICHERN_S 300                      // so oft die Uhrzeit für nach einem Neustart merken
@@ -35,7 +35,7 @@ extern const char *plantyFirmware;              // app_httpd.cpp
 #define NOTFALL_INTERVALL_MIN 60                // ohne SD-Karte: höchstens 1 Foto pro Stunde (Notfallmodus)
 #define INTERN_RING_PROZENT 80                  // ohne SD-Karte: ab dieser Belegung ersetzt jedes neue Foto das älteste
 
-bool plantyErlaubt(httpd_req_t *req);           // app_httpd.cpp
+bool floraspecErlaubt(httpd_req_t *req);           // app_httpd.cpp
 
 SemaphoreHandle_t kameraSperre = nullptr;
 static SemaphoreHandle_t dateiSperre = nullptr;
@@ -44,13 +44,13 @@ static fs::FS *speicher = nullptr;
 static const char *speicherArt = "keiner";
 static char speicherId[17] = "";
 
-// Plan von Planty (bleibt über Neustarts erhalten)
+// Plan von FloraSpec (bleibt über Neustarts erhalten)
 static struct {
   bool an = false;
   bool behalten = false;
-  bool immer = false;           // „Kamera fotografiert immer selbst“: auch wenn Planty da ist (Planty holt nur ab)
+  bool immer = false;           // „Kamera fotografiert immer selbst“: auch wenn FloraSpec da ist (FloraSpec holt nur ab)
   uint32_t intervall = 30;      // Minuten
-  uint32_t warten = 45;         // Minuten ohne Planty, bis die Kamera selbst fotografiert
+  uint32_t warten = 45;         // Minuten ohne FloraSpec, bis die Kamera selbst fotografiert
   int framesize = FRAMESIZE_UXGA;
   int dunkelVon = -1, dunkelBis = -1;   // Minuten ab Mitternacht (Ortszeit), -1 = immer fotografieren
   int32_t tz = 0;               // Ortszeit − UTC in Sekunden
@@ -58,20 +58,20 @@ static struct {
 
 static uint32_t bootNr = 0;
 static uint32_t seq = 0;                 // laufende Nummer des nächsten Fotos
-static char zeitQ = 'u';                 // p = von Planty, e = nach Neustart geschätzt, u = unbekannt
-static volatile int64_t kontaktUs = 0;   // letzte Anfrage von Planty (esp_timer)
+static char zeitQ = 'u';                 // p = von FloraSpec, e = nach Neustart geschätzt, u = unbekannt
+static volatile int64_t kontaktUs = 0;   // letzte Anfrage von FloraSpec (esp_timer)
 static bool voll = false;
 static uint32_t fotosSeitStart = 0;
-static bool selbst = false;              // fotografiert gerade selbst (Planty fehlt oder Modus „immer“)
+static bool selbst = false;              // fotografiert gerade selbst (FloraSpec fehlt oder Modus „immer“)
 
-// Kamera-Verbund (planty-8): eine Kamera mit SD-Karte sammelt („Server“), die anderen schicken ihr im Notfall
+// Kamera-Verbund (floraspec-8): eine Kamera mit SD-Karte sammelt („Server“), die anderen schicken ihr im Notfall
 // ihre Fotos und holen sich dort die Uhrzeit. Siehe unten „Kamera-Verbund“.
 static struct {
   int rolle = 0;                // 0 = keine, 1 = Server (nimmt Fotos an), 2 = schickt Fotos an den Server
-  char host[64] = "";           // Server-Kamera, z. B. planty-cam1.local (optional mit :Port, sonst 443)
+  char host[64] = "";           // Server-Kamera, z. B. floraspec-cam1.local (optional mit :Port, sonst 443)
   char fp[65] = "";             // SHA-256 ihres Zertifikats (hex) – nur mit diesem Zertifikat wird gesendet
-  char schluessel[65] = "";     // gemeinsamer Verbund-Schlüssel (von Planty erzeugt)
-  bool sel = false;             // planty-11 „selbstständiger Verbund“: Mitglieder fotografieren immer selbst und schicken
+  char schluessel[65] = "";     // gemeinsamer Verbund-Schlüssel (von FloraSpec erzeugt)
+  bool sel = false;             // floraspec-11 „selbstständiger Verbund“: Mitglieder fotografieren immer selbst und schicken
                                 // jedes Foto an den Server (eigener Speicher = Puffer, wird nachgeliefert)
 } verbund;
 static uint32_t vGesendet = 0, vFehler = 0, vEmpfangen = 0, vSeq = 1;
@@ -104,7 +104,7 @@ char pufferZeitQ() { return zeitQ; }
 bool verbundIstServer() { return verbund.rolle == 1 && strlen(verbund.schluessel) >= 32 && speicher == &SD_MMC; }
 static bool verbundSelbst() { return verbund.rolle == 2 && verbund.sel; }
 
-// NTP (planty-11): Uhrzeit aus dem Internet bzw. vom Router – auch ohne Planty, Handy und Server-Kamera genau
+// NTP (floraspec-11): Uhrzeit aus dem Internet bzw. vom Router – auch ohne FloraSpec, Handy und Server-Kamera genau
 static void ntpGestellt(struct timeval *) { ntpNeu = true; }
 void pufferNtpStart() {
   static bool laeuft = false;
@@ -188,8 +188,12 @@ static void speicherOeffnen() {
     diagFehler("speicher_fehlt");
     return;
   }
+  // Übergang: Speicher von vor der Umbenennung (Ordner /planty) einmal umbenennen – Fotos, Kennung und Verbund bleiben
+  if (!speicher->exists(ORDNER) && speicher->exists("/planty")) {  // ALT_PLANTY
+    Serial.printf("Fotospeicher: /planty → %s %s\n", ORDNER, speicher->rename("/planty", ORDNER) ? "umbenannt" : "NICHT umbenannt");
+  }
   if (!speicher->exists(ORDNER)) speicher->mkdir(ORDNER);
-  // Kennung dieses Speichers: Planty merkt sich je Speicher, was es schon abgeholt hat
+  // Kennung dieses Speichers: FloraSpec merkt sich je Speicher, was es schon abgeholt hat
   File f = speicher->open(ORDNER "/id.txt", "r");
   if (f) {
     size_t n = f.readBytes(speicherId, 16);
@@ -234,7 +238,7 @@ static bool imDunkeln(uint32_t t) {
   return m >= plan.dunkelVon || m < plan.dunkelBis;     // über Mitternacht
 }
 
-// Nächster Aufnahmezeitpunkt: mit Uhrzeit auf demselben Raster ab Mitternacht wie Planty (z. B. :00 und :30),
+// Nächster Aufnahmezeitpunkt: mit Uhrzeit auf demselben Raster ab Mitternacht wie FloraSpec (z. B. :00 und :30),
 // ohne Uhrzeit einfach alle intervall Minuten ab jetzt. Rückgabe: Sekunden seit Start (uptime).
 static uint32_t naechsteAufnahme() {
   uint32_t minuten = plan.intervall ? plan.intervall : 30;
@@ -276,8 +280,8 @@ static void altesteLoeschen() {
 }
 
 // Foto machen und ablegen: als Verbund-Kamera erst an die Server-Kamera schicken, sonst (oder wenn das nicht
-// klappt) in den eigenen Speicher – das ist der Notfallmodus des Verbunds. Gesendet wird nur, solange sich Planty
-// nicht meldet (notfall) – sonst holt Planty die Fotos ohnehin direkt ab.
+// klappt) in den eigenen Speicher – das ist der Notfallmodus des Verbunds. Gesendet wird nur, solange sich FloraSpec
+// nicht meldet (notfall) – sonst holt FloraSpec die Fotos ohnehin direkt ab.
 // Selbstständiger Verbund: immer erst in den eigenen Speicher, verbundNachliefern() schickt es Sekunden später an den
 // Server (dieselbe Strecke für frische und liegengebliebene Fotos).
 static void fotoSpeichern(bool notfall) {
@@ -289,7 +293,7 @@ static void fotoSpeichern(bool notfall) {
     if (verbund.rolle == 1 && freiBytes() < reserve + 600 * 1024) serverPlatzSchaffen(600 * 1024);
     if (freiBytes() < reserve + 600 * 1024) {
       if (!voll) {
-        Serial.println("Fotospeicher voll – keine weiteren Fotos, bis Planty sie abholt");
+        Serial.println("Fotospeicher voll – keine weiteren Fotos, bis FloraSpec sie abholt");
         diagFehler("speicher_voll");
       }
       voll = true;
@@ -387,7 +391,7 @@ static bool verbundNachliefern() {
     if (f) f.close();
   }
   xSemaphoreGive(dateiSperre);
-  if (nr == UINT32_MAX) {                        // nichts mehr da (z. B. von Planty schon abgeholt)
+  if (nr == UINT32_MAX) {                        // nichts mehr da (z. B. von FloraSpec schon abgeholt)
     if (vNach != seq) prefs.putUInt("vnach", vNach = seq);
     return false;
   }
@@ -419,7 +423,7 @@ static void pufferAufgabe(void *) {
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(1000));
     uint32_t u = uptimeS();
-    if (ntpNeu) {                                // Uhr per NTP gestellt: so genau wie von Planty
+    if (ntpNeu) {                                // Uhr per NTP gestellt: so genau wie von FloraSpec
       ntpNeu = false;
       if (zeitQ != 'p') Serial.println("Uhrzeit per NTP gestellt");
       zeitQ = 'p';
@@ -431,7 +435,7 @@ static void pufferAufgabe(void *) {
     }
     bool wlan = WiFi.status() == WL_CONNECTED;
     // Verbund-Mitglied: alle 10 Min. Plan beim Server holen (= Lebenszeichen, dazu die Uhrzeit); ältere Server
-    // (bis planty-10) kennen /verbund/plan nicht – dann wenigstens die Uhrzeit, solange sie nicht genau ist
+    // (bis floraspec-10) kennen /verbund/plan nicht – dann wenigstens die Uhrzeit, solange sie nicht genau ist
     if (verbund.rolle == 2 && wlan && (!zeitGeholt || u - zeitGeholt >= 600 || vPlanJetzt)) {
       vPlanJetzt = false;
       zeitGeholt = u ? u : 1;
@@ -449,20 +453,20 @@ static void pufferAufgabe(void *) {
         vLetzterFehler[0] = 0;
       }
     }
-    bool ohnePlanty = (esp_timer_get_time() - kontaktUs) / 1000000LL > (int64_t)plan.warten * 60;
-    if (!pufferAktiv() || !(ohnePlanty || plan.immer || verbundSelbst())) {
+    bool ohneFloraSpec = (esp_timer_get_time() - kontaktUs) / 1000000LL > (int64_t)plan.warten * 60;
+    if (!pufferAktiv() || !(ohneFloraSpec || plan.immer || verbundSelbst())) {
       selbst = false;
       continue;
     }
-    if (!selbst) {                               // Planty ist gerade weggefallen: ab dem nächsten Rasterpunkt
+    if (!selbst) {                               // FloraSpec ist gerade weggefallen: ab dem nächsten Rasterpunkt
       selbst = true;
       naechste = naechsteAufnahme();
       Serial.println(verbundSelbst() ? "Kamera fotografiert selbst (selbstständiger Verbund)"
                      : plan.immer ? "Kamera fotografiert selbst (Modus „immer“)"
-                                  : "Planty meldet sich nicht – Kamera fotografiert selbst weiter");
+                                  : "FloraSpec meldet sich nicht – Kamera fotografiert selbst weiter");
     }
     if (u >= naechste) {
-      if (!imDunkeln(jetzt())) fotoSpeichern(ohnePlanty);
+      if (!imDunkeln(jetzt())) fotoSpeichern(ohneFloraSpec);
       naechste = naechsteAufnahme();
     }
   }
@@ -477,7 +481,7 @@ void pufferStart() {
   seq = prefs.getUInt("seq", 1);
   planLaden();
   // Uhrzeit nach dem Neustart schätzen: zuletzt gemerkte Zeit (höchstens ZEIT_SICHERN_S alt) + Startdauer.
-  // Planty berichtigt das beim Abholen mit der genauen Laufzeit.
+  // FloraSpec berichtigt das beim Abholen mit der genauen Laufzeit.
   uint32_t lzeit = prefs.getUInt("lzeit", 0);
   if (lzeit) {
     // Nach einem Neustart per Software läuft die Uhr im RTC weiter – dann ist sie genauer als die gemerkte Zeit
@@ -510,7 +514,7 @@ void pufferStart() {
   xTaskCreatePinnedToCore(pufferAufgabe, "puffer", 16384, nullptr, 1, nullptr, 1);
 }
 
-// ------------------------------------------------------------------ Schnittstelle für Planty
+// ------------------------------------------------------------------ Schnittstelle für FloraSpec
 
 static bool zahl(const char *query, const char *k, long *wert) {
   char v[24];
@@ -561,7 +565,7 @@ int pufferDiagnoseJson(char *p, size_t n) {
   return m + zentraleDiagnoseJson(p + m, n - m);
 }
 
-// Plan-Werte übernehmen – von Planty (/puffer/plan) oder vom Server des Verbunds (/verbund/plan). Uhr und
+// Plan-Werte übernehmen – von FloraSpec (/puffer/plan) oder vom Server des Verbunds (/verbund/plan). Uhr und
 // Verbund-Schlüssel gehören nicht dazu. vsel (selbstständiger Verbund) nur, wenn die Kamera Mitglied ist.
 static void planWerte(const char *q) {
   long v;
@@ -587,7 +591,7 @@ bool pufferPlanAnwenden(const char *plan) {
 // /puffer/plan?zeit=<Unix>&tz=<s>&an=0|1&iv=<min>&warten=<min>&fs=<framesize>&dvon=<min>&dbis=<min>&beh=0|1
 //   &immer=0|1&vrol=…&vhost=…&vfp=…&vkey=…&vsel=0|1
 static esp_err_t plan_handler(httpd_req_t *req) {
-  if (!plantyErlaubt(req)) return ESP_OK;
+  if (!floraspecErlaubt(req)) return ESP_OK;
   char q[480];
   if (httpd_req_get_url_query_str(req, q, sizeof(q)) != ESP_OK) q[0] = 0;
   long v;
@@ -704,7 +708,7 @@ static esp_err_t foto_handler(httpd_req_t *req) {
   char laenge[16];
   snprintf(laenge, sizeof(laenge), "%u", (unsigned)f.size());
   httpd_resp_set_type(req, "image/jpeg");
-  httpd_resp_set_hdr(req, "X-Planty-Groesse", laenge);
+  httpd_resp_set_hdr(req, "X-FloraSpec-Groesse", laenge);
   esp_err_t res = ESP_OK;
   size_t n;
   while (res == ESP_OK && (n = f.read(puffer, 8192)) > 0) res = httpd_resp_send_chunk(req, (const char *)puffer, n);
@@ -770,11 +774,11 @@ static esp_err_t zeit_handler(httpd_req_t *req) {
   return json_senden(req, "{\"ok\":1}");
 }
 
-// ------------------------------------------------------------------ Kamera-Verbund (planty-8)
+// ------------------------------------------------------------------ Kamera-Verbund (floraspec-8)
 // Eine Kamera mit SD-Karte ist „Server“: Sie nimmt Fotos der anderen Kameras an (POST /verbund/foto, nur mit dem
-// Verbund-Schlüssel) und legt sie in /planty/v ab. Die anderen schicken ihre Notfall-Fotos (Planty meldet sich
+// Verbund-Schlüssel) und legt sie in /floraspec/v ab. Die anderen schicken ihre Notfall-Fotos (FloraSpec meldet sich
 // nicht) dorthin – über HTTPS, beide Seiten weisen sich mit dem Verbund-Schlüssel aus (HMAC, Einmal-Zahl). Klappt das nicht, speichern sie selbst (wie ohne Verbund). Ohne genaue Uhrzeit holen sie sich
-// die Zeit beim Server. Ist Planty wieder da, holt es die gesammelten Fotos dort ab (/verbund/liste, /foto, /loeschen)
+// die Zeit beim Server. Ist FloraSpec wieder da, holt es die gesammelten Fotos dort ab (/verbund/liste, /foto, /loeschen)
 // und ordnet sie der richtigen Kamera zu. Alles über WLAN (Bluetooth wäre für Fotos zu langsam).
 // Plan-Werte: vrol=0|1|2, vhost=<Name der Server-Kamera>, vfp=<SHA-256 ihres Zertifikats>, vkey=<Schlüssel>
 // Ausweis per HMAC mit Einmal-Zahl (GET /verbund/hallo, dann POST /verbund/foto) – siehe hmacHex.
@@ -789,7 +793,7 @@ static bool zeichenGueltig(const char *t, const char *erlaubt, size_t min, size_
 void verbundPlan(const char *q) {
   long v;
   char text[80];
-  if (!zahl(q, "vrol", &v) || v < 0 || v > 2) return;     // ältere Planty-Version: Verbund nicht anfassen
+  if (!zahl(q, "vrol", &v) || v < 0 || v > 2) return;     // ältere FloraSpec-Version: Verbund nicht anfassen
   if (v == 1 && speicher != &SD_MMC) v = 0;                // Server nur mit SD-Karte
   verbund.rolle = v;
   if (httpd_query_key_value(q, "vhost", text, sizeof(text)) == ESP_OK && zeichenGueltig(text, ".-:", 0, 63))
@@ -1012,7 +1016,7 @@ static bool verbundSenden(const uint8_t *kopf, const uint8_t *bild, size_t laeng
   if (!verbundVerbinden(c)) return false;
   c.printf("POST /verbund/foto?k=%s&s=%s&h=%s&frisch=%d&fw=%s HTTP/1.1\r\nHost: %s\r\nContent-Type: image/jpeg\r\n"
            "Content-Length: %u\r\nConnection: close\r\n\r\n",
-           konfig.name, s, h, frisch ? 1 : 0, plantyFirmware, verbund.host, (unsigned)(PUFFER_EXIF_LAENGE + laenge));
+           konfig.name, s, h, frisch ? 1 : 0, floraspecFirmware, verbund.host, (unsigned)(PUFFER_EXIF_LAENGE + laenge));
   bool ok = c.write(kopf, PUFFER_EXIF_LAENGE) == PUFFER_EXIF_LAENGE;
   for (size_t pos = 0; ok && pos < laenge; pos += 4096) {
     size_t n = laenge - pos < 4096 ? laenge - pos : 4096;
@@ -1041,18 +1045,18 @@ static void verbundZeitHolen() {
   verbundHallo(s, sizeof(s));
 }
 
-// Plan beim Server holen (planty-11): GET /verbund/plan?k=<Name>&s=<Einmal-Zahl>&h=HMAC("G|s|k|fw")&fw=<Firmware>.
+// Plan beim Server holen (floraspec-11): GET /verbund/plan?k=<Name>&s=<Einmal-Zahl>&h=HMAC("G|s|k|fw")&fw=<Firmware>.
 // Antwort {"plan":"an=1&iv=30…","beweis":HMAC("P|s|k|plan")}. Leerer Plan = der Server hat keinen (dann bleibt der
 // eigene). Zählt beim Server zugleich als Lebenszeichen. 404 = älterer Server ohne Plan-Verteilung.
 static bool verbundPlanHolen() {
   char s[40], text[560], h[65];
   if (!verbundHallo(s, sizeof(s))) return false;
-  snprintf(text, sizeof(text), "G|%s|%s|%s", s, konfig.name, plantyFirmware);
+  snprintf(text, sizeof(text), "G|%s|%s|%s", s, konfig.name, floraspecFirmware);
   hmacHex(text, h);
   NetworkClientSecure c;
   if (!verbundVerbinden(c)) return false;
   c.printf("GET /verbund/plan?k=%s&s=%s&h=%s&fw=%s HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n", konfig.name, s,
-           h, plantyFirmware, verbund.host);
+           h, floraspecFirmware, verbund.host);
   String status, rest;
   antwortHolen(c, status, rest);
   if (status.startsWith("HTTP/1.1 404")) return false;        // alter Server: kein Fehler
@@ -1091,10 +1095,10 @@ esp_err_t verbundAbweisen(httpd_req_t *req, const char *grund) {
 esp_err_t jsonSenden(httpd_req_t *req, const char *json) { return json_senden(req, json); }
 
 // Server-Kamera fast voll: älteste Fotos löschen (gesammelte V… und eigene F…), bis wieder Platz für ein Foto plus
-// 5 % der Karte frei ist. Im selbstständigen Verbund ist die SD-Karte ein rollendes Archiv – Planty und App holen
+// 5 % der Karte frei ist. Im selbstständigen Verbund ist die SD-Karte ein rollendes Archiv – FloraSpec und App holen
 // ab, ohne zu löschen (sonst fehlten die Fotos dem jeweils anderen).
 static void serverPlatzSchaffen(size_t brauche) {
-  if (speicher != &SD_MMC || !verbund.sel) return;       // sonst holt Planty ab und löscht selbst
+  if (speicher != &SD_MMC || !verbund.sel) return;       // sonst holt FloraSpec ab und löscht selbst
   uint64_t ziel = RESERVE_SD + brauche + 600 * 1024 + gesamtBytes() / 20;
   for (int runde = 0; runde < 50 && freiBytes() < ziel; runde++) {
     // Ein Durchgang über die Karte sammelt die 40 ältesten Fotos (nach Änderungszeit), dann werden sie gelöscht
@@ -1159,7 +1163,7 @@ static esp_err_t vannehmen_handler(httpd_req_t *req) {
       || !zeichenGueltig(k, "-", 1, 32))
     return httpd_resp_send_404(req);
   if (!verbundNonceEinloesen(s)) return verbundAbweisen(req, "Einmal-Zahl unbekannt");
-  // ab planty-11 schickt die Kamera mit, ob das Foto gerade entstanden ist (steckt mit im HMAC); ältere: immer frisch
+  // ab floraspec-11 schickt die Kamera mit, ob das Foto gerade entstanden ist (steckt mit im HMAC); ältere: immer frisch
   char fr[4] = "", fw[20] = "";
   bool neuesFormat = httpd_query_key_value(q, "frisch", fr, sizeof(fr)) == ESP_OK;
   bool frisch = !neuesFormat || !strcmp(fr, "1");
@@ -1191,7 +1195,7 @@ static esp_err_t vannehmen_handler(httpd_req_t *req) {
   if (!puffer_exif_lesen(puffer, PUFFER_EXIF_LAENGE, &b, &u, &t, &zq)) {
     free(puffer);
     httpd_resp_set_status(req, "400 Bad Request");
-    return httpd_resp_send(req, "kein Planty-Foto", HTTPD_RESP_USE_STRLEN);
+    return httpd_resp_send(req, "kein FloraSpec-Foto", HTTPD_RESP_USE_STRLEN);
   }
   // Hat die sendende Kamera keine genaue Zeit, gilt die des Servers (wenn das Foto gerade entstanden ist)
   if (frisch && zq != 'p' && zeitQ == 'p') puffer_exif_zeit(puffer, b, u, jetzt(), 'p', plan.tz);
@@ -1256,7 +1260,7 @@ static bool vPfad(httpd_req_t *req, char *pfad, size_t platz) {
   return true;
 }
 
-// GET /verbund/liste[?ab=<Nr>] – für Planty und die App: gesammelte Fotos (älteste zuerst, höchstens LISTE_MAX).
+// GET /verbund/liste[?ab=<Nr>] – für FloraSpec und die App: gesammelte Fotos (älteste zuerst, höchstens LISTE_MAX).
 // Mit ab nur Fotos ab dieser Nummer (selbstständiger Verbund: Abholer merken sich die Nummer, statt zu löschen).
 static esp_err_t vliste_handler(httpd_req_t *req) {
   if (!erlaubt(req, "fotos")) return ESP_OK;
@@ -1309,7 +1313,7 @@ static esp_err_t vliste_handler(httpd_req_t *req) {
   return httpd_resp_send_chunk(req, NULL, 0);
 }
 
-// GET /verbund/foto?n=… – für Planty und die App
+// GET /verbund/foto?n=… – für FloraSpec und die App
 static esp_err_t vfoto_handler(httpd_req_t *req) {
   if (!erlaubt(req, "fotos")) return ESP_OK;
   char pfad[80];

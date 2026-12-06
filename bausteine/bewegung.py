@@ -1,5 +1,5 @@
-# Baustein von Planty healthcare: Kamera bewegt? (App-Seite: Referenzbild, Prüfung, neu einmessen).
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Kamera bewegt? (App-Seite: Referenzbild, Prüfung, neu einmessen).
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
 def bewegung_zustand():

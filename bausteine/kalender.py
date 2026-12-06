@@ -1,5 +1,5 @@
-# Baustein von Planty healthcare: Kalender: Termine, Aufträge, Bestätigen, Erinnerungen per Telegram.
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Kalender: Termine, Aufträge, Bestätigen, Erinnerungen per Telegram.
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
 # Zwei Arten von Einträgen, beide legen nur Admins an:
@@ -7,12 +7,12 @@
 #   „offen“:   z. B. „Ernte Samstag 10:00“ – wer Zeit hat, trägt sich ein (auf Wunsch mit begrenzten Plätzen).
 # Wer bestätigt hat oder eingetragen ist, kann sich 15, 30 oder 60 Minuten vorher per Telegram erinnern lassen.
 #
-# Bestätigen von unterwegs: Planty schickt die Anfrage mit Knöpfen an das Telegram der Person. Ein Tipp auf einen
-# Knopf landet bei Telegram; Planty holt ihn dort ab (getUpdates, nur ausgehend – wie die Verbinden-Links).
-# Von außen ist Planty also weiterhin nicht erreichbar. Ein Knopf gilt nur, wenn
+# Bestätigen von unterwegs: FloraSpec schickt die Anfrage mit Knöpfen an das Telegram der Person. Ein Tipp auf einen
+# Knopf landet bei Telegram; FloraSpec holt ihn dort ab (getUpdates, nur ausgehend – wie die Verbinden-Links).
+# Von außen ist FloraSpec also weiterhin nicht erreichbar. Ein Knopf gilt nur, wenn
 #   - er aus einem privaten Chat kommt (Absender = Chat, keine Gruppe, in der andere mitdrücken könnten),
 #   - der Chat zu einem Konto gehört und
-#   - seine Prüfsumme (HMAC mit einem geheimen Schlüssel dieses Plantys über Termin, Aktion und Chat) stimmt –
+#   - seine Prüfsumme (HMAC mit einem geheimen Schlüssel dieses FloraSpecs über Termin, Aktion und Chat) stimmt –
 #     selbst gebaute Knöpfe oder Knöpfe aus der Nachricht an jemand anderen werden abgelehnt.
 KALENDER_DATEI = DATEN / "kalender.json"
 KALENDER_SPERRE = threading.RLock()
@@ -260,7 +260,7 @@ def kalender_knoepfe(e, kid, chat):
 
 def kalender_nachricht(e, kopf):
     z = naechster_termin(e) or datetime.fromisoformat(e["start"])
-    zeilen = [f"🌱 <b>Planty</b> · 📅 {html.escape(kopf)}", "",
+    zeilen = [f"🌱 <b>FloraSpec</b> · 📅 {html.escape(kopf)}", "",
               f"<b>{html.escape(e['titel'])}</b>", f"🕒 {html.escape(termin_text(e, z))}"]
     if e.get("kamera") in KAMERAS:
         zeilen.append(f"📷 {html.escape(kamera_name(KAMERAS[e['kamera']]))}")
@@ -375,7 +375,7 @@ def kalender_waechter():
 
 
 def kalender_erinnern(jetzt=None):
-    """Fällige Erinnerungen verschicken. Ist Planty zur Zeit der Erinnerung aus, kommt sie noch bis zum Termin."""
+    """Fällige Erinnerungen verschicken. Ist FloraSpec zur Zeit der Erinnerung aus, kommt sie noch bis zum Termin."""
     jetzt = jetzt or datetime.now()
     max_min = max(KALENDER_ERINNERUNGEN)
     faellig = []

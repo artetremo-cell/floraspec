@@ -1,13 +1,13 @@
-# Baustein von Planty healthcare: Kamera per USB einbinden (flashen mit esptool).
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Kamera per USB einbinden (flashen mit esptool).
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
-# Planty spielt die fertige PlantyCam-Firmware (firmware/bin/) über USB auf und erzeugt dabei für jede Kamera
+# FloraSpec spielt die fertige FloraSpecCam-Firmware (firmware/bin/) über USB auf und erzeugt dabei für jede Kamera
 # neue Geheimnisse: Schlüssel + Zertifikat (der Schlüssel existiert danach nur in der Kamera), ein zufälliges
 # Kamera-Passwort (die Kamera bekommt nur seinen Hash) und schreibt sie zusammen mit Name und WLAN in die
-# Partition „planty“. Nichts passiert automatisch: Geräte werden nur angezeigt; gelöscht und bespielt wird
+# Partition „floraspec“. Nichts passiert automatisch: Geräte werden nur angezeigt; gelöscht und bespielt wird
 # erst nach „Prüfen“, Bestätigung und Klick – und nur das geprüfte Gerät (gleiche MAC).
-FIRMWARE_ORDNER = Path(os.environ.get("PLANTY_FIRMWARE_ORDNER")       # Umgebungsvariable nur für Tests
+FIRMWARE_ORDNER = Path(os.environ.get("FLORASPEC_FIRMWARE_ORDNER")       # Umgebungsvariable nur für Tests
                        or Path(__file__).resolve().parent / "firmware" / "bin" / "esp32s3-cam")
 USB_HERSTELLER = {"303a": "Espressif", "10c4": "Silicon Labs CP210x", "1a86": "WCH CH340/CH9102", "0403": "FTDI"}
 FLASH = {"laeuft": False, "schritt": "", "prozent": 0, "log": [], "ergebnis": None, "fehler": "", "geprueft": None,
@@ -125,11 +125,11 @@ def zertifikat_neu(name):
     """Neuer EC-Schlüssel (P-256) und selbst ausgestelltes Zertifikat für name.local – nur im Speicher."""
     openssl = shutil.which("openssl")
     if openssl:
-        with tempfile.TemporaryDirectory(prefix="planty-") as d:
+        with tempfile.TemporaryDirectory(prefix="floraspec-") as d:
             schl, zert = Path(d) / "s.pem", Path(d) / "z.pem"
             subprocess.run([openssl, "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1",
                             "-nodes", "-keyout", str(schl), "-out", str(zert), "-days", "9125",
-                            "-subj", f"/CN={name}.local/O=Planty healthcare",
+                            "-subj", f"/CN={name}.local/O=FloraSpec",
                             "-addext", f"subjectAltName=DNS:{name}.local,DNS:{name}"],
                            check=True, capture_output=True, timeout=60, **OHNE_FENSTER)
             return schl.read_bytes(), zert.read_bytes()
@@ -150,7 +150,7 @@ def zertifikat_neu(name):
 
 
 def konfig_blob(name, ssid, wlan_pw, zert, schl, pw_hash, leds_aus):
-    """Inhalt der Partition „planty“ (Aufbau siehe firmware/PlantyCam/konfig.cpp)."""
+    """Inhalt der Partition „floraspec“ (Aufbau siehe firmware/FloraSpecCam/konfig.cpp)."""
     eintraege = [(1, name.encode()), (2, ssid.encode()), (3, wlan_pw.encode()), (4, zert), (5, schl),
                  (6, pw_hash), (7, bytes([1 if leds_aus else 0]))]
     nutz = b"".join(struct.pack("<BH", t, len(d)) + d for t, d in eintraege)
@@ -182,15 +182,15 @@ def freier_kameraname(ausser_id=None):
         if e["id"] != ausser_id:
             belegt.add(urllib.parse.urlsplit(e.get("kamera_url", "")).hostname or "")
     n = 1
-    while f"planty-cam{n}.local" in belegt:
+    while f"floraspec-cam{n}.local" in belegt or f"planty-cam{n}.local" in belegt:  # ALT_PLANTY
         n += 1
-    return f"planty-cam{n}"
+    return f"floraspec-cam{n}"
 
 
 def kamera_eintragen_und_warten(schritt, ziel, name, platz, modus, passwort, fp, url, meldung):
-    """Gemeinsamer Schluss von „per USB“ und „im WLAN“ einbinden: in Planty eintragen (neue Kamera oder ziel
+    """Gemeinsamer Schluss von „per USB“ und „im WLAN“ einbinden: in FloraSpec eintragen (neue Kamera oder ziel
     erneuern), auf die Kamera warten, Ergebnis in FLASH."""
-    schritt(T("usb.schritt_planty"), 90)
+    schritt(T("usb.schritt_floraspec"), 90)
     if ziel == "neu":
         with config_sperre:
             roh = lade_gesamt()
@@ -251,7 +251,7 @@ def kamera_eintragen_und_warten(schritt, ziel, name, platz, modus, passwort, fp,
 
 
 def flash_job(port, mac, ziel, name, platz, ssid, wlan_pw, leds_aus, modus="pflanzen"):
-    """Läuft im Hintergrund: prüfen, Geheimnisse erzeugen, löschen, bespielen, in Planty eintragen, warten."""
+    """Läuft im Hintergrund: prüfen, Geheimnisse erzeugen, löschen, bespielen, in FloraSpec eintragen, warten."""
     def schritt(text, prozent=None):
         with flash_sperre:
             FLASH["schritt"] = text
@@ -281,7 +281,7 @@ def flash_job(port, mac, ziel, name, platz, ssid, wlan_pw, leds_aus, modus="pfla
         passwort = secrets.token_urlsafe(32)
         blob = konfig_blob(name, ssid, wlan_pw, zert, schl, hashlib.sha256(passwort.encode()).digest(), leds_aus)
         schl = None
-        with tempfile.TemporaryDirectory(prefix="planty-flash-") as d:
+        with tempfile.TemporaryDirectory(prefix="floraspec-flash-") as d:
             konfig = Path(d) / "konfig.bin"
             fd = os.open(konfig, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             with os.fdopen(fd, "wb") as f:
@@ -397,7 +397,7 @@ def einbinden_formular(aktion, titel, kopfzeile, versteckt, kamera_id, verwendun
     name = freier_kameraname(vorwahl if vorwahl != "neu" else None)
     for k in kams:
         h = urllib.parse.urlsplit(k.get("kamera_url", "")).hostname or ""
-        if k["id"] == vorwahl and re.fullmatch(r"planty-cam\d+\.local", h):
+        if k["id"] == vorwahl and re.fullmatch(r"(?:floraspec|planty)-cam\d+\.local", h):  # ALT_PLANTY: alter Name bleibt
             name = h[:-6]
     if usb:
         wlan = (f'<p>📶 {T("usb.wlan_nutzt", ssid=e(lade_wlan().get("ssid", "")))} <a href="#wlan">{T("usb.wlan_aendern")}</a></p>')

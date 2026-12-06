@@ -1,15 +1,15 @@
-# Baustein von Planty healthcare: Rauch- und Flammenverdacht (App-Seite: Schleife, Melden).
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Rauch- und Flammenverdacht (App-Seite: Schleife, Melden).
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
-# Zusätzlich zum Rauchmelder, nie statt ihm: Alle BRAND_MINUTEN holt Planty ein kleines Bild in der aktuellen
+# Zusätzlich zum Rauchmelder, nie statt ihm: Alle BRAND_MINUTEN holt FloraSpec ein kleines Bild in der aktuellen
 # (Livebild-)Auflösung – ohne die Auflösung umzuschalten – und vergleicht es mit den letzten unauffälligen Bildern.
 #   Flammen: neue, sehr helle, warm gefärbte Flecken (rot/orange/gelb), die vorher nicht da waren.
 #   Rauch:   das Bild wird plötzlich dunstig – viel weniger Kanten und Farbe bei ähnlicher Helligkeit.
 # Jeder Verdacht wird mit einem zweiten Bild ein paar Sekunden später geprüft; Rauch muss zusätzlich bei der nächsten
-# Prüfung noch da sein. Ist die Prüfung aus, holt Planty dafür auch keine Bilder.
+# Prüfung noch da sein. Ist die Prüfung aus, holt FloraSpec dafür auch keine Bilder.
 BRAND_MINUTEN = 2
-BRAND_ABSTAND_S = float(os.environ.get("PLANTY_BRAND_SEKUNDEN") or BRAND_MINUTEN * 60)   # Tests: kürzer
+BRAND_ABSTAND_S = float(os.environ.get("FLORASPEC_BRAND_SEKUNDEN") or BRAND_MINUTEN * 60)   # Tests: kürzer
 BRAND_BESTAETIGEN_S = 4
 BRAND_WIEDERHOLEN_MIN = 30          # bei anhaltendem Verdacht höchstens so oft erneut melden
 NOTFALL_NACHRICHTEN = ("brand",)    # gehen an jeden verbundenen Telegram-Chat, egal was dort ausgewählt ist

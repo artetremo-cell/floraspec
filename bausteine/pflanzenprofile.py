@@ -1,5 +1,5 @@
-# Baustein von Planty healthcare: Pflanzenprofile.
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Pflanzenprofile.
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
 # Ein Profil = Name, weitere Namen (für die automatische Zuordnung über die Pflanzenart), Phasen mit Richtwerten
@@ -7,7 +7,7 @@
 # fürs ganze Profil wahlweise eine Kälte- und Hitzegrenze (Warnung, drinnen wie draußen). Eingebaut: Cannabis (PHASEN_ZIEL) + PROFIL_EINGEBAUT_ORDNER. Eigene und geänderte Profile liegen als JSON in
 # PROFIL_ORDNER (gilt für alle Kameras); eine Datei mit der id eines eingebauten Profils ersetzt dieses.
 PROFIL_ORDNER = DATENORT / "pflanzenprofile"
-# Mit Planty ausgelieferte Profile (wie Cannabis eingebaut): eine JSON-Datei je Profil, Texte je Sprache unter
+# Mit FloraSpec ausgelieferte Profile (wie Cannabis eingebaut): eine JSON-Datei je Profil, Texte je Sprache unter
 # "uebersetzungen" (fehlt die Sprache, gilt Englisch, sonst Deutsch)
 PROFIL_EINGEBAUT_ORDNER = BASIS / "pflanzenprofile_eingebaut"
 PROFIL_KERN = ("id", "name", "namen", "beschreibung", "kaelte", "hitze", "phasen")
@@ -187,7 +187,7 @@ def lade_profile():
 def profil_speichern(p):
     p = profil_pruefen(p)
     PROFIL_ORDNER.mkdir(parents=True, exist_ok=True)
-    json_schreiben(PROFIL_ORDNER / f"{p['id']}.json", {"planty_profil": PROFIL_FORMAT, **p})
+    json_schreiben(PROFIL_ORDNER / f"{p['id']}.json", {"floraspec_profil": PROFIL_FORMAT, **p})
     return p
 
 
@@ -197,7 +197,7 @@ def profil_loeschen(pid):
 
 
 def profil_export(p):
-    return json.dumps({"planty_profil": PROFIL_FORMAT, **profil_kern(p)},
+    return json.dumps({"floraspec_profil": PROFIL_FORMAT, **profil_kern(p)},
                       ensure_ascii=False, indent=2)
 
 
@@ -357,7 +357,7 @@ def profil_importieren(dateien):
         roh = json.loads(daten.decode("utf-8-sig"))
     except (UnicodeDecodeError, json.JSONDecodeError):
         raise ValueError(T("pp.fehler_datei")) from None
-    if not isinstance(roh, dict) or "planty_profil" not in roh:
+    if not isinstance(roh, dict) or not ("floraspec_profil" in roh or "planty_profil" in roh):  # ALT_PLANTY: Dateien von vor der Umbenennung
         raise ValueError(T("pp.fehler_datei"))
     p = profil_pruefen(roh)
     vorhanden = lade_profile()

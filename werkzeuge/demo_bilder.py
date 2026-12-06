@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Demo-Bilder für die Anmeldeseite („Demo ansehen“) neu aufnehmen: marke/demo/*.jpg
 
-Startet eine Test-Instanz von Planty mit Beispieldaten (Fake-Kamera aus dem Systemtest, ein gezeichnetes
+Startet eine Test-Instanz von FloraSpec mit Beispieldaten (Fake-Kamera aus dem Systemtest, ein gezeichnetes
 Pflanzenfoto, ein Durchgang über 5 Wochen, Klima, Tagebuch, Kalender, Konten mit Profilbild) und fotografiert die Seiten
 mit Firefox im Headless-Modus. Die echten Daten werden nicht angefasst (eigener, temporärer Datenordner).
 
@@ -18,7 +18,7 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "tests"))
 sys.path.insert(0, str(REPO))
 import systemtest as st                                   # noqa: E402  (Fake-Kamera, Browser, Formulare)
-from planty_kern import MESS_VERSION                      # noqa: E402
+from floraspec_kern import MESS_VERSION                      # noqa: E402
 from PIL import Image, ImageDraw, ImageFilter             # noqa: E402
 
 ZIEL = REPO / "marke" / "demo"
@@ -181,17 +181,17 @@ def main():
     fw = json.loads((REPO / "firmware" / "bin" / "esp32s3-cam" / "firmware.json").read_text()).get("version", "")
     st.FAKE["firmware"] = st.FAKE["ota_neu"] = fw                   # kein „neue Firmware verfügbar“ im Bild
     licht_an = (datetime.now().hour - 9) % 24                         # Aufnahme mitten in der Lichtphase
-    daten = Path(tempfile.mkdtemp(prefix="planty-demo-"))
+    daten = Path(tempfile.mkdtemp(prefix="floraspec-demo-"))
     (daten / "config.json").write_text(json.dumps({"web_port": port, "kameras": [], "sprache": SPRACHE}))
-    env = dict(os.environ, PLANTY_DATEN=str(daten), PLANTY_BILDER=str(daten / "bilder"), LANG="de_DE.UTF-8" if SPRACHE == "de" else "en_US.UTF-8")
+    env = dict(os.environ, FLORASPEC_DATEN=str(daten), FLORASPEC_BILDER=str(daten / "bilder"), LANG="de_DE.UTF-8" if SPRACHE == "de" else "en_US.UTF-8")
 
-    def planty_start():
-        p = subprocess.Popen([sys.executable, str(REPO / "planty.py")], env=env, stdout=open(daten / "log.txt", "a"), stderr=subprocess.STDOUT)
+    def floraspec_start():
+        p = subprocess.Popen([sys.executable, str(REPO / "floraspec.py")], env=env, stdout=open(daten / "log.txt", "a"), stderr=subprocess.STDOUT)
         if not st.warten(lambda: st.erreichbar(port), 60):
-            sys.exit("Planty startet nicht – siehe " + str(daten / "log.txt"))
+            sys.exit("FloraSpec startet nicht – siehe " + str(daten / "log.txt"))
         return p
 
-    proc = planty_start()
+    proc = floraspec_start()
     try:
         b = st.Browser(f"https://127.0.0.1:{port}")
         b.post("/login", {"benutzer": "admin", "passwort": "admin"})
@@ -236,7 +236,7 @@ def main():
         if not st.warten(lambda: all((kord / k / "messungen.csv").is_file() and len((kord / k / "messungen.csv").read_text().splitlines()) > 1
                                      for k in ("kamera-1", "kamera-2")), 90):
             sys.exit("keine Messung – siehe " + str(daten / "log.txt"))
-        # … dann Planty kurz anhalten, Beispieldaten schreiben, wieder starten
+        # … dann FloraSpec kurz anhalten, Beispieldaten schreiben, wieder starten
         proc.terminate()
         proc.wait(30)
         cfg = json.loads((daten / "config.json").read_text())
@@ -250,7 +250,7 @@ def main():
         messungen_schreiben(kord / "kamera-2", start2, licht_an)
         klima_schreiben(kord / "kamera-1", start, licht_an)
         tagebuch_schreiben(kord / "kamera-1", start, foto)
-        proc = planty_start()
+        proc = floraspec_start()
         b.post("/login", {"benutzer": "Sam", "passwort": pw})          # Sitzungen überleben den Neustart nicht unbedingt
         for name, (w, wpw) in wb.items():
             w.post("/login", {"benutzer": name, "passwort": wpw})
@@ -325,7 +325,7 @@ def aufnehmen(b, port, proxyport):
               "einstellungen": ("/k/kamera-1/einstellungen", 1400, 1100), "telegram": ("/konto?_ziel=konten", 1400, 1100),
               "handy": ("/k/kamera-1/", 420, 900)}
     ZIEL.mkdir(parents=True, exist_ok=True)
-    profil = Path(tempfile.mkdtemp(prefix="planty-demo-ff-"))
+    profil = Path(tempfile.mkdtemp(prefix="floraspec-demo-ff-"))
     try:
         for name, (pfad, breite, hoehe) in seiten.items():
             png = profil / f"{name}.png"

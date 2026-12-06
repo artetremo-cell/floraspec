@@ -1,12 +1,12 @@
-# Baustein von Planty healthcare: HTTPS: Zertifikat, TLS-Kontext, Server mit Verbindungsgrenzen.
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: HTTPS: Zertifikat, TLS-Kontext, Server mit Verbindungsgrenzen.
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
-TLS_VERSION = 3          # 3: von Plantys eigener Zertifizierungsstelle unterschrieben (vorher selbst signiert)
+TLS_VERSION = 3          # 3: von FloraSpecs eigener Zertifizierungsstelle unterschrieben (vorher selbst signiert)
 TLS_TAGE = 825           # Apple (iPhone/iPad/Mac) lehnt länger gültige Server-Zertifikate ganz ab
-TLS_ERNEUERN_TAGE = 30   # so lange vor Ablauf erzeugt Planty selbst ein neues (ohne Neustart)
+TLS_ERNEUERN_TAGE = 30   # so lange vor Ablauf erzeugt FloraSpec selbst ein neues (ohne Neustart)
 CA_TAGE = 3650           # die Zertifizierungsstelle: einmal auf jedem Gerät eintragen, dann 10 Jahre Ruhe
-# Wofür Plantys Zertifizierungsstelle überhaupt unterschreiben darf (X.509 „Name Constraints“, von allen
+# Wofür FloraSpecs Zertifizierungsstelle überhaupt unterschreiben darf (X.509 „Name Constraints“, von allen
 # Browsern beachtet): nur dieser Rechner und private Adressen. Selbst wer ihren Schlüssel stiehlt, kann damit
 # keine Zertifikate für Banken oder andere Seiten im Internet fälschen.
 CA_NETZE = ("127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16",
@@ -45,14 +45,14 @@ def _crypto():
 
 
 def ca_erzeugen(zert, schl, name):
-    """Plantys eigene Zertifizierungsstelle (einmal je Installation). True, wenn erzeugt."""
+    """FloraSpecs eigene Zertifizierungsstelle (einmal je Installation). True, wenn erzeugt."""
     c = _crypto()
     openssl = shutil.which("openssl")
     if c:
         x509, hashes, serialization, ec, _, NameOID = c
         schluessel = ec.generate_private_key(ec.SECP256R1())
-        n = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, f"Planty healthcare ({name})"[:64]),
-                       x509.NameAttribute(NameOID.ORGANIZATION_NAME, "Planty healthcare")])
+        n = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, f"FloraSpec ({name})"[:64]),
+                       x509.NameAttribute(NameOID.ORGANIZATION_NAME, "FloraSpec")])
         jetzt = datetime.now(timezone.utc)
         erlaubt = ([x509.DNSName(d) for d in ca_dns_namen(name)]
                    + [x509.IPAddress(ipaddress.ip_network(z)) for z in CA_NETZE])
@@ -79,7 +79,7 @@ def ca_erzeugen(zert, schl, name):
                                for z in CA_NETZE])
         konf.write_text(
             "[req]\ndistinguished_name = dn\nx509_extensions = ext\nprompt = no\n"
-            f"[dn]\nCN = Planty healthcare ({name})\nO = Planty healthcare\n"
+            f"[dn]\nCN = FloraSpec ({name})\nO = FloraSpec\n"
             "[ext]\nbasicConstraints = critical, CA:TRUE, pathlen:0\nkeyUsage = critical, keyCertSign, cRLSign\n"
             f"nameConstraints = critical, {erlaubt}\nsubjectKeyIdentifier = hash\n", encoding="utf-8")
         subprocess.run([openssl, "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1",
@@ -89,7 +89,7 @@ def ca_erzeugen(zert, schl, name):
 
 
 def tls_erzeugen(zert, schl, ca_zert, ca_schl):
-    """Server-Zertifikat, unterschrieben von Plantys Zertifizierungsstelle. Nach den Regeln von Apple – sonst
+    """Server-Zertifikat, unterschrieben von FloraSpecs Zertifizierungsstelle. Nach den Regeln von Apple – sonst
     verweigert Safari auf iPhone/iPad die Verbindung: höchstens 825 Tage, Verwendungszweck „Server“, kein CA."""
     name = socket.gethostname()
     ips = tls_ips()
@@ -100,7 +100,7 @@ def tls_erzeugen(zert, schl, ca_zert, ca_schl):
         ca_s = serialization.load_pem_private_key(ca_schl.read_bytes(), None)
         schluessel = ec.generate_private_key(ec.SECP256R1())
         n = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, name),
-                       x509.NameAttribute(NameOID.ORGANIZATION_NAME, "Planty healthcare")])
+                       x509.NameAttribute(NameOID.ORGANIZATION_NAME, "FloraSpec")])
         jetzt = datetime.now(timezone.utc)
         z = (x509.CertificateBuilder().subject_name(n).issuer_name(ca.subject).public_key(schluessel.public_key())
              .serial_number(x509.random_serial_number()).not_valid_before(jetzt - timedelta(days=1))
@@ -124,10 +124,10 @@ def tls_erzeugen(zert, schl, ca_zert, ca_schl):
     if not openssl:
         return False
     with tempfile.TemporaryDirectory() as d:
-        konf, csr = Path(d) / "planty.cnf", Path(d) / "planty.csr"
+        konf, csr = Path(d) / "floraspec.cnf", Path(d) / "floraspec.csr"
         konf.write_text(
             "[req]\ndistinguished_name = dn\nprompt = no\n"
-            f"[dn]\nCN = {name}\nO = Planty healthcare\n"
+            f"[dn]\nCN = {name}\nO = FloraSpec\n"
             "[ext]\nbasicConstraints = critical, CA:FALSE\nkeyUsage = critical, digitalSignature\n"
             "extendedKeyUsage = serverAuth\nsubjectKeyIdentifier = hash\nauthorityKeyIdentifier = keyid\n"
             "subjectAltName = " + ", ".join([f"DNS:{x}" for x in ca_dns_namen(name)] + [f"IP:{ip}" for ip in ips])
@@ -144,7 +144,7 @@ def tls_erzeugen(zert, schl, ca_zert, ca_schl):
 
 
 def ca_dateien():
-    """Plantys Zertifizierungsstelle; neu, wenn sie fehlt, bald abläuft oder der Rechner anders heißt
+    """FloraSpecs Zertifizierungsstelle; neu, wenn sie fehlt, bald abläuft oder der Rechner anders heißt
     (sie darf nur für den eigenen Rechnernamen unterschreiben). None, wenn keine erzeugt werden kann."""
     zert, schl, info = TLS_ORDNER / "ca.pem", TLS_ORDNER / "ca-schluessel.pem", TLS_ORDNER / "ca.json"
     stand = json_lesen(info, {}) if info.exists() else {}
@@ -212,7 +212,7 @@ def tls_dateien():
     jetzt = datetime.now().replace(microsecond=0)
     json_schreiben(info, {"version": TLS_VERSION, "erstellt": jetzt.isoformat(), "ca": ca_fingerabdruck(),
                           "ips": tls_ips(), "bis": (jetzt + timedelta(days=TLS_TAGE - 1)).isoformat()})
-    melde(f"Zertifikat für HTTPS erzeugt (daten/tls/, gültig {TLS_TAGE} Tage, unterschrieben von Plantys "
+    melde(f"Zertifikat für HTTPS erzeugt (daten/tls/, gültig {TLS_TAGE} Tage, unterschrieben von FloraSpecs "
           f"Zertifizierungsstelle)")
     return zert, schl
 
@@ -273,11 +273,11 @@ def http_umleiten(sock):
 
 
 def sicheres_ziel(ziel):
-    """Nur Pfade auf Planty selbst (kein „//andere-seite“) – nach dem Login dorthin zurück."""
+    """Nur Pfade auf FloraSpec selbst (kein „//andere-seite“) – nach dem Login dorthin zurück."""
     return ziel if re.fullmatch(r"/(?![/\\])[!-~]*", ziel or "") else "/"
 
 
-class PlantyServer(ThreadingHTTPServer):
+class FloraSpecServer(ThreadingHTTPServer):
     """Webserver mit HTTPS. Die Verschlüsselung wird erst im Thread der Anfrage aufgebaut (ein langsamer
     oder abgebrochener Browser hält so niemanden auf); unverschlüsselte Anfragen werden umgeleitet."""
     daemon_threads = True

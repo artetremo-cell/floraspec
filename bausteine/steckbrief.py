@@ -1,5 +1,5 @@
-# Baustein von Planty healthcare: Steckbrief: Profilbild und Aufgabe (Jobbeschreibung) je Konto.
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Steckbrief: Profilbild und Aufgabe (Jobbeschreibung) je Konto.
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
 # Bild: quadratisch auf 256 px zugeschnitten und ohne Metadaten neu gespeichert (DATEN/profilbilder/p-xxxxxxxx.jpg),

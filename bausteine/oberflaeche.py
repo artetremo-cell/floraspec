@@ -1,5 +1,5 @@
-# Baustein von Planty healthcare: Weboberfläche: CSS, Menüleiste, Seitenrahmen seite().
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Weboberfläche: CSS, Menüleiste, Seitenrahmen seite().
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
 def multipart_lesen(typ, daten):
@@ -177,7 +177,7 @@ KACHEL_CSS = (".kacheln{display:grid;grid-template-columns:repeat(auto-fill,minm
 
 
 def thema_wahl():
-    return (f'<select id="thema" title="{T("kopf.darstellung")}" onchange="localStorage.setItem(\'planty-thema\',this.value);'
+    return (f'<select id="thema" title="{T("kopf.darstellung")}" onchange="localStorage.setItem(\'floraspec-thema\',this.value);'
             f'document.documentElement.dataset.thema=this.value"><option value="auto">{T("kopf.thema_auto")}</option>'
             f'<option value="hell">{T("kopf.thema_hell")}</option><option value="dunkel">{T("kopf.thema_dunkel")}</option></select>')
 
@@ -244,7 +244,7 @@ def menue_html(kam, aktiv):
             if darf_pfad("GET", "/geraete") and darf("kameras"):
                 eintraege += link(f"/geraete#{kam.id}" if kam else "/geraete", T("nav.geraete"), aktiv == "geraete")
             teile.append(klapp("kamera", T("nav.kamera"), eintraege, an=aktiv in ("einstellungen", "schaerfe", "tracker")))
-    # 4) System: gilt für ganz Planty
+    # 4) System: gilt für ganz FloraSpec
     if darf_pfad("GET", "/system"):
         eintraege = "".join(link(f"/system#{b}", T(f"nav.system_{b}"))
                             for b in system_bereiche_sichtbar())
@@ -275,8 +275,8 @@ def menue_html(kam, aktiv):
                   f'🚪 {T("zugang.abmelden")}</button></form>')
     teile.append(klapp("konto", f'{avatar_html(k, 22)} {e(konto_name(k))}', eintraege,
                        an=aktiv in ("konto", "faq"), rechts=True))
-    skript = (f'<script>(function(){{var b=localStorage.getItem("planty-kamera"),basen={json.dumps([x.basis for x in kams])};'
-              + (f'localStorage.setItem("planty-kamera","{kam.basis}");' if kam else
+    skript = (f'<script>(function(){{var b=localStorage.getItem("floraspec-kamera"),basen={json.dumps([x.basis for x in kams])};'
+              + (f'localStorage.setItem("floraspec-kamera","{kam.basis}");' if kam else
                  'if(basen.indexOf(b)>=0)document.querySelectorAll("a[data-kam]").forEach(function(a){a.href=b+a.dataset.kam});')
               + MENUE_JS + '})()</script>' + suche_js())
     return '<nav>' + "".join(teile) + '</nav>' + skript
@@ -290,7 +290,7 @@ document.addEventListener("keydown",function(ev){if(ev.key==="Escape")dds.forEac
 document.querySelectorAll(".dd-menue a[href*='#']").forEach(function(a){a.addEventListener("click",function(){dds.forEach(function(d){d.open=false})})});"""
 
 
-# Bild-Effekte wirken nur in der Anzeige: Planty legt sie als CSS-Filter über Fotos und Livebild. Die Kamera
+# Bild-Effekte wirken nur in der Anzeige: FloraSpec legt sie als CSS-Filter über Fotos und Livebild. Die Kamera
 # fotografiert immer ohne Effekt – Messung, Tagesfotos und Archiv bleiben unverfälscht.
 EFFEKT_FILTER = {1: "invert(1)", 2: "grayscale(1)", 3: "sepia(1) saturate(4) hue-rotate(-40deg)",
                  4: "sepia(1) saturate(3) hue-rotate(55deg)", 5: "sepia(1) saturate(4) hue-rotate(170deg)", 6: "sepia(1)"}
@@ -326,7 +326,7 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
                       + warn_hinweis() + firmware_hinweis() + inhalt)
         # /usb, /wlan, /werksreset, /system und /konto gibt es nur einmal (nicht je Kamera): nicht mit dem Kamera-Präfix versehen
         # nur echte HTML-Attribute (mit Leerraum davor) – nicht location.href="/…" oder bild.src="/…" im JavaScript
-        inhalt = re.sub(r'(?<=\s)(href|formaction|action|src)="/(?!/|usb\b|wlan\b|werksreset\b|hintergrund/|konto\b|fehlerbericht\b|update\b|sicherung\.zip|aenderungen\b|profil\b|logo/|marke/|faq\b|anleitungen\b|system\b|suche\b|kamera_verwalten\b|profilbild/|kalender\b|kamera_zuordnen\b|kamera_loeschen\b|planty_dienst\b|zertifikat\b|planty-ca\.crt|verbund\b|geraete\b|k/)', lambda m: f'{m.group(1)}="{kam.basis}/', inhalt)
+        inhalt = re.sub(r'(?<=\s)(href|formaction|action|src)="/(?!/|usb\b|wlan\b|werksreset\b|hintergrund/|konto\b|fehlerbericht\b|update\b|sicherung\.zip|aenderungen\b|profil\b|logo/|marke/|faq\b|anleitungen\b|system\b|suche\b|kamera_verwalten\b|profilbild/|kalender\b|kamera_zuordnen\b|kamera_loeschen\b|floraspec_dienst\b|zertifikat\b|floraspec-ca\.crt|verbund\b|geraete\b|k/)', lambda m: f'{m.group(1)}="{kam.basis}/', inhalt)
         titel = f"{html.escape(kc['name'])} – {titel}"
         inhalt = effekt_css(kc) + inhalt
     elif hinweise and not oeffentlich:
@@ -335,15 +335,15 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
     if not oeffentlich:
         inhalt = rechte_filter(inhalt)          # was das Konto nicht darf, sieht es auch nicht (bausteine/rechte.py)
     rahmen = logo_rahmen_html(oeffentlich)
-    # Planty-Zeichen im Titel, wenn der Rahmen es nicht schon zeigt (aus oder eigenes Bild)
+    # FloraSpec-Zeichen im Titel, wenn der Rahmen es nicht schon zeigt (aus oder eigenes Bild)
     titel_zeichen = ("" if rahmen and 'eigen"' not in rahmen.split(">")[0]
                      else '<img class="titel-zeichen" src="/marke/floraspec-app-icon.svg" alt="">')
     return f"""<!DOCTYPE html><html lang="{html.escape(SPRACHE["code"])}" data-thema="auto"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<script>document.documentElement.dataset.thema=localStorage.getItem("planty-thema")||"auto"</script>
+<script>document.documentElement.dataset.thema=localStorage.getItem("floraspec-thema")||"auto"</script>
 <title>{titel}</title><link rel="icon" href="/marke/floraspec-app-icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/marke/floraspec-app-icon-180.png">
 <style>{CSS}{KACHEL_CSS}{LOGO_CSS}{AVATAR_CSS}{hintergrund_css(oeffentlich)}</style></head><body{' class="mit-logo"' if rahmen else ''}>
-{rahmen}<header><h1><a href="/" style="color:inherit;text-decoration:none">{titel_zeichen}Planty healthcare</a></h1>{menue}</header>
+{rahmen}<header><h1><a href="/" style="color:inherit;text-decoration:none">{titel_zeichen}FloraSpec</a></h1>{menue}</header>
 <script>var th=document.getElementById("thema");if(th)th.value=document.documentElement.dataset.thema</script>
 <main>{inhalt}</main>{marke_html()}{hilfe_rahmen()}{neu}{muster_js(oeffentlich)}</body></html>"""

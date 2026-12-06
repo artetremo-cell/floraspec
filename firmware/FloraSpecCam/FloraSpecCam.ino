@@ -1,23 +1,23 @@
-// PlantyCam – Kamera-Firmware für Planty healthcare
+// FloraSpecCam – Kamera-Firmware für FloraSpec
 // Basiert auf dem Beispiel "CameraWebServer" aus arduino-esp32 von Espressif Systems,
 // Lizenz: Apache License 2.0 (siehe ../LICENSE-APACHE-2.0.txt).
-// Geändert für Planty healthcare (2026, yingasamo, mit Claude):
+// Geändert für FloraSpec (2026, yingasamo, mit Claude):
 //   - keine Zugangsdaten in der Firmware: Name, WLAN, Zertifikat, Schlüssel und Passwort-Hash
-//     schreibt Planty beim Einbinden in die Partition „planty“ (konfig.cpp), je Kamera neu erzeugt
+//     schreibt FloraSpec beim Einbinden in die Partition „floraspec“ (konfig.cpp), je Kamera neu erzeugt
 //   - fester Netzwerkname per mDNS, LEDs abschaltbar (beides aus der Konfiguration)
 //   - Selbstheilung: Wachhund (enableLoopWDT), Neustart nach 60 s ohne WLAN,
 //     höchstens 30 s Warten aufs WLAN beim Start
 //   - Grund des letzten Neustarts für /status (letzterResetGrund)
 //   - Neustart, wenn der Kamerasensor beim Start nicht anspringt (statt still offline zu bleiben)
 //   - Sicherheit: nur noch HTTPS mit Kamera-Passwort, keine Kamera-Webseite und kein Livestream
-//     (siehe app_httpd.cpp); Zertifikat, Schlüssel und Passwort-Hash schreibt Planty beim Einbinden
-//   - planty-7: Fotospeicher (puffer.cpp): ohne Planty selbst weiterfotografieren (SD-Karte oder interner Flash).
+//     (siehe app_httpd.cpp); Zertifikat, Schlüssel und Passwort-Hash schreibt FloraSpec beim Einbinden
+//   - floraspec-7: Fotospeicher (puffer.cpp): ohne FloraSpec selbst weiterfotografieren (SD-Karte oder interner Flash).
 //     Ist er eingeschaltet, startet die Kamera auch ohne WLAN und startet bei WLAN-Ausfall erst nach
 //     WLAN_NEUSTART_PUFFER_MS neu (dazwischen nur neu verbinden) – sonst ginge die Uhrzeit verloren
-//   - planty-9: Diagnose (diagnose.cpp) – Temperatur, WLAN-Abbrüche, Speicher, letzte 20 Fehler für Planty
-//   - planty-10: BOOT-Taster + Einrichtungsmodus (einrichtung.cpp) – 7 s = Werkseinstellungen, kurz = bestätigen;
+//   - floraspec-9: Diagnose (diagnose.cpp) – Temperatur, WLAN-Abbrüche, Speicher, letzte 20 Fehler für FloraSpec
+//   - floraspec-10: BOOT-Taster + Einrichtungsmodus (einrichtung.cpp) – 7 s = Werkseinstellungen, kurz = bestätigen;
 //     ohne Konfiguration WLAN per WPS/Bluetooth, dann Einbinden übers WLAN mit Tastendruck als Bestätigung
-//   - planty-11: selbstständiger Verbund – NTP-Uhr, Mitglieder schicken jedes Foto an die Server-Kamera und holen
+//   - floraspec-11: selbstständiger Verbund – NTP-Uhr, Mitglieder schicken jedes Foto an die Server-Kamera und holen
 //     dort ihren Plan, Sensor-Messwerte, Warnungen direkt von der Server-Kamera, Konten für die App (zentrale.cpp,
 //     konten.cpp)
 
@@ -30,8 +30,8 @@
 // ===========================
 #include "board_config.h"
 
-// Name, WLAN, Zertifikat, Schlüssel und Passwort-Hash schreibt Planty beim Einbinden in die
-// Partition „planty“ – siehe konfig.cpp. In der Firmware selbst steht nichts davon.
+// Name, WLAN, Zertifikat, Schlüssel und Passwort-Hash schreibt FloraSpec beim Einbinden in die
+// Partition „floraspec“ – siehe konfig.cpp. In der Firmware selbst steht nichts davon.
 #include "konfig.h"
 #include "puffer.h"
 #include "diagnose.h"
@@ -40,7 +40,7 @@
 #include <ESPmDNS.h>
 #include "esp_system.h"
 
-// Diagnose für Planty: Grund des letzten Neustarts (esp_reset_reason_t), über /status abrufbar
+// Diagnose für FloraSpec: Grund des letzten Neustarts (esp_reset_reason_t), über /status abrufbar
 int letzterResetGrund = 0;
 
 // Selbstheilung: so lange ohne WLAN → Neustart
@@ -69,8 +69,8 @@ void setup() {
   diagStart(letzterResetGrund);
   tasterStart();                  // BOOT-Taster: kurz = bestätigen, 7 s = Werkseinstellungen
   if (!konfigLaden()) {
-    // Noch nicht eingebunden (oder Werksreset): WLAN per WPS/Bluetooth holen, dann von Planty übers WLAN
-    // einbinden lassen – oder in Planty „Kamera per USB einbinden“. Kehrt nie zurück.
+    // Noch nicht eingebunden (oder Werksreset): WLAN per WPS/Bluetooth holen, dann von FloraSpec übers WLAN
+    // einbinden lassen – oder in FloraSpec „Kamera per USB einbinden“. Kehrt nie zurück.
     einrichtungLaufen();
   }
   if (konfig.ledsAus) ledsAus();
@@ -150,7 +150,7 @@ void setup() {
     s->set_brightness(s, 1);   // up the brightness just a bit
     s->set_saturation(s, -2);  // lower the saturation
   }
-  // Startauflösung VGA: reicht fürs Livebild in Planty, Planty schaltet für Fotos selbst um
+  // Startauflösung VGA: reicht fürs Livebild in FloraSpec, FloraSpec schaltet für Fotos selbst um
   if (config.pixel_format == PIXFORMAT_JPEG) {
     s->set_framesize(s, FRAMESIZE_VGA);
   }
@@ -178,7 +178,7 @@ void setup() {
   WiFi.setAutoReconnect(true);
   WiFi.begin(konfig.ssid, konfig.wlanPasswort);
   WiFi.setSleep(false);
-  pufferNtpStart();               // Uhrzeit per NTP, sobald WLAN da ist (auch ohne Planty)
+  pufferNtpStart();               // Uhrzeit per NTP, sobald WLAN da ist (auch ohne FloraSpec)
 
   Serial.print("WiFi connecting");
   unsigned long wlanStart = millis();
@@ -207,7 +207,7 @@ void setup() {
 
   Serial.print("Kamera bereit: https://");
   Serial.print(WiFi.localIP());
-  Serial.println(" (nur für Planty, mit Kamera-Passwort)");
+  Serial.println(" (nur für FloraSpec, mit Kamera-Passwort)");
 
   // Wachhund: hängt das System, kommt loop() nicht mehr dran → automatischer Neustart
   enableLoopWDT();

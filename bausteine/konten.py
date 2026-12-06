@@ -1,5 +1,5 @@
-# Baustein von Planty healthcare: Konten (Admin/Wächter), Profile, Erstanmeldung, Konto-Seiten.
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Konten (Admin/Wächter), Profile, Erstanmeldung, Konto-Seiten.
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
 # ---- Konten: Der Chef (genau einer) darf alles. Er kann bis zu ROLLEN_MAX Rollen anlegen, frei benennen und
@@ -434,7 +434,7 @@ def protokoll_namen_entfernen():
     neu = re.sub(r"Zugang eingerichtet \(Benutzer „[^\n]*?“, von ", "Zugang eingerichtet (von ", neu)
     neu = re.sub(r"Zugang geändert \(Benutzer „[^\n]*?“\)", "Zugang geändert", neu)
     if neu != text:
-        tmp = GLOBAL_LOGDATEI.with_name(".planty.log.tmp")
+        tmp = GLOBAL_LOGDATEI.with_name(".floraspec.log.tmp")
         tmp.write_text(neu, encoding="utf-8")
         ersetzen(tmp, GLOBAL_LOGDATEI)
 
@@ -477,7 +477,7 @@ def konten_umstellen():
 # ---- Erstanmeldung: admin / admin, nur solange noch kein eigener Zugang eingerichtet ist
 # Sicherungen, damit niemand zuvorkommt: gilt nur ERST_FENSTER_MIN nach dem Start bzw. Zurücksetzen; nach dem
 # Anmelden ist nur das Festlegen eigener Zugangsdaten möglich (kein WLAN, keine Kameras); solange diese
-# Einrichtungs-Sitzung läuft, nimmt Planty admin/admin von keinem anderen Gerät an; danach ist admin/admin weg.
+# Einrichtungs-Sitzung läuft, nimmt FloraSpec admin/admin von keinem anderen Gerät an; danach ist admin/admin weg.
 ERST_BENUTZER = ERST_PASSWORT = "admin"
 ERST_FENSTER_MIN = 60
 EINRICHTUNG_MIN = 30
@@ -532,11 +532,11 @@ def seite_login(meldung="", weiter="/", benutzer="", code_meldung=""):
         else:
             meldung = f'<p class="minus"><b>{T("zugang.erst_abgelaufen", min=ERST_FENSTER_MIN)}</b></p>' + meldung
     code_meldung = f'<p class="minus"><b>{e(code_meldung)}</b></p>' if code_meldung else ""
-    # Vor dem ersten eigenen Login: Wer Planty gerade installiert hat, kann sich vorher ansehen, was es kann
+    # Vor dem ersten eigenen Login: Wer FloraSpec gerade installiert hat, kann sich vorher ansehen, was es kann
     demo = (f'<p style="border-top:1px solid var(--linie);padding-top:12px"><a href="/demo"><button type="button">'
             f'✨ {T("demo.knopf")}</button></a><br><span class="klein">{T("demo.knopf_hilfe")}</span></p>' if not admin_da() else "")
     return seite(T("seite.login"), f"""<div class="karte" style="max-width:420px;margin:30px auto">
-<img class="login-logo hell" src="/marke/floraspec-logo-quer.svg" alt="Planty healthcare"><img class="login-logo dunkel" src="/marke/floraspec-logo-quer-hell.svg" alt="Planty healthcare">
+<img class="login-logo hell" src="/marke/floraspec-logo-quer.svg" alt="FloraSpec"><img class="login-logo dunkel" src="/marke/floraspec-logo-quer-hell.svg" alt="FloraSpec">
 <h2 style="margin-top:0">🔐 {T("zugang.login_titel")}{hilfe_knopf("login")}</h2>{meldung}
 <form method="post" action="/login"><input type="hidden" name="weiter" value="{e(weiter)}">
 <label>{T("zugang.benutzer")}</label><input type="text" name="benutzer" value="{e(benutzer)}" autocomplete="username" required autofocus>
@@ -556,7 +556,7 @@ def passwort_felder(neu=True):
     hinweis = T("zugang.passwort_neu_leer") if not neu else ""
     r = {"laenge": T("pw.laenge", min=PW_MIN, max=PW_MAX), "buchstabe": T("pw.buchstabe"), "zahl": T("pw.zahl"),
          "sonder": T("pw.sonderzeichen"), "name": T("pw.name")}
-    # Vorab-Anzeige im Browser; verbindlich prüft Planty beim Speichern
+    # Vorab-Anzeige im Browser; verbindlich prüft FloraSpec beim Speichern
     js = ("<script>function staerke(f){var p=f.passwort.value,n=(f.benutzer&&f.benutzer.value||'').trim().toLowerCase(),"
           f"w=[],r={json.dumps(r, ensure_ascii=False)};if(p){{if(p.length<{PW_MIN}||p.length>{PW_MAX})w.push(r.laenge);"
           "if(!/\\p{L}/u.test(p))w.push(r.buchstabe);if(!/\\p{Nd}/u.test(p))w.push(r.zahl);"
@@ -586,7 +586,7 @@ def seite_zugang_einrichten(meldung="", benutzer="", k=None):
         frist, knopf = T("konten.pflicht_frist", min=PFLICHT_MIN), T("konten.knopf_speichern")
         benutzer = benutzer or k.get("name", "")
     return seite(T("seite.zugang"), f"""<div class="karte" style="max-width:520px;margin:30px auto">
-<img class="login-logo hell" src="/marke/floraspec-logo-quer.svg" alt="Planty healthcare"><img class="login-logo dunkel" src="/marke/floraspec-logo-quer-hell.svg" alt="Planty healthcare">
+<img class="login-logo hell" src="/marke/floraspec-logo-quer.svg" alt="FloraSpec"><img class="login-logo dunkel" src="/marke/floraspec-logo-quer-hell.svg" alt="FloraSpec">
 <h2 style="margin-top:0">🔐 {titel}{hilfe_knopf("zugang")}</h2>
 <p>{text}</p><p class="klein">{frist}</p>{meldung}
 <form method="post" action="/zugang-einrichten">
@@ -798,11 +798,11 @@ def konto_verweis():
 
 
 def zugang_cli():
-    """planty.py --zugang-zuruecksetzen: am Rechner, wenn ein Admin sein Passwort vergessen hat."""
+    """floraspec.py --zugang-zuruecksetzen: am Rechner, wenn ein Admin sein Passwort vergessen hat."""
     import getpass
     konten_umstellen()
     rollen_umstellen()
-    print("Zugang von Planty healthcare zurücksetzen (alle Geräte werden abgemeldet).")
+    print("Zugang von FloraSpec zurücksetzen (alle Geräte werden abgemeldet).")
     print("Benutzernamen eingeben = neues Passwort für dieses Konto (gibt es ihn nicht und keinen Chef: neues Chef-Konto).")
     print(f"Enter = Chef-Konto entfernen, danach Erstanmeldung admin/admin im Browser (innerhalb von")
     print(f"        {ERST_FENSTER_MIN} Minuten eigene Daten festlegen – wer das tut, ist der neue Chef). Rollen bleiben.")

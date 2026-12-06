@@ -1,5 +1,5 @@
-# Baustein von Planty healthcare: Tagebuch je Grow.
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Tagebuch je Grow.
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
 TAGEBUCH_ARTEN = ("notiz", "beobachtung", "pflege", "problem")

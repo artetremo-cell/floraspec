@@ -1,12 +1,12 @@
-# Baustein von Planty healthcare: Konfiguration, verschlüsselte Felder, Änderungsprotokoll, JSON sicher schreiben/lesen.
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Konfiguration, verschlüsselte Felder, Änderungsprotokoll, JSON sicher schreiben/lesen.
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
 @functools.lru_cache(maxsize=1)
 def bilder_ordner():
     """Bilder-Ordner des Benutzers (einmal ermittelt – lade_config() ruft das sehr oft auf)."""
-    if os.environ.get("PLANTY_BILDER"):         # z. B. für Tests: Tagesfotos nicht in den echten Bilder-Ordner
-        return Path(os.environ["PLANTY_BILDER"])
+    if os.environ.get("FLORASPEC_BILDER"):         # z. B. für Tests: Tagesfotos nicht in den echten Bilder-Ordner
+        return Path(os.environ["FLORASPEC_BILDER"])
     if os.name == "nt":                 # echter Ordner „Bilder“ – auch wenn er in OneDrive umgeleitet ist
         try:
             import ctypes
@@ -30,7 +30,7 @@ def bilder_ordner():
     return Path.home() / "Pictures"
 
 
-# Geheimnisse, die Planty selbst wieder braucht (Kamera-Passwort, Telegram-Token), stehen verschlüsselt in
+# Geheimnisse, die FloraSpec selbst wieder braucht (Kamera-Passwort, Telegram-Token), stehen verschlüsselt in
 # config.json – der Schlüssel liegt getrennt in daten/geheim.key. So steht nichts davon im Klartext in
 # Dateien, die man mal kopiert, herumschickt oder sichert. Das Login-Passwort und der Benutzername sind
 # gar nicht gespeichert, nur ihre Hashes (siehe Zugang).
@@ -298,7 +298,7 @@ def json_lesen(pfad, standard):
         except OSError:
             pass
         melde(f"WARNUNG: {pfad.name} war beschädigt ({e}) – beiseitegelegt als {kaputt.name}, "
-              f"Planty macht ohne weiter")
+              f"FloraSpec macht ohne weiter")
         return standard
 
 
@@ -329,7 +329,8 @@ def lade_config():
 
 
 def standard_archiv(name):
-    return bilder_ordner() / "Planty healthcare" / ordnername(name)
+    # Übergang: wer schon Tagesfotos unter „Planty healthcare“ hat, behält diesen Ordner
+    return alt_oder_neu(bilder_ordner() / "FloraSpec", bilder_ordner() / "Planty healthcare") / ordnername(name)  # ALT_PLANTY
 
 
 def speichere_config(cfg):

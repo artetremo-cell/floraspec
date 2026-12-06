@@ -1,10 +1,10 @@
-// Liest die Planty-Konfiguration aus der Partition „planty“.
+// Liest die FloraSpec-Konfiguration aus der Partition „floraspec“.
 // Aufbau: "PLNT" | Version (u16) | Länge n (u32) | n Bytes Einträge | CRC32 (über alles davor)
 // Eintrag: Typ (u8) | Länge (u16) | Daten. Alle Zahlen little-endian.
 #include "konfig.h"
 #include "esp_partition.h"
 
-PlantyKonfig konfig;
+FloraSpecKonfig konfig;
 
 static uint32_t crc32(const uint8_t *d, size_t n, uint32_t crc = 0xFFFFFFFF) {
   for (size_t i = 0; i < n; i++) {
@@ -28,8 +28,16 @@ static char *textNeu(const uint8_t *d, size_t n) {
   return t;
 }
 
+// Kameras von vor der Umbenennung haben den Bereich noch unter dem alten Namen „planty“ in der Partitionstabelle
+// (OTA ändert die Tabelle nicht) – gleiche Stelle, gleicher Inhalt.
+static const esp_partition_t *konfigPartition() {
+  const esp_partition_t *p = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, (esp_partition_subtype_t)0x40, "floraspec");
+  if (!p) p = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, (esp_partition_subtype_t)0x40, "planty");  // ALT_PLANTY
+  return p;
+}
+
 bool konfigLaden() {
-  const esp_partition_t *p = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, (esp_partition_subtype_t)0x40, "planty");
+  const esp_partition_t *p = konfigPartition();
   if (!p) return false;
   uint8_t kopf[10];
   if (esp_partition_read(p, 0, kopf, sizeof(kopf)) != ESP_OK || memcmp(kopf, "PLNT", 4)) return false;
@@ -62,10 +70,6 @@ bool konfigLaden() {
   free(b);
   konfig.ok = gut && hashDa && konfig.zertifikat && konfig.schluessel && konfig.ssid[0];
   return konfig.ok;
-}
-
-static const esp_partition_t *konfigPartition() {
-  return esp_partition_find_first(ESP_PARTITION_TYPE_DATA, (esp_partition_subtype_t)0x40, "planty");
 }
 
 bool konfigSchreiben(const uint8_t *eintraege, size_t n) {

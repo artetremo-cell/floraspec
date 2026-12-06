@@ -12,7 +12,7 @@ void dateiSperren();
 void dateiFreigeben();
 uint32_t pufferUptime();                         // Sekunden seit dem Start
 uint32_t pufferJetzt();                          // Unix-Zeit, 0 = unbekannt
-char pufferZeitQ();                              // p = genau (Planty/NTP/Server), e = geschätzt, u = unbekannt
+char pufferZeitQ();                              // p = genau (FloraSpec/NTP/Server), e = geschätzt, u = unbekannt
 bool pufferPlanAnwenden(const char *plan);       // Plan-Werte (an, iv, …, vsel) wie /puffer/plan – ohne Uhr und Schlüssel
 void verbundHmac(const char *text, char *aus);   // HMAC-SHA256 mit dem Verbund-Schlüssel, 64 Hex-Zeichen + 0
 bool verbundGleich(const char *a, const char *b);// zeitkonstanter Vergleich
@@ -23,7 +23,7 @@ esp_err_t verbundAbweisen(httpd_req_t *req, const char *grund);
 esp_err_t jsonSenden(httpd_req_t *req, const char *json);
 
 // ---- zentrale.cpp (nur auf der Server-Kamera aktiv)
-#define ZENTRALE_ORDNER "/planty/verbund"
+#define ZENTRALE_ORDNER "/floraspec/verbund"
 void zentraleStart();                            // nach pufferStart()
 void zentraleGesehen(const char *k, int typ, const char *fw);   // typ: 1 = Kamera, 2 = Sensor
 void zentraleHandlerRegistrieren(httpd_handle_t server);
@@ -33,7 +33,7 @@ bool inhaltLesen(httpd_req_t *req, char *aus, size_t n);          // POST-Inhalt
 void zentraleWerkReset();                        // Einstellungen des Verbunds und Konten vergessen (Fotos/Messwerte bleiben)
 
 // ---- konten.cpp
-// Darf diese Anfrage das? Kamera-Passwort (Planty) darf alles; Geräte-Schlüssel der App je nach Konto/Rolle.
+// Darf diese Anfrage das? Kamera-Passwort (FloraSpec) darf alles; Geräte-Schlüssel der App je nach Konto/Rolle.
 // recht = nullptr: nur mit Kamera-Passwort. Bei Nein ist die Antwort (401/403) schon geschickt.
 bool erlaubt(httpd_req_t *req, const char *recht);
 void kontenStart();

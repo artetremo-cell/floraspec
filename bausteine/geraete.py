@@ -1,16 +1,16 @@
-# Baustein von Planty healthcare: Gerätestatus – Diagnose der Kameras (ab planty-9) und des Planty-Rechners.
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Gerätestatus – Diagnose der Kameras (ab floraspec-9) und des FloraSpec-Rechners.
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
 # Seite /geraete: je Gerät ein Reiter. Die Kamera meldet über GET /diagnose Chiptemperatur (mit Spitze der letzten
 # 24 h), WLAN (Stärke, Abbrüche, letzter Trenngrund), Laufzeit, Neustartgrund, freien Speicher, Fotospeicher, ihre
-# Aufgabe und die letzten 20 Fehler (bleiben auf der Kamera über Neustarts erhalten). Den Strom schätzt Planty aus
+# Aufgabe und die letzten 20 Fehler (bleiben auf der Kamera über Neustarts erhalten). Den Strom schätzt FloraSpec aus
 # dem, was an ist – oder ein INA219 an zwei freien Pins misst ihn. Ältere Firmware: nur, was /status hergibt.
 # Die Seite zeigt sofort den zuletzt gemerkten Stand (diagnose.json je Kamera) und fragt die Kameras im
 # Hintergrund neu ab (teil_nachladen) – eine Kamera, die nicht antwortet, hält die Seite nicht auf.
 DIAGNOSE_FIRMWARE = 9
 INA_PINS = (1, 14, 21, 41, 42, 47)          # frei und unkritisch auf der ESP32-S3-CAM (siehe diagnose.cpp)
-PLANTY_START = time.time()
+FLORASPEC_START = time.time()
 # geschätzte Stromaufnahme in mA bei 5 V (ESP32-S3 mit WLAN ohne Stromsparen, Kamera dauernd an)
 STROM_TEILE = {"cpu": 45, "wlan": 95, "wlan_aus": 20, "psram": 15, "sd": 5}
 STROM_SENSOR = {"OV2640": 50, "OV3660": 70, "OV5640": 110}
@@ -29,7 +29,7 @@ def diagnose_gemerkt(kam):
 
 
 def diagnose_holen(kam):
-    """Fragt die Kamera ab (planty-9: /diagnose, älter: /status) und merkt sich das Ergebnis. → (Daten, Fehlertext)"""
+    """Fragt die Kamera ab (floraspec-9: /diagnose, älter: /status) und merkt sich das Ergebnis. → (Daten, Fehlertext)"""
     cfg = mit_kamera(kam, lade_config)
     try:
         try:
@@ -110,7 +110,7 @@ def kamera_diagnose_html(kam, d, fehler="", laeuft=False):
     e = html.escape
     cfg = mit_kamera(kam, lade_config)
     kopf = (f'<h3 style="margin-top:0">{kamera_symbol(kam)} {e(cfg["name"])}'
-            f' <button type="button" class="klein-knopf" onclick="plantyTeil(\'geraet-{e(kam.id)}\',\'/geraete?holen={e(kam.id)}\',0)">'
+            f' <button type="button" class="klein-knopf" onclick="floraspecTeil(\'geraet-{e(kam.id)}\',\'/geraete?holen={e(kam.id)}\',0)">'
             f'🔄 {T("geraet.aktualisieren")}</button></h3>')
     teile = [kopf]
     if laeuft:
@@ -307,12 +307,12 @@ def fehler_leeren(form):
     return kam, T("geraet.geleert")
 
 
-# ------------------------------------------------------------------ Planty-Rechner
+# ------------------------------------------------------------------ FloraSpec-Rechner
 
-def planty_diagnose():
-    """Kennzahlen des Rechners, auf dem Planty läuft (Linux, Windows, Raspberry Pi)."""
-    d = {"version": planty_version() or "?", "python": platform.python_version(), "system": platform.platform(terse=True),
-         "laufzeit": time.time() - PLANTY_START, "faeden": threading.active_count(), "kameras": len(KAMERAS)}
+def floraspec_diagnose():
+    """Kennzahlen des Rechners, auf dem FloraSpec läuft (Linux, Windows, Raspberry Pi)."""
+    d = {"version": floraspec_version() or "?", "python": platform.python_version(), "system": platform.platform(terse=True),
+         "laufzeit": time.time() - FLORASPEC_START, "faeden": threading.active_count(), "kameras": len(KAMERAS)}
     try:
         statm = Path("/proc/self/statm").read_text().split()
         d["ram"] = int(statm[1]) * os.sysconf("SC_PAGE_SIZE")
@@ -336,7 +336,7 @@ def planty_diagnose():
             pass
     if temps:
         d["temp"] = max(temps)
-    # letzte Fehler aus dem Planty-Protokoll
+    # letzte Fehler aus dem FloraSpec-Protokoll
     fehler = []
     try:
         with open(GLOBAL_LOGDATEI, "rb") as f:
@@ -351,14 +351,14 @@ def planty_diagnose():
     return d
 
 
-def planty_diagnose_html():
+def floraspec_diagnose_html():
     e = html.escape
-    d = planty_diagnose()
+    d = floraspec_diagnose()
     z = [zeile(T("geraet.version"), e(d["version"])), zeile("Python", e(d["python"])), zeile(T("geraet.system"), e(d["system"])),
          zeile(T("geraet.laufzeit"), dauer_kurz(d["laufzeit"])),
          zeile(T("geraet.kameras"), str(d["kameras"]) + f' · {T("geraet.faeden", n=d["faeden"])}')]
     if "ram" in d:
-        z.append(zeile(T("geraet.ram_planty"), platz_text(d["ram"])))
+        z.append(zeile(T("geraet.ram_floraspec"), platz_text(d["ram"])))
     if "last" in d:
         last = d["last"][0] / max(1, d.get("kerne") or 1)
         z.append(zeile(T("geraet.last"), " / ".join(f"{x:.2f}" for x in d["last"]) + f' ({d.get("kerne")} {T("geraet.kerne")})',
@@ -371,10 +371,10 @@ def planty_diagnose_html():
                        0 if anteil >= 0.1 else 1 if anteil >= 0.03 else 2))
     if d["fehler"]:
         fehler = "".join(f"<li><code>{e(x[:240])}</code></li>" for x in d["fehler"])
-        ende = f'<h4>{T("geraet.planty_fehler", n=len(d["fehler"]))}</h4><ul class="klein" style="padding-left:18px">{fehler}</ul>'
+        ende = f'<h4>{T("geraet.floraspec_fehler", n=len(d["fehler"]))}</h4><ul class="klein" style="padding-left:18px">{fehler}</ul>'
     else:
-        ende = f'<h4>{T("geraet.planty_fehler", n=0)}</h4><p>✅ {T("geraet.keine_fehler")}</p>'
-    return f'<h3 style="margin-top:0">💻 {T("geraet.planty")}</h3>{tabelle(z)}{ende}'
+        ende = f'<h4>{T("geraet.floraspec_fehler", n=0)}</h4><p>✅ {T("geraet.keine_fehler")}</p>'
+    return f'<h3 style="margin-top:0">💻 {T("geraet.floraspec")}</h3>{tabelle(z)}{ende}'
 
 
 # ------------------------------------------------------------------ Seite
@@ -384,8 +384,8 @@ def seite_geraete(holen="", meldung="", fehler=False, zeige=""):
     e = html.escape
     reiter, inhalt, skripte = [], "", ""
     if darf("system"):
-        reiter.append(("planty", "💻 " + T("geraet.planty")))
-        inhalt += f'<div class="karte" data-geraet="planty">{planty_diagnose_html()}</div>'
+        reiter.append(("floraspec", "💻 " + T("geraet.floraspec")))
+        inhalt += f'<div class="karte" data-geraet="floraspec">{floraspec_diagnose_html()}</div>'
     if darf("kameras"):
         for kam in KAMERAS.values():
             reiter.append((kam.id, f"{kamera_symbol(kam)} {e(kamera_name(kam))}"))

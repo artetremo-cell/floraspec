@@ -1,5 +1,5 @@
-# Baustein von Planty healthcare: Start: alte Daten umziehen, main().
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Start: alte Daten umziehen, main().
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
 def alte_daten_umziehen():
@@ -19,7 +19,7 @@ def alte_daten_umziehen():
     ziel.mkdir(parents=True, exist_ok=True)
     verschoben = []
     for name in ("messungen.csv", "fotos", "status.json", "ausgeschlossen.json", "kamera.json",
-                 "kamera_laufzeit.json", "erreichbar.json", "pause.json", "grows", "planty.log"):
+                 "kamera_laufzeit.json", "erreichbar.json", "pause.json", "grows", "floraspec.log"):
         quelle = DATEN / name
         if quelle.exists() and not (ziel / name).exists():
             verschieben(str(quelle), str(ziel / name))
@@ -109,7 +109,7 @@ def main():
                 break
             time.sleep(0.2)
     if laeuft_schon(cfg):
-        print(f"Planty healthcare läuft schon auf Port {cfg['web_port']}.")
+        print(f"FloraSpec läuft schon auf Port {cfg['web_port']}.")
         return
     protokoll_namen_entfernen()
     log_laden(global_log, GLOBAL_LOGDATEI)
@@ -128,7 +128,7 @@ def main():
     threading.Thread(target=speicher_waechter, daemon=True, name="speicher").start()
     threading.Thread(target=telegram_waechter, daemon=True, name="telegram").start()
     threading.Thread(target=kalender_waechter, daemon=True, name="kalender").start()
-    srv = PlantyServer((cfg["web_adresse"], cfg["web_port"]), Handler)
+    srv = FloraSpecServer((cfg["web_adresse"], cfg["web_port"]), Handler)
     PID_DATEI.write_text(str(os.getpid()), encoding="utf-8")
     tls_starten(srv)
     melde(f"Weboberfläche: {'https' if TLS['an'] else 'http'}://{cfg['web_adresse']}:{cfg['web_port']} – "

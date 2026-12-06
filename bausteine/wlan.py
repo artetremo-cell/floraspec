@@ -1,5 +1,5 @@
-# Baustein von Planty healthcare: WLAN der Kameras: Netze suchen, speichern.
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: WLAN der Kameras: Netze suchen, speichern.
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
 WLAN_SUCHE_S = 20
@@ -102,7 +102,7 @@ b.addEventListener("click",function(){ssid.value=n.ssid;pw.focus()});liste.appen
 
 def wlan_karte(meldung="", fehler=False, zurueck="/usb"):
     """Einrichtungsmaske fürs WLAN der Kameras. Das Passwort wird nie angezeigt und nur verschlüsselt gespeichert;
-    ändern oder löschen nur mit dem aktuellen Planty-Passwort."""
+    ändern oder löschen nur mit dem aktuellen FloraSpec-Passwort."""
     e = html.escape
     w = lade_wlan()
     if meldung:

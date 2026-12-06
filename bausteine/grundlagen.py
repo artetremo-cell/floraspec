@@ -1,5 +1,5 @@
-# Baustein von Planty healthcare: Grundlagen: Importe, Datenorte, Standard-Einstellungen, Kamera-Objekt, Protokoll.
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Grundlagen: Importe, Datenorte, Standard-Einstellungen, Kamera-Objekt, Protokoll.
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
 import csv
@@ -53,7 +53,7 @@ BASIS = Path(__file__).resolve().parent
 
 
 def _installiert():
-    """installiert.json legt der Windows-Installer neben planty.py (Sprache aus dem Installer). Dann liegen
+    """installiert.json legt der Windows-Installer neben floraspec.py (Sprache aus dem Installer). Dann liegen
     die Daten nicht beim Programm (Programmordner ist evtl. schreibgeschützt und wird bei Updates ersetzt)."""
     try:
         return json.loads((BASIS / "installiert.json").read_text(encoding="utf-8-sig"))
@@ -64,16 +64,31 @@ def _installiert():
 INSTALLIERT = _installiert()
 
 
+def alt_oder_neu(neu, alt):
+    """Übergang vom alten Namen (Planty healthcare): Gibt es den alten Ordner schon und den neuen noch nicht
+    (oder nur leer), bleibt es beim alten – nichts wird verschoben, keine Daten gehen verloren."""
+    neu, alt = Path(neu), Path(alt)
+    try:
+        if alt.is_dir() and (not neu.exists() or (neu.is_dir() and not any(neu.iterdir()))):
+            return alt
+    except OSError:
+        pass
+    return neu
+
+
 def _datenort():
-    """Wo config.json und daten/ liegen: PLANTY_DATEN (falls gesetzt), bei einer installierten Version der
-    Benutzer-Datenordner (Windows: %LOCALAPPDATA%\\Planty healthcare), sonst wie bisher der Programmordner."""
-    if os.environ.get("PLANTY_DATEN"):
-        return Path(os.environ["PLANTY_DATEN"]).expanduser()
+    """Wo config.json und daten/ liegen: FLORASPEC_DATEN (falls gesetzt), bei einer installierten Version der
+    Benutzer-Datenordner (Windows: %LOCALAPPDATA%\\FloraSpec), sonst wie bisher der Programmordner.
+    Installationen von vor der Umbenennung behalten ihren Ordner (%LOCALAPPDATA%\\Planty healthcare usw.)."""
+    if os.environ.get("FLORASPEC_DATEN"):
+        return Path(os.environ["FLORASPEC_DATEN"]).expanduser()
     if INSTALLIERT is None:
         return BASIS
     if os.name == "nt":
-        return Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "Planty healthcare"
-    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "planty-healthcare"
+        lokal = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
+        return alt_oder_neu(lokal / "FloraSpec", lokal / "Planty healthcare")  # ALT_PLANTY
+    xdg = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
+    return alt_oder_neu(xdg / "floraspec", xdg / "planty-healthcare")  # ALT_PLANTY
 
 
 DATENORT = _datenort()
@@ -89,8 +104,8 @@ SERIE = 3                          # Fotos direkt vor und direkt nach dem Umhän
 # Einstellungen je Kamera
 STANDARD = {
     "name": "Kamera",               # Name der Kamera bzw. des Platzes, z. B. „Zelt links“
-    "kamera_url": "https://planty-cam1.local",
-    "kamera_passwort": "",          # Kamera-Passwort (PlantyCam-Firmware ab planty-2, von firmware/kamera.py)
+    "kamera_url": "https://floraspec-cam1.local",
+    "kamera_passwort": "",          # Kamera-Passwort (FloraSpecCam-Firmware ab floraspec-2, von firmware/kamera.py)
     "kamera_zertifikat": "",        # SHA-256 des Kamera-Zertifikats, beim ersten Kontakt gemerkt
     "belichtung": "auto",           # "auto" (Kamera regelt selbst) oder "manuell" (feste Werte, gleichmäßigere Fotos)
     "helligkeit_korrektur": 0,      # Automatik: -5 (dunkler) … +5 (heller)
@@ -103,7 +118,7 @@ STANDARD = {
     "grow_start": "",
     "intervall_minuten": 30,
     "foto_aufloesung": 15,          # 15 = UXGA 1600x1200 (esp32-camera framesize)
-    "archiv_ordner": None,          # None = <Bilder-Ordner>/Planty healthcare/<Name>
+    "archiv_ordner": None,          # None = <Bilder-Ordner>/FloraSpec/<Name>
     "archiv_uhrzeit": "12:00",      # dieses Tagesfoto kommt ins Archiv (nächstliegendes)
     "gruen_schwelle": 0.06,         # Excess-Green (2g-r-b)/(r+g+b)
     "min_helligkeit": 40,           # dunklere Fotos (Licht aus) werden nicht gemessen
@@ -143,9 +158,9 @@ STANDARD = {
     "brand_an": False,              # Rauch-/Flammenverdacht alle 2 Min. prüfen (aus = keine Prüfbilder)
     "fokus_modus": "aus",           # Kameras mit Fokusmotor (OV5640 AF): "aus", "auto" (täglich scharfstellen), "manuell"
     "fokus_wert": 400,              # Linsenposition 0–1023 (wird vor jedem Foto gesetzt, außer bei „aus“)
-    "puffer_an": True,              # Kamera (ab planty-7) fotografiert selbst weiter, wenn Planty nicht erreichbar ist
+    "puffer_an": True,              # Kamera (ab floraspec-7) fotografiert selbst weiter, wenn FloraSpec nicht erreichbar ist
     "puffer_behalten": False,       # abgeholte Fotos auf der SD-Karte der Kamera lassen (sonst dort löschen)
-    "kamera_immer": False,          # Kamera fotografiert immer selbst auf die SD-Karte, Planty holt nur ab
+    "kamera_immer": False,          # Kamera fotografiert immer selbst auf die SD-Karte, FloraSpec holt nur ab
     "bewegung_pruefen": True,       # jedes Foto mit der Referenz vergleichen: Kamera verrutscht → automatisch neu einmessen
     "substrat_rechteck": [],        # Bereich x1,y1,x2,y2 (Anteil des Bildes) mit freier Erde für „feucht/trocken“
     "substrat_nass": [],            # Messwerte, bei denen der Nutzer „ist gerade feucht“ gesagt hat
@@ -176,7 +191,7 @@ ABSCHNITTE = ("kamera", "pflanzen", "licht", "fotos", "belichtung", "aufbewahrun
 EINSTELLUNGEN = tuple(a for a in ABSCHNITTE if a != "warnungen")   # Einstellungsseite je Kamera (Warnungen: /system)
 LICHT_KONTROLLE = 10                # Minuten nach dem Einschalten: erstes Foto des Tages
 # Einstellungen für das ganze Programm
-# Alle Bildeinstellungen der früheren Kamera-Webseite (OV3660), die Planty vor jedem Foto setzt:
+# Alle Bildeinstellungen der früheren Kamera-Webseite (OV3660), die FloraSpec vor jedem Foto setzt:
 # (Schlüssel in config.json, Name bei der Kamera, Art, Bereich bzw. Auswahl, Standard der Kamera nach dem Start)
 BILD = [
     ("bild_helligkeit", "brightness", "regler", (-3, 3), 1),
@@ -238,6 +253,17 @@ FELDER = (["zeit", "datei", "flaeche_prozent", "helligkeit", "gemessen", "gelb_p
           + [f"pflanze{i}_prozent" for i in range(1, MAX_PFLANZEN + 1)] + ["verbunden"])
 
 
+
+def log_umziehen(ordner):
+    """Protokoll heißt seit der Umbenennung floraspec.log – ein altes planty.log wird einmal umbenannt."""
+    neu, alt = Path(ordner) / "floraspec.log", Path(ordner) / "planty.log"  # ALT_PLANTY
+    try:
+        if alt.is_file() and not neu.exists():
+            alt.rename(neu)
+    except OSError:
+        pass
+    return neu
+
 class Kamera:
     """Alles, was zu einer Kamera (mit ihren 1–4 Pflanzen) gehört: Dateien, Sperren, Protokoll."""
 
@@ -253,7 +279,7 @@ class Kamera:
         self.erreichbar = self.ordner / "erreichbar.json"      # seit wann die Kamera nicht antwortet
         self.pause = self.ordner / "pause.json"       # existiert, solange die Kamera umgehängt wird
         self.grows = self.ordner / "grows"            # abgeschlossene Grows
-        self.logdatei = self.ordner / "planty.log"
+        self.logdatei = log_umziehen(self.ordner)
         self.warnungen = self.ordner / "warnungen.json"  # Warnungen (offen und gesehen)
         self.warn_sperre = threading.Lock()
         self.tagebuch = self.ordner / "tagebuch.json"   # Tagebuch des laufenden Grows
@@ -288,7 +314,7 @@ _aktuell = contextvars.ContextVar("kamera", default=None)
 _client_ip = contextvars.ContextVar("client_ip", default="")    # IP der laufenden Anfrage (für „nur am Gerät“)
 config_sperre = threading.Lock()
 global_log = deque(maxlen=200)
-GLOBAL_LOGDATEI = DATEN / "planty.log"
+GLOBAL_LOGDATEI = log_umziehen(DATEN)
 
 
 def P():
@@ -320,4 +346,4 @@ def log_laden(ziel, datei):
             ziel.extend(z.rstrip("\n") for z in deque(f, maxlen=ziel.maxlen))
 
 
-REPO_URL = "https://github.com/artetremo-cell/planty-healthcare"
+REPO_URL = "https://github.com/artetremo-cell/floraspec"

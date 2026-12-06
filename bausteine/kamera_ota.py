@@ -1,8 +1,8 @@
-# Baustein von Planty healthcare: Kamera-Firmware über WLAN aktualisieren.
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Kamera-Firmware über WLAN aktualisieren.
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
-# Planty bringt die Kamera-Firmware mit (firmware/bin/esp32s3-cam, kommt mit jedem Planty-Update). Ist sie neuer als
+# FloraSpec bringt die Kamera-Firmware mit (firmware/bin/esp32s3-cam, kommt mit jedem FloraSpec-Update). Ist sie neuer als
 # die auf der Kamera, kann man sie per Knopf über WLAN aufspielen: POST /ota mit SHA-256, die Kamera prüft, startet
 # neu und meldet sich mit der neuen Version. Name, WLAN, Schlüssel und gespeicherte Fotos bleiben erhalten.
 OTA_FIRMWARE = 7                        # ab dieser Version kann die Kamera per WLAN aktualisiert werden
@@ -15,7 +15,7 @@ def firmware_mitgeliefert():
 
 
 def firmware_veraltet(fw):
-    """True, wenn die mitgelieferte Firmware neuer ist als fw (nur Planty-Firmware, sonst False)."""
+    """True, wenn die mitgelieferte Firmware neuer ist als fw (nur FloraSpec-Firmware, sonst False)."""
     return bool(firmware_nr(fw)) and firmware_nr(firmware_mitgeliefert()) > firmware_nr(fw)
 
 
@@ -40,7 +40,8 @@ def kamera_update_lauf(kid):
             z["schritt"] = T("kfw.senden", groesse=platz_text(len(daten)))
             melde(f"Kamera-Firmware wird aktualisiert: {alt} → {neu}")
             kamera_anfrage(cfg, "/ota", 300, methode="POST", daten=daten,
-                           kopf={"X-Planty-Sha256": pruefsumme, "Content-Type": "application/octet-stream"})
+                           kopf={"X-FloraSpec-Sha256": pruefsumme, "X-Planty-Sha256": pruefsumme,  # ALT_PLANTY: alte Firmware
+                                 "Content-Type": "application/octet-stream"})
             z["schritt"] = T("kfw.neustart")
             time.sleep(8)
             ende, status = time.time() + OTA_WARTEN_S, None
@@ -115,7 +116,7 @@ def kamera_update_karte(meldung="", fehler=False):
 
 
 def firmware_hinweis():
-    """Kameraseiten (Recht „Kameras“): Hinweis, wenn Planty neuere Kamera-Firmware mitbringt."""
+    """Kameraseiten (Recht „Kameras“): Hinweis, wenn FloraSpec neuere Kamera-Firmware mitbringt."""
     if not darf("kameras"):
         return ""
     fw = kamera_info().get("firmware") or ""

@@ -1,16 +1,17 @@
-# Baustein von Planty healthcare: Kamera im WLAN einbinden (ab Firmware planty-10).
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Kamera im WLAN einbinden (ab Firmware floraspec-10).
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
-# Eine PlantyCam ohne Konfiguration (neu oder nach 7 s BOOT-Taster) holt sich das WLAN per WPS oder Bluetooth,
-# erzeugt selbst Schlüssel + Zertifikat und meldet sich per mDNS als _planty-einr._tcp. Planty findet sie hier,
+# Eine FloraSpecCam ohne Konfiguration (neu oder nach 7 s BOOT-Taster) holt sich das WLAN per WPS oder Bluetooth,
+# erzeugt selbst Schlüssel + Zertifikat und meldet sich per mDNS als _floraspec-einr._tcp. FloraSpec findet sie hier,
 # merkt sich beim Auswählen den Fingerabdruck ihres Zertifikats (Vertrauen beim ersten Kontakt) und schickt
 # Name, Passwort-Hash und LED-Wunsch. Übernommen wird das erst, wenn jemand an der Kamera kurz BOOT drückt –
 # so kann niemand im WLAN unbemerkt eine fremde Kamera unterschieben oder eine neue Kamera „wegschnappen“.
-EINR_DIENST = "_planty-einr._tcp.local"
+EINR_DIENST = "_floraspec-einr._tcp.local"
+EINR_DIENST_ALT = "_planty-einr._tcp.local"   # ALT_PLANTY: Firmware bis planty-11
 EINR_TASTER_S = 175                    # Kamera wartet 180 s auf den Tastendruck
 KWLAN = {"gefunden": [], "zeit": 0}    # letzte mDNS-Suche
-KWLAN_TEST_URL = os.environ.get("PLANTY_TEST_KWLAN_URL", "")   # nur für Tests: Kamera-Adresse nach dem Einbinden
+KWLAN_TEST_URL = os.environ.get("FLORASPEC_TEST_KWLAN_URL", "")   # nur für Tests: Kamera-Adresse nach dem Einbinden
 kwlan_sperre = threading.Lock()
 
 
@@ -133,7 +134,7 @@ def kwlan_suchen():
     with kwlan_sperre:
         if time.time() - KWLAN["zeit"] < 4:
             return list(KWLAN["gefunden"])
-    gefunden = mdns_suchen()
+    gefunden = mdns_suchen() + mdns_suchen(EINR_DIENST_ALT, 1.5)
     with kwlan_sperre:
         KWLAN.update(gefunden=gefunden, zeit=time.time())
     return gefunden

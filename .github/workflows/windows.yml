@@ -1,4 +1,4 @@
-# Testet Planty unter Linux (Python 3.11 wie Raspberry Pi OS Bookworm, und 3.13) und Windows, baut den
+# Testet FloraSpec unter Linux (Python 3.11 wie Raspberry Pi OS Bookworm, und 3.13) und Windows, baut den
 # Windows-Installer und testet ihn (installieren, starten, alles durchklicken, Update, deinstallieren).
 # Bei einem Tag v* (z. B. v1.0.0) wird der Installer als Release auf GitHub veröffentlicht.
 name: Test und Windows-Installer
@@ -25,7 +25,7 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: pip install pillow cryptography
-      - run: python planty.py --sprachen-pruefen
+      - run: python floraspec.py --sprachen-pruefen
       - run: python tests/kern_test.py
       - run: python tests/systemtest.py
 
@@ -38,7 +38,7 @@ jobs:
           python-version: "3.13"
       - run: pip install pillow cryptography esptool
 
-      - name: Planty direkt aus dem Quellcode testen
+      - name: FloraSpec direkt aus dem Quellcode testen
         run: python tests/systemtest.py
 
       - name: Installer bauen
@@ -51,76 +51,76 @@ jobs:
         shell: pwsh
         run: |
           $exe = (Get-ChildItem build -Filter *.exe | Select-Object -First 1).FullName
-          Start-Process $exe -Wait -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LANG=en','/TASKS=desktop,autostart','/DIR="C:\Test Pfad\Planty healthcare"','/LOG=install.log'
+          Start-Process $exe -Wait -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LANG=en','/TASKS=desktop,autostart','/DIR="C:\Test Pfad\FloraSpec"','/LOG=install.log'
           Get-Content install.log -Tail 15
-          $ziel = 'C:\Test Pfad\Planty healthcare'
-          foreach ($d in "planty.py", "bausteine\start.py", "planty_kern\bild.py", "python\pythonw.exe", "python\python.exe", "installiert.json", "unins000.exe", "firmware\bin\esp32s3-cam\firmware.bin") {
+          $ziel = 'C:\Test Pfad\FloraSpec'
+          foreach ($d in "floraspec.py", "bausteine\start.py", "floraspec_kern\bild.py", "python\pythonw.exe", "python\python.exe", "installiert.json", "unins000.exe", "firmware\bin\esp32s3-cam\firmware.bin") {
             if (-not (Test-Path (Join-Path $ziel $d))) { throw "fehlt nach der Installation: $d" }
           }
           Get-Content (Join-Path $ziel "installiert.json")
           if ((Get-Content (Join-Path $ziel "installiert.json") -Raw) -notmatch '"sprache": "en"') { throw "Sprache nicht übernommen" }
-          $menue = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Planty healthcare"
+          $menue = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\FloraSpec"
           Get-ChildItem $menue | ForEach-Object { $_.Name }
-          foreach ($l in (Join-Path $menue "Planty healthcare.lnk"), (Join-Path ([Environment]::GetFolderPath("Desktop")) "Planty healthcare.lnk"),
-                         (Join-Path ([Environment]::GetFolderPath("Startup")) "Planty healthcare.lnk")) {
+          foreach ($l in (Join-Path $menue "FloraSpec.lnk"), (Join-Path ([Environment]::GetFolderPath("Desktop")) "FloraSpec.lnk"),
+                         (Join-Path ([Environment]::GetFolderPath("Startup")) "FloraSpec.lnk")) {
             if (-not (Test-Path $l)) { throw "Verknüpfung fehlt: $l" }
           }
 
       - name: Installierte Version komplett testen (mit pythonw.exe, Daten in AppData)
-        run: python tests/systemtest.py --planty "C:\Test Pfad\Planty healthcare\planty.py" --python "C:\Test Pfad\Planty healthcare\python\pythonw.exe" --ohne-datenordner --sprache en
+        run: python tests/systemtest.py --floraspec "C:\Test Pfad\FloraSpec\floraspec.py" --python "C:\Test Pfad\FloraSpec\python\pythonw.exe" --ohne-datenordner --sprache en
 
-      - name: Desktop-Verknüpfung startet Planty (--oeffnen)
+      - name: Desktop-Verknüpfung startet FloraSpec (--oeffnen)
         shell: pwsh
         run: |
           $sh = New-Object -ComObject WScript.Shell
-          $lnk = $sh.CreateShortcut((Join-Path ([Environment]::GetFolderPath("Desktop")) "Planty healthcare.lnk"))
+          $lnk = $sh.CreateShortcut((Join-Path ([Environment]::GetFolderPath("Desktop")) "FloraSpec.lnk"))
           "$($lnk.TargetPath) $($lnk.Arguments)"
           Start-Process $lnk.TargetPath -ArgumentList $lnk.Arguments -WorkingDirectory $lnk.WorkingDirectory
-          $cfg = Get-Content (Join-Path $env:LOCALAPPDATA "Planty healthcare\config.json") -Raw | ConvertFrom-Json
+          $cfg = Get-Content (Join-Path $env:LOCALAPPDATA "FloraSpec\config.json") -Raw | ConvertFrom-Json
           $port = $cfg.web_port
           $ok = $false
           for ($i = 0; $i -lt 60 -and -not $ok; $i++) { Start-Sleep 1; $ok = (Test-NetConnection 127.0.0.1 -Port $port -WarningAction SilentlyContinue).TcpTestSucceeded }
-          if (-not $ok) { throw "Planty über die Verknüpfung nicht gestartet" }
-          & "C:\Test Pfad\Planty healthcare\python\python.exe" "C:\Test Pfad\Planty healthcare\planty.py" --beenden
+          if (-not $ok) { throw "FloraSpec über die Verknüpfung nicht gestartet" }
+          & "C:\Test Pfad\FloraSpec\python\python.exe" "C:\Test Pfad\FloraSpec\floraspec.py" --beenden
           if ($LASTEXITCODE -ne 0) { throw "--beenden fehlgeschlagen" }
 
       - name: Update über die laufende Version (Deutsch)
         shell: pwsh
         run: |
-          Start-Process "C:\Test Pfad\Planty healthcare\python\pythonw.exe" -ArgumentList '"C:\Test Pfad\Planty healthcare\planty.py"'
+          Start-Process "C:\Test Pfad\FloraSpec\python\pythonw.exe" -ArgumentList '"C:\Test Pfad\FloraSpec\floraspec.py"'
           Start-Sleep 8
           $exe = (Get-ChildItem build -Filter *.exe | Select-Object -First 1).FullName
-          # wie der Update-Knopf in Planty: /PLANTYNEUSTART=1 → Planty läuft danach wieder
-          # nicht Start-Process -Wait: das wartet auch auf das vom Installer gestartete Planty (Kindprozess)
-          $p = Start-Process $exe -PassThru -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LANG=de','/PLANTYNEUSTART=1','/DIR="C:\Test Pfad\Planty healthcare"','/LOG=update.log'
+          # wie der Update-Knopf in FloraSpec: /FLORASPECNEUSTART=1 → FloraSpec läuft danach wieder
+          # nicht Start-Process -Wait: das wartet auch auf das vom Installer gestartete FloraSpec (Kindprozess)
+          $p = Start-Process $exe -PassThru -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LANG=de','/FLORASPECNEUSTART=1','/DIR="C:\Test Pfad\FloraSpec"','/LOG=update.log'
           $p.WaitForExit()
           Get-Content update.log -Tail 10
-          if ((Get-Content "C:\Test Pfad\Planty healthcare\installiert.json" -Raw) -notmatch '"sprache": "de"') { throw "Sprache nicht übernommen" }
-          if (-not (Test-Path (Join-Path $env:LOCALAPPDATA "Planty healthcare\daten\kameras\kamera-1"))) { throw "Daten nach dem Update weg" }
-          $port = (Get-Content (Join-Path $env:LOCALAPPDATA "Planty healthcare\config.json") -Raw | ConvertFrom-Json).web_port
+          if ((Get-Content "C:\Test Pfad\FloraSpec\installiert.json" -Raw) -notmatch '"sprache": "de"') { throw "Sprache nicht übernommen" }
+          if (-not (Test-Path (Join-Path $env:LOCALAPPDATA "FloraSpec\daten\kameras\kamera-1"))) { throw "Daten nach dem Update weg" }
+          $port = (Get-Content (Join-Path $env:LOCALAPPDATA "FloraSpec\config.json") -Raw | ConvertFrom-Json).web_port
           $ok = $false
           for ($i = 0; $i -lt 60 -and -not $ok; $i++) { Start-Sleep 1; $ok = (Test-NetConnection 127.0.0.1 -Port $port -WarningAction SilentlyContinue).TcpTestSucceeded }
-          if (-not $ok) { throw "Planty läuft nach dem Update nicht wieder (/PLANTYNEUSTART=1)" }
-          & "C:\Test Pfad\Planty healthcare\python\python.exe" "C:\Test Pfad\Planty healthcare\planty.py" --beenden
+          if (-not $ok) { throw "FloraSpec läuft nach dem Update nicht wieder (/FLORASPECNEUSTART=1)" }
+          & "C:\Test Pfad\FloraSpec\python\python.exe" "C:\Test Pfad\FloraSpec\floraspec.py" --beenden
           if ($LASTEXITCODE -ne 0) { throw "--beenden nach dem Update fehlgeschlagen" }
 
-      - name: Nach dem Update - Planty startet auf Deutsch, Daten noch da
-        run: python tests/systemtest.py --planty "C:\Test Pfad\Planty healthcare\planty.py" --python "C:\Test Pfad\Planty healthcare\python\pythonw.exe" --ohne-datenordner --sprache de --nur-start
+      - name: Nach dem Update - FloraSpec startet auf Deutsch, Daten noch da
+        run: python tests/systemtest.py --floraspec "C:\Test Pfad\FloraSpec\floraspec.py" --python "C:\Test Pfad\FloraSpec\python\pythonw.exe" --ohne-datenordner --sprache de --nur-start
 
       - name: Deinstallieren
         shell: pwsh
         run: |
-          Start-Process "C:\Test Pfad\Planty healthcare\unins000.exe" -Wait -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART'
+          Start-Process "C:\Test Pfad\FloraSpec\unins000.exe" -Wait -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART'
           Start-Sleep 3
-          if (Test-Path "C:\Test Pfad\Planty healthcare\planty.py") { throw "Programm nach der Deinstallation noch da" }
-          if (Test-Path (Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Planty healthcare")) { throw "Startmenü-Eintrag noch da" }
-          if (Test-Path (Join-Path ([Environment]::GetFolderPath("Desktop")) "Planty healthcare.lnk")) { throw "Desktop-Verknüpfung noch da" }
-          if (-not (Test-Path (Join-Path $env:LOCALAPPDATA "Planty healthcare\config.json"))) { throw "Daten ungefragt gelöscht" }
+          if (Test-Path "C:\Test Pfad\FloraSpec\floraspec.py") { throw "Programm nach der Deinstallation noch da" }
+          if (Test-Path (Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\FloraSpec")) { throw "Startmenü-Eintrag noch da" }
+          if (Test-Path (Join-Path ([Environment]::GetFolderPath("Desktop")) "FloraSpec.lnk")) { throw "Desktop-Verknüpfung noch da" }
+          if (-not (Test-Path (Join-Path $env:LOCALAPPDATA "FloraSpec\config.json"))) { throw "Daten ungefragt gelöscht" }
           "Deinstallation sauber, Daten behalten"
 
       - uses: actions/upload-artifact@v7
         with:
-          name: Planty-healthcare-Setup
+          name: FloraSpec-Setup
           path: build/*.exe
 
       - name: Release veröffentlichen
@@ -132,5 +132,5 @@ jobs:
           $exe = (Get-ChildItem build -Filter *.exe | Select-Object -First 1).FullName
           # Tags mit Bindestrich (z. B. v1.0.0-beta.1) werden als Vorabversion (Beta) veröffentlicht
           $vorab = if ($env:GITHUB_REF_NAME -like "*-*") { "--prerelease" } else { "--latest" }
-          $titel = "Planty healthcare $($env:GITHUB_REF_NAME.TrimStart('v'))" -replace "-beta\.?(\d+)", ' Beta $1'
+          $titel = "FloraSpec $($env:GITHUB_REF_NAME.TrimStart('v'))" -replace "-beta\.?(\d+)", ' Beta $1'
           gh release create $env:GITHUB_REF_NAME $exe --title $titel --notes-file windows/release.md $vorab

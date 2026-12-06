@@ -12,25 +12,25 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
-// Geändert für Planty healthcare (2026): Aus dem Webserver des Beispiels „CameraWebServer“
-// ist eine schlanke, abgesicherte Schnittstelle nur für Planty geworden:
-//   - nur HTTPS (Port 443, eigenes Zertifikat je Kamera aus der Planty-Konfiguration), kein HTTP mehr
+// Geändert für FloraSpec (2026): Aus dem Webserver des Beispiels „CameraWebServer“
+// ist eine schlanke, abgesicherte Schnittstelle nur für FloraSpec geworden:
+//   - nur HTTPS (Port 443, eigenes Zertifikat je Kamera aus der FloraSpec-Konfiguration), kein HTTP mehr
 //   - jede Anfrage braucht das Kamera-Passwort (Header „Authorization: Bearer …“); in der Firmware
 //     steht nur sein SHA-256-Hash, nicht das Passwort selbst
 //   - keine Webseite, kein Livestream: nur /capture (Foto), /status und /control
 //     (alle Bildeinstellungen der früheren Kamera-Webseite, ohne Testbild und Register-Zugriff)
 //   - /status meldet zusätzlich Name, Sensor, Chip, PSRAM, WLAN-Stärke, uptime_s, reset_grund und firmware
-//   - planty-6: Fokusmotor (OV5640 „AF“) über /control?var=fokus&val=0…1023 – Linsenposition direkt im Sensor
+//   - floraspec-6: Fokusmotor (OV5640 „AF“) über /control?var=fokus&val=0…1023 – Linsenposition direkt im Sensor
 //     setzen (VCM-Register laut Datenblatt), ohne die Autofokus-Firmware des Herstellers; scharfgestellt wird in
-//     Planty (Kontrast-Autofokus). /status meldet "af" (1 = Sensor kann es) und "fokus" (-1 = noch nicht gesetzt)
-//   - planty-7: Fotospeicher (puffer.cpp) – /puffer/plan, /liste, /foto, /loeschen, /zeit; Kamerazugriffe über
-//     kameraSperre, damit eigene Fotos und Anfragen von Planty sich nicht in die Quere kommen; /status meldet "puffer"
-//   - planty-7: Firmware-Update über WLAN (ota.cpp, POST /ota)
-//   - planty-8: Kamera-Verbund (puffer.cpp): Server-Kamera sammelt Notfall-Fotos der anderen, Uhrzeit-Abgleich
-//   - planty-9: Diagnose (diagnose.cpp): GET /diagnose – Temperatur, WLAN, Speicher, Fehlerliste, optional INA219
-//   - planty-10: POST /werkreset (einrichtung.cpp) – Werkseinstellungen wie 7 s BOOT-Taster
-//   - planty-11: selbstständiger Verbund (zentrale.cpp) und Konten für die App (konten.cpp): außer dem
-//     Kamera-Passwort (Planty, darf alles) gibt es Geräte-Schlüssel (Authorization: Token …) mit Rechten je Rolle
+//     FloraSpec (Kontrast-Autofokus). /status meldet "af" (1 = Sensor kann es) und "fokus" (-1 = noch nicht gesetzt)
+//   - floraspec-7: Fotospeicher (puffer.cpp) – /puffer/plan, /liste, /foto, /loeschen, /zeit; Kamerazugriffe über
+//     kameraSperre, damit eigene Fotos und Anfragen von FloraSpec sich nicht in die Quere kommen; /status meldet "puffer"
+//   - floraspec-7: Firmware-Update über WLAN (ota.cpp, POST /ota)
+//   - floraspec-8: Kamera-Verbund (puffer.cpp): Server-Kamera sammelt Notfall-Fotos der anderen, Uhrzeit-Abgleich
+//   - floraspec-9: Diagnose (diagnose.cpp): GET /diagnose – Temperatur, WLAN, Speicher, Fehlerliste, optional INA219
+//   - floraspec-10: POST /werkreset (einrichtung.cpp) – Werkseinstellungen wie 7 s BOOT-Taster
+//   - floraspec-11: selbstständiger Verbund (zentrale.cpp) und Konten für die App (konten.cpp): außer dem
+//     Kamera-Passwort (FloraSpec, darf alles) gibt es Geräte-Schlüssel (Authorization: Token …) mit Rechten je Rolle
 
 #include "Arduino.h"
 #include "esp_https_server.h"
@@ -40,7 +40,7 @@
 #include "sdkconfig.h"
 #include "board_config.h"
 #include "SHA2Builder.h"
-#include "konfig.h"          // Name, Zertifikat, Schlüssel, Passwort-Hash – von Planty beim Einbinden geschrieben
+#include "konfig.h"          // Name, Zertifikat, Schlüssel, Passwort-Hash – von FloraSpec beim Einbinden geschrieben
 #include "puffer.h"
 #include "diagnose.h"
 #include "einrichtung.h"
@@ -49,11 +49,11 @@
 #include <arpa/inet.h>
 void otaHandlerRegistrieren(httpd_handle_t server);   // ota.cpp
 
-#define PLANTY_FIRMWARE "planty-11"
-const char *plantyFirmware = PLANTY_FIRMWARE;
+#define FLORASPEC_FIRMWARE "floraspec-12"
+const char *floraspecFirmware = FLORASPEC_FIRMWARE;
 
 extern int letzterResetGrund;
-static httpd_handle_t planty_httpd = NULL;
+static httpd_handle_t floraspec_httpd = NULL;
 static int fokusWert = -1;
 
 // Linse eines OV5640 mit Fokusmotor verfahren: 10-Bit-Strom für den Schwingspulenmotor (VCM),
@@ -81,11 +81,11 @@ static bool passwortRichtig(const char *pw) {
   return !unterschied;
 }
 
-bool plantyErlaubt(httpd_req_t *req) {
+bool floraspecErlaubt(httpd_req_t *req) {
   char kopf[160];
   if (httpd_req_get_hdr_value_str(req, "Authorization", kopf, sizeof(kopf)) == ESP_OK
       && !strncmp(kopf, "Bearer ", 7) && passwortRichtig(kopf + 7)) {
-    pufferKontakt();              // Planty ist da: die Kamera muss nicht selbst fotografieren
+    pufferKontakt();              // FloraSpec ist da: die Kamera muss nicht selbst fotografieren
     return true;
   }
   char ip[48] = "";                       // Diagnose: von wo kam die falsche Anfrage?
@@ -184,7 +184,7 @@ static esp_err_t status_handler(httpd_req_t *req) {
            "\"af\":%d,\"fokus\":%d,\"puffer\":\"%s\"}",
            konfig.name, info ? info->name : "?", (unsigned)s->id.PID, ESP.getChipModel(),
            (unsigned)(ESP.getPsramSize() / (1024 * 1024)), (int)WiFi.RSSI(),
-           PLANTY_FIRMWARE, s->status.framesize, s->status.quality, s->status.brightness, s->status.contrast,
+           FLORASPEC_FIRMWARE, s->status.framesize, s->status.quality, s->status.brightness, s->status.contrast,
            s->status.saturation, s->status.sharpness, s->status.denoise, s->status.special_effect,
            s->status.wb_mode, s->status.awb, s->status.awb_gain, s->status.aec, s->status.aec2,
            s->status.ae_level, s->status.aec_value, s->status.agc, s->status.agc_gain, s->status.gainceiling,
@@ -212,16 +212,16 @@ void startCameraServer() {
   httpd_uri_t capture_uri = {.uri = "/capture", .method = HTTP_GET, .handler = capture_handler, .user_ctx = NULL};
 
   log_i("Starte HTTPS-Server auf Port %u", conf.port_secure);
-  if (httpd_ssl_start(&planty_httpd, &conf) == ESP_OK) {
-    httpd_register_uri_handler(planty_httpd, &status_uri);
-    httpd_register_uri_handler(planty_httpd, &cmd_uri);
-    httpd_register_uri_handler(planty_httpd, &capture_uri);
-    pufferHandlerRegistrieren(planty_httpd);
-    otaHandlerRegistrieren(planty_httpd);
-    diagHandlerRegistrieren(planty_httpd);
-    werkresetHandlerRegistrieren(planty_httpd);
-    zentraleHandlerRegistrieren(planty_httpd);
-    kontenHandlerRegistrieren(planty_httpd);
+  if (httpd_ssl_start(&floraspec_httpd, &conf) == ESP_OK) {
+    httpd_register_uri_handler(floraspec_httpd, &status_uri);
+    httpd_register_uri_handler(floraspec_httpd, &cmd_uri);
+    httpd_register_uri_handler(floraspec_httpd, &capture_uri);
+    pufferHandlerRegistrieren(floraspec_httpd);
+    otaHandlerRegistrieren(floraspec_httpd);
+    diagHandlerRegistrieren(floraspec_httpd);
+    werkresetHandlerRegistrieren(floraspec_httpd);
+    zentraleHandlerRegistrieren(floraspec_httpd);
+    kontenHandlerRegistrieren(floraspec_httpd);
   } else {
     diagFehler("server_start");
   }

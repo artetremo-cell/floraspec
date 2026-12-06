@@ -1,11 +1,11 @@
-# Baustein von Planty healthcare: Aussehen: Hintergrund, eigenes Logo, Abzeichen.
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Aussehen: Hintergrund, eigenes Logo, Abzeichen.
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
 # Standard: feines Muster aus Blättern und Blüten (muster.svg, als Maske – passt sich Hell/Dunkel an).
 # Wahlweise ein eigenes Bild (Vereinslogo, Katzenfoto …) oder gar keiner. Gilt für alle Kameras.
 HINTERGRUND_ORDNER = DATEN / "hintergrund"
-HINTERGRUND_ARTEN = ("planty", "bild", "aus")
+HINTERGRUND_ARTEN = ("floraspec", "bild", "aus")
 HINTERGRUND_ANORDNUNG = ("fuellen", "kacheln", "mitte")
 HINTERGRUND_MAX_MB = 15                   # größer wird nicht angenommen
 HINTERGRUND_MAX_PIXEL = 2560              # längste Seite des gespeicherten Bildes
@@ -15,7 +15,7 @@ MUSTER_GROESSE = 900                      # Kachelgröße von muster.svg
 def lade_darstellung():
     d = lade_gesamt().get("darstellung")
     d = d if isinstance(d, dict) else {}
-    erg = {"art": d.get("art") if d.get("art") in HINTERGRUND_ARTEN else "planty",
+    erg = {"art": d.get("art") if d.get("art") in HINTERGRUND_ARTEN else "floraspec",
            "anordnung": d.get("anordnung") if d.get("anordnung") in HINTERGRUND_ANORDNUNG else "fuellen",
            "staerke": d.get("staerke") if isinstance(d.get("staerke"), int) and 5 <= d.get("staerke") <= 100 else 20,
            "bild": d.get("bild") or "",
@@ -27,7 +27,7 @@ def lade_darstellung():
                             and (HINTERGRUND_ORDNER / erg["bild"]).is_file()):
         erg["bild"] = ""
     if erg["art"] == "bild" and not erg["bild"]:
-        erg["art"] = "planty"
+        erg["art"] = "floraspec"
     return erg
 
 
@@ -36,12 +36,12 @@ def hintergrund_css(oeffentlich=False):
     try:
         d = lade_darstellung()
     except Exception:
-        d = {"art": "planty", "staerke": 20, "anordnung": "fuellen", "bild": "", "logo_an": True, "logo_bild": ""}
-    art = "planty" if oeffentlich and d["art"] == "bild" else d["art"]
+        d = {"art": "floraspec", "staerke": 20, "anordnung": "fuellen", "bild": "", "logo_an": True, "logo_bild": ""}
+    art = "floraspec" if oeffentlich and d["art"] == "bild" else d["art"]
     if art == "aus":
         return ""
     ebene = f"body::before{{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:{d['staerke'] / 100:g};"
-    if art == "planty":
+    if art == "floraspec":
         maske = f"url(/muster.svg) 0 0/{MUSTER_GROESSE}px {MUSTER_GROESSE}px repeat"
         return ebene + f"background:var(--muster);-webkit-mask:{maske};mask:{maske}}}"
     lage = {"fuellen": "center/cover no-repeat", "kacheln": "0 0/auto repeat",
@@ -63,7 +63,7 @@ def muster_js(oeffentlich=False):
     try:
         art = lade_darstellung()["art"]
     except Exception:
-        art = "planty"
+        art = "floraspec"
     if art == "aus" or (art == "bild" and not oeffentlich):
         return ""
     return ("""<script>(function(){var G=%d,A=%s,AU=%s,B=%s,BU=%s,F="%s";
@@ -97,7 +97,7 @@ def hintergrund_karte(meldung="", fehler=False):
     if meldung:
         farbe = "var(--gefahr)" if fehler else "var(--plus)"
         meldung = f'<p style="border-left:4px solid {farbe};padding:6px 10px;background:var(--bg)"><b>{e(meldung)}</b></p>'
-    arten = {"planty": T("hg.art_planty"), "bild": T("hg.art_bild"), "aus": T("hg.art_aus")}
+    arten = {"floraspec": T("hg.art_floraspec"), "bild": T("hg.art_bild"), "aus": T("hg.art_aus")}
     wahl = "".join(f'<label><input type="radio" name="art" value="{k}"{" checked" if d["art"] == k else ""}> {v}</label>'
                    for k, v in arten.items())
     anordnung = {"fuellen": T("hg.fuellen"), "kacheln": T("hg.kacheln"), "mitte": T("hg.mitte")}
@@ -156,7 +156,7 @@ def hintergrund_speichern(form, dateien):
     if wert("aktion") == "loeschen":
         for f in HINTERGRUND_ORDNER.glob("hintergrund-*"):
             f.unlink(missing_ok=True)
-        d.update(bild="", art="planty" if d["art"] == "bild" else d["art"])
+        d.update(bild="", art="floraspec" if d["art"] == "bild" else d["art"])
         meldung = T("hg.geloescht")
     else:
         d["art"] = wert("art") if wert("art") in HINTERGRUND_ARTEN else d["art"]
@@ -180,8 +180,8 @@ def hintergrund_speichern(form, dateien):
     return meldung
 
 
-# Standard: das Planty-Zeichen. Wahlweise ein eigenes Bild (Pflanzenfoto, Vereinslogo …) oder ganz aus.
-# Das eigene Bild erscheint nur nach der Anmeldung – auf der Anmeldeseite immer das Planty-Zeichen.
+# Standard: das FloraSpec-Zeichen. Wahlweise ein eigenes Bild (Pflanzenfoto, Vereinslogo …) oder ganz aus.
+# Das eigene Bild erscheint nur nach der Anmeldung – auf der Anmeldeseite immer das FloraSpec-Zeichen.
 LOGO_MAX_PIXEL = 512
 
 
@@ -192,8 +192,8 @@ def logo_rahmen_html(oeffentlich=False):
     if d["logo_bild"] and not oeffentlich:
         return (f'<a class="eigenlogo eigen" href="/" title="{html.escape(T("logo.start"))}">'
                 f'<img src="/logo/{html.escape(d["logo_bild"])}" alt=""></a>')
-    return (f'<a class="eigenlogo" href="/" title="Planty healthcare">'
-            f'<img src="/marke/floraspec-icon.svg" alt="Planty healthcare"></a>')
+    return (f'<a class="eigenlogo" href="/" title="FloraSpec">'
+            f'<img src="/marke/floraspec-icon.svg" alt="FloraSpec"></a>')
 
 
 def logo_karte(meldung="", fehler=False):
@@ -234,7 +234,7 @@ def logo_speichern(form, dateien):
         roh = lade_gesamt()
         roh["darstellung"] = d
         speichere_gesamt(roh)
-    melde(f"Logo-Rahmen: {'aus' if not d['logo_an'] else ('eigenes Bild' if d['logo_bild'] else 'Planty')}")
+    melde(f"Logo-Rahmen: {'aus' if not d['logo_an'] else ('eigenes Bild' if d['logo_bild'] else 'FloraSpec')}")
     return meldung
 
 
@@ -242,7 +242,7 @@ def logo_speichern(form, dateien):
 # (Handschrift: Schrift „Caveat“, SIL Open Font License, als Bild), unten links der Link zum Quellcode.
 MARKE_ORDNER = BASIS / "marke"
 MARKE_DATEIEN = {"du.png": "image/png", "claude.svg": "image/svg+xml", "vibecoding.png": "image/png",
-                 # Planty-Logo: Zeichen (durchsichtig), App-Symbol (Browser-Tab), Schriftzug für helle/dunkle Flächen
+                 # FloraSpec-Logo: Zeichen (durchsichtig), App-Symbol (Browser-Tab), Schriftzug für helle/dunkle Flächen
                  "floraspec-icon.svg": "image/svg+xml", "floraspec-app-icon.svg": "image/svg+xml",
                  "floraspec-app-icon-180.png": "image/png", "floraspec-logo-quer.svg": "image/svg+xml",
                  "floraspec-logo-quer-hell.svg": "image/svg+xml", "sonne.jpg": "image/jpeg"}

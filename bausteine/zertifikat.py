@@ -1,9 +1,9 @@
-# Baustein von Planty healthcare: Zertifikat eintragen (keine Browser-Warnung mehr).
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Zertifikat eintragen (keine Browser-Warnung mehr).
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
-# Planty hat eine eigene kleine Zertifizierungsstelle (bausteine/tls.py). Wer sie einmal auf einem Gerät als
-# vertrauenswürdig einträgt, sieht dort keine Zertifikatswarnung mehr – auch nicht, wenn Planty sein
+# FloraSpec hat eine eigene kleine Zertifizierungsstelle (bausteine/tls.py). Wer sie einmal auf einem Gerät als
+# vertrauenswürdig einträgt, sieht dort keine Zertifikatswarnung mehr – auch nicht, wenn FloraSpec sein
 # Server-Zertifikat erneuert. Öffentliche Stellen (Let's Encrypt usw.) stellen für Heimnetz-Namen wie
 # <rechner>.local oder 192.168.… keine Zertifikate aus; das ist der übliche Weg für Geräte im Heimnetz.
 # Die Zertifizierungsstelle darf nur für diesen Rechner und private Adressen unterschreiben (Name Constraints).
@@ -12,7 +12,7 @@ ZERT_GERAETE = ("windows", "mac", "firefox", "chrome_linux", "android", "iphone"
 
 
 def ca_name():
-    return f"Planty healthcare ({socket.gethostname()})"
+    return f"FloraSpec ({socket.gethostname()})"
 
 
 def fingerabdruck_lang(fp):
@@ -20,7 +20,7 @@ def fingerabdruck_lang(fp):
 
 
 def zertifikat_eintragen_lokal():
-    """Plantys Zertifizierungsstelle auf DIESEM Rechner eintragen. Gibt (ok, Text) zurück.
+    """FloraSpecs Zertifizierungsstelle auf DIESEM Rechner eintragen. Gibt (ok, Text) zurück.
     Windows: Speicher des angemeldeten Benutzers (Windows fragt selbst noch einmal nach) – gilt für Edge und Chrome.
     Linux: NSS-Datenbanken von Chrome/Chromium und Firefox (braucht certutil aus libnss3-tools)."""
     ca = ca_dateien()
@@ -31,7 +31,7 @@ def zertifikat_eintragen_lokal():
         r = subprocess.run(["certutil", "-user", "-addstore", "Root", pfad], capture_output=True, timeout=600,
                            **OHNE_FENSTER)
         if r.returncode == 0:
-            melde("Plantys Zertifizierungsstelle in Windows eingetragen (Benutzer)")
+            melde("FloraSpecs Zertifizierungsstelle in Windows eingetragen (Benutzer)")
             return True, T("zert.lokal_ok_windows")
         return False, T("zert.lokal_abgelehnt")
     if sys.platform == "darwin":
@@ -59,18 +59,18 @@ def zertifikat_eintragen_lokal():
             continue
     if not n:
         return False, T("zert.lokal_fehler")
-    melde(f"Plantys Zertifizierungsstelle in {n} Browser-Speicher(n) eingetragen")
+    melde(f"FloraSpecs Zertifizierungsstelle in {n} Browser-Speicher(n) eingetragen")
     return True, T("zert.lokal_ok_linux", n=n)
 
 
 def zertifikat_cli():
-    """planty.py --zertifikat-eintragen (Startmenü / Installer unter Windows)."""
+    """floraspec.py --zertifikat-eintragen (Startmenü / Installer unter Windows)."""
     ok, text = zertifikat_eintragen_lokal()
     text = html.unescape(re.sub(r"<[^>]+>", "", text))
     print(text)
     if os.name == "nt" and sys.stdout is None:      # pythonw (Startmenü): sonst sähe man gar nichts
         import ctypes
-        ctypes.windll.user32.MessageBoxW(None, text, "Planty healthcare", 0x40 if ok else 0x30)
+        ctypes.windll.user32.MessageBoxW(None, text, "FloraSpec", 0x40 if ok else 0x30)
     sys.exit(0 if ok else 1)
 
 
@@ -100,7 +100,7 @@ def seite_zertifikat(meldung="", fehler=False, angemeldet=False, lokal=False):
 <h2 style="margin-top:0">🔏 {T("zert.titel")}</h2>{meldung}
 <p>{T("zert.text")}</p>
 <p class="klein">{T("zert.sicher")}</p>
-<p><a href="/planty-ca.crt" download="planty-ca.crt"><button type="button">⬇ {T("zert.laden")}</button></a></p>
+<p><a href="/floraspec-ca.crt" download="floraspec-ca.crt"><button type="button">⬇ {T("zert.laden")}</button></a></p>
 <p class="klein">{T("zert.fingerabdruck", name=e(ca_name()))}<br>
 <code style="word-break:break-all;user-select:all">{fingerabdruck_lang(fp)}</code></p>
 <p class="klein">{T("zert.vergleichen")}</p>

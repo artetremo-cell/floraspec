@@ -1,9 +1,9 @@
-# Baustein von Planty healthcare: Werksreset.
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Werksreset.
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
 def am_geraet(ip):
-    """Kommt die Anfrage vom Rechner, auf dem Planty läuft? (localhost oder eine eigene Adresse dieses Rechners)"""
+    """Kommt die Anfrage vom Rechner, auf dem FloraSpec läuft? (localhost oder eine eigene Adresse dieses Rechners)"""
     try:
         a = ipaddress.ip_address(ip)
     except ValueError:
@@ -30,8 +30,8 @@ def tagesfoto_ordner_alle():
 
 
 def werksreset_ausfuehren(tagesfotos):
-    """Löscht alle Daten von Planty: Einstellungen, Zugang, Sitzungen, Schlüssel, Messungen, Fotos, Grows,
-    Protokolle, Zertifikate – auf Wunsch auch die Tagesfotos (nur Planty-eigene Dateien). Gibt eine Zusammenfassung."""
+    """Löscht alle Daten von FloraSpec: Einstellungen, Zugang, Sitzungen, Schlüssel, Messungen, Fotos, Grows,
+    Protokolle, Zertifikate – auf Wunsch auch die Tagesfotos (nur FloraSpec-eigene Dateien). Gibt eine Zusammenfassung."""
     geloescht_tage = 0
     ordner = tagesfoto_ordner_alle() if tagesfotos else []
     alt = web_config()
@@ -83,11 +83,11 @@ def werksreset_karte(ip, meldung=""):
 
 
 def werksreset_cli():
-    """planty.py --werksreset: am Rechner selbst (z. B. Raspberry Pi ohne Bildschirm, per SSH)."""
+    """floraspec.py --werksreset: am Rechner selbst (z. B. Raspberry Pi ohne Bildschirm, per SSH)."""
     if laeuft_schon(web_config()):
-        sys.exit("Planty läuft gerade. Erst beenden (Linux: systemctl --user stop planty-healthcare, "
-                 "Windows: Startmenü → Planty beenden), dann noch einmal.")
-    print("WERKSRESET: Alle Daten von Planty werden gelöscht – Einstellungen, Zugang, Messungen, Fotos, Grows,")
+        sys.exit("FloraSpec läuft gerade. Erst beenden (Linux: systemctl --user stop floraspec, "
+                 "Windows: Startmenü → FloraSpec beenden), dann noch einmal.")
+    print("WERKSRESET: Alle Daten von FloraSpec werden gelöscht – Einstellungen, Zugang, Messungen, Fotos, Grows,")
     print("Protokolle, Schlüssel. Kameras müssen danach neu per USB eingebunden werden. Das lässt sich nicht rückgängig machen.")
     ordner = tagesfoto_ordner_alle()
     if ordner:

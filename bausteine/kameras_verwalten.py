@@ -1,9 +1,9 @@
-# Baustein von Planty healthcare: Kameras zuordnen und löschen.
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Kameras zuordnen und löschen.
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
 # Ein Eintrag in config.json („kamera-1“ …) ist ein Platz: Grow bzw. Freecam mit allen Daten. Die Kamera-Hardware
-# (Adresse, Passwort, Zertifikat und was Planty über das Gerät weiß) lässt sich jederzeit einem anderen Platz geben;
+# (Adresse, Passwort, Zertifikat und was FloraSpec über das Gerät weiß) lässt sich jederzeit einem anderen Platz geben;
 # der bisherige Platz bekommt dann dessen Kamera (Tausch) oder bleibt ohne Kamera, bis wieder eine zugeordnet wird.
 HARDWARE_FELDER = ("kamera_url", "kamera_passwort", "kamera_zertifikat")
 HARDWARE_DATEIEN = ("kamera_info.json", "kamera_laufzeit.json", "erreichbar.json", "puffer.json")

@@ -1,5 +1,5 @@
-# Baustein von Planty healthcare: Warnungen: speichern, Desktop-Meldung, benachrichtigen, Prüfungen nach jedem Foto.
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Warnungen: speichern, Desktop-Meldung, benachrichtigen, Prüfungen nach jedem Foto.
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
 def lade_warnungen():
@@ -40,7 +40,7 @@ WINDOWS_MELDUNG = r"""
 [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null
 [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] > $null
 $x = New-Object Windows.Data.Xml.Dom.XmlDocument
-$x.LoadXml($env:PLANTY_MELDUNG)
+$x.LoadXml($env:FLORASPEC_MELDUNG)
 $app = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
 [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($app).Show([Windows.UI.Notifications.ToastNotification]::new($x))
 """
@@ -54,11 +54,11 @@ def desktop_meldung(titel, text):
             xml = (f"<toast><visual><binding template=\"ToastGeneric\"><text>{html.escape(titel)}</text>"
                    f"<text>{html.escape(text)}</text></binding></visual></toast>")
             subprocess.Popen(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-                              "-Command", WINDOWS_MELDUNG], env=dict(os.environ, PLANTY_MELDUNG=xml),
+                              "-Command", WINDOWS_MELDUNG], env=dict(os.environ, FLORASPEC_MELDUNG=xml),
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                              **OHNE_FENSTER)
         else:
-            subprocess.run(["notify-send", "-a", "Planty healthcare", "-i", str(BASIS / "icon.svg"), titel, text],
+            subprocess.run(["notify-send", "-a", "FloraSpec", "-i", str(BASIS / "icon.svg"), titel, text],
                            timeout=5, capture_output=True)
     except Exception:
         pass
@@ -69,7 +69,7 @@ def benachrichtigen(titel, text, foto=None, nachsehen=True, art="kamera_weg"):
     die diese Art von Nachricht für diese Kamera bekommen sollen (legt ein Admin unter Konten fest)."""
     cfg = lade_config()
     if cfg["benachrichtigen"] or art in NOTFALL_NACHRICHTEN:
-        desktop_meldung(f"Planty: {cfg['name']} – {titel}", text)
+        desktop_meldung(f"FloraSpec: {cfg['name']} – {titel}", text)
     telegram_verteilen(art, P().id, telegram_text(cfg["name"], titel, text, nachsehen), foto)
 
 
@@ -78,7 +78,7 @@ def benachrichtigen_allgemein(titel, text, art):
     an alle Konten mit dieser Nachrichtenart (Speicher, Anmeldungen, Zugang)."""
     kameras = lade_gesamt().get("kameras", [])
     if not kameras or any(e.get("benachrichtigen", True) for e in kameras):
-        desktop_meldung(f"Planty – {titel}", text)
+        desktop_meldung(f"FloraSpec – {titel}", text)
     telegram_verteilen(art, None, telegram_text(socket.gethostname(), titel, text))
 
 

@@ -1,5 +1,5 @@
-# Baustein von Planty healthcare: Suche (Strg+K) und Teil-Nachladen.
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Suche (Strg+K) und Teil-Nachladen.
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
 class _FelderFinden(html.parser.HTMLParser):
@@ -192,13 +192,13 @@ def suche_js():
     return SUCHE_JS.replace("__SUCHE_TEXTE__", json.dumps(texte, ensure_ascii=False).replace("</", "<\\/"))
 
 
-# Fortschritt (Einbinden per USB, Kamera-Firmware …) ohne die ganze Seite neu zu laden: Planty fragt die Seite im
+# Fortschritt (Einbinden per USB, Kamera-Firmware …) ohne die ganze Seite neu zu laden: FloraSpec fragt die Seite im
 # Hintergrund ab und tauscht nur den Kasten mit dieser id aus. Solange er data-laeuft="1" hat, geht es weiter.
-TEIL_JS = """<script>function plantyTeil(id,url,ms){setTimeout(function(){fetch(url,{cache:"no-store",credentials:"same-origin"})
+TEIL_JS = """<script>function floraspecTeil(id,url,ms){setTimeout(function(){fetch(url,{cache:"no-store",credentials:"same-origin"})
 .then(function(r){if(!r.ok)throw r.status;return r.text()}).then(function(t){var alt=document.getElementById(id);if(!alt)return;
 var neu=new DOMParser().parseFromString(t,"text/html").getElementById(id);if(!neu)return;alt.replaceWith(neu);
-if(neu.dataset.laeuft==="1")plantyTeil(id,url,ms)}).catch(function(){plantyTeil(id,url,Math.min(ms*2,15000))})},ms)}</script>"""
+if(neu.dataset.laeuft==="1")floraspecTeil(id,url,ms)}).catch(function(){floraspecTeil(id,url,Math.min(ms*2,15000))})},ms)}</script>"""
 
 
 def teil_nachladen(element_id, url, ms):
-    return f'<script>plantyTeil({json.dumps(element_id)},{json.dumps(url)},{int(ms)})</script>'
+    return f'<script>floraspecTeil({json.dumps(element_id)},{json.dumps(url)},{int(ms)})</script>'

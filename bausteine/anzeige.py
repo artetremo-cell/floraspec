@@ -1,5 +1,5 @@
-# Baustein von Planty healthcare: Anzeige ablesen (App-Seite): Einrichten, Auswerten nach jedem Foto.
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Anzeige ablesen (App-Seite): Einrichten, Auswerten nach jedem Foto.
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
 def anzeige_zustand():

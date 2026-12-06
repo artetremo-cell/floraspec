@@ -8,9 +8,9 @@
 #include <sys/socket.h>
 #include <arpa/inet.h>
 
-bool plantyErlaubt(httpd_req_t *req);   // app_httpd.cpp
+bool floraspecErlaubt(httpd_req_t *req);   // app_httpd.cpp
 #include "verbund_intern.h"
-extern const char *plantyFirmware;      // app_httpd.cpp
+extern const char *floraspecFirmware;      // app_httpd.cpp
 
 #define FEHLER_MAX 20
 #define SPEICHERN_ABSTAND_S 60          // höchstens so oft die Fehlerliste in den Flash schreiben …
@@ -278,7 +278,7 @@ void diagLoop() {
   xSemaphoreGive(sperre);
 }
 
-// ------------------------------------------------------------------ Schnittstelle für Planty
+// ------------------------------------------------------------------ Schnittstelle für FloraSpec
 
 static void zahlOderNull(char *aus, size_t n, float w) {
   if (isnan(w)) snprintf(aus, n, "null");
@@ -311,7 +311,7 @@ static esp_err_t diagnose_handler(httpd_req_t *req) {
            "\"wlan\":%d,\"rssi\":%d,\"kanal\":%d,\"wlan_abbrueche\":%lu,\"wlan_abbrueche_gesamt\":%lu,"
            "\"wlan_letzter_grund\":%d,\"wlan_verbunden_s\":%lu,"
            "\"heap_frei\":%lu,\"heap_min\":%lu,\"heap_block\":%lu,\"psram_frei\":%lu,\"psram_gesamt\":%lu,",
-           plantyFirmware, ESP.getChipModel(), (int)ESP.getChipRevision(), (int)ESP.getChipCores(),
+           floraspecFirmware, ESP.getChipModel(), (int)ESP.getChipRevision(), (int)ESP.getChipCores(),
            (unsigned long)ESP.getCpuFreqMHz(), ESP.getSdkVersion(), (unsigned long)(ESP.getFlashChipSize() / (1024 * 1024)),
            (unsigned long)uptimeS(), (unsigned)bootNr, resetGrund, t1, t2, t3,
            WiFi.status() == WL_CONNECTED ? 1 : 0, (int)WiFi.RSSI(), (int)WiFi.channel(),
@@ -398,7 +398,7 @@ static esp_err_t ina_handler(httpd_req_t *req) {
   return httpd_resp_send(req, json, HTTPD_RESP_USE_STRLEN);
 }
 
-// GET /diagnose/leeren – Fehlerliste löschen (nach dem Lesen, auf Wunsch in Planty)
+// GET /diagnose/leeren – Fehlerliste löschen (nach dem Lesen, auf Wunsch in FloraSpec)
 static esp_err_t leeren_handler(httpd_req_t *req) {
   if (!erlaubt(req, "system")) return ESP_OK;
   xSemaphoreTake(sperre, portMAX_DELAY);

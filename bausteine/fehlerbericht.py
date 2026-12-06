@@ -1,8 +1,8 @@
-# Baustein von Planty healthcare: Fehlerbericht.
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Fehlerbericht.
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
-# Planty stellt einen Bericht zusammen (System, Version, geschwärztes Protokoll) – verschickt aber nichts selbst:
+# FloraSpec stellt einen Bericht zusammen (System, Version, geschwärztes Protokoll) – verschickt aber nichts selbst:
 # Der Browser öffnet das Ziel bzw. kopiert den Text. Weiteres Ziel (z. B. neues soziales Netzwerk): Eintrag ergänzen.
 #   art "github":    öffnet das Issue-Formular .github/ISSUE_TEMPLATE/bug.yml vorausgefüllt
 #   art "kopieren":  kopiert den Bericht als Text (max Zeichen) und öffnet url; Protokoll als Datei anhängen
@@ -44,13 +44,13 @@ def schwaerzen(text):
         text = muster.sub(ersatz, text)
     text = text.replace("<ip><ip>", "<ip>")              # ::ffff:1.2.3.4
     rechner = socket.gethostname().split(".")[0]
-    if len(rechner) >= 4 and rechner.casefold() not in ("planty", "localhost", "healthcare"):
+    if len(rechner) >= 4 and rechner.casefold() not in ("floraspec", "planty", "localhost", "healthcare"):
         text = re.sub(rf"(?<![\w-]){re.escape(rechner)}(?![\w-])", "<rechner>", text, flags=re.I)
     return text
 
 
 @functools.lru_cache(maxsize=1)
-def planty_version():
+def floraspec_version():
     """Version aus dem Installer, sonst git describe (Git-Klon), sonst leer."""
     if isinstance(INSTALLIERT, dict) and INSTALLIERT.get("version"):
         return str(INSTALLIERT["version"])
@@ -117,7 +117,7 @@ def kameras_angaben():
 def protokoll_auszug():
     """Letzte Zeilen aller Protokolle (allgemein + je Kamera), geschwärzt."""
     teile = []
-    quellen = [("planty.log", GLOBAL_LOGDATEI)] + [(f"kameras/{k.id}/planty.log", k.logdatei) for k in KAMERAS.values()]
+    quellen = [("floraspec.log", GLOBAL_LOGDATEI)] + [(f"kameras/{k.id}/floraspec.log", k.logdatei) for k in KAMERAS.values()]
     for titel, datei in quellen:
         try:
             with datei.open(encoding="utf-8", errors="replace") as f:
@@ -141,7 +141,7 @@ def seite_fehlerbericht():
     import platform
     e = html.escape
     art, detail = system_angaben()
-    version = planty_version()
+    version = floraspec_version()
     try:
         import PIL
         pillow = PIL.__version__
@@ -149,12 +149,12 @@ def seite_fehlerbericht():
         pillow = "?"
     installation = (T("fb.inst_installer") if isinstance(INSTALLIERT, dict) else
                     T("fb.inst_git") if (BASIS / ".git").exists() else T("fb.inst_ordner"))
-    planty = f"{version or T('fb.version_unbekannt')} · {installation} · Python {platform.python_version()} · Pillow {pillow}"
+    floraspec = f"{version or T('fb.version_unbekannt')} · {installation} · Python {platform.python_version()} · Pillow {pillow}"
     kameras = kameras_angaben()
-    daten = {"art": art, "detail": detail, "version": version, "planty": planty, "kameras": kameras,
+    daten = {"art": art, "detail": detail, "version": version, "floraspec": floraspec, "kameras": kameras,
              "wege": MELDEWEGE, "t": {
                  "fehlt": T("fb.fehlt"), "gekuerzt": T("fb.gekuerzt"), "log_datei": T("fb.log_datei"),
-                 "md_system": T("fb.md_system"), "md_planty": T("fb.md_planty"), "md_kameras": T("fb.md_kameras"),
+                 "md_system": T("fb.md_system"), "md_floraspec": T("fb.md_floraspec"), "md_kameras": T("fb.md_kameras"),
                  "md_bereich": T("fb.md_bereich"), "f_was": T("fb.f_was"), "f_erwartet": T("fb.f_erwartet"),
                  "f_schritte": T("fb.f_schritte"), "nicht_kopiert": T("fb.nicht_kopiert")},
              "kopiert": T("fb.kopiert"), "zu_lang": T("fb.zu_lang")}
@@ -169,7 +169,7 @@ def seite_fehlerbericht():
     inhalt = f"""<div class="karte"><h3 style="margin-top:0">{T("fb.titel")}</h3>
 <p>{T("fb.intro")}</p>
 <table class="klein"><tr><th style="text-align:left">{T("fb.md_system")}</th><td>{e(detail)}</td></tr>
-<tr><th style="text-align:left">{T("fb.md_planty")}</th><td>{e(planty)}</td></tr>
+<tr><th style="text-align:left">{T("fb.md_floraspec")}</th><td>{e(floraspec)}</td></tr>
 <tr><th style="text-align:left">{T("fb.md_kameras")}</th><td>{e(kameras)}</td></tr></table></div>
 <div class="karte">
 <p><label>{T("fb.f_titel")}<br><input id="fb-titel" {feld} maxlength="120" placeholder="{e(T("fb.f_titel_ph"))}"></label></p>
@@ -193,14 +193,14 @@ function fbLog(){{return document.getElementById("fb-log-an").checked?fbW("fb-lo
 function fbLogSpeichern(){{
   const a=document.createElement("a");
   a.href=URL.createObjectURL(new Blob([fbW("fb-log")+"\\n"],{{type:"text/plain;charset=utf-8"}}));
-  a.download="planty-protokoll.txt";document.body.appendChild(a);a.click();a.remove();
+  a.download="floraspec-protokoll.txt";document.body.appendChild(a);a.click();a.remove();
 }}
 function fbMeldung(t){{document.getElementById("fb-meldung").textContent=t}}
 function fbText(){{
   const t=FB.t,b=fbBereiche(),z=[];
   z.push("**🐞 "+fbW("fb-titel")+"**");
   z.push("**"+t.md_system+":** "+FB.detail);
-  z.push("**"+t.md_planty+":** "+FB.planty);
+  z.push("**"+t.md_floraspec+":** "+FB.floraspec);
   z.push("**"+t.md_kameras+":** "+FB.kameras);
   if(b.length)z.push("**"+t.md_bereich+":** "+b.join(", "));
   z.push("","**"+t.f_was+"**",fbW("fb-was"));
@@ -211,7 +211,7 @@ function fbText(){{
 }}
 function fbGithub(w){{
   const p=new URLSearchParams({{template:"bug.yml",title:"[Bug] "+fbW("fb-titel"),system:FB.art,
-    system_detail:FB.detail,version:FB.planty,kamera:FB.kameras,was:fbW("fb-was"),
+    system_detail:FB.detail,version:FB.floraspec,kamera:FB.kameras,was:fbW("fb-was"),
     erwartet:fbW("fb-erwartet"),schritte:fbW("fb-schritte")}});
   const b=fbBereiche();if(b.length)p.set("bereich",b.join(","));
   let log=fbLog();

@@ -1,11 +1,11 @@
-# Baustein von Planty healthcare: Substrat feucht/trocken (App-Seite).
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Substrat feucht/trocken (App-Seite).
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
 # Nasse Erde ist dunkler als trockene, Perlite/Sand-Krümel bleiben hell. Gemessen wird darum im markierten Erdbereich
 # (ohne Grünes): Median der Helligkeit geteilt durch die hellsten 5 % – das gleicht Belichtung und Lampe aus.
 # Den Bereich markiert man unter „Tracker einrichten“ (bausteine/tracker_einrichten.py).
-# Beim Einmessen sagt man Planty „ist gerade feucht“ bzw. „ist gerade trocken“; dazwischen wird eingeordnet.
+# Beim Einmessen sagt man FloraSpec „ist gerade feucht“ bzw. „ist gerade trocken“; dazwischen wird eingeordnet.
 SUBSTRAT_MAX = 3000
 
 

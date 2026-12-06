@@ -1,10 +1,10 @@
-# Baustein von Planty healthcare: Tracker einrichten – Gelbtafel, Hygrometer und Erde auf einem Foto markieren.
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Tracker einrichten – Gelbtafel, Hygrometer und Erde auf einem Foto markieren.
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
 # Jede Kamera (Growcam wie Trackercam) kann drei Tracker haben. Keiner ist von sich aus an: Man markiert auf einem
 # frischen Foto, wo die Gelbtafel hängt, wo Temperatur und Luftfeuchte auf dem Hygrometer stehen und wo freie Erde zu
-# sehen ist – was markiert und eingeschaltet ist, wertet Planty ab dann bei jedem Foto aus.
+# sehen ist – was markiert und eingeschaltet ist, wertet FloraSpec ab dann bei jedem Foto aus.
 #   🪰 Gelbtafel  → gelbtafel_an, gelbtafel_bereich, tracker_laenge_mm/tracker_breite_mm, tracker_schwelle
 #   📟 Hygrometer → anzeige_an, anzeige_temp, anzeige_rlf, anzeige_drehung, anzeige_fuer (bausteine/anzeige.py)
 #   🟫 Erde       → substrat_an, substrat_rechteck, substrat_warnen (bausteine/substrat.py)

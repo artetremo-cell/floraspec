@@ -1,15 +1,15 @@
-# Planty healthcare – https://github.com/artetremo-cell/planty-healthcare (PolyForm Noncommercial 1.0.0)
+# FloraSpec – https://github.com/artetremo-cell/floraspec (PolyForm Noncommercial 1.0.0)
 """Kamera bewegt? Kantenbild des Hintergrunds und Vergleich mit einem Referenzbild.
 
-Teil von planty_kern: reine Auswertung ohne Webserver, Dateien oder Planty-Zustand –
-läuft genauso in Planty (PC/Pi) und später in der Android-App."""
+Teil von floraspec_kern: reine Auswertung ohne Webserver, Dateien oder FloraSpec-Zustand –
+läuft genauso in FloraSpec (PC/Pi) und später in der Android-App."""
 from PIL import Image, ImageChops, ImageFilter, ImageOps, ImageStat
 
 
 # Wird die Kamera aus Versehen angestoßen, stimmt der Maßstab nicht mehr – die Blattfläche springt und es kämen
-# Fehlalarme. Planty vergleicht darum jedes helle Foto mit einem Referenzbild derselben Kamera-Position: nur die
+# Fehlalarme. FloraSpec vergleicht darum jedes helle Foto mit einem Referenzbild derselben Kamera-Position: nur die
 # Kanten des Hintergrunds (Topfrand, Zeltwand, Erde, eine Marke auf der Erde), alles Grüne wird ausgeblendet,
-# weil die Pflanze ja wächst. Liegt das Bild verschoben, misst Planty 10 Min. später nach; bleibt es verschoben,
+# weil die Pflanze ja wächst. Liegt das Bild verschoben, misst FloraSpec 10 Min. später nach; bleibt es verschoben,
 # beginnt automatisch eine neue Kamera-Position (wie beim Umhängen: neu einmessen, Markierungen mitverschoben).
 BEWEGUNG_GROESSE = (160, 120)
 BEWEGUNG_SUCHE = 12                     # Pixel in BEWEGUNG_GROESSE (±7,5 % der Bildbreite)

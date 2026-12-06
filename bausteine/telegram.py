@@ -1,10 +1,10 @@
-# Baustein von Planty healthcare: Telegram: Bot, Verbinden-Links, Versand, Karten auf Einstellungen/Konto.
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Telegram: Bot, Verbinden-Links, Versand, Karten auf Einstellungen/Konto.
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
-# Planty schickt nur Nachrichten an Telegram (ausgehend, HTTPS). Von außen ist nichts erreichbar,
+# FloraSpec schickt nur Nachrichten an Telegram (ausgehend, HTTPS). Von außen ist nichts erreichbar,
 # es muss kein Port geöffnet werden. Token und Chat-ID stehen in config.json (nicht im Repository).
-TELEGRAM_API = os.environ.get("PLANTY_TELEGRAM_API") or "https://api.telegram.org/bot{token}/{methode}"   # anders nur im Test
+TELEGRAM_API = os.environ.get("FLORASPEC_TELEGRAM_API") or "https://api.telegram.org/bot{token}/{methode}"   # anders nur im Test
 TELEGRAM_TOKEN_MUSTER = re.compile(r"^\d{5,}:[A-Za-z0-9_-]{30,}$")
 
 
@@ -101,7 +101,7 @@ def telegram_link_url(bot, code):
 
 def telegram_abholen():
     """Sieht nach, ob jemand seinen Verbinden-Link geöffnet und im Bot auf „Start“ getippt hat (Telegram schickt
-    dann „/start <Code>“). Nur ausgehend (getUpdates), Planty bleibt von außen unerreichbar.
+    dann „/start <Code>“). Nur ausgehend (getUpdates), FloraSpec bleibt von außen unerreichbar.
     Gibt die Liste der neu verbundenen Konten zurück."""
     tg = lade_telegram()
     offen = {}
@@ -196,7 +196,7 @@ def telegram_api(token, methode, felder, foto=None, timeout=20):
     """Ruft die Bot-API auf. foto = (Dateiname, JPEG-Daten) → multipart. Fehler → ValueError mit Text."""
     url = TELEGRAM_API.format(token=token, methode=methode)
     if foto:
-        grenze = f"----planty{int(time.time() * 1000)}"
+        grenze = f"----floraspec{int(time.time() * 1000)}"
         teile = []
         for k, v in felder.items():
             teile.append(f'--{grenze}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode())
@@ -227,7 +227,7 @@ def telegram_api(token, methode, felder, foto=None, timeout=20):
 def telegram_text(kamera, titel, text, nachsehen=True):
     e = html.escape
     symbol = "⚠️" if nachsehen else "ℹ️"
-    return (f"🌱 <b>Planty · {e(kamera)}</b>\n{symbol} <b>{e(titel)}</b>\n\n{e(text)}"
+    return (f"🌱 <b>FloraSpec · {e(kamera)}</b>\n{symbol} <b>{e(titel)}</b>\n\n{e(text)}"
             + ("\n\n" + T("telegram.nachsehen") if nachsehen else ""))
 
 

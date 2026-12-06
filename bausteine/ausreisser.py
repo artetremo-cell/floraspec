@@ -1,8 +1,8 @@
-# Baustein von Planty healthcare: Ausreißer: nachmessen, dann glauben (Blattfläche und Klima).
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Ausreißer: nachmessen, dann glauben (Blattfläche und Klima).
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
-NACHMESSEN_MIN = int(os.environ.get("PLANTY_NACHMESSEN_S") or 600) / 60   # Kontrollfoto/-messung nach einem Ausreißer
+NACHMESSEN_MIN = int(os.environ.get("FLORASPEC_NACHMESSEN_S") or 600) / 60   # Kontrollfoto/-messung nach einem Ausreißer
 AUSREISSER_GRENZE = 0.25                # ohne Sprung-Warnung: ab so viel Abweichung nachmessen
 AUSREISSER_MAX_STD = 2                  # so lange wartet ein Verdacht höchstens auf seine Kontrolle
 KLIMA_SPRUNG = {"temp": 5.0, "rlf": 15.0}   # größere Sprünge von Messung zu Messung: erst nachmessen

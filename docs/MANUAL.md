@@ -1,18 +1,18 @@
-# Planty healthcare – Manual
+# FloraSpec – Manual
 
 **[← Back to the start page](../README.md)** · **[🇩🇪 Deutsches Handbuch](HANDBUCH.md)**
 
-Everything in detail: every feature, hardware, installation, usage and how the measurement works. Inside Planty, the **?** buttons explain every setting right where it is, and the menu at the top right leads to **❓ FAQ** and **📘 Tutorials**.
+Everything in detail: every feature, hardware, installation, usage and how the measurement works. Inside FloraSpec, the **?** buttons explain every setting right where it is, and the menu at the top right leads to **❓ FAQ** and **📘 Tutorials**.
 
 ## Features
 
 - **Setup wizard** on first start and for every new cycle: step by step through camera, plants, light schedule, photos, retention, warnings and detection. Finally click the plants in the picture and measuring starts. Everything is written to the log as a **start record**
-- **Up to 16 plants per camera**: each plant is marked with a click in the picture and measured on its own while it stands apart. Once plants grow together, Planty measures only their **combined leaf area (total mass)** and tells you once. If they separate again, individual values come back automatically
-- **Location and origin**: per camera indoor, greenhouse or outdoor, artificial light, daylight or both (e.g. greenhouse) and the lamp used, per plant species (e.g. orchid, tomato, rose – if it matches a plant profile, its guide values apply; for cannabis only, also photoperiod or autoflower), variety (e.g. “San Marzano”) and seed or cutting – shown on the overview. For seeds you can enter the planting date: the cycle then counts from that day, and the days until the first camera photo show up as germination. With daylight there is no light schedule and no light warnings (it is simply dark outside at night), dark photos are just not measured. With a place (e.g. “Manchester”, looked up once at OpenStreetMap, or latitude, longitude directly) Planty calculates sunrise and sunset itself – no internet needed – and takes no photos at night at all
-- **🌡 Climate & VPD**: enter temperature and humidity by hand – for the whole cycle or single plants. Planty calculates the **VPD** (leaf vapour pressure deficit, leaf 2 °C cooler than the air by default) and shows the last 14 days. For cannabis you can choose the **phase** (vegetative, early flower, flower, late flower); Planty then compares every value with common guide values (✓ / ↓ / ↑, can be switched off). Prepared for a sensor on the camera – or reads a hygrometer in the camera picture itself (see [Reading a hygrometer in the picture](#reading-a-hygrometer-in-the-picture))
+- **Up to 16 plants per camera**: each plant is marked with a click in the picture and measured on its own while it stands apart. Once plants grow together, FloraSpec measures only their **combined leaf area (total mass)** and tells you once. If they separate again, individual values come back automatically
+- **Location and origin**: per camera indoor, greenhouse or outdoor, artificial light, daylight or both (e.g. greenhouse) and the lamp used, per plant species (e.g. orchid, tomato, rose – if it matches a plant profile, its guide values apply; for cannabis only, also photoperiod or autoflower), variety (e.g. “San Marzano”) and seed or cutting – shown on the overview. For seeds you can enter the planting date: the cycle then counts from that day, and the days until the first camera photo show up as germination. With daylight there is no light schedule and no light warnings (it is simply dark outside at night), dark photos are just not measured. With a place (e.g. “Manchester”, looked up once at OpenStreetMap, or latitude, longitude directly) FloraSpec calculates sunrise and sunset itself – no internet needed – and takes no photos at night at all
+- **🌡 Climate & VPD**: enter temperature and humidity by hand – for the whole cycle or single plants. FloraSpec calculates the **VPD** (leaf vapour pressure deficit, leaf 2 °C cooler than the air by default) and shows the last 14 days. For cannabis you can choose the **phase** (vegetative, early flower, flower, late flower); FloraSpec then compares every value with common guide values (✓ / ↓ / ↑, can be switched off). Prepared for a sensor on the camera – or reads a hygrometer in the camera picture itself (see [Reading a hygrometer in the picture](#reading-a-hygrometer-in-the-picture))
 - **💧 VPD at a glance**: the overview shows the current VPD as a large tile – coloured with “within/below/above the guide value”, plus temperature, humidity and time (note if the value is older than 6 h)
-- **📚 Plant profiles**: a plant's phases with guide values for VPD, temperature and humidity – 57 profiles built in – from basil, tomato (variety “Harzfeuer”) and orchid (Phalaenopsis) to vegetables, berries, fruit trees, balcony and houseplants and collective profiles for windowsill, balcony and garden – plus cannabis – editable, “Reset” restores the shipped values; create your own in the editor or import/export them as `.json` (e.g. tomato, basil, orchid). Per phase optional **🌙 night values** (used while the lamp is off according to the light schedule, with daylight and a location after sunset) and recommended **💡 light hours** (hint when the light schedule or day length doesn't fit), per profile a **❄ cold and 🔥 heat limit** with a warning (desktop, Telegram). Planty picks the profile automatically from the plant species: when setting up a cycle, the “species” field suggests your profiles, shows under each plant which profile matches (otherwise “Create profile”), and profile and starting phase can be chosen right there. **Outdoors** the guide value comparison starts switched off (nothing can be controlled there), the cold/heat warning applies everywhere; indoors and in a **greenhouse** values are compared
-- **🔍 Sharpness & focus**: live sharpness measurement for focusing the lens by hand and **autofocus** for cameras with a focus motor (OV5640 AF, firmware planty-6 or newer) – see [Sharpness & focus](#sharpness--focus)
+- **📚 Plant profiles**: a plant's phases with guide values for VPD, temperature and humidity – 57 profiles built in – from basil, tomato (variety “Harzfeuer”) and orchid (Phalaenopsis) to vegetables, berries, fruit trees, balcony and houseplants and collective profiles for windowsill, balcony and garden – plus cannabis – editable, “Reset” restores the shipped values; create your own in the editor or import/export them as `.json` (e.g. tomato, basil, orchid). Per phase optional **🌙 night values** (used while the lamp is off according to the light schedule, with daylight and a location after sunset) and recommended **💡 light hours** (hint when the light schedule or day length doesn't fit), per profile a **❄ cold and 🔥 heat limit** with a warning (desktop, Telegram). FloraSpec picks the profile automatically from the plant species: when setting up a cycle, the “species” field suggests your profiles, shows under each plant which profile matches (otherwise “Create profile”), and profile and starting phase can be chosen right there. **Outdoors** the guide value comparison starts switched off (nothing can be controlled there), the cold/heat warning applies everywhere; indoors and in a **greenhouse** values are compared
+- **🔍 Sharpness & focus**: live sharpness measurement for focusing the lens by hand and **autofocus** for cameras with a focus motor (OV5640 AF, firmware floraspec-6 or newer) – see [Sharpness & focus](#sharpness--focus)
 - **❓ FAQ** in the menu: what is an ESP32, which camera for what, focusing guide, autofocus
 - **Diary** per cycle: thoughts, observations, care and problems with date, affected plants and photos (upload from your phone or attach the camera's current photo). Searchable, filterable by type, sorted by cycle day. Notes pinned with 📌 show up again for the next cycle; when the cycle is finished, the diary moves into the archive
 - **Several cameras**: an overview of all cameras, and for each its own settings, measurements, cycles, log and daily photo folder
@@ -22,7 +22,7 @@ Everything in detail: every feature, hardware, installation, usage and how the m
 - Charts: leaf area over time and growth per day
 - One daily photo (closest to a time you choose, default 12:00) in full resolution, saved to your own folder as `YYYY-MM-DD.jpg`
 - Photos taken with the light off are detected and skipped
-- Warning at the top of the page if the camera does not answer for a while (default 60 min); Planty retries every 5 minutes and continues by itself
+- Warning at the top of the page if the camera does not answer for a while (default 60 min); FloraSpec retries every 5 minutes and continues by itself
 - **Warnings** at the top of the page, in the log, as a desktop notification and **on your phone via Telegram** with the current photo (each can be switched off):
   - Leaf area jumps by more than 25 % from one photo to the next (hand, label or sticky trap in the picture, camera moved)
   - Calibration after moving the camera looks wrong (photos don't match or unusual scale)
@@ -35,27 +35,27 @@ Everything in detail: every feature, hardware, installation, usage and how the m
 - Ignores neighbouring plants and stray spots (only what belongs to a marked plant is measured), optional measuring area
 - **Photo retention**: delete working photos and daily photos separately after 1–90 days, 0 = never (default). Plus buttons to delete measurement photos right away: all, all except the last 24 h, or all except the last 7 days. Measurements are always kept
 - **Storage warning**: when storage is running low (adjustable limit) and when it is full, both can be switched off
-- **Robust for 24/7 use**: files are written so that a power cut doesn't damage them, and after unexpected errors Planty carries on by itself
+- **Robust for 24/7 use**: files are written so that a power cut doesn't damage them, and after unexpected errors FloraSpec carries on by itself
 - Re-measure all stored photos after changing settings
 - **Dieses Foto nicht werten** (don't count this photo): e.g. if a hand is in the picture or the camera is not pointing at the plant. The photo and its raw value are kept, it is just left out of the curve and growth figures (and can be counted again)
 - Measurements as CSV (download link on the page) and a permanent log file
-- **⬆ Update & backup** (settings): new version straight from GitHub – only at the push of a button, never automatically. Planty checks it is the real repository (fixed GitHub number, HTTPS to GitHub only, checksum or commit as listed by GitHub). Download a backup ZIP first or let Planty make one automatically
-- **🐞 Report a bug** button (next to the log): Planty fills in system, version and cameras and adds the log with personal details (IP/MAC addresses, computer and user names …) replaced by placeholders. You choose where it goes: the prefilled GitHub bug form or the #bug-reports forum on the Planty Discord. Planty itself sends nothing
-- **Kamera umhängen** (move camera) button: when you hang the camera higher as the plant grows, Planty re-calibrates and the growth curve continues without a jump. Every move is noted in the log and marked 📷 in the chart
+- **⬆ Update & backup** (settings): new version straight from GitHub – only at the push of a button, never automatically. FloraSpec checks it is the real repository (fixed GitHub number, HTTPS to GitHub only, checksum or commit as listed by GitHub). Download a backup ZIP first or let FloraSpec make one automatically
+- **🐞 Report a bug** button (next to the log): FloraSpec fills in system, version and cameras and adds the log with personal details (IP/MAC addresses, computer and user names …) replaced by placeholders. You choose where it goes: the prefilled GitHub bug form or the #bug-reports forum on the FloraSpec Discord. FloraSpec itself sends nothing
+- **Kamera umhängen** (move camera) button: when you hang the camera higher as the plant grows, FloraSpec re-calibrates and the growth curve continues without a jump. Every move is noted in the log and marked 📷 in the chart
 - **Download and delete cycles**: list of all cycles (sortable), each cycle or everything at once as ZIP – also to your phone or laptop over Wi-Fi if you like – and delete old cycles permanently
 - **Finish cycle** button: saves the current cycle completely in its own folders (nothing is deleted), then you set up the next cycle
 - **Replace a camera**: if a camera breaks, a new one takes its place via USB – the cycle continues without a jump
 - **Freecam**: a camera without a cycle – just live view and scheduled photos (every minute up to once a day), e.g. as a surveillance camera
 - Light, dark or automatic theme (follows the system setting), chosen in the page header; background with finely drawn leaves and flowers or your own picture (club logo, cat photo …)
 - **Choice of language** (German, English) in the page header – also used for warnings and Telegram. All texts live in language files, so adding your own language is easy (see [Your own language](#your-own-language))
-- **Boss and roles**: whoever sets up Planty is the **boss** and can do everything. Growing alone? Then everything stays simple. If others should join, the boss creates up to **4 roles** with freely chosen names and rights, up to **20 members** per role. The boss can hand over the position (see [Team: boss and roles](#team-boss-and-roles))
+- **Boss and roles**: whoever sets up FloraSpec is the **boss** and can do everything. Growing alone? Then everything stays simple. If others should join, the boss creates up to **4 roles** with freely chosen names and rights, up to **20 members** per role. The boss can hand over the position (see [Team: boss and roles](#team-boss-and-roles))
 - **Tidy menu**: at the top the camera picker and the drop-down menus **🌱 Cycle** (overview, diary, climate, cycles), **📷 Camera** (live view, image, memory card, firmware, replace) and **⚙ System** (everything that applies to all cameras: cameras, warnings, access, appearance, maintenance). A camera's settings have two tabs: **🌱 Cycle** and **📷 Camera**
 - **🔍 Search** at the top of every page (**Ctrl+K** or **/**): finds every setting, cameras, plants, cycles, diary entries, help and FAQ and jumps straight to the field
 - **📜 Change log**: every change to the settings with who, when, from where and what (old → new) – with the “System” right
 - **Several accounts**: new accounts get a one-time code (24 h, valid once) and set their own login (see [Team](#team-boss-and-roles))
 - **Protected**: login with username and a secure password (8–256 characters with letters, numbers and special characters), web interface over HTTPS, lockout after failed attempts. The connection to the camera is encrypted too and secured with a camera password (see [Security](#security))
-- **Connect cameras via USB**: Planty flashes the firmware itself (from a Raspberry Pi too) and gives every camera its own keys and its own password that nobody ever sees;
-- **All image sliders** per camera (exposure, night mode, brightness, contrast, colour, white balance …), matching the sensor, with a test photo; shows which camera is connected; **live view** for aligning the camera right inside Planty
+- **Connect cameras via USB**: FloraSpec flashes the firmware itself (from a Raspberry Pi too) and gives every camera its own keys and its own password that nobody ever sees;
+- **All image sliders** per camera (exposure, night mode, brightness, contrast, colour, white balance …), matching the sensor, with a test photo; shows which camera is connected; **live view** for aligning the camera right inside FloraSpec
 - No cloud, no account with anyone, everything stays on your computer
 
 ## Hardware requirements
@@ -63,10 +63,10 @@ Everything in detail: every feature, hardware, installation, usage and how the m
 | Part | Notes |
 |---|---|
 | **ESP32 camera module** with Wi-Fi | Tested with an **ESP32-S3 CAM (N16R8, 16 MB flash, 8 MB PSRAM) with OV3660 sensor**. Other ESP32-CAM boards (e.g. AI-Thinker ESP32-CAM with OV2640) should work too. PSRAM is needed for high resolutions. |
-| **Firmware** | The Planty firmware from this repository (encrypted, with camera password). Espressif's *CameraWebServer* example works in a pinch, but unencrypted. See below. |
+| **Firmware** | The FloraSpec firmware from this repository (encrypted, with camera password). Espressif's *CameraWebServer* example works in a pinch, but unencrypted. See below. |
 | **USB power supply** for the camera | 5 V, at least 1 A recommended. Use a short, thick cable: thin or long cables can let the voltage drop during photos and Wi-Fi peaks, and the ESP32 then hangs. |
 | **Holder** | The camera must be mounted **fixed, straight above the plant**. If it moves, the measurement jumps. |
-| **Computer** in the same Wi-Fi/LAN | Runs Planty. Linux (tested on Linux Mint 22) or Windows 10/11 (installer, see [Windows](#windows)). A Raspberry Pi works too, see [Raspberry Pi](#raspberry-pi). |
+| **Computer** in the same Wi-Fi/LAN | Runs FloraSpec. Linux (tested on Linux Mint 22) or Windows 10/11 (installer, see [Windows](#windows)). A Raspberry Pi works too, see [Raspberry Pi](#raspberry-pi). |
 | *Recommended:* constant light | A grow light gives far steadier measurements than changing daylight. |
 
 ### Software
@@ -79,93 +79,93 @@ Everything in detail: every feature, hardware, installation, usage and how the m
 
 ### Setting up the camera
 
-**The camera is connected in Planty – via USB, with one click.** Planty ships the ready-made firmware ([`firmware/PlantyCam`](../firmware/PlantyCam)) and flashes it itself. No Arduino, programming or command line needed, and it works on a Raspberry Pi too.
+**The camera is connected in FloraSpec – via USB, with one click.** FloraSpec ships the ready-made firmware ([`firmware/FloraSpecCam`](../firmware/FloraSpecCam)) and flashes it itself. No Arduino, programming or command line needed, and it works on a Raspberry Pi too.
 
-0. Once, at the bottom of the page under **📶 Cameras' Wi-Fi**, enter Wi-Fi name and password. **📡 Find networks** lists the networks the computer sees. A tap fills in the name; 5 GHz-only networks are greyed out because the camera only supports 2.4 GHz. **👁 Show key while typing** helps with long keys. The password is only stored encrypted and never shown again; changing and deleting requires your Planty password.
-1. Plug the camera into the computer running Planty with a **data cable** (pure charging cables don't work).
-2. In Planty, **🏠 All cameras → 🔌 Connect camera via USB**. The page lists plugged-in devices that can be an ESP32 camera.
-3. **🔍 Check**: Planty reads chip, memory and MAC address – nothing is written.
-4. Choose whether it is a **new camera** or **replaces/renews** an existing one, enter the network name (`planty-cam1`, `planty-cam2` …), confirm erasing, enter your Planty password and **⚡ Erase and connect**.
+0. Once, at the bottom of the page under **📶 Cameras' Wi-Fi**, enter Wi-Fi name and password. **📡 Find networks** lists the networks the computer sees. A tap fills in the name; 5 GHz-only networks are greyed out because the camera only supports 2.4 GHz. **👁 Show key while typing** helps with long keys. The password is only stored encrypted and never shown again; changing and deleting requires your FloraSpec password.
+1. Plug the camera into the computer running FloraSpec with a **data cable** (pure charging cables don't work).
+2. In FloraSpec, **🏠 All cameras → 🔌 Connect camera via USB**. The page lists plugged-in devices that can be an ESP32 camera.
+3. **🔍 Check**: FloraSpec reads chip, memory and MAC address – nothing is written.
+4. Choose whether it is a **new camera** or **replaces/renews** an existing one, enter the network name (`floraspec-cam1`, `floraspec-cam2` …), confirm erasing, enter your FloraSpec password and **⚡ Erase and connect**.
 5. After 1–2 minutes it says “Done” and which sensor answered. Unplug the camera, connect it to its power supply and align it with **📹 Live view**.
 
 **Security when connecting:**
 
-- **New secrets for every camera:** Planty creates its own key, a certificate and a random camera password. Afterwards the key exists **only in the camera**, the camera only knows the password's **hash**, Planty stores the password encrypted and knows the camera's fingerprint from the start. No human sees or types the password, and the firmware file itself contains nothing secret.
-- **Nothing happens on its own:** plugged-in USB devices are only listed. Only the device that was checked and explicitly confirmed is erased and flashed – and only if the same MAC address is still on the port. This requires being logged in **and** entering the Planty password again – a device left logged in is not enough. Wrong entries count as failed attempts (same lockout as the login).
+- **New secrets for every camera:** FloraSpec creates its own key, a certificate and a random camera password. Afterwards the key exists **only in the camera**, the camera only knows the password's **hash**, FloraSpec stores the password encrypted and knows the camera's fingerprint from the start. No human sees or types the password, and the firmware file itself contains nothing secret.
+- **Nothing happens on its own:** plugged-in USB devices are only listed. Only the device that was checked and explicitly confirmed is erased and flashed – and only if the same MAC address is still on the port. This requires being logged in **and** entering the FloraSpec password again – a device left logged in is not enough. Wrong entries count as failed attempts (same lockout as the login).
 - **Lost or stolen?** Just connect a camera again: the old camera and its password are worthless afterwards.
 
 Needed once on Linux and the Raspberry Pi: `sudo apt install esptool` and add the user to the `dialout` group (`sudo usermod -aG dialout $USER`, log in again). On Windows, esptool is included in the installer.
 
-**BOOT button on the camera (firmware planty-10 or newer):**
+**BOOT button on the camera (firmware floraspec-10 or newer):**
 
-- **Short press** (under 1.5 s) = **confirm**, e.g. “yes, connect this camera to Planty”. The LED flashes briefly.
+- **Short press** (under 1.5 s) = **confirm**, e.g. “yes, connect this camera to FloraSpec”. The LED flashes briefly.
 - **Press and hold**: from 2 s the LED blinks yellow, from **7 s it lights red** → release now = **factory settings**. Name, Wi-Fi, certificate, key, password hash, photo schedule and camera network are erased. **Firmware, stored photos (SD card or internal) and the error list stay.** Releasing before 7 s cancels.
 
-**Without USB: connect a camera over Wi-Fi (firmware planty-10 or newer).** A camera without setup (new or after factory settings) enters **setup mode** – the LED blinks blue:
+**Without USB: connect a camera over Wi-Fi (firmware floraspec-10 or newer).** A camera without setup (new or after factory settings) enters **setup mode** – the LED blinks blue:
 
 1. **Get it onto Wi-Fi** – two ways, both run at the same time:
    - **WPS:** press the WPS button on your router within 2 minutes (FRITZ!Box: Wi-Fi → Security → WPS quick connection, or the WPS/Connect button on the box).
-   - **Bluetooth:** for 15 minutes from your phone, e.g. with Espressif's **“ESP BLE Provisioning”** app (Android/iOS): pick device **PROV_Planty_…**, user `wifiprov`, password `plantycam`, then enter Wi-Fi name and password. The Planty app will do this itself later.
+   - **Bluetooth:** for 15 minutes from your phone, e.g. with Espressif's **“ESP BLE Provisioning”** app (Android/iOS): pick device **PROV_FloraSpec_…**, user `wifiprov`, password `floraspeccam`, then enter Wi-Fi name and password. The FloraSpec app will do this itself later.
    - Window expired (short blue blink every 3 s)? Press BOOT briefly – it starts over.
 2. Once on Wi-Fi the **LED stays blue**. The camera has created its own key and certificate – the key never leaves it.
-3. In Planty **🔌 Connect camera** → card **📶 New camera on Wi-Fi**: the camera shows up as `planty-neu-xxxx`. **Select** it, enter spot and network name, your Planty password, **Connect**.
-4. **The LED blinks green: now briefly press BOOT.** Only then does the camera take the name and password and restart as a normal Planty camera (3 minutes, otherwise nothing happens).
+3. In FloraSpec **🔌 Connect camera** → card **📶 New camera on Wi-Fi**: the camera shows up as `floraspec-neu-xxxx`. **Select** it, enter spot and network name, your FloraSpec password, **Connect**.
+4. **The LED blinks green: now briefly press BOOT.** Only then does the camera take the name and password and restart as a normal FloraSpec camera (3 minutes, otherwise nothing happens).
 
-Security: when you select the camera, Planty remembers the fingerprint of its certificate and only sends the name, the LED choice and the hash of a new random password. Without the button press on the camera nothing is applied – so nobody on your Wi-Fi can sneak in a foreign camera or “snatch” a new one unnoticed. While one request is waiting, the camera rejects any other. The Bluetooth password is fixed and public on purpose: it encrypts the connection but does not replace the button press.
+Security: when you select the camera, FloraSpec remembers the fingerprint of its certificate and only sends the name, the LED choice and the hash of a new random password. Without the button press on the camera nothing is applied – so nobody on your Wi-Fi can sneak in a foreign camera or “snatch” a new one unnoticed. While one request is waiting, the camera rejects any other. The Bluetooth password is fixed and public on purpose: it encrypts the connection but does not replace the button press.
 
 The firmware offers:
 
-- **encryption**: the camera only speaks HTTPS with its own certificate. Planty refuses any other device at that address
-- **camera password**: without the password the camera delivers neither photos nor settings. There is **no web page and no live stream on the camera** – live view and all image sliders are in Planty
-- fixed network name, e.g. `https://planty-cam1.local`
+- **encryption**: the camera only speaks HTTPS with its own certificate. FloraSpec refuses any other device at that address
+- **camera password**: without the password the camera delivers neither photos nor settings. There is **no web page and no live stream on the camera** – live view and all image sliders are in FloraSpec
+- fixed network name, e.g. `https://floraspec-cam1.local`
 - **self-healing**: a watchdog restarts the camera if it hangs, and it restarts after 60 s without Wi-Fi (instead of hanging until you unplug it)
-- **restart diagnosis**: `/status` also reports uptime and the reason of the last restart. Planty writes every restart to its log, e.g. "Grund: Spannungseinbruch" (brownout = power supply or cable too weak)
+- **restart diagnosis**: `/status` also reports uptime and the reason of the last restart. FloraSpec writes every restart to its log, e.g. "Grund: Spannungseinbruch" (brownout = power supply or cable too weak)
 - the LEDs can be switched off
 
-Suitable cameras: ESP32-S3 with 16 MB flash and 8 MB PSRAM (e.g. “ESP32-S3 CAM” N16R8, pinout like ESP32-S3-EYE, sensor OV3660/OV2640/OV5640). **For developers:** the ready-made firmware in `firmware/bin/` is created with `python3 firmware/kamera.py bauen` (needs `arduino-cli` with the esp32 board package 4.0.0). Name, Wi-Fi, certificate, key and password hash are not in the firmware but in a separate flash partition (“planty”) that Planty writes when connecting (layout in `konfig.cpp`).
+Suitable cameras: ESP32-S3 with 16 MB flash and 8 MB PSRAM (e.g. “ESP32-S3 CAM” N16R8, pinout like ESP32-S3-EYE, sensor OV3660/OV2640/OV5640). **For developers:** the ready-made firmware in `firmware/bin/` is created with `python3 firmware/kamera.py bauen` (needs `arduino-cli` with the esp32 board package 4.0.0). Name, Wi-Fi, certificate, key and password hash are not in the firmware but in a separate flash partition (“floraspec”) that FloraSpec writes when connecting (layout in `konfig.cpp`).
 
-The firmware is based on Espressif's example and is licensed under the **Apache License 2.0** ([`firmware/LICENSE-APACHE-2.0.txt`](../firmware/LICENSE-APACHE-2.0.txt)), not under the license of the rest of Planty. The changes are listed at the top of `PlantyCam.ino` and `app_httpd.cpp`.
+The firmware is based on Espressif's example and is licensed under the **Apache License 2.0** ([`firmware/LICENSE-APACHE-2.0.txt`](../firmware/LICENSE-APACHE-2.0.txt)), not under the license of the rest of FloraSpec. The changes are listed at the top of `FloraSpecCam.ino` and `app_httpd.cpp`.
 
 **Old firmware or Espressif's example:** cameras with an `http://…` address keep working, but unencrypted and without a password – the settings then show a warning. To switch, connect the camera again via USB (as “replaces” for its spot).
 
 ## Installation
 
 ```bash
-git clone https://github.com/artetremo-cell/planty-healthcare.git
-cd planty-healthcare
+git clone https://github.com/artetremo-cell/floraspec.git
+cd floraspec
 ./install.sh               # desktop shortcut + menu entry
 ./install.sh --autostart   # optional: also run in the background after every login
 ```
 
-Double-click **Planty healthcare** on the desktop. Planty starts (if not already running) and opens **https://localhost:8090** in your browser.
+Double-click **FloraSpec** on the desktop. FloraSpec starts (if not already running) and opens **https://localhost:8090** in your browser.
 
-Without the installer: `python3 planty.py`, then open https://localhost:8090.
+Without the installer: `python3 floraspec.py`, then open https://localhost:8090.
 
-On the first visit the browser warns that the connection is not secure. That's because Planty issues its own certificate – no public authority (e.g. Let's Encrypt) issues certificates for home-network addresses like `localhost`, `….local` or `192.168.…`. The connection is encrypted all the same. **To make the warning go away for good:** install Planty's certificate once per device – see [Install certificate](#install-certificate-no-browser-warning). Until then: **Advanced → Accept the risk and continue** (Firefox) or **Advanced → Proceed to localhost** (Chrome). Then you choose a **username and password** (see [Security](#security)).
+On the first visit the browser warns that the connection is not secure. That's because FloraSpec issues its own certificate – no public authority (e.g. Let's Encrypt) issues certificates for home-network addresses like `localhost`, `….local` or `192.168.…`. The connection is encrypted all the same. **To make the warning go away for good:** install FloraSpec's certificate once per device – see [Install certificate](#install-certificate-no-browser-warning). Until then: **Advanced → Accept the risk and continue** (Firefox) or **Advanced → Proceed to localhost** (Chrome). Then you choose a **username and password** (see [Security](#security)).
 
-> Planty only measures while it is running. Without `--autostart` it runs from the double-click until you log out or restart.
+> FloraSpec only measures while it is running. Without `--autostart` it runs from the double-click until you log out or restart.
 
 ### Windows
 
-**Easiest: the installer.** Download `Planty-healthcare-Setup-<version>.exe` from [Releases](https://github.com/artetremo-cell/planty-healthcare/releases) (currently a **beta**) and run it (Windows 10/11, 64-bit). Python, Pillow, esptool and everything else are included – nothing else to install.
+**Easiest: the installer.** Download `FloraSpec-Setup-<version>.exe` from [Releases](https://github.com/artetremo-cell/floraspec/releases) (currently a **beta**) and run it (Windows 10/11, 64-bit). Python, Pillow, esptool and everything else are included – nothing else to install.
 
 - Windows may show **"Windows protected your PC"**: the installer is not (yet) signed with a code-signing certificate. Click **More info → Run anyway**.
-- The installer offers to **install Planty's certificate** (leave it ticked, Windows asks once – confirm with “Yes”). Then Edge and Chrome stop warning. Later you can also do it via Start menu → **Planty – install certificate**.
-- The installer asks for the **language** (German/English) and the **folder**. Without admin rights it installs for you only (`%LOCALAPPDATA%\Programs\Planty healthcare`); with admin rights you can choose "for all users" (`Program Files`).
-- Options: **desktop shortcut** and **start automatically at sign-in** (recommended – Planty only takes photos while it is running). The Start menu gets *Planty healthcare*, *Stop Planty*, *Planty data folder*, *reset login* and *uninstall*.
-- Your **data** (settings, login, measurements, photos, cycles) lives in `%LOCALAPPDATA%\Planty healthcare`, separate from the program: updates keep it. On uninstall you are asked whether to delete it (default: keep). Daily photos go to your *Pictures* folder (also if it is in OneDrive).
-- **Update:** in Planty under *⚙ System → 🛠 Maintenance & update* (checks only when you click, verifies the file, restarts afterwards) – or run the newer installer yourself. A running Planty is stopped and started again.
+- The installer offers to **install FloraSpec's certificate** (leave it ticked, Windows asks once – confirm with “Yes”). Then Edge and Chrome stop warning. Later you can also do it via Start menu → **FloraSpec – install certificate**.
+- The installer asks for the **language** (German/English) and the **folder**. Without admin rights it installs for you only (`%LOCALAPPDATA%\Programs\FloraSpec`); with admin rights you can choose "for all users" (`Program Files`).
+- Options: **desktop shortcut** and **start automatically at sign-in** (recommended – FloraSpec only takes photos while it is running). The Start menu gets *FloraSpec*, *Stop FloraSpec*, *FloraSpec data folder*, *reset login* and *uninstall*.
+- Your **data** (settings, login, measurements, photos, cycles) lives in `%LOCALAPPDATA%\FloraSpec`, separate from the program: updates keep it. On uninstall you are asked whether to delete it (default: keep). Daily photos go to your *Pictures* folder (also if it is in OneDrive).
+- **Update:** in FloraSpec under *⚙ System → 🛠 Maintenance & update* (checks only when you click, verifies the file, restarts afterwards) – or run the newer installer yourself. A running FloraSpec is stopped and started again.
 - **Wi-Fi access** (⚙ System → 👥 Access & accounts → 📶 Wi-Fi access): when you switch it on, Windows asks once whether *Python* may communicate on networks – allow *private networks*.
-- Desktop notifications appear in the Windows notification area. The camera address `https://planty-cam1.local` works on Windows 10/11; if not, enter the camera's IP address (see your router).
-- Forgot your password: Start menu → *Planty – reset login*.
+- Desktop notifications appear in the Windows notification area. The camera address `https://floraspec-cam1.local` works on Windows 10/11; if not, enter the camera's IP address (see your router).
+- Forgot your password: Start menu → *FloraSpec – reset login*.
 
-**Without installer (from source):** install Python 3.11+ from [python.org](https://www.python.org/downloads/) (tick **"Add python.exe to PATH"**), then `py -m pip install pillow cryptography esptool` and in the Planty folder `py planty.py --oeffnen`. Data then lives next to `planty.py`. Build the installer yourself: `powershell -ExecutionPolicy Bypass -File windows\bauen.ps1 -Version 1.0.0` (needs Inno Setup 6, installed automatically if missing).
+**Without installer (from source):** install Python 3.11+ from [python.org](https://www.python.org/downloads/) (tick **"Add python.exe to PATH"**), then `py -m pip install pillow cryptography esptool` and in the FloraSpec folder `py floraspec.py --oeffnen`. Data then lives next to `floraspec.py`. Build the installer yourself: `powershell -ExecutionPolicy Bypass -File windows\bauen.ps1 -Version 1.0.0` (needs Inno Setup 6, installed automatically if missing).
 
 ### Raspberry Pi
 
-Planty only needs Python and Pillow and runs well on a Raspberry Pi – e.g. as a quiet always-on box on a shelf, in the greenhouse or in the club house.
+FloraSpec only needs Python and Pillow and runs well on a Raspberry Pi – e.g. as a quiet always-on box on a shelf, in the greenhouse or in the club house.
 
-**Which Pi?** A Pi 4 or Pi 5 is ideal, a Pi 3B+ or Zero 2 W is enough too. 512 MB of RAM is enough (Planty uses about 60–70 MB). Analysing one photo takes about 0.2 s on a fast PC, so roughly 1–1.5 s on a Pi 4 and 2–4 s on a Pi 3B+ / Zero 2 W (estimated) – no problem with one photo every 30 minutes. "Re-measure all photos" takes correspondingly longer: for a 3-month cycle (about 4,300 photos) about 1–2 hours on a Pi 4 – it runs in the background, photos and the web interface keep working. We don't recommend the very first Pi or the first Pi Zero, they are too slow.
+**Which Pi?** A Pi 4 or Pi 5 is ideal, a Pi 3B+ or Zero 2 W is enough too. 512 MB of RAM is enough (FloraSpec uses about 60–70 MB). Analysing one photo takes about 0.2 s on a fast PC, so roughly 1–1.5 s on a Pi 4 and 2–4 s on a Pi 3B+ / Zero 2 W (estimated) – no problem with one photo every 30 minutes. "Re-measure all photos" takes correspondingly longer: for a 3-month cycle (about 4,300 photos) about 1–2 hours on a Pi 4 – it runs in the background, photos and the web interface keep working. We don't recommend the very first Pi or the first Pi Zero, they are too slow.
 
 **Operating system:** Raspberry Pi OS (with or without desktop), "Bookworm" (Python 3.11) or "Trixie" (Python 3.13) – Python is already included. HTTPS needs `openssl`, which is preinstalled.
 
@@ -175,17 +175,17 @@ Planty only needs Python and Pillow and runs well on a Raspberry Pi – e.g. as 
 sudo apt update
 sudo apt install -y git python3-pil esptool
 sudo usermod -aG dialout $USER     # connect cameras via USB; log in again afterwards
-git clone https://github.com/artetremo-cell/planty-healthcare.git
-cd planty-healthcare
+git clone https://github.com/artetremo-cell/floraspec.git
+cd floraspec
 ```
 
-**2. Make it reachable from your PC or phone.** By default the web page can only be opened on the computer Planty runs on. For a **fresh install**, before the first start:
+**2. Make it reachable from your PC or phone.** By default the web page can only be opened on the computer FloraSpec runs on. For a **fresh install**, before the first start:
 
 ```bash
 echo '{"web_adresse": "0.0.0.0", "kameras": []}' > config.json
 ```
 
-If Planty is already running, it's easier in the web page under **⚙ System → 👥 Access & accounts → 📶 Wi-Fi access** (or set `"web_adresse"` to `"0.0.0.0"` in `config.json` and restart Planty). The page is then at **https://raspberrypi.local:8090** (or `https://<name-of-the-pi>.local:8090` or `https://<ip-address>:8090`), with login. Still, only use it in your home network and do **not** forward a port in your router. Telegram still works, it only sends outwards.
+If FloraSpec is already running, it's easier in the web page under **⚙ System → 👥 Access & accounts → 📶 Wi-Fi access** (or set `"web_adresse"` to `"0.0.0.0"` in `config.json` and restart FloraSpec). The page is then at **https://raspberrypi.local:8090** (or `https://<name-of-the-pi>.local:8090` or `https://<ip-address>:8090`), with login. Still, only use it in your home network and do **not** forward a port in your router. Telegram still works, it only sends outwards.
 
 **3. Start automatically.**
 
@@ -194,29 +194,29 @@ If Planty is already running, it's easier in the web page under **⚙ System →
 sudo loginctl enable-linger $USER
 ```
 
-The first command sets Planty up as a background service. The second one makes it start **right at boot**, even if nobody logs in (important when the Pi runs without a screen). Useful commands:
+The first command sets FloraSpec up as a background service. The second one makes it start **right at boot**, even if nobody logs in (important when the Pi runs without a screen). Useful commands:
 
 ```bash
-systemctl --user status planty-healthcare      # is it running?
-journalctl --user -u planty-healthcare -f      # watch the log live (Ctrl+C to stop)
-systemctl --user restart planty-healthcare     # restart
+systemctl --user status floraspec      # is it running?
+journalctl --user -u floraspec -f      # watch the log live (Ctrl+C to stop)
+systemctl --user restart floraspec     # restart
 ```
 
 **4. Update:** in the browser under *⚙ System → 🛠 Maintenance & update* (only at the push of a button, fetches the verified version from GitHub and restarts) – or by hand:
 
 ```bash
-cd ~/planty-healthcare && git pull && systemctl --user restart planty-healthcare
+cd ~/floraspec && git pull && systemctl --user restart floraspec
 ```
 
 **Tips for running it 24/7**
 
 - **Power supply:** Use the official power supply (or an equally strong one). Weak power supplies are the most common cause of crashes and broken SD cards.
-- **SD card:** Use a brand-name card (A1/A2), or better a USB SSD. Planty writes its files in a way that a power cut doesn't damage them. Should a state file ever be broken anyway, Planty puts it aside as `….kaputt` and carries on.
+- **SD card:** Use a brand-name card (A1/A2), or better a USB SSD. FloraSpec writes its files in a way that a power cut doesn't damage them. Should a state file ever be broken anyway, FloraSpec puts it aside as `….kaputt` and carries on.
 - **Storage:** One measurement photo is about 100 KB, that's roughly 4–5 MB per day and camera (with a photo every 30 min), so about 400 MB for a 3-month cycle, plus one daily photo per day. The [storage warning](#storage-space) tells you in time. Under **Settings → 📷 Camera → Keeping photos** you can delete old measurement photos automatically or with a button.
 - **Without a desktop** there are no desktop notifications: set up [Telegram](#warnings-on-your-phone-telegram) for warnings on your phone.
-- Without a desktop the daily photos go to `~/Pictures/Planty healthcare/<camera name>` (can be changed in the settings).
-- The camera address `https://planty-cam1.local` works out of the box on Raspberry Pi OS.
-- **Clock:** a Pi has no battery-backed clock. After switching on, Planty waits for the time to be set from the internet before the first photo (at most 10 minutes) so photos don't get a wrong time. The web interface is available right away.
+- Without a desktop the daily photos go to `~/Pictures/FloraSpec/<camera name>` (can be changed in the settings).
+- The camera address `https://floraspec-cam1.local` works out of the box on Raspberry Pi OS.
+- **Clock:** a Pi has no battery-backed clock. After switching on, FloraSpec waits for the time to be set from the internet before the first photo (at most 10 minutes) so photos don't get a wrong time. The web interface is available right away.
 
 ## Usage
 
@@ -234,7 +234,7 @@ Then the **setup wizard** opens and goes through all settings once:
 6. **Warnings**: what should be reported
 7. **Detection**: the defaults usually fit
 
-Then you get a fresh photo: **align the camera**, press **Neues Foto** (new photo) and **click the centre of each plant** (optional with one plant). **Fertig – Messung starten** takes the first photo; from then on Planty measures by itself.
+Then you get a fresh photo: **align the camera**, press **Neues Foto** (new photo) and **click the centre of each plant** (optional with one plant). **Fertig – Messung starten** takes the first photo; from then on FloraSpec measures by itself.
 
 Check the right picture on the overview: every plant should be coloured in its colour, nothing else.
 - Too little detected → lower the *Grün-Schwelle* (green threshold) in the settings, e.g. 0.04
@@ -247,50 +247,50 @@ The growth figure becomes meaningful from the second day on.
 
 If a camera sees several plants, each plant owns the green area under its mark (or the nearest one). The overview shows all plants together at the top and each plant below, with its own colour, curve and status.
 
-Once two plants have grown so far that their leaves touch in the picture, Planty can no longer tell which leaf belongs to which plant. From then on only their **combined leaf area (total mass)** counts. The total curve at the top continues normally; only the individual curves end. Planty reports this once. If the plants separate again (e.g. because you move them apart), individual values come back automatically.
+Once two plants have grown so far that their leaves touch in the picture, FloraSpec can no longer tell which leaf belongs to which plant. From then on only their **combined leaf area (total mass)** counts. The total curve at the top continues normally; only the individual curves end. FloraSpec reports this once. If the plants separate again (e.g. because you move them apart), individual values come back automatically.
 
 ### Several cameras
 
-The start page shows all cameras. New cameras are added via **🔌 Connect camera via USB** (see [Setting up the camera](#setting-up-the-camera)), each with its own name (`planty-cam2`, `planty-cam3` …). Every camera has its own settings, cycles, log and daily photo folder. Data of `kamera-2` lives in `daten/kameras/kamera-2/`.
+The start page shows all cameras. New cameras are added via **🔌 Connect camera via USB** (see [Setting up the camera](#setting-up-the-camera)), each with its own name (`floraspec-cam2`, `floraspec-cam3` …). Every camera has its own settings, cycles, log and daily photo folder. Data of `kamera-2` lives in `daten/kameras/kamera-2/`.
 
 ### Moving the camera
 
 As the plant grows, the camera has to go higher at some point. After that the plant looks smaller in the picture, and the curve would drop. To avoid this:
 
-1. **Before touching the camera**, press **📷 Kamera umhängen** on the overview page and then **Umhängen starten**. Planty takes 3 photos from the old position and pauses the automatic photos.
+1. **Before touching the camera**, press **📷 Kamera umhängen** on the overview page and then **Umhängen starten**. FloraSpec takes 3 photos from the old position and pauses the automatic photos.
 2. Move and align the camera (check it with **📹 Live view** on the page). While the camera is being moved, a notice is shown at the top of every page.
-3. Press **Fertig** in that notice, mark the plants again on the fresh photo and press **Fertig – Kamera umgehängt**. You can add a note, e.g. "20 cm higher", and reset the measuring area. Planty takes 3 photos from the new position and compares them with the 3 photos from before (median each). The ratio is the scale factor. All later values are multiplied by it, so they stay comparable with camera position 1. Automatic photos continue.
+3. Press **Fertig** in that notice, mark the plants again on the fresh photo and press **Fertig – Kamera umgehängt**. You can add a note, e.g. "20 cm higher", and reset the measuring area. FloraSpec takes 3 photos from the new position and compares them with the 3 photos from before (median each). The ratio is the scale factor. All later values are multiplied by it, so they stay comparable with camera position 1. Automatic photos continue.
 
-Changed your mind? **Abbrechen – nicht umgehängt** simply resumes. If you forget to press "Fertig", Planty finishes the move automatically after 2 hours (if the camera was not moved, the scale factor is simply about ×1.0).
+Changed your mind? **Abbrechen – nicht umgehängt** simply resumes. If you forget to press "Fertig", FloraSpec finishes the move automatically after 2 hours (if the camera was not moved, the scale factor is simply about ×1.0).
 
-The cycle keeps running. The raw values in `messungen.csv` are never changed. The CSV download contains two extra columns, `kamera_position` and `flaeche_umgerechnet`. If the light is off when you move the camera, Planty calibrates with the next photos taken with the light on. You can move the camera as often as you like. The page lists all positions with their scale factor.
+The cycle keeps running. The raw values in `messungen.csv` are never changed. The CSV download contains two extra columns, `kamera_position` and `flaeche_umgerechnet`. If the light is off when you move the camera, FloraSpec calibrates with the next photos taken with the light on. You can move the camera as often as you like. The page lists all positions with their scale factor.
 
 ### Replacing a camera
 
-If a camera breaks (or you want a better one), press **🔁 Kamera tauschen** on the overview page. Planty pauses the automatic photos and opens **Connect camera via USB** with this camera as the target. The new camera takes the place of the old one. Then continue as when moving the camera: mount, align, **Fertig**, mark the plants. Planty calibrates the scale of the new camera and the curve continues without a jump. Until the new camera is connected, Planty waits without a time limit. If the old camera only delivered unusable photos at the end (0 % leaf area), the previous scale is kept.
+If a camera breaks (or you want a better one), press **🔁 Kamera tauschen** on the overview page. FloraSpec pauses the automatic photos and opens **Connect camera via USB** with this camera as the target. The new camera takes the place of the old one. Then continue as when moving the camera: mount, align, **Fertig**, mark the plants. FloraSpec calibrates the scale of the new camera and the curve continues without a jump. Until the new camera is connected, FloraSpec waits without a time limit. If the old camera only delivered unusable photos at the end (0 % leaf area), the previous scale is kept.
 
 ### Assigning and deleting cameras
 
 Any camera can be given to another place at any time: **⚙ System → Cameras → 🔀 Assign/delete** (or in the camera settings under **Swap**). A *place* is a cycle or Freecam with all its data; the *camera* is the device. Possible targets:
 
 - **another place**: both swap their cameras, nothing is lost. If a cycle is running there, recording pauses as with a camera swap until the new camera is aligned (it continues automatically after 2 hours at the latest).
-- **a new cycle** or **a new Freecam**: Planty creates a new place. The old place keeps its data but has no camera anymore. **Bring a camera here** gives it one again.
+- **a new cycle** or **a new Freecam**: FloraSpec creates a new place. The old place keeps its data but has no camera anymore. **Bring a camera here** gives it one again.
 
-Typical case: a new camera was connected via USB and isn't part of any cycle. On its overview choose **Assign camera to an existing cycle**, pick the cycle and tick "delete the place afterwards". The cycle then takes over the new camera and the old one disappears from Planty.
+Typical case: a new camera was connected via USB and isn't part of any cycle. On its overview choose **Assign camera to an existing cycle**, pick the cycle and tick "delete the place afterwards". The cycle then takes over the new camera and the old one disappears from FloraSpec.
 
 **Several cameras for one plant**: when a plant grows out of the frame, add another camera. The target **additionally at <cycle>** makes it an *extra camera*: a Freecam whose photos also appear on the cycle's overview. It takes photos at the cycle's interval and not while the cycle's light is off. Measuring and warnings stay with the main camera. **Make main camera** swaps the two cameras, which are then re-aligned like after a camera swap. The assignment can be changed at any time in the Freecam settings.
 
-**Delete place** removes a place and its camera. It needs the Planty password, and for a running cycle an extra confirmation. All data (cycles, measurements, diary) is first moved to `sicherungen/geloeschte-kamera-<name>-<time>`. Daily photos in the archive folder stay where they are.
+**Delete place** removes a place and its camera. It needs the FloraSpec password, and for a running cycle an extra confirmation. All data (cycles, measurements, diary) is first moved to `sicherungen/geloeschte-kamera-<name>-<time>`. Daily photos in the archive folder stay where they are.
 
 ### Freecam
 
-A camera without a cycle: just the **live view** and, if you like, **scheduled photos** (every minute up to once a day), e.g. as a surveillance camera. Choose it when connecting a camera via USB ("What is the new camera used for?") or on the "New cycle" page of a camera without a running cycle. The photos (full resolution) are stored in the chosen folder, one subfolder per day (`YYYY-MM-DD/HH-MM-SS.jpg`). They are only deleted if you set "Delete photos after … days". If the camera stops responding, Planty warns you like for any camera. Switching back to a plant camera is in the settings.
+A camera without a cycle: just the **live view** and, if you like, **scheduled photos** (every minute up to once a day), e.g. as a surveillance camera. Choose it when connecting a camera via USB ("What is the new camera used for?") or on the "New cycle" page of a camera without a running cycle. The photos (full resolution) are stored in the chosen folder, one subfolder per day (`YYYY-MM-DD/HH-MM-SS.jpg`). They are only deleted if you set "Delete photos after … days". If the camera stops responding, FloraSpec warns you like for any camera. Switching back to a plant camera is in the settings.
 
 ### Logo and background
 
-**Own logo:** at the top left of every page there is a round frame – with the Planty logo by default. Under **⚙ System → 🖼 Appearance** you can put your own picture in it (a photo of your plant, a club logo …; cropped round, shrunk to 512 pixels and stored without metadata), go back to the Planty logo or switch the frame off completely. Your own picture is only visible after logging in.
+**Own logo:** at the top left of every page there is a round frame – with the FloraSpec logo by default. Under **⚙ System → 🖼 Appearance** you can put your own picture in it (a photo of your plant, a club logo …; cropped round, shrunk to 512 pixels and stored without metadata), go back to the FloraSpec logo or switch the frame off completely. Your own picture is only visible after logging in.
 
-**Background:** Under **⚙ System → 🖼 Appearance**: the Planty pattern (default), your own picture (fill, tiled or once in the middle, e.g. a logo) or no background, plus the strength. Uploaded pictures may be at most 15 MB. Planty shrinks them to at most 2560 pixels and stores them without location data or other metadata. Your own picture is only visible after logging in.
+**Background:** Under **⚙ System → 🖼 Appearance**: the FloraSpec pattern (default), your own picture (fill, tiled or once in the middle, e.g. a logo) or no background, plus the strength. Uploaded pictures may be at most 15 MB. FloraSpec shrinks them to at most 2560 pixels and stores them without location data or other metadata. Your own picture is only visible after logging in.
 
 ### Finishing a cycle and starting a new one
 
@@ -304,7 +304,7 @@ Nothing is deleted. Earlier cycles are listed under **📦 Cycles** (see [Downlo
 
 ### Finished a cycle by accident?
 
-Under **📦 Cycles**, press **Fortsetzen** (resume) next to the cycle. Planty moves its measurements, working photos, daily photos, warnings, plants and light schedule back and keeps measuring. Measurements taken since the cycle was finished are appended. If there are two daily photos for one day, the one closer to the daily photo time stays; the other is renamed `YYYY-MM-DD (ersetzt).jpg`.
+Under **📦 Cycles**, press **Fortsetzen** (resume) next to the cycle. FloraSpec moves its measurements, working photos, daily photos, warnings, plants and light schedule back and keeps measuring. Measurements taken since the cycle was finished are appended. If there are two daily photos for one day, the one closer to the daily photo time stays; the other is renamed `YYYY-MM-DD (ersetzt).jpg`.
 
 ### Downloading and deleting cycles
 
@@ -316,16 +316,16 @@ Under **📦 Cycles**, press **Fortsetzen** (resume) next to the cycle. Planty m
 - **Fortsetzen** (resume) brings a finished cycle back (see above).
 - **🗑 Delete** removes a finished cycle **permanently**: measurements, measurement photos, diary and its daily photos. You get a warning first, because gone is gone. Best download it as ZIP before. The running cycle can't be deleted here.
 
-**Downloading to your phone or laptop over Wi-Fi:** tick the box under **⚙ System → 👥 Access & accounts → 📶 Wi-Fi access** and save. Planty restarts briefly and is then reachable in your whole home network, e.g. at `https://<computer-name>.local:8090` or `https://<ip-address>:8090` (both are shown on the page). Only someone who knows the username and password gets in. Still, only use it in your home network and don't forward a port in your router. On the phone you get the same certificate warning as above on the first visit – [install the certificate](#install-certificate-no-browser-warning) once and it's gone. If you don't want this permanently, switch it off again after downloading. If the computer runs a firewall (e.g. `ufw`), port 8090 must be allowed in the home network.
+**Downloading to your phone or laptop over Wi-Fi:** tick the box under **⚙ System → 👥 Access & accounts → 📶 Wi-Fi access** and save. FloraSpec restarts briefly and is then reachable in your whole home network, e.g. at `https://<computer-name>.local:8090` or `https://<ip-address>:8090` (both are shown on the page). Only someone who knows the username and password gets in. Still, only use it in your home network and don't forward a port in your router. On the phone you get the same certificate warning as above on the first visit – [install the certificate](#install-certificate-no-browser-warning) once and it's gone. If you don't want this permanently, switch it off again after downloading. If the computer runs a firewall (e.g. `ufw`), port 8090 must be allowed in the home network.
 
 ### Warnings on your phone (Telegram)
 
-Planty can send every warning to your phone through your own Telegram bot, together with the photo it is about (e.g. "12 % of the plants are yellow – please take a look"). It also reports when the camera stops responding and when it is back. This works **outbound only**: Planty sends the message to Telegram, Telegram delivers it. Planty stays unreachable from outside, nothing needs to be opened in your router.
+FloraSpec can send every warning to your phone through your own Telegram bot, together with the photo it is about (e.g. "12 % of the plants are yellow – please take a look"). It also reports when the camera stops responding and when it is back. This works **outbound only**: FloraSpec sends the message to Telegram, Telegram delivers it. FloraSpec stays unreachable from outside, nothing needs to be opened in your router.
 
 **The boss (or whoever has the “System” right) sets up the bot once:**
 
 1. In Telegram, open **@BotFather**, send `/newbot`, choose a name and a username (ending in "bot"). BotFather replies with a **token**.
-2. In Planty, enter the token under **⚙ System → ⚠ Warnings → Telegram** and save.
+2. In FloraSpec, enter the token under **⚙ System → ⚠ Warnings → Telegram** and save.
 
 **Who gets what** is decided by the boss (or whoever may manage members) under **👤 Account → Team & roles**: expand 📱 at each account.
 
@@ -334,15 +334,15 @@ Planty can send every warning to your phone through your own Telegram bot, toget
 - Each message can also be chosen individually, plus the **cameras** messages come from (storage and logins don't concern a camera).
 - Without a selection, the boss and roles with the “Cameras” or “System” right get everything, everyone else the plant messages.
 
-**Each person connects their own Telegram:** on their own account page (click the name, top right) **Connect Telegram** – or the boss creates a **connect link** in the account list and sends it to the person. Open the link on the phone, tap **Start** in the bot, done (Planty notices within a few seconds). The link is valid for 7 days and connects exactly this account.
+**Each person connects their own Telegram:** on their own account page (click the name, top right) **Connect Telegram** – or the boss creates a **connect link** in the account list and sends it to the person. Open the link on the phone, tap **Start** in the bot, done (FloraSpec notices within a few seconds). The link is valid for 7 days and connects exactly this account.
 
 **Send test message** (settings) goes to your own connected Telegram, with the camera's latest photo.
 
-Token and chats are stored only encrypted in `config.json`. If the internet is briefly down, Planty retries three more times (over about 12 minutes). If you set up a chat before December 2026: it now belongs to the boss account and still gets everything.
+Token and chats are stored only encrypted in `config.json`. If the internet is briefly down, FloraSpec retries three more times (over about 12 minutes). If you set up a chat before December 2026: it now belongs to the boss account and still gets everything.
 
 ### Storage space
 
-Under **⚙ System → ⚠ Warnings → Storage space** you can see how much space is free on the drives Planty writes to (data folder and daily photo folders). Planty checks this every 5 minutes and warns at the top of every page, as a desktop notification and – if set up and the internet is available – via Telegram:
+Under **⚙ System → ⚠ Warnings → Storage space** you can see how much space is free on the drives FloraSpec writes to (data folder and daily photo folders). FloraSpec checks this every 5 minutes and warns at the top of every page, as a desktop notification and – if set up and the internet is available – via Telegram:
 
 - **Storage low**: less free than set (default 2 GB), can be switched off.
 - **Storage full**: less than 200 MB free – soon no more photos can be saved. A separate warning, can also be switched off.
@@ -357,10 +357,10 @@ All texts of the web page, the warnings and the Telegram messages are in `sprach
 
 1. Copy `sprachen/en.json`, e.g. to `sprachen/fr.json`.
 2. Set `_name` to the name of the language (e.g. `"Français"`) and translate the texts. Placeholders like `{n}` or `{bot}` stay exactly as they are. Some texts contain HTML (`<b>`, `<a …>`), keep that too.
-3. Check: `python3 planty.py --sprachen-pruefen` shows for each language which texts are missing and where placeholders do not match.
+3. Check: `python3 floraspec.py --sprachen-pruefen` shows for each language which texts are missing and where placeholders do not match.
 4. Reload the web page: the language appears in the selector in the header (changes to the files apply immediately, no restart needed).
 
-If a text is missing in a pack, Planty uses the English one, then the German one. The log (`planty.log`) stays German, it is meant for troubleshooting. New language packs are welcome as pull requests. Language files contain HTML, so only use packs from a trusted source.
+If a text is missing in a pack, FloraSpec uses the English one, then the German one. The log (`floraspec.log`) stays German, it is meant for troubleshooting. New language packs are welcome as pull requests. Language files contain HTML, so only use packs from a trusted source.
 
 ### Image and exposure
 
@@ -368,7 +368,7 @@ Under **Settings → 📷 Camera → Image & exposure** you find all the sliders
 
 - **Exposure:** automatic with correction (darker/brighter), night mode and maximum gain, or manual with fixed exposure time and gain – fixed values make measurements under a grow light especially consistent
 - **Image:** brightness, contrast, saturation, sharpness, noise reduction, JPEG quality, photo resolution
-- **Colour:** automatic white balance, white balance mode (helps under purple LED light), effects (display only: Planty lays them as a filter over photos and the live image; the photo itself and the measurement stay unchanged)
+- **Colour:** automatic white balance, white balance mode (helps under purple LED light), effects (display only: FloraSpec lays them as a filter over photos and the live image; the photo itself and the measurement stay unchanged)
 - **Advanced:** mirror, flip, lens and gamma correction, pixel defect correction, DCW
 
 At the top it shows which camera is connected (name, sensor, chip, Wi-Fi strength, firmware). Sliders and ranges adapt to the sensor (OV2640, OV3660, OV5640). **📷 Test photo with these values** shows the result before saving, **↺ All to default** restores the camera's start values.
@@ -377,25 +377,25 @@ At the top it shows which camera is connected (name, sensor, chip, Wi-Fi strengt
 
 *📷 Camera → 🔍 Live view & focus* (“Settings” right):
 
-- **Live measurement:** Planty keeps fetching pictures and measures the edge sharpness inside the yellow frame (around the marked plants, otherwise the centre). Big value, a bar up to the best value measured so far and a trend (↑ sharper / ↓ blurrier) – so you can adjust a **fixed lens by hand** precisely. Step-by-step guide in the **❓ FAQ**.
-- **Autofocus** (only cameras with a focus motor, e.g. **OV5640 AF**, camera firmware **planty-6** or newer – connect older cameras again via USB): Planty moves the lens step by step, measures the sharpness each time and takes the best position (contrast autofocus, about 30 s). Modes: **Automatic** (refocus once a day while the light is on), **Fixed** (position via slider, moves the lens right away) or **Off**. The position is set before every photo. The firmware drives the lens motor directly via the sensor's registers (without the manufacturer's autofocus firmware). *New and so far only tested with a simulated camera.*
+- **Live measurement:** FloraSpec keeps fetching pictures and measures the edge sharpness inside the yellow frame (around the marked plants, otherwise the centre). Big value, a bar up to the best value measured so far and a trend (↑ sharper / ↓ blurrier) – so you can adjust a **fixed lens by hand** precisely. Step-by-step guide in the **❓ FAQ**.
+- **Autofocus** (only cameras with a focus motor, e.g. **OV5640 AF**, camera firmware **floraspec-6** or newer – connect older cameras again via USB): FloraSpec moves the lens step by step, measures the sharpness each time and takes the best position (contrast autofocus, about 30 s). Modes: **Automatic** (refocus once a day while the light is on), **Fixed** (position via slider, moves the lens right away) or **Off**. The position is set before every photo. The firmware drives the lens motor directly via the sensor's registers (without the manufacturer's autofocus firmware). *New and so far only tested with a simulated camera.*
 
 ### Updating the camera firmware
 
-Planty ships the matching camera firmware, including with every Planty update. If a camera runs an older version, its overview shows a notice. Under **Settings → 📷 Camera → 🔄 Firmware** you install the new version **over Wi-Fi** (camera firmware planty-7 or newer, Planty password required). The camera verifies the checksum, restarts and reports back with the new version. Name, Wi-Fi, keys and photos in the camera storage are kept. Connect older cameras via USB once. If a Planty update brings new camera firmware (for cameras and sensors attached to them), the update page says so and lists the affected cameras. *Tested on two real cameras (planty-7 → planty-8).*
+FloraSpec ships the matching camera firmware, including with every FloraSpec update. If a camera runs an older version, its overview shows a notice. Under **Settings → 📷 Camera → 🔄 Firmware** you install the new version **over Wi-Fi** (camera firmware floraspec-7 or newer, FloraSpec password required). The camera verifies the checksum, restarts and reports back with the new version. Name, Wi-Fi, keys and photos in the camera storage are kept. Connect older cameras via USB once. If a FloraSpec update brings new camera firmware (for cameras and sensors attached to them), the update page says so and lists the affected cameras. *Tested on two real cameras (floraspec-7 → floraspec-8).*
 
 ### Device status
 
-**System → 🩺 Device status** (or **Camera → 🩺 Device status**) has one tab per device. **Cameras** (firmware planty-9 or newer) report chip temperature with the peak of the last 24 hours, Wi-Fi signal, Wi-Fi drop-outs with the last reason, uptime and the reason of the last restart, free RAM, the photo storage (SD card or internal), their job (growcam/freecam/tracker, network, “taking photos on its own”) and the **latest 20 errors**. The error list survives restarts on the camera, so you can see afterwards e.g. a brownout during the night or requests with a wrong password (with the sender's IP). Planty **estimates the power draw** from what is switched on (≈ 1 W). An **INA219** module in the 5 V line, connected to two free pins (GPIO 1, 14, 21, 41, 42 or 47), measures it exactly. The **Planty** tab shows version, uptime, RAM, load, temperature and disk space of the computer and the latest errors from the log. 🟢 fine · 🟡 keep an eye on it · 🔴 take care. *Tested on two real cameras; INA219 only without a module (reported cleanly as “not found”).*
+**System → 🩺 Device status** (or **Camera → 🩺 Device status**) has one tab per device. **Cameras** (firmware floraspec-9 or newer) report chip temperature with the peak of the last 24 hours, Wi-Fi signal, Wi-Fi drop-outs with the last reason, uptime and the reason of the last restart, free RAM, the photo storage (SD card or internal), their job (growcam/freecam/tracker, network, “taking photos on its own”) and the **latest 20 errors**. The error list survives restarts on the camera, so you can see afterwards e.g. a brownout during the night or requests with a wrong password (with the sender's IP). FloraSpec **estimates the power draw** from what is switched on (≈ 1 W). An **INA219** module in the 5 V line, connected to two free pins (GPIO 1, 14, 21, 41, 42 or 47), measures it exactly. The **FloraSpec** tab shows version, uptime, RAM, load, temperature and disk space of the computer and the latest errors from the log. 🟢 fine · 🟡 keep an eye on it · 🔴 take care. *Tested on two real cameras; INA219 only without a module (reported cleanly as “not found”).*
 
 ### Camera photo storage
 
-Camera firmware **planty-7** or newer (re-flash older cameras via USB). If Planty can't be reached (PC off, Wi-Fi down …), the camera keeps taking photos by itself and skips the dark hours. It starts once Planty has been silent for one photo interval plus 15 minutes. Every 5 minutes Planty sends it the current plan (time, interval, resolution, light times), which doubles as a heartbeat.
-- **With a microSD card:** same rate as Planty. Optionally **"keep on the SD card"**: photos stay on the card, and Planty still fetches each one only once.
+Camera firmware **floraspec-7** or newer (re-flash older cameras via USB). If FloraSpec can't be reached (PC off, Wi-Fi down …), the camera keeps taking photos by itself and skips the dark hours. It starts once FloraSpec has been silent for one photo interval plus 15 minutes. Every 5 minutes FloraSpec sends it the current plan (time, interval, resolution, light times), which doubles as a heartbeat.
+- **With a microSD card:** same rate as FloraSpec. Optionally **"keep on the SD card"**: photos stay on the card, and FloraSpec still fetches each one only once.
 - **Without a card (emergency mode):** internal storage (8 MB), at most 1 photo per hour. From 80 % usage each new photo replaces the oldest, so the storage never overflows.
-- When Planty is back, it fetches the photos, analyses them like its own (without belated warnings), inserts them at the right spot in the measurement series and then deletes them on the camera.
-- **Time:** Each photo carries the camera's restart number and uptime in its EXIF header. After a restart, Planty works out the real capture time from these and corrects it in the photo (with "keep", on the card too). Estimated times are noted in the log.
-- **Camera always takes the photos itself** (SD card only): Planty then takes no photos of its own; the camera shoots to the card at the set rate and Planty fetches them every few minutes or right after it starts. So Planty doesn't need to run all the time – everything is caught up at the next start. Planty passes exposure and image settings to the camera at every sync; autofocus doesn't run in this mode. Without a card Planty automatically takes the photos itself again.
+- When FloraSpec is back, it fetches the photos, analyses them like its own (without belated warnings), inserts them at the right spot in the measurement series and then deletes them on the camera.
+- **Time:** Each photo carries the camera's restart number and uptime in its EXIF header. After a restart, FloraSpec works out the real capture time from these and corrects it in the photo (with "keep", on the card too). Estimated times are noted in the log.
+- **Camera always takes the photos itself** (SD card only): FloraSpec then takes no photos of its own; the camera shoots to the card at the set rate and FloraSpec fetches them every few minutes or right after it starts. So FloraSpec doesn't need to run all the time – everything is caught up at the next start. FloraSpec passes exposure and image settings to the camera at every sync; autofocus doesn't run in this mode. Without a card FloraSpec automatically takes the photos itself again.
 - Controls under **Settings → 📷 Camera → 💾 Memory card**: on/off, keep, "Fetch now", "Delete all photos on the camera".
 - SD slot: diymore/Freenove ESP32-S3 CAM (1-bit mode, GPIO 39/38/40). *Detected on two real cameras (microSD 4 GB).*
 
@@ -403,10 +403,10 @@ Camera firmware **planty-7** or newer (re-flash older cameras via USB). If Plant
 
 *⚙ System → 🛠 Maintenance & update* (“System” right):
 
-- **Check for updates** asks GitHub for the newest version – only when you click. Planty never checks or installs anything by itself.
-- **Authenticity:** Planty asks via the fixed number of the original repository (a copy or a redirected name would have a different one), only via HTTPS with a verified certificate and only at GitHub addresses. The Windows installer must have exactly the SHA-256 checksum GitHub lists for it and must have been uploaded by the project. With a `git clone` (Linux, Raspberry Pi) the fetched version must be exactly the commit GitHub lists for the release; it only fast-forwards – own changes are never overwritten.
-- **Installing** needs your Planty password. Windows: the installer runs with a small progress window and restarts Planty afterwards. Linux/Pi: Planty restarts after the update.
-- **Backup:** a good idea before updating. Download it as a ZIP (with or without working photos) or tick the box to have one made automatically before the update (`<data folder>/sicherungen/`, never deleted automatically). It contains settings, accounts, cameras, Wi-Fi, measurements, diary, cycles – including encrypted passwords with their key, so keep it safe. Restore: stop Planty, copy `config.json` and `daten/` from the ZIP into the data folder, start it.
+- **Check for updates** asks GitHub for the newest version – only when you click. FloraSpec never checks or installs anything by itself.
+- **Authenticity:** FloraSpec asks via the fixed number of the original repository (a copy or a redirected name would have a different one), only via HTTPS with a verified certificate and only at GitHub addresses. The Windows installer must have exactly the SHA-256 checksum GitHub lists for it and must have been uploaded by the project. With a `git clone` (Linux, Raspberry Pi) the fetched version must be exactly the commit GitHub lists for the release; it only fast-forwards – own changes are never overwritten.
+- **Installing** needs your FloraSpec password. Windows: the installer runs with a small progress window and restarts FloraSpec afterwards. Linux/Pi: FloraSpec restarts after the update.
+- **Backup:** a good idea before updating. Download it as a ZIP (with or without working photos) or tick the box to have one made automatically before the update (`<data folder>/sicherungen/`, never deleted automatically). It contains settings, accounts, cameras, Wi-Fi, measurements, diary, cycles – including encrypted passwords with their key, so keep it safe. Restore: stop FloraSpec, copy `config.json` and `daten/` from the ZIP into the data folder, start it.
 
 ### Help
 
@@ -416,7 +416,7 @@ At almost every section there is a small **?** (help for the current page is in 
 
 Click your name (👤) at the top right → **Account** page. There you change your own login; below it is **👥 Team & roles**.
 
-- **Boss:** whoever sets up Planty is the boss and can do everything. Growing alone? Then you only see an **➕ Add role** button here – nothing else.
+- **Boss:** whoever sets up FloraSpec is the boss and can do everything. Growing alone? Then you only see an **➕ Add role** button here – nothing else.
 - **Roles** (up to 4, only the boss creates them): any name (e.g. *Gardener*, *Tech*, *Family*, *Watering*) and tick the rights. **Everyone may view:** overview, photos, live view, climate, diary, earlier cycles and calendar, plus their own things (profile picture, role description, password, Telegram, overview layout, confirming calendar tasks). The rights:
 
   | Right | allows |
@@ -434,47 +434,47 @@ Click your name (👤) at the top right → **Account** page. There you change y
   | Manage members | invite, move, delete people – only in roles that may not do more than one's own |
   | Stay logged in | stay logged in up to 7 days; without: log in every time, logged out after 30 min without use |
 
-  Whatever an account may not do, Planty hides, and Planty also refuses such requests directly. Changes to a role apply immediately. A role can be deleted once nobody is in it. Only the boss may do a factory reset.
-- **Members** (up to 20 per role): at the role **➕ Invite person**, enter who it is for, confirm with your password. Planty shows a **one-time code** (`XXXX-XXXX-XXXX-XXXX`), valid for 24 hours and only once. The person enters it on the login page under **Got a one-time code?** and sets username and password right away. Under **Change …** at the account: **New one-time code** (forgotten password), move **into role**, set the role description, **Delete** (logs out everywhere at once).
+  Whatever an account may not do, FloraSpec hides, and FloraSpec also refuses such requests directly. Changes to a role apply immediately. A role can be deleted once nobody is in it. Only the boss may do a factory reset.
+- **Members** (up to 20 per role): at the role **➕ Invite person**, enter who it is for, confirm with your password. FloraSpec shows a **one-time code** (`XXXX-XXXX-XXXX-XXXX`), valid for 24 hours and only once. The person enters it on the login page under **Got a one-time code?** and sets username and password right away. Under **Change …** at the account: **New one-time code** (forgotten password), move **into role**, set the role description, **Delete** (logs out everywhere at once).
 - **Hand over the boss position:** e.g. someone from IT sets everything up and then hands over to the person who runs it. The current boss chooses which role they move into; it only goes back if the new boss hands over again.
 - **📜 Change log** (⚙ System): every change to the settings with time, account, IP address and old → new. Passwords, tokens and account names only appear as “•••”. Visible with the “System” right.
 - **Upgrading from older versions:** the oldest admin account becomes boss, other admins go into the role **Admin** (all rights), watchers into the role **Watcher** (view only). The old profiles (single/watcher/mega) no longer exist.
 
 ### Install certificate (no browser warning)
 
-Planty encrypts every connection. But no public authority such as Let's Encrypt issues certificates for home-network addresses (`localhost`, `<computer>.local`, `192.168.…`) – so Planty has its **own small certificate authority**. Install it once on a device and the browser there stops warning, even when Planty renews its server certificate by itself later.
+FloraSpec encrypts every connection. But no public authority such as Let's Encrypt issues certificates for home-network addresses (`localhost`, `<computer>.local`, `192.168.…`) – so FloraSpec has its **own small certificate authority**. Install it once on a device and the browser there stops warning, even when FloraSpec renews its server certificate by itself later.
 
-- **Where:** page **🔏 Install certificate** (link on the login page, under 👤 Account → My login and under ⚙ System → Wi-Fi access), address `/zertifikat`. It offers the file `planty-ca.crt`, its fingerprint and step-by-step instructions for Windows, Mac, Firefox, Chrome on Linux, Android and iPhone/iPad.
-- **On the Planty computer itself** it's one click (**Install on this computer**): Windows installs it for your user (asks once), on Linux Planty installs it for Chrome/Chromium and Firefox (needs `sudo apt install libnss3-tools`). On Windows also via the installer or Start menu → **Planty – install certificate**; by hand: `planty.py --zertifikat-eintragen`.
+- **Where:** page **🔏 Install certificate** (link on the login page, under 👤 Account → My login and under ⚙ System → Wi-Fi access), address `/zertifikat`. It offers the file `floraspec-ca.crt`, its fingerprint and step-by-step instructions for Windows, Mac, Firefox, Chrome on Linux, Android and iPhone/iPad.
+- **On the FloraSpec computer itself** it's one click (**Install on this computer**): Windows installs it for your user (asks once), on Linux FloraSpec installs it for Chrome/Chromium and Firefox (needs `sudo apt install libnss3-tools`). On Windows also via the installer or Start menu → **FloraSpec – install certificate**; by hand: `floraspec.py --zertifikat-eintragen`.
 - **Safely restricted:** the certificate authority may only sign for this computer and private addresses (X.509 *name constraints*). It is not valid for banks, shops or other sites – even if someone stole its key (`daten/tls/ca-schluessel.pem`, readable only by your user).
-- **Compare the fingerprint:** on other devices, compare it with the fingerprint the page shows directly on the Planty computer before installing.
-- **Install again** only after a factory reset or when the computer was renamed (Planty then creates a new certificate authority).
+- **Compare the fingerprint:** on other devices, compare it with the fingerprint the page shows directly on the FloraSpec computer before installing.
+- **Install again** only after a factory reset or when the computer was renamed (FloraSpec then creates a new certificate authority).
 
 ### Security
 
-- **First login `admin`/`admin`:** only works as long as no own login is set up (new installation or after a reset), only for 60 minutes after the start or reset, and allows nothing but setting your own login. While someone is setting up, Planty does not accept `admin`/`admin` from any other device; afterwards it is gone. `admin` as the new password is refused. If someone beats you to it (admin/admin no longer works although you set nothing up): reset on the computer – that only works there, not over the network.
+- **First login `admin`/`admin`:** only works as long as no own login is set up (new installation or after a reset), only for 60 minutes after the start or reset, and allows nothing but setting your own login. While someone is setting up, FloraSpec does not accept `admin`/`admin` from any other device; afterwards it is gone. `admin` as the new password is refused. If someone beats you to it (admin/admin no longer works although you set nothing up): reset on the computer – that only works there, not over the network.
 - **Login:** every account logs in with its own username and password. Passwords must be 8 to 256 characters long and contain letters, numbers and special characters, but not the username. Change them under **👤 Account → 🔐 My login** (enter the current password; your other devices are logged out).
 - **Stay logged in** (boss and roles with this right; everyone else always logs in again and is logged out after 30 min idle): without the box the login ends when the browser is closed (at the latest after 12 hours of no use). With the box you stay logged in, but **at most 7 days**, then you have to log in again in any case. **Log out** at the top right, **Log out my other devices** under 👤 Account.
-- **Failed attempts:** after 5 wrong logins Planty waits 30 s, then longer and longer (up to 15 min). After 10 failed attempts you get a notification (desktop and Telegram). Every failed attempt is logged with its IP address. Only a correct login of the boss resets the counter (another account's does not – otherwise it could be used to get around the lockout); otherwise failed attempts expire after 24 h without a new one.
-- **Forgot the password:** the boss (or whoever may manage members) gives you a new one-time code. On the computer running Planty: `python3 planty.py --zugang-zuruecksetzen` – with a username that account gets a new password, Enter removes the boss account and enables the first login `admin`/`admin` (whoever logs in that way is the new boss). Roles and members stay, all devices are logged out.
-- **HTTPS:** the web interface is encrypted (TLS 1.2/1.3, only ECDHE with AES-GCM or ChaCha20). The server certificate is issued by Planty's own certificate authority, restricted to this computer (`daten/tls/`, created on first start, renews itself) – [install it](#install-certificate-no-browser-warning) once per device and no browser warns any more. Anyone opening `http://` is redirected.
-- **Camera:** with the Planty firmware the connection to the camera is encrypted too and protected by the camera password. If a device with a different certificate answers at the camera address, Planty stops taking photos and warns. When connecting via USB, Planty records the new fingerprint itself. Only if the camera was flashed outside Planty: press **Trust new certificate** at the camera in the settings.
-- **Connection to the camera:** TLS 1.2 with ECDHE (forward secrecy) and AES-256-GCM, certificate pinned by fingerprint, camera password with 256 bits of randomness. Anyone listening on the Wi-Fi only sees encrypted data; a device posing as the camera is refused. Planty does not accept answers over 16 MB or pictures over 60 megapixels (no memory overflow from a foreign device).
-- **Limits, honestly:** anyone who gets **hold of a camera** can read its memory via USB – it contains the Wi-Fi password and the key of that one camera (not the camera password, only its hash). So: put the cameras into their **own guest or IoT Wi-Fi** and replace a lost camera by connecting a new one (the old one becomes worthless). And: anyone with access to the user account of the computer running Planty can also get `daten/geheim.key` – so protect that computer well.
-- **Stop / restart Planty:** **⚙ System → 🛠 Maintenance & update → ⏹ Stop & restart** stops or restarts Planty, only with your Planty password. Photos in progress are finished first. As an autostart service (Linux/Pi) Planty then stays off until you run `systemctl --user start planty-healthcare` or restart the computer. On Windows, start it again from the Start menu.
-- **Factory reset:** **⚙ System → 🛠 Maintenance & update → 🧨 Factory reset** deletes all data (settings, login, Wi-Fi, measurements, photos, cycles, logs, keys, certificates; optionally the daily photos – there only Planty's own files) and restarts with the first login. Only the language and Wi-Fi reachability are kept. Works **only on the device itself** (browser on the computer running Planty), only as the boss and only with your username and password. Raspberry Pi without a screen: stop Planty, `python3 planty.py --werksreset`.
-- **Browser protection:** Planty cannot be embedded in other sites (clickjacking), loads scripts and sends forms only to itself (Content-Security-Policy), rejects requests from other websites (Origin/Sec-Fetch-Site) and foreign names (DNS rebinding) and reveals no version numbers. One device may keep at most 48 connections open at once, all together 300; the login lockout counts per IPv6 network (/64), so changing addresses cannot bypass it.
+- **Failed attempts:** after 5 wrong logins FloraSpec waits 30 s, then longer and longer (up to 15 min). After 10 failed attempts you get a notification (desktop and Telegram). Every failed attempt is logged with its IP address. Only a correct login of the boss resets the counter (another account's does not – otherwise it could be used to get around the lockout); otherwise failed attempts expire after 24 h without a new one.
+- **Forgot the password:** the boss (or whoever may manage members) gives you a new one-time code. On the computer running FloraSpec: `python3 floraspec.py --zugang-zuruecksetzen` – with a username that account gets a new password, Enter removes the boss account and enables the first login `admin`/`admin` (whoever logs in that way is the new boss). Roles and members stay, all devices are logged out.
+- **HTTPS:** the web interface is encrypted (TLS 1.2/1.3, only ECDHE with AES-GCM or ChaCha20). The server certificate is issued by FloraSpec's own certificate authority, restricted to this computer (`daten/tls/`, created on first start, renews itself) – [install it](#install-certificate-no-browser-warning) once per device and no browser warns any more. Anyone opening `http://` is redirected.
+- **Camera:** with the FloraSpec firmware the connection to the camera is encrypted too and protected by the camera password. If a device with a different certificate answers at the camera address, FloraSpec stops taking photos and warns. When connecting via USB, FloraSpec records the new fingerprint itself. Only if the camera was flashed outside FloraSpec: press **Trust new certificate** at the camera in the settings.
+- **Connection to the camera:** TLS 1.2 with ECDHE (forward secrecy) and AES-256-GCM, certificate pinned by fingerprint, camera password with 256 bits of randomness. Anyone listening on the Wi-Fi only sees encrypted data; a device posing as the camera is refused. FloraSpec does not accept answers over 16 MB or pictures over 60 megapixels (no memory overflow from a foreign device).
+- **Limits, honestly:** anyone who gets **hold of a camera** can read its memory via USB – it contains the Wi-Fi password and the key of that one camera (not the camera password, only its hash). So: put the cameras into their **own guest or IoT Wi-Fi** and replace a lost camera by connecting a new one (the old one becomes worthless). And: anyone with access to the user account of the computer running FloraSpec can also get `daten/geheim.key` – so protect that computer well.
+- **Stop / restart FloraSpec:** **⚙ System → 🛠 Maintenance & update → ⏹ Stop & restart** stops or restarts FloraSpec, only with your FloraSpec password. Photos in progress are finished first. As an autostart service (Linux/Pi) FloraSpec then stays off until you run `systemctl --user start floraspec` or restart the computer. On Windows, start it again from the Start menu.
+- **Factory reset:** **⚙ System → 🛠 Maintenance & update → 🧨 Factory reset** deletes all data (settings, login, Wi-Fi, measurements, photos, cycles, logs, keys, certificates; optionally the daily photos – there only FloraSpec's own files) and restarts with the first login. Only the language and Wi-Fi reachability are kept. Works **only on the device itself** (browser on the computer running FloraSpec), only as the boss and only with your username and password. Raspberry Pi without a screen: stop FloraSpec, `python3 floraspec.py --werksreset`.
+- **Browser protection:** FloraSpec cannot be embedded in other sites (clickjacking), loads scripts and sends forms only to itself (Content-Security-Policy), rejects requests from other websites (Origin/Sec-Fetch-Site) and foreign names (DNS rebinding) and reveals no version numbers. One device may keep at most 48 connections open at once, all together 300; the login lockout counts per IPv6 network (/64), so changing addresses cannot bypass it.
 - **Nothing in plain text:** passwords are stored only as hashes (scrypt), usernames encrypted, one-time codes only as hashes. Camera passwords, the remembered Wi-Fi password and the Telegram token and chats are encrypted in `config.json`, the key is kept separately in `daten/geheim.key` (both readable only by your user). The log contains no usernames, and cycle downloads (ZIP) contain no camera passwords.
 
 ### Setting up trackers (sticky trap, hygrometer, soil)
 
-Every camera can watch three things on the side: a **🪰 sticky trap**, a **📟 hygrometer** and the **🟫 soil**. None of these trackers is on by default. Under **📷 Camera → 🔎 Set up trackers** (also: settings → tile 🔎 Trackers) Planty takes a fresh photo. At the top you pick what you are marking and drag a frame around it in the photo (mouse or finger). Marking switches the tracker on; the tick box in the form below switches it off again without losing the frame. **Test** shows what Planty detects in the photo (trap dashed, counted insects red/blue, readings, soil value), **Save** applies everything.
+Every camera can watch three things on the side: a **🪰 sticky trap**, a **📟 hygrometer** and the **🟫 soil**. None of these trackers is on by default. Under **📷 Camera → 🔎 Set up trackers** (also: settings → tile 🔎 Trackers) FloraSpec takes a fresh photo. At the top you pick what you are marking and drag a frame around it in the photo (mouse or finger). Marking switches the tracker on; the tick box in the form below switches it off again without losing the frame. **Test** shows what FloraSpec detects in the photo (trap dashed, counted insects red/blue, readings, soil value), **Save** applies everything.
 
 **Tracker camera:** a camera that should only watch is added directly as a tracker camera: when connecting it via USB (use “🪰 Tracker camera”, also via **⚙ System → Cameras → 🪰 New tracker camera**), when assigning a camera (“as a new tracker camera”) or on the “New cycle” page of a camera without a cycle (**Use as tracker camera**). Afterwards you land on “Set up trackers” right away. A tracker camera takes about 10 photos a day (every 30 minutes on infestation) and shows the cards of its active trackers on its overview. If it belongs to a cycle as an additional camera, the hygrometer readings go to that cycle’s climate.
 
 ### Reading a hygrometer in the picture
 
-If a thermo-/hygrometer with a digital display (LCD, 7-segment) is in the camera picture, Planty reads it with every photo. Under **🔎 Set up trackers** drag one rectangle around just the digits of the temperature and one around the humidity (without % and °C), **Test** – Planty shows what it recognises and finds the rotation (0/90/180/270°) itself; if several rotations give valid numbers (e.g. 52 and upside down 25), Planty asks. Then save (“Read the hygrometer” is already ticked by marking).
+If a thermo-/hygrometer with a digital display (LCD, 7-segment) is in the camera picture, FloraSpec reads it with every photo. Under **🔎 Set up trackers** drag one rectangle around just the digits of the temperature and one around the humidity (without % and °C), **Test** – FloraSpec shows what it recognises and finds the rotation (0/90/180/270°) itself; if several rotations give valid numbers (e.g. 52 and upside down 25), FloraSpec asks. Then save (“Read the hygrometer” is already ticked by marking).
 
 - Reading happens only with light on, at most every 25 minutes, source “display (camera)”. Impossible values are dropped, big jumps (more than 8 °C or 25 %) are only taken once the next photo confirms them. If the display is no longer readable (covered, moved, camera rehung), the Climate page says so.
 - Readable: display facing the camera, no reflections, digits at least about 30 pixels high. Very small decimal digits of some devices are usually not readable in the camera picture – then whole numbers are read.
@@ -482,54 +482,54 @@ If a thermo-/hygrometer with a digital display (LCD, 7-segment) is in the camera
 
 ### Outliers: re-check first, then believe
 
-If the leaf area suddenly jumps (from the configured jump limit, otherwise from 25 %) or an automatic climate value (sensor on the camera, read display) is out of line (more than 5 °C or 15 % RH), Planty doesn't believe it right away. 10 minutes later it takes a check photo or measurement and compares before, suspicious and after:
+If the leaf area suddenly jumps (from the configured jump limit, otherwise from 25 %) or an automatic climate value (sensor on the camera, read display) is out of line (more than 5 °C or 15 % RH), FloraSpec doesn't believe it right away. 10 minutes later it takes a check photo or measurement and compares before, suspicious and after:
 
-- **The check looks like before**: the value was an outlier, for example a hand in the picture, a leaf in front of the lens or a misreading. Planty notes it with a timestamp in the **🧐 Outliers** card on the overview and in the log. It doesn't go into daily values, charts or warnings. A photo can still be counted again at any time.
+- **The check looks like before**: the value was an outlier, for example a hand in the picture, a leaf in front of the lens or a misreading. FloraSpec notes it with a timestamp in the **🧐 Outliers** card on the overview and in the log. It doesn't go into daily values, charts or warnings. A photo can still be counted again at any time.
 - **The check confirms the jump**: the value is real. Only then do jump, cold or heat warnings go out, so that not every outlier triggers a Telegram alarm.
 
-### Camera network (emergency without Planty)
+### Camera network (emergency without FloraSpec)
 
-Under **⚙ System → Cameras → 🔗 Camera network** you choose a camera with an SD card as the **server camera**. If Planty does not respond for a while (PC off, Planty stopped …), the cameras keep taking photos themselves as before. In the network, however, they send their photos over Wi-Fi to the server camera and also get the time from it if they restarted without Planty. The connection is encrypted (HTTPS), and both sides identify themselves with a separate network key generated by Planty (HMAC with a one-time number per photo; the key itself never goes over the wire). A fake “server” therefore cannot be slipped any photos, cannot set the time and cannot fake a receipt. When in doubt, the camera keeps the photo. *Tested on two real cameras.* If the server camera cannot be reached, each camera stores the photos itself (emergency mode as without the network). When Planty runs again, it fetches everything from the server camera and assigns each photo to the camera that took it. Requires camera firmware **planty-8** (update over Wi-Fi under Camera → Firmware).
+Under **⚙ System → Cameras → 🔗 Camera network** you choose a camera with an SD card as the **server camera**. If FloraSpec does not respond for a while (PC off, FloraSpec stopped …), the cameras keep taking photos themselves as before. In the network, however, they send their photos over Wi-Fi to the server camera and also get the time from it if they restarted without FloraSpec. The connection is encrypted (HTTPS), and both sides identify themselves with a separate network key generated by FloraSpec (HMAC with a one-time number per photo; the key itself never goes over the wire). A fake “server” therefore cannot be slipped any photos, cannot set the time and cannot fake a receipt. When in doubt, the camera keeps the photo. *Tested on two real cameras.* If the server camera cannot be reached, each camera stores the photos itself (emergency mode as without the network). When FloraSpec runs again, it fetches everything from the server camera and assigns each photo to the camera that took it. Requires camera firmware **floraspec-8** (update over Wi-Fi under Camera → Firmware).
 
 Why Wi-Fi and not Bluetooth: photos are 200 KB to 1 MB, which is too slow for Bluetooth. There is no deep sleep because the cameras are powered by a power supply and must be reachable at all times.
 
-### Self-sufficient network (from firmware planty-11)
+### Self-sufficient network (from firmware floraspec-11)
 
-With the **Self-sufficient network** box ticked, the cameras no longer need Planty – the basis for the Planty app, where the phone only checks in now and then:
+With the **Self-sufficient network** box ticked, the cameras no longer need FloraSpec – the basis for the FloraSpec app, where the phone only checks in now and then:
 
 - **Time from the network:** every camera sets its clock via NTP (first the router, e.g. `fritz.box`, otherwise `pool.ntp.org`).
 - **Every camera takes photos by itself** on its schedule and sends **each photo straight to the server camera**. If the server camera is gone, it keeps the photo in its own storage and **delivers it later** once the server is back (also after a restart). Cameras without an SD card buffer in internal memory (8 MB, about 25–50 photos).
-- **Schedules on the server camera:** Planty stores each camera's schedule (interval, resolution, dark period …) on the server camera's SD card. The cameras fetch it there every 10 minutes – which is also their sign of life. That way the app can later change settings without the PC running.
-- **Planty only fetches and does not delete:** the server camera's SD card is a rolling archive (for Planty and the app). When it is almost full, the server camera deletes the oldest photos itself. Planty analyses fresh photos like its own (with alerts), delivered-later ones as back-fill. If a camera cannot reach the server for more than an hour, Planty fetches its photos directly from it (they stay there and still go to the server later).
+- **Schedules on the server camera:** FloraSpec stores each camera's schedule (interval, resolution, dark period …) on the server camera's SD card. The cameras fetch it there every 10 minutes – which is also their sign of life. That way the app can later change settings without the PC running.
+- **FloraSpec only fetches and does not delete:** the server camera's SD card is a rolling archive (for FloraSpec and the app). When it is almost full, the server camera deletes the oldest photos itself. FloraSpec analyses fresh photos like its own (with alerts), delivered-later ones as back-fill. If a camera cannot reach the server for more than an hour, FloraSpec fetches its photos directly from it (they stay there and still go to the server later).
 - **Sensors as members:** sensor ESPs (without a camera) send their readings to the server camera with the network key (`POST /verbund/messwert`, e.g. `temp=21.5&rlf=55`). They appear in the member list with “last report” and their latest readings. *So far only tested with a simulated sensor – the firmware for sensor ESPs comes with the sensors.*
-- **Alerts straight from the server camera** (default off): if a camera or sensor stops reporting, the SD card is almost full or a reading is out of range, the server camera sends a message itself – via Telegram (Planty's bot to the chief's chat) and/or **ntfy**. Bot token and ntfy address are stored in the camera's internal memory, not on the removable SD card. **Save and send a test message** checks the way.
-- **Phones (app) at the server camera:** every phone pairs with its own device key (only a hash is stored on the SD card). Approve: here in Planty, in the app by the chief, or with a **short press on the BOOT button** of the server camera while its LED blinks green (3 minutes). Both sides show the same 4-digit code. The first phone approved by button becomes chief. Planty transfers the roles (name + rights) to the server camera automatically; a phone may only do what its role allows there (e.g. only view photos). Planty itself keeps using the camera password.
+- **Alerts straight from the server camera** (default off): if a camera or sensor stops reporting, the SD card is almost full or a reading is out of range, the server camera sends a message itself – via Telegram (FloraSpec's bot to the chief's chat) and/or **ntfy**. Bot token and ntfy address are stored in the camera's internal memory, not on the removable SD card. **Save and send a test message** checks the way.
+- **Phones (app) at the server camera:** every phone pairs with its own device key (only a hash is stored on the SD card). Approve: here in FloraSpec, in the app by the chief, or with a **short press on the BOOT button** of the server camera while its LED blinks green (3 minutes). Both sides show the same 4-digit code. The first phone approved by button becomes chief. FloraSpec transfers the roles (name + rights) to the server camera automatically; a phone may only do what its role allows there (e.g. only view photos). FloraSpec itself keeps using the camera password.
 
 Cameras with older firmware keep working in the network as above (emergency photos). *Tested on two real cameras (photos, delivering later, schedules, accounts and rights, simulated sensor).*
 
 ### Sticky trap tracker (counting pests)
 
-Under **🔎 Set up trackers** draw a frame generously around the whole sticky trap and enter the trap’s dimensions. On every photo Planty finds the trap inside this frame again – so it may swing in the airflow of the ventilation – and compares each dot with its surroundings, so light spots and a slightly blurry camera hardly matter. If the trap sticks out of the picture at the top or bottom, the short side serves as scale. Planty counts the insects on it and roughly sorts them by size: tiny (thrips?), small (fungus gnats, aphids?), medium, large and light (whitefly?). Printed grid lines and the trap edge are ignored. This is a rough count without AI; the types are only hints.
+Under **🔎 Set up trackers** draw a frame generously around the whole sticky trap and enter the trap’s dimensions. On every photo FloraSpec finds the trap inside this frame again – so it may swing in the airflow of the ventilation – and compares each dot with its surroundings, so light spots and a slightly blurry camera hardly matter. If the trap sticks out of the picture at the top or bottom, the short side serves as scale. FloraSpec counts the insects on it and roughly sorts them by size: tiny (thrips?), small (fungus gnats, aphids?), medium, large and light (whitefly?). Printed grid lines and the trap edge are ignored. This is a rough count without AI; the types are only hints.
 
 - About **10 photos per day** (adjustable). Photos without new insects are deleted again as soon as the next one comes. The first photo of the day and the newest one always stay.
-- **Infestation** (3 or more new insects since the last “seen”, adjustable): a notice in the app, **not via Telegram**. From then on Planty takes a photo every 30 minutes until you press **Seen, I'll take care of it** (from then on only new insects count) or **Ignore** (no new warning for 24 h).
-- New or cleaned trap (clearly fewer insects): Planty starts counting from there.
+- **Infestation** (3 or more new insects since the last “seen”, adjustable): a notice in the app, **not via Telegram**. From then on FloraSpec takes a photo every 30 minutes until you press **Seen, I'll take care of it** (from then on only new insects count) or **Ignore** (no new warning for 24 h).
+- New or cleaned trap (clearly fewer insects): FloraSpec starts counting from there.
 - Applies to **tracker cameras** (own photo schedule, see above). **Cycle cameras** count a marked sticky trap with every photo, show the number as a tile on the overview and give a notice in the app when there are clearly more insects; their photo schedule doesn’t change.
-- **Storage:** freecams and trackers now also have the 💾 camera storage tab. In an **emergency** (Planty not reachable) the camera keeps taking photos itself, and Planty fetches them later. With **always on SD** the camera always takes the photos itself.
-- **AI later:** if the environment variable `PLANTY_KI_URL` is set, Planty sends every tracker photo there (`POST`, `image/jpeg`) and uses the answer `{"tiere": [{"x": 0–1, "y": 0–1, "art": "…", "mm": 2.5, "sicher": 0.9}]}` instead of its own count. If the address cannot be reached, Planty counts by itself again.
+- **Storage:** freecams and trackers now also have the 💾 camera storage tab. In an **emergency** (FloraSpec not reachable) the camera keeps taking photos itself, and FloraSpec fetches them later. With **always on SD** the camera always takes the photos itself.
+- **AI later:** if the environment variable `FLORASPEC_KI_URL` is set, FloraSpec sends every tracker photo there (`POST`, `image/jpeg`) and uses the answer `{"tiere": [{"x": 0–1, "y": 0–1, "art": "…", "mm": 2.5, "sicher": 0.9}]}` instead of its own count. If the address cannot be reached, FloraSpec counts by itself again.
 
 ### Substrate moist or dry
 
-Under **🔎 Set up trackers** you mark a patch of bare soil in the photo (tool 🟫 Soil). Calibration then happens on the page **🌱 Cycle → 🟫 Substrate**, which only appears once soil moisture is switched on. From then on Planty measures how dark the surface is in every bright photo. Wet soil is darker, and the brightest spots in the picture (perlite, pot rim, labels) serve as reference, so lamp and exposure don't interfere. To classify, you calibrate: right after watering press **is moist now**, shortly before the next watering press **is dry now**. Pressing several times makes it more accurate. After that the overview shows a **moist / medium / dry** tile with a percentage, and the substrate page shows the last 3 days. Optionally you get a notice in the app (not via Telegram) when the surface gets dry. This only covers the top layer; deeper down the soil may still be moist.
+Under **🔎 Set up trackers** you mark a patch of bare soil in the photo (tool 🟫 Soil). Calibration then happens on the page **🌱 Cycle → 🟫 Substrate**, which only appears once soil moisture is switched on. From then on FloraSpec measures how dark the surface is in every bright photo. Wet soil is darker, and the brightest spots in the picture (perlite, pot rim, labels) serve as reference, so lamp and exposure don't interfere. To classify, you calibrate: right after watering press **is moist now**, shortly before the next watering press **is dry now**. Pressing several times makes it more accurate. After that the overview shows a **moist / medium / dry** tile with a percentage, and the substrate page shows the last 3 days. Optionally you get a notice in the app (not via Telegram) when the surface gets dry. This only covers the top layer; deeper down the soil may still be moist.
 
 ### Camera moved by accident?
 
-If the camera gets bumped, the scale no longer fits. Without a countermeasure the leaf area jumps and false alarms follow. Planty therefore compares every bright photo with the photo before. Only edges in the background count, such as the pot rim, tent wall, hygrometer or a marker on the soil. Everything green is masked out, because the plant is growing. Slow changes over the day don't stand out this way, sudden jumps do.
+If the camera gets bumped, the scale no longer fits. Without a countermeasure the leaf area jumps and false alarms follow. FloraSpec therefore compares every bright photo with the photo before. Only edges in the background count, such as the pot rim, tent wall, hygrometer or a marker on the soil. Everything green is masked out, because the plant is growing. Slow changes over the day don't stand out this way, sudden jumps do.
 
-If a photo suddenly looks different, Planty takes a check photo 10 minutes later. Until then there is no jump alarm.
+If a photo suddenly looks different, FloraSpec takes a check photo 10 minutes later. Until then there is no jump alarm.
 
-- **The check photo fits again**: something was only briefly in the picture, and Planty does nothing.
-- **The check photo stays changed**: the camera was shifted, hung closer or further away, or something in the tent was rearranged. Planty then automatically starts a new camera position as when moving the camera, and recalibrates the scale. It shifts the plant markers along, and the curve continues without a jump. You also get a **Camera moved?** notice in the app, but not via Telegram.
+- **The check photo fits again**: something was only briefly in the picture, and FloraSpec does nothing.
+- **The check photo stays changed**: the camera was shifted, hung closer or further away, or something in the tent was rearranged. FloraSpec then automatically starts a new camera position as when moving the camera, and recalibrates the scale. It shifts the plant markers along, and the curve continues without a jump. You also get a **Camera moved?** notice in the app, but not via Telegram.
 
 It works most reliably when something fixed is in the picture next to the plant. If in doubt, a small coloured marker (a piece of plastic) lying on the soil helps. The check can be switched off under **Settings → Cycle → Measurement**.
 
@@ -538,13 +538,13 @@ It works most reliably when something fixed is in the picture next to the plant.
 > [!CAUTION]
 > **Not a replacement for a smoke alarm.** A real smoke alarm (ideally connected) in the room – right next to lamps and equipment – is a must – the camera is only an extra.
 
-Switch on **⚙ System → ⚠ Warnings → 🔥 Smoke & flames**. Planty then takes a small picture every 2 minutes at live-view resolution (without switching resolution) and compares it with the last unremarkable pictures:
+Switch on **⚙ System → ⚠ Warnings → 🔥 Smoke & flames**. FloraSpec then takes a small picture every 2 minutes at live-view resolution (without switching resolution) and compares it with the last unremarkable pictures:
 
 - **Flames:** new, very bright, red-orange-yellow spots that weren't there before – also with the light off. Very small flames (below about 15×25 pixels in the live view) are missed.
 - **Smoke:** the picture suddenly gets hazy – edges and colours vanish at similar brightness. Not detectable in the dark.
 - **Against false alarms:** every suspicion is checked with a second picture after 4 seconds, smoke also at the next check. Light on/off, brighter light, a hand in the picture or a blurred picture don't raise an alarm. With a lasting suspicion at most one new message every 30 minutes.
 - **Message:** at the top of the page, as a desktop notification (even if those are otherwise off) and via Telegram with photo to **all** linked accounts – no matter which messages they get otherwise. The photo stays in `daten/kameras/<id>/brand/`.
-- **Off means off:** while the check is switched off (or the camera is being rehung), Planty takes no pictures for it.
+- **Off means off:** while the check is switched off (or the camera is being rehung), FloraSpec takes no pictures for it.
 
 ### Climate sensor (prepared)
 
@@ -554,7 +554,7 @@ You enter values by hand under **🌡 Climate**. If a camera later reports tempe
 {"temperatur": 24.5, "luftfeuchte": 58.0}
 ```
 
-(`temperature`/`humidity` are recognised too). Planty then takes the values with every photo for the whole cycle – at most every 30 minutes, with source “sensor (camera)” – and checks them for plausibility (−20…60 °C, 1…100 %).
+(`temperature`/`humidity` are recognised too). FloraSpec then takes the values with every photo for the whole cycle – at most every 30 minutes, with source “sensor (camera)” – and checks them for plausibility (−20…60 °C, 1…100 %).
 
 ### Calendar and tasks
 
@@ -562,7 +562,7 @@ You enter values by hand under **🌡 Climate**. If a camera later reports tempe
 
 **Reminders:** whoever confirmed or signed up picks a Telegram reminder 15, 30 and/or 60 minutes before. Upcoming dates are also shown on the overview.
 
-**Confirm safely from anywhere:** Planty fetches the answers from Telegram itself – no open port needed, it stays unreachable from the internet. Every button is bound to the date, the action and the chat and signed with a secret key (HMAC); Planty only accepts it from the private chat of the linked account.
+**Confirm safely from anywhere:** FloraSpec fetches the answers from Telegram itself – no open port needed, it stays unreachable from the internet. Every button is bound to the date, the action and the chat and signed with a secret key (HMAC); FloraSpec only accepts it from the private chat of the linked account.
 
 ### Profile picture and role
 
@@ -574,11 +574,11 @@ Press **✏️ Customize** on a camera's overview: blocks (photos, charts, diary
 
 ### Several cycles at once – even without a camera
 
-Every place in Planty is its own cycle with its own settings, diary, climate, cycle archive and log – so several rooms, tents or beds run side by side (e.g. in a club, or for tomatoes, herbs and chili). Under **🏠 All cameras → ＋ Set up camera**, ticking **Set up without a camera** creates a cycle without any camera: diary, climate and calendar work right away, a camera can be assigned later.
+Every place in FloraSpec is its own cycle with its own settings, diary, climate, cycle archive and log – so several rooms, tents or beds run side by side (e.g. in a club, or for tomatoes, herbs and chili). Under **🏠 All cameras → ＋ Set up camera**, ticking **Set up without a camera** creates a cycle without any camera: diary, climate and calendar work right away, a camera can be assigned later.
 
 ### Demo before the first login
 
-As long as no account is set up, the login page shows **✨ View demo**: a gallery of Planty with sample data. The images live in `marke/demo/` and are made with `python3 werkzeuge/demo_bilder.py` – re-take them after noticeable design changes. If no camera is set up yet, the overview shows a **demo cam** (“Your own camera could hang here”); a click leads to connecting the first camera.
+As long as no account is set up, the login page shows **✨ View demo**: a gallery of FloraSpec with sample data. The images live in `marke/demo/` and are made with `python3 werkzeuge/demo_bilder.py` – re-take them after noticeable design changes. If no camera is set up yet, the overview shows a **demo cam** (“Your own camera could hang here”); a click leads to connecting the first camera.
 
 ### FAQ and tutorials
 
@@ -586,7 +586,7 @@ In the menu at the top right: **❓ FAQ** (settings and what they mean, ESP32 an
 
 ### Re-measuring after an update
 
-If an update changes the measurement or detection, Planty **re-measures the photos of the running cycle by itself** afterwards (in the background, with progress on the overview). You can do it by hand any time under **Settings → 🌱 Cycle → Detection → Re-measure all photos**.
+If an update changes the measurement or detection, FloraSpec **re-measures the photos of the running cycle by itself** afterwards (in the background, with progress on the overview). You can do it by hand any time under **Settings → 🌱 Cycle → Detection → Re-measure all photos**.
 
 ### Settings
 
@@ -606,9 +606,9 @@ All settings are in the web page and are stored in `config.json` (created on fir
 | `tracker`, `tracker_fotos_tag` | `false`, `10` | Freecam as tracker camera, photos per day |
 | `brand_an` | `false` | Check for smoke and flames every 2 minutes |
 | `fokus_modus` | `"aus"` | Cameras with a focus motor: `"aus"` (off), `"auto"` (focus daily) or `"manuell"` (fixed) |
-| `fokus_wert` | `400` | Lens position 0–1023 (set by Planty in `auto`) |
-| `kamera_url` | `https://planty-cam1.local` | Address of the camera (`http://` only for old firmware, unencrypted) |
-| `kamera_passwort` | empty | Camera password (filled in by Planty when connecting via USB, encrypted) |
+| `fokus_wert` | `400` | Lens position 0–1023 (set by FloraSpec in `auto`) |
+| `kamera_url` | `https://floraspec-cam1.local` | Address of the camera (`http://` only for old firmware, unencrypted) |
+| `kamera_passwort` | empty | Camera password (filled in by FloraSpec when connecting via USB, encrypted) |
 | `kamera_zertifikat` | empty | Fingerprint of the camera certificate, remembered on first contact |
 | `belichtung` | `auto` | `auto` or `manuell` (manual) |
 | `helligkeit_korrektur` | `0` | Automatic: darker (−) to brighter (+), range depends on the sensor |
@@ -617,7 +617,7 @@ All settings are in the web page and are stored in `config.json` (created on fir
 | `pflanzen` | one | Names of the 1–16 plants of this cycle, per plant `art` (species, free text; empty = not specified – entries from versions up to 1.6 without `art` count as `Cannabis`), `typ` (`photo`, `auto` or empty – cannabis only), `sorte` (variety, free text), `keimung` (seed planting date `YYYY-MM-DD`, seeds only) and `herkunft`: `samen` (seed), `steckling` (cutting) or empty (the number can only change with a new cycle) |
 | `grow_name` | empty | Name of the current cycle (becomes the folder name when finished) |
 | `intervall_minuten` | `30` | Minutes between photos |
-| `archiv_ordner` | `<Pictures>/Planty healthcare/<name>` | Folder for the daily photos (one per camera) |
+| `archiv_ordner` | `<Pictures>/FloraSpec/<name>` | Folder for the daily photos (one per camera) |
 | `archiv_uhrzeit` | `12:00` | The photo closest to this time is kept |
 | `standort` | `innen` | `innen` (indoor), `gewaechshaus` (greenhouse) or `aussen` (outdoor – switching to it turns the climate comparison off) |
 | `licht_art` | `kunstlicht` | `kunstlicht` (artificial), `tageslicht` (daylight: no light schedule, no light warnings) or `beides` (both: light schedule optional) |
@@ -648,7 +648,7 @@ All settings are in the web page and are stored in `config.json` (created on fir
 
 ### Files
 
-Paths are relative to the Planty folder. With the Windows installer, `config.json` and `daten/` live in `%LOCALAPPDATA%\Planty healthcare` instead (Start menu → *Planty data folder*).
+Paths are relative to the FloraSpec folder. With the Windows installer, `config.json` and `daten/` live in `%LOCALAPPDATA%\FloraSpec` instead (Start menu → *FloraSpec data folder*).
 
 | Path | Content |
 |---|---|
@@ -660,14 +660,14 @@ Paths are relative to the Planty folder. With the Windows installer, `config.jso
 | `daten/kameras/<id>/grows/<name>/` | Finished cycles: their `messungen.csv`, `fotos/`, `kamera.json`, `warnungen.json`, diary and settings (`grow.json`) |
 | `daten/kameras/<id>/tagebuch.json`, `tagebuch/` | Diary of the running cycle and its photos (finished cycles: in their folder) |
 | `daten/kameras/<id>/warnungen.json` | All warnings, open and dismissed |
-| `daten/kameras/<id>/planty.log` | Permanent log: every photo with leaf area, skipped dark photos, errors, settings changes |
+| `daten/kameras/<id>/floraspec.log` | Permanent log: every photo with leaf area, skipped dark photos, errors, settings changes |
 | `daten/kameras/<id>/klima.json` | Temperature and humidity (by hand or sensor) of the running cycle; moves into the archive when the cycle is finished |
 | `daten/aenderungen.jsonl` | Change log of the settings (from 3 MB on rotated to `aenderungen.1.jsonl`) |
 | `daten/kameras/<id>/anzeige.json` | Last reading of the hygrometer display (for the status line) |
 | `daten/kameras/<id>/brand/` | Photos of smoke/flame suspicions (never deleted automatically) |
 | `daten/sitzungen.json` | Logged-in devices (only hashes of the login tokens) |
-| `daten/tls/` | Planty's certificate authority (`ca.pem`, `ca-schluessel.pem`) plus certificate and key for HTTPS |
-| `firmware/bin/` | Ready-made camera firmware (without secrets) that Planty flashes when connecting a camera |
+| `daten/tls/` | FloraSpec's certificate authority (`ca.pem`, `ca-schluessel.pem`) plus certificate and key for HTTPS |
+| `firmware/bin/` | Ready-made camera firmware (without secrets) that FloraSpec flashes when connecting a camera |
 | `daten/geheim.key` | Key used to encrypt camera passwords and the Telegram token in `config.json` |
 | `sicherungen/` | backups made before updates (ZIP, only if ticked when updating; never deleted automatically) |
 | `update/` | Windows installer downloaded by the update button (removed at the next start) |
@@ -677,7 +677,7 @@ Paths are relative to the Planty folder. With the Windows installer, `config.jso
 | `daten/kameras/<id>/status.json` | Which daily photo was archived for which day |
 | `daten/kameras/<id>/pause.json` | Exists only while the camera is being moved, swapped or set up (recording paused) |
 | `daten/hintergrund/` | Your own background image (if chosen in the settings) |
-| `….kaputt` | A broken state file Planty put aside (e.g. after a power cut). Can be deleted |
+| `….kaputt` | A broken state file FloraSpec put aside (e.g. after a power cut). Can be deleted |
 | `sprachen/<code>.json` | Language packs (all texts of the web page, warnings and Telegram) |
 | your daily photo folder | `YYYY-MM-DD.jpg`, one full-resolution photo per day |
 
@@ -699,7 +699,7 @@ The top-view leaf area correlates well with plant biomass, especially for young 
 
 ## Program structure
 
-`planty.py` is only the start file. The program lives in two folders (overview, in German: [`bausteine/README.md`](../bausteine/README.md)):
+`floraspec.py` is only the start file. The program lives in two folders (overview, in German: [`bausteine/README.md`](../bausteine/README.md)):
 
-- **`planty_kern/`**: standalone Python package with the pure image analysis (leaf area, yellow share, tracker, movement, sharpness, hygrometer reading, substrate, smoke/flames, VPD, sun times). No web server, files or settings, only Pillow. It is meant to run in an Android app later too. Test: `python3 tests/kern_test.py`
-- **`bausteine/`** ("building blocks"): the rest of the program, one file per topic (camera, measurements, Telegram, accounts, climate, web server …). `planty.py` loads them into one shared namespace, as if everything were still one file.
+- **`floraspec_kern/`**: standalone Python package with the pure image analysis (leaf area, yellow share, tracker, movement, sharpness, hygrometer reading, substrate, smoke/flames, VPD, sun times). No web server, files or settings, only Pillow. It is meant to run in an Android app later too. Test: `python3 tests/kern_test.py`
+- **`bausteine/`** ("building blocks"): the rest of the program, one file per topic (camera, measurements, Telegram, accounts, climate, web server …). `floraspec.py` loads them into one shared namespace, as if everything were still one file.

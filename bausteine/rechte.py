@@ -1,5 +1,5 @@
-# Baustein von Planty healthcare: Rechte – welche Seite und welcher Knopf welches Recht braucht.
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Rechte – welche Seite und welcher Knopf welches Recht braucht.
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
 # Eine Tabelle für beides: Der Webserver lehnt Anfragen ohne Recht ab, und rechte_filter() blendet dieselben
@@ -8,7 +8,7 @@
 ALLE = None
 GET_GLOBAL = {
     "/": ALLE, "/konto": ALLE, "/faq": ALLE, "/anleitungen": ALLE, "/kalender": ALLE, "/suche.json": ALLE,
-    "/zertifikat": ALLE, "/planty-ca.crt": ALLE, "/login": ALLE, "/demo": ALLE, "/hilfe": ALLE,
+    "/zertifikat": ALLE, "/floraspec-ca.crt": ALLE, "/planty-ca.crt": ALLE, "/login": ALLE, "/demo": ALLE, "/hilfe": ALLE,
     "/fehlerbericht": "system", "/aenderungen": "system", "/update": "system", "/update/status": "system",
     "/system": ("system", "kameras", "einstellungen"),
     "/einrichten": "kameras", "/usb": "kameras", "/usb/geraete": "kameras", "/usb/wlan_geraete": "kameras", "/wlan/netze.json": "kameras",
@@ -34,7 +34,7 @@ POST_GLOBAL = dict(POST_SYSTEM, **{
     "/usb/pruefen": "kameras", "/usb/einbinden": "kameras", "/usb/wlan_waehlen": "kameras", "/usb/wlan_einbinden": "kameras", "/usb/fertig": "kameras", "/wlan": "kameras",
     "/verbund": "kameras", "/kamera_zuordnen": "kameras", "/geraete/ina": "kameras", "/geraete/leeren": "kameras", "/kamera_loeschen": "kameras",
     "/update/suchen": "system", "/update/installieren": "system", "/sicherung.zip": "system",
-    "/planty_dienst": "system", "/zertifikat/eintragen": "system", "/werksreset": CHEF,
+    "/floraspec_dienst": "system", "/zertifikat/eintragen": "system", "/werksreset": CHEF,
 })
 POST_PRAEFIX_ALLE = ("/konto/", "/kalender/")       # prüfen selbst genauer (eigenes Konto, Kalender-Aufträge)
 POST_KAMERA = dict(POST_SYSTEM, **{
@@ -115,7 +115,7 @@ _LINK = re.compile(r'<a\b([^>]*)>.*?</a>', re.S | re.I)
 
 
 def rechte_filter(inhalt):
-    """Blendet Formulare, Knöpfe und Links aus, für die das angemeldete Konto kein Recht hat (Planty lehnt sie
+    """Blendet Formulare, Knöpfe und Links aus, für die das angemeldete Konto kein Recht hat (FloraSpec lehnt sie
     ohnehin ab). Der Chef sieht alles."""
     if ist_chef():
         return inhalt

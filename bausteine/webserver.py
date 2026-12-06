@@ -1,9 +1,9 @@
-# Baustein von Planty healthcare: Webserver: Sicherheits-Kopfzeilen und Handler (alle Routen).
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Webserver: Sicherheits-Kopfzeilen und Handler (alle Routen).
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
-# Für jede Antwort: Planty darf nicht in fremde Seiten eingebettet werden (Clickjacking), Formulare und Skripte nur
-# von Planty selbst, keine Adressen an fremde Seiten weitergeben (Referer), Dateitypen nicht erraten.
+# Für jede Antwort: FloraSpec darf nicht in fremde Seiten eingebettet werden (Clickjacking), Formulare und Skripte nur
+# von FloraSpec selbst, keine Adressen an fremde Seiten weitergeben (Referer), Dateitypen nicht erraten.
 SICHERHEITS_KOPF = (
     ("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' "
      "'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; "
@@ -18,7 +18,7 @@ SICHERHEITS_KOPF = (
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "Planty"                      # verrät weder Python- noch Planty-Version
+    server_version = "FloraSpec"                      # verrät weder Python- noch FloraSpec-Version
     sys_version = ""
 
     def log_message(self, *a):
@@ -144,13 +144,13 @@ class Handler(BaseHTTPRequestHandler):
         if u.path.startswith("/demo/") and u.path.endswith(".jpg"):
             demo_bild_senden(self, u.path[6:-4])
             return True
-        if u.path == "/planty-ca.crt":
+        if u.path in ("/floraspec-ca.crt", "/planty-ca.crt"):  # ALT_PLANTY: alte Links
             ca = TLS_ORDNER / "ca.pem"
             if not ca.exists():
                 self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
                 return True
             self.senden(ca.read_bytes(), "application/x-x509-ca-cert",
-                        kopf=(("Content-Disposition", 'attachment; filename="planty-ca.crt"'),))
+                        kopf=(("Content-Disposition", 'attachment; filename="floraspec-ca.crt"'),))
             return True
         if u.path == "/zertifikat":
             erg = sitzung_pruefen(self.token())
@@ -476,7 +476,7 @@ class Handler(BaseHTTPRequestHandler):
         return None
 
     def erlaubt(self):
-        """Schutz vor fremden Webseiten: Eine Seite im Internet darf Planty nicht über den
+        """Schutz vor fremden Webseiten: Eine Seite im Internet darf FloraSpec nicht über den
         Browser fernsteuern (Formular an 127.0.0.1 schicken) und nicht über einen auf
         127.0.0.1 umgebogenen Namen (DNS-Rebinding) lesen."""
         host = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]").lower()
@@ -640,7 +640,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not p:
                     return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
                 return self.senden(profil_export(p), "application/json; charset=utf-8",
-                                   kopf=(("Content-Disposition", f'attachment; filename="planty-profil-{p["id"]}.json"'),))
+                                   kopf=(("Content-Disposition", f'attachment; filename="floraspec-profil-{p["id"]}.json"'),))
             if pfad == "/schaerfe":
                 return self.senden(seite_schaerfe())
             if pfad == "/schaerfe.jpg":
@@ -649,8 +649,8 @@ class Handler(BaseHTTPRequestHandler):
                     wert, hell = schaerfe_messen(daten, schaerfe_bereich(punkte_fuer()))
                 except Exception as e:
                     return self.senden(T("http.kamera_weg", fehler=e), "text/plain; charset=utf-8", 502)
-                return self.senden(daten, "image/jpeg", kopf=[("X-Planty-Schaerfe", str(wert)),
-                                                               ("X-Planty-Helligkeit", str(hell))])
+                return self.senden(daten, "image/jpeg", kopf=[("X-FloraSpec-Schaerfe", str(wert)),
+                                                               ("X-FloraSpec-Helligkeit", str(hell))])
             if pfad == "/fokus/status":
                 zustand = dict(AUTOFOKUS.get(P().id, {"laeuft": False, "prozent": 0, "meldung": "", "fehler": False}))
                 if not zustand["laeuft"] and not zustand["fehler"]:
@@ -730,10 +730,10 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError:
                     return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
                 titel = name or lade_config()["grow_name"] or T("grows.laufend_name")
-                return self.zip_senden(f"Planty – {lade_config()['name']} – {titel}.zip", [(ordnername(titel), teile)])
+                return self.zip_senden(f"FloraSpec – {lade_config()['name']} – {titel}.zip", [(ordnername(titel), teile)])
             if pfad == "/alle_grows.zip":
                 gruppen = [(ordnername(g["name"]), zip_teile("" if g["laufend"] else g["name"])) for g in grows_liste()]
-                return self.zip_senden(f"Planty – {lade_config()['name']} – {T('grows.alle_name')}.zip", gruppen)
+                return self.zip_senden(f"FloraSpec – {lade_config()['name']} – {T('grows.alle_name')}.zip", gruppen)
             if pfad == "/daten.csv":
                 return self.senden(csv_export(P().ordner), "text/csv; charset=utf-8")
             self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
@@ -747,7 +747,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             self.post()
         except (ConnectionError, ssl.SSLError, TimeoutError):
-            self.close_connection = True            # Browser hat die Verbindung abgebrochen – kein Fehler von Planty
+            self.close_connection = True            # Browser hat die Verbindung abgebrochen – kein Fehler von FloraSpec
         except Exception as e:
             try:
                 melde(f"Fehler bei {self.path}: {e}")
@@ -863,7 +863,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.senden(seite_update(str(e), fehler=True))
                 return self.senden(seite_update())
             if roh_pfad == "/sicherung.zip":
-                # enthält Schlüssel und verschlüsselte Passwörter (WLAN, Kameras) – nur mit dem Planty-Passwort
+                # enthält Schlüssel und verschlüsselte Passwörter (WLAN, Kameras) – nur mit dem FloraSpec-Passwort
                 try:
                     login_bestaetigen(self.client_address[0], wert("login_passwort"))
                 except ValueError as e:
@@ -930,7 +930,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.system_antwort(verbund=(verbund_speichern(form), False))
                 except ValueError as e:
                     return self.system_antwort(verbund=(str(e), True))
-            if roh_pfad == "/planty_dienst":
+            if roh_pfad == "/floraspec_dienst":
                 aktion = wert("aktion")
                 try:
                     if aktion not in ("beenden", "neustart"):
@@ -939,11 +939,11 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError as e:
                     return self.system_antwort(dienst=str(e))
                 if aktion == "beenden":
-                    melde(f"Planty wird von {self.client_address[0]} über die Weboberfläche beendet")
+                    melde(f"FloraSpec wird von {self.client_address[0]} über die Weboberfläche beendet")
                     inhalt = (f'<h2 style="margin-top:0">⏹ {T("dienst.beendet")}</h2><p>{T("dienst.beendet_text")}</p>'
                               f'<p><b>{html.escape(wieder_starten_text())}</b></p>')
                 else:
-                    melde(f"Planty wird von {self.client_address[0]} über die Weboberfläche neu gestartet")
+                    melde(f"FloraSpec wird von {self.client_address[0]} über die Weboberfläche neu gestartet")
                     inhalt = (f'<h2 style="margin-top:0">🔁 {T("dienst.startet_neu")}</h2><p>{T("dienst.startet_neu_text")}</p>'
                               '<script>setTimeout(function(){setInterval(function(){fetch("/login",{cache:"no-store"})'
                               '.then(function(r){if(r.ok)location.href="/system#dienst"}).catch(function(){})},2000)},4000)</script>')

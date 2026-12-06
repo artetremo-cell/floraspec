@@ -1,5 +1,5 @@
-# Baustein von Planty healthcare: Einrichten: neue Kamera, neuer Grow, Pflanzen markieren.
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Einrichten: neue Kamera, neuer Grow, Pflanzen markieren.
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
 def startprotokoll(c):
@@ -29,7 +29,7 @@ def seite_einrichten(meldung="", form=None):
         c["pflanzen"] = [{"name": T("pflanze.standardname", nr=1), "art": ""}]
         c["archiv_ordner"] = ""
         if KAMERAS:
-            c["kamera_url"] = f"https://planty-cam{len(KAMERAS) + 1}.local"
+            c["kamera_url"] = f"https://floraspec-cam{len(KAMERAS) + 1}.local"
         abschnitte = ABSCHNITTE
         erst = not KAMERAS
         titel = T("einrichten.willkommen") if erst else T("einrichten.neue_kamera")

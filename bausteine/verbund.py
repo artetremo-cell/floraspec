@@ -1,26 +1,26 @@
-# Baustein von Planty healthcare: Kamera-Verbund (ab planty-8).
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Kamera-Verbund (ab floraspec-8).
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
-# Eine Kamera mit SD-Karte wird „Server-Kamera“: Meldet sich Planty nicht (PC aus, Planty beendet …), schicken die
+# Eine Kamera mit SD-Karte wird „Server-Kamera“: Meldet sich FloraSpec nicht (PC aus, FloraSpec beendet …), schicken die
 # anderen Kameras ihre Notfall-Fotos über WLAN dorthin (HTTPS, Zertifikat per Fingerabdruck geprüft, eigener
 # Verbund-Schlüssel) und holen sich dort die Uhrzeit. Ist die Server-Kamera nicht erreichbar, speichert jede Kamera
-# selbst (wie ohne Verbund). Läuft Planty wieder, holt es alles bei der Server-Kamera ab und ordnet jedes Foto der
+# selbst (wie ohne Verbund). Läuft FloraSpec wieder, holt es alles bei der Server-Kamera ab und ordnet jedes Foto der
 # Kamera zu, die es gemacht hat. Tiefschlaf gibt es nicht: die Kameras hängen am Netzteil und müssen erreichbar sein.
 #
-# Selbstständiger Verbund (ab planty-11): Die Kameras brauchen Planty nicht mehr. Alle fotografieren selbst nach Plan
+# Selbstständiger Verbund (ab floraspec-11): Die Kameras brauchen FloraSpec nicht mehr. Alle fotografieren selbst nach Plan
 # (Uhrzeit per NTP) und schicken jedes Foto an die Server-Kamera; ist sie weg, puffern sie und liefern nach. Die
-# Server-Kamera hält die Pläne aller Mitglieder auf ihrer SD-Karte (Planty schreibt sie dorthin, die App später auch),
-# nimmt Messwerte von Sensor-ESPs an und schickt einfache Warnungen selbst (Telegram/ntfy). Planty und die App holen
+# Server-Kamera hält die Pläne aller Mitglieder auf ihrer SD-Karte (FloraSpec schreibt sie dorthin, die App später auch),
+# nimmt Messwerte von Sensor-ESPs an und schickt einfache Warnungen selbst (Telegram/ntfy). FloraSpec und die App holen
 # nur ab – ohne zu löschen (die SD-Karte ist ein rollendes Archiv, die Server-Kamera löscht selbst die ältesten Fotos,
-# wenn sie voll wird). Handys koppeln sich mit eigenen Geräte-Schlüsseln an die Server-Kamera (Konten wie in Planty).
+# wenn sie voll wird). Handys koppeln sich mit eigenen Geräte-Schlüsseln an die Server-Kamera (Konten wie in FloraSpec).
 VERBUND_FIRMWARE = 8
 VERBUND_SELBST_FIRMWARE = 11            # selbstständiger Verbund, Messwerte, Warnungen, Konten auf der Server-Kamera
 VERBUND_NAME = re.compile(r"V\d{8}-[A-Za-z0-9-]{1,32}\.jpg")
 VERBUND_PLAN_FELDER = ("tz", "an", "iv", "warten", "fs", "dvon", "dbis", "beh", "immer", "vsel")
 VERBUND_PLAN_NEU_S = 3600               # Pläne spätestens so oft neu auf die Server-Kamera schreiben (SD getauscht …)
-VERBUND_NACH_PLANTY_S = 3600            # selbstständig: so lange darf ein Mitglied den Server nicht erreichen, dann
-#                                         holt Planty dessen Fotos direkt bei ihm ab (sie bleiben dort für den Server)
+VERBUND_NACH_FLORASPEC_S = 3600            # selbstständig: so lange darf ein Mitglied den Server nicht erreichen, dann
+#                                         holt FloraSpec dessen Fotos direkt bei ihm ab (sie bleiben dort für den Server)
 
 
 def verbund_einstellung():
@@ -43,7 +43,7 @@ def verbund_rolle(kid=None):
 
 def verbund_selbst(kid=None):
     """Selbstständiger Verbund für diese Kamera wirksam? Eingeschaltet, Kamera im Verbund und sie wie auch die
-    Server-Kamera haben Firmware ≥ planty-11 (ältere arbeiten weiter wie bisher: Notfall-Fotos)."""
+    Server-Kamera haben Firmware ≥ floraspec-11 (ältere arbeiten weiter wie bisher: Notfall-Fotos)."""
     kid = kid or P().id
     v = verbund_einstellung()
     if not v["selbst"] or not verbund_rolle(kid) or kid not in KAMERAS:
@@ -53,7 +53,7 @@ def verbund_selbst(kid=None):
 
 
 def verbund_server_bereit(kam):
-    """(bereit, Grund) – kann diese Kamera Server sein? Braucht Firmware ≥ planty-8 und eine SD-Karte.
+    """(bereit, Grund) – kann diese Kamera Server sein? Braucht Firmware ≥ floraspec-8 und eine SD-Karte.
     (Damit die anderen ihr Fotos schicken, braucht sie außerdem HTTPS – siehe verbund_client_ziel.)"""
     if firmware_nr(mit_kamera(kam, kamera_info).get("firmware")) < VERBUND_FIRMWARE:
         return False, T("verbund.grund_firmware")
@@ -63,7 +63,7 @@ def verbund_server_bereit(kam):
 
 
 def verbund_plan_werte():
-    """Zusätze für /puffer/plan. Nur an Firmware ≥ planty-8 – ältere verwerfen eine so lange Adresse ganz."""
+    """Zusätze für /puffer/plan. Nur an Firmware ≥ floraspec-8 – ältere verwerfen eine so lange Adresse ganz."""
     fw = firmware_nr(kamera_info().get("firmware"))
     if fw < VERBUND_FIRMWARE:
         return {}
@@ -237,7 +237,7 @@ def verbund_mitglied_plan(kam):
 
 
 def verbund_server_abgleich(cfg):
-    """Auf der Server-Kamera (planty-11): Pläne der Mitglieder hinterlegen, Rollen für die App angleichen,
+    """Auf der Server-Kamera (floraspec-11): Pläne der Mitglieder hinterlegen, Rollen für die App angleichen,
     Mitglieder/Konten/Warnungen für die Anzeige merken, gesammelte Fotos abholen."""
     if firmware_nr(kamera_info().get("firmware")) >= VERBUND_SELBST_FIRMWARE:
         z = puffer_zustand()
@@ -275,7 +275,7 @@ def verbund_rollen_text():
 
 
 def verbund_rollen_angleichen(cfg):
-    """Die Rollen aus Planty (Name + Rechte) auch auf der Server-Kamera – dieselben Rollen für Handys (App)."""
+    """Die Rollen aus FloraSpec (Name + Rechte) auch auf der Server-Kamera – dieselben Rollen für Handys (App)."""
     rollen = lade_rollen()[:4]
     for i in range(4):
         if i < len(rollen):
@@ -289,7 +289,7 @@ def verbund_rollen_angleichen(cfg):
 
 
 def verbund_warnung_senden(test=False):
-    """Warnungen der Server-Kamera einstellen (aus den Verbund-Einstellungen in Planty)."""
+    """Warnungen der Server-Kamera einstellen (aus den Verbund-Einstellungen in FloraSpec)."""
     v = verbund_einstellung()
     w = v["warnung"]
     server = KAMERAS.get(v["server"])
@@ -486,7 +486,7 @@ def verbund_mitglieder_html(server):
         s = None if s is None or int(s) < 0 else int(s) + int(alter)
         werte = e(str(m.get("werte") or "").replace("&", " · ").replace("=", " "))
         weg = ""
-        if int(m.get("typ") or 0) == 2:     # Kameras verwaltet Planty selbst; Sensoren kann man hier vergessen
+        if int(m.get("typ") or 0) == 2:     # Kameras verwaltet FloraSpec selbst; Sensoren kann man hier vergessen
             weg = (f'<form method="post" action="/verbund" style="display:inline"><input type="hidden" name="aktion" value="mitglied_weg">'
                    f'<input type="hidden" name="k" value="{e(str(m.get("k") or ""))}"><button class="klein-knopf gefahr" '
                    f'title="{T("verbund.mitglied_weg")}">✕</button></form>')

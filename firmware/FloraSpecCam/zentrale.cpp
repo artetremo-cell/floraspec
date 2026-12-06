@@ -1,12 +1,12 @@
-// Zentrale des selbstständigen Verbunds (planty-11) – läuft nur auf der Server-Kamera (Kamera mit SD-Karte, Rolle 1).
+// Zentrale des selbstständigen Verbunds (floraspec-11) – läuft nur auf der Server-Kamera (Kamera mit SD-Karte, Rolle 1).
 //
-//   - Pläne: je Mitglied ein Aufnahmeplan auf der SD-Karte (/planty/verbund/p-<Name>.txt). Planty oder die App
+//   - Pläne: je Mitglied ein Aufnahmeplan auf der SD-Karte (/floraspec/verbund/p-<Name>.txt). FloraSpec oder die App
 //     schreiben ihn (POST /verbund/mitglied), die Mitglieder holen ihn alle 10 Minuten ab (GET /verbund/plan,
 //     HMAC wie beim Foto senden). Das Abholen ist zugleich ihr Lebenszeichen.
 //   - Mitglieder: Kameras und Sensor-ESPs, die sich mit dem Verbund-Schlüssel ausgewiesen haben
-//     (/planty/verbund/mitglieder.txt). GET /verbund/mitglieder zeigt sie mit „zuletzt gesehen“ und letzten Messwerten.
+//     (/floraspec/verbund/mitglieder.txt). GET /verbund/mitglieder zeigt sie mit „zuletzt gesehen“ und letzten Messwerten.
 //   - Messwerte: Sensor-ESPs (oder Kameras mit Sensor) schicken POST /verbund/messwert (HMAC), der Server hängt sie an
-//     /planty/verbund/w-<Name>.csv an (Zeit, Güte der Zeit, Werte). GET /verbund/werte liefert die Datei stückweise.
+//     /floraspec/verbund/w-<Name>.csv an (Zeit, Güte der Zeit, Werte). GET /verbund/werte liefert die Datei stückweise.
 //   - Warnungen ohne Handy und PC: Mitglied meldet sich nicht, SD-Karte fast voll, Messwert außerhalb der Grenzen –
 //     direkt von der Kamera per Telegram und/oder ntfy (HTTPS, Zertifikate per Mozilla-Liste geprüft). Standard: aus.
 //     Zugangsdaten (Bot-Token, ntfy-Adresse) liegen im internen Flash (NVS), nicht auf der herausnehmbaren SD-Karte.
@@ -21,7 +21,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 
-extern const char *plantyFirmware;
+extern const char *floraspecFirmware;
 
 #define MITGLIEDER_MAX 16
 #define WERTE_MAX 240                 // Länge eines Messwert-Datensatzes (z. B. „temp=21.5&rlf=55&co2=800“)
@@ -292,7 +292,7 @@ static esp_err_t mitglieder_handler(httpd_req_t *req) {
   char teil[900], plan[420];
   planLesen(konfig.name, plan, sizeof(plan));
   snprintf(teil, sizeof(teil), "{\"server\":\"%s\",\"fw\":\"%s\",\"zeit\":%lu,\"zeit_q\":\"%c\",\"plan\":\"%s\",\"mitglieder\":[",
-           konfig.name, plantyFirmware, (unsigned long)pufferJetzt(), pufferZeitQ(), plan);
+           konfig.name, floraspecFirmware, (unsigned long)pufferJetzt(), pufferZeitQ(), plan);
   httpd_resp_send_chunk(req, teil, HTTPD_RESP_USE_STRLEN);
   Mitglied *kopie = (Mitglied *)malloc(sizeof(Mitglied) * MITGLIEDER_MAX);
   if (!kopie) return httpd_resp_send_chunk(req, "]}", HTTPD_RESP_USE_STRLEN), httpd_resp_send_chunk(req, NULL, 0);
@@ -402,7 +402,7 @@ static esp_err_t messwert_handler(httpd_req_t *req) {
 }
 
 // GET /verbund/werte?k=<Name>&ab=<Byte>[&alt=1] – Messwert-Datei stückweise (höchstens 16 KB je Abruf).
-// Kopfzeilen: X-Planty-Groesse (ganze Datei). alt=1: die ältere Datei (nach dem Wechsel bei 512 KB).
+// Kopfzeilen: X-FloraSpec-Groesse (ganze Datei). alt=1: die ältere Datei (nach dem Wechsel bei 512 KB).
 static esp_err_t werte_handler(httpd_req_t *req) {
   if (!erlaubt(req, "klima")) return ESP_OK;
   if (!verbundIstServer()) return httpd_resp_send_404(req);
@@ -424,7 +424,7 @@ static esp_err_t werte_handler(httpd_req_t *req) {
   char gr[16];
   snprintf(gr, sizeof(gr), "%u", (unsigned)groesse);
   httpd_resp_set_type(req, "text/plain");
-  httpd_resp_set_hdr(req, "X-Planty-Groesse", gr);
+  httpd_resp_set_hdr(req, "X-FloraSpec-Groesse", gr);
   esp_err_t res = ESP_OK;
   if (f && ab >= 0 && (size_t)ab < groesse && f.seek(ab)) {
     size_t rest = WERTE_STUECK, n;
@@ -501,7 +501,7 @@ static bool versenden(const char *text) {
   if (warn.tgToken[0] && warn.tgChat[0]) {
     String inhalt = "{\"chat_id\":\"";
     jsonText(inhalt, warn.tgChat);
-    inhalt += "\",\"text\":\"🌱 Planty: ";
+    inhalt += "\",\"text\":\"🌱 FloraSpec: ";
     jsonText(inhalt, text);
     inhalt += "\"}";
     char p[100];
@@ -514,7 +514,7 @@ static bool versenden(const char *text) {
     if (strich && (size_t)(strich - start) < sizeof(host)) {
       memcpy(host, start, strich - start);
       host[strich - start] = 0;
-      ok = httpsPost(host, strich, "Title: Planty healthcare\r\nTags: seedling\r\nContent-Type: text/plain; charset=utf-8\r\n",
+      ok = httpsPost(host, strich, "Title: FloraSpec\r\nTags: seedling\r\nContent-Type: text/plain; charset=utf-8\r\n",
                      String(text)) && ok;
     }
   }

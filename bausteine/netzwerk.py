@@ -1,9 +1,9 @@
-# Baustein von Planty healthcare: Netzwerk: Zugriff im WLAN.
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Netzwerk: Zugriff im WLAN.
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
 def netz_adressen():
-    """Adressen, unter denen Handy oder Laptop im WLAN Planty erreichen (wenn freigegeben)."""
+    """Adressen, unter denen Handy oder Laptop im WLAN FloraSpec erreichen (wenn freigegeben)."""
     port = web_config()["web_port"]
     art = "https" if TLS["an"] else "http"
     erg = [f"{art}://{socket.gethostname()}.local:{port}"]
@@ -38,7 +38,7 @@ def netz_status(einstellungen="/einstellungen"):
 
 
 def netz_karte(meldung=""):
-    """Schalter: Planty auch von anderen Geräten im WLAN erreichbar (gilt für alle Kameras)."""
+    """Schalter: FloraSpec auch von anderen Geräten im WLAN erreichbar (gilt für alle Kameras)."""
     an = im_wlan()
     adressen = " · ".join(f'<a href="{a}">{a}</a>' for a in netz_adressen())
     stand = T("netz.stand_an", adressen=adressen) if an else T("netz.stand_aus")

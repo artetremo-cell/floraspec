@@ -1,5 +1,5 @@
-# Baustein von Planty healthcare: Freecam: Fotos ohne Messung, Modus-Wahl.
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Freecam: Fotos ohne Messung, Modus-Wahl.
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
 # Eine Kamera ohne Grow: nur Livebild und – wenn gewünscht – Fotos nach festem Zeitplan (z. B. als Überwachungs-
@@ -31,7 +31,7 @@ def frei_tage(cfg):
 
 
 def frei_fotos(cfg, tag):
-    """Fotos eines Tages, älteste zuerst (nur von Planty gemachte)."""
+    """Fotos eines Tages, älteste zuerst (nur von FloraSpec gemachte)."""
     d = frei_ordner(cfg) / tag
     if not TAG_ORDNER.fullmatch(tag) or not d.is_dir():
         return []
@@ -92,7 +92,7 @@ def frei_zeiten(cfg):
 
 
 def frei_aufraeumen(cfg):
-    """Löscht Freecam-Fotos, die älter sind als eingestellt (0 = nie) – nur Planty-eigene Dateien."""
+    """Löscht Freecam-Fotos, die älter sind als eingestellt (0 = nie) – nur FloraSpec-eigene Dateien."""
     tage = int(cfg.get("frei_tage") or 0)
     if not tage:
         return

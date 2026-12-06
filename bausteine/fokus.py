@@ -1,11 +1,11 @@
-# Baustein von Planty healthcare: Schärfe & Fokus: Autofokus (OV5640) und Schärfe-Assistent.
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Schärfe & Fokus: Autofokus (OV5640) und Schärfe-Assistent.
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
 # Die meisten ESP32-Kameras haben eine fest eingeschraubte Linse (von Hand drehbar) – dafür misst der
-# Schärfe-Assistent live, wie scharf das Bild ist. Kameras mit Fokusmotor (OV5640 „AF“) stellt Planty selbst
+# Schärfe-Assistent live, wie scharf das Bild ist. Kameras mit Fokusmotor (OV5640 „AF“) stellt FloraSpec selbst
 # scharf: Linse in Schritten verfahren, jeweils die Schärfe messen, die beste Stelle nehmen (Kontrast-Autofokus,
-# ohne die Autofokus-Firmware des Sensorherstellers). Ab Kamera-Firmware planty-6.
+# ohne die Autofokus-Firmware des Sensorherstellers). Ab Kamera-Firmware floraspec-6.
 FOKUS_MAX = 1023
 FOKUS_MODI = ("aus", "auto", "manuell")
 FOKUS_TAGE = 1                          # Automatik: so oft neu scharfstellen (dazu beim Umschalten und auf Knopfdruck)
@@ -122,7 +122,7 @@ def fokus_automatisch(cfg):
 
 
 def seite_schaerfe(meldung="", fehler=False):
-    """Schärfe-Assistent (Linse von Hand drehen, Planty misst live) und – bei Kameras mit Fokusmotor – Autofokus."""
+    """Schärfe-Assistent (Linse von Hand drehen, FloraSpec misst live) und – bei Kameras mit Fokusmotor – Autofokus."""
     c = lade_config()
     e = html.escape
     info = kamera_info()
@@ -182,7 +182,7 @@ const jetzt=schLetzt.length?schLetzt.reduce((a,x)=>a+x,0)/schLetzt.length:0;
 b.style.width=(schBest?Math.min(100,jetzt/schBest*100):0)+"%%";
 document.getElementById("sch-best").textContent=schBest?schT.best.replace("{wert}",schBest):"";}
 function schHolen(){if(!schAn)return;fetch("schaerfe.jpg?t="+Date.now()).then(r=>{if(!r.ok)throw new Error(r.status);
-const w=+r.headers.get("X-Planty-Schaerfe"),h=+r.headers.get("X-Planty-Helligkeit");return r.blob().then(b=>({b,w,h}))})
+const w=+r.headers.get("X-FloraSpec-Schaerfe"),h=+r.headers.get("X-FloraSpec-Helligkeit");return r.blob().then(b=>({b,w,h}))})
 .then(({b,w,h})=>{if(schUrl)URL.revokeObjectURL(schUrl);schUrl=URL.createObjectURL(b);document.getElementById("sch-bild").src=schUrl;
 schLetzt.push(w);if(schLetzt.length>3)schLetzt.shift();const t=document.getElementById("sch-trend");
 if(schVor!==null)t.textContent=w>schVor*1.03?schT.besser:w<schVor*0.97?schT.schlechter:schT.gleich;schVor=w;

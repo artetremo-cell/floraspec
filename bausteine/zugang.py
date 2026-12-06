@@ -1,5 +1,5 @@
-# Baustein von Planty healthcare: Zugang: Passwörter, Sitzungen, Login-Sperre.
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Zugang: Passwörter, Sitzungen, Login-Sperre.
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
 # Ein Profil (Benutzername + Passwort, frei wählbar) schützt die ganze Weboberfläche. Gespeichert wird nur ein
@@ -8,7 +8,7 @@
 # mit „Angemeldet bleiben“ höchstens 7 Tage – danach muss man sich in jedem Fall neu anmelden.
 # Die Weboberfläche läuft über HTTPS mit einem selbst ausgestellten Zertifikat (daten/tls/).
 SITZUNGEN = DATEN / "sitzungen.json"
-SITZUNG_COOKIE = "planty_sitzung"
+SITZUNG_COOKIE = "floraspec_sitzung"
 SITZUNG_MAX_TAGE = 7
 SITZUNG_LEERLAUF_STD = 12
 SITZUNG_LEERLAUF_WAECHTER_MIN = 30      # Wächter: kein „angemeldet bleiben“, nach 30 Min. Pause neu anmelden
@@ -16,7 +16,7 @@ sitzungs_sperre = threading.Lock()
 TLS_ORDNER = DATEN / "tls"
 TLS = {"an": False, "fingerabdruck": ""}
 EINFACHE_PASSWOERTER = {"0000", "1111", "1234", "12345", "123456", "1234567", "12345678", "123456789", "password",
-                        "passwort", "admin", "qwertz", "qwerty", "hallo", "geheim", "planty", "letmein", "abc123",
+                        "passwort", "admin", "qwertz", "qwerty", "hallo", "geheim", "floraspec", "planty", "letmein", "abc123",
                         "cannabis", "weed", "test", "ganja", "iloveyou", "sommer", "schatz", "fussball"}
 LOGIN_FREI_VERSUCHE = 5                  # danach wachsende Wartezeit (30 s, 60 s, … höchstens 15 Min.)
 fehlversuche = {}                        # IP → (Anzahl, gesperrt bis, letzter Fehlversuch) – alles time.time()
@@ -186,7 +186,7 @@ def login_erfolg(ip, k=None):
 
 
 def login_bestaetigen(ip, passwort):
-    """Heikle Änderungen (WLAN, Kamera löschen und einbinden) nur mit dem aktuellen Planty-Passwort –
+    """Heikle Änderungen (WLAN, Kamera löschen und einbinden) nur mit dem aktuellen FloraSpec-Passwort –
     auch wer an einem offen gelassenen, angemeldeten Gerät sitzt, kann sie so nicht machen.
     Falsche Eingaben zählen als Fehlversuch (gleiche Sperre wie bei der Anmeldung)."""
     with pruef_sperre:

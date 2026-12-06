@@ -1,5 +1,5 @@
-# Baustein von Planty healthcare: Grows: Liste, Download (ZIP), Löschen.
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Grows: Liste, Download (ZIP), Löschen.
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
 def datei_groesse(dateien):
@@ -100,7 +100,7 @@ def grow_loeschen(name):
     with P().sperre, P().tagebuch_sperre:
         shutil.rmtree(d)
         if unter.is_dir() and unter.resolve().parent == archiv.resolve():
-            for f in unter.glob(TAGESFOTO_MUSTER):    # nur Planty-Tagesfotos, Eigenes bleibt liegen
+            for f in unter.glob(TAGESFOTO_MUSTER):    # nur FloraSpec-Tagesfotos, Eigenes bleibt liegen
                 f.unlink()
             try:
                 unter.rmdir()
@@ -165,8 +165,8 @@ if(art=='alt')return A.start<B.start?-1:A.start>B.start?1:0;
 if(art=='name')return A.name.localeCompare(B.name);
 if(art=='groesse')return B.groesse-A.groesse;
 return A.start<B.start?1:A.start>B.start?-1:0}});
-z.forEach(function(r){{t.appendChild(r)}});localStorage.setItem('planty-grows-sortierung',art)}}
-(function(){{var a=localStorage.getItem('planty-grows-sortierung')||'neu';document.getElementById('sortierung').value=a;growsSortieren(a)}})()</script>"""
+z.forEach(function(r){{t.appendChild(r)}});localStorage.setItem('floraspec-grows-sortierung',art)}}
+(function(){{var a=localStorage.getItem('floraspec-grows-sortierung')||'neu';document.getElementById('sortierung').value=a;growsSortieren(a)}})()</script>"""
     return seite(T("seite.grows"), f"""<div class="karte"><h3 style="margin-top:0">{T("grows.ueberschrift")}{hilfe_knopf("grows")}</h3>
 {meldung}{inhalt}
 <p class="klein">{T("grows.zip_hilfe")}</p>

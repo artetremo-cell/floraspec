@@ -1,25 +1,25 @@
-# Baustein von Planty healthcare: Fotospeicher der Kamera (ab planty-7).
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Fotospeicher der Kamera (ab floraspec-7).
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
-# Meldet sich Planty länger nicht bei der Kamera (PC aus, WLAN weg …), fotografiert sie nach dem zuletzt geschickten
-# Plan selbst weiter – auf die SD-Karte, ohne Karte in ihren internen Speicher (8 MB). Planty schickt den Plan alle
+# Meldet sich FloraSpec länger nicht bei der Kamera (PC aus, WLAN weg …), fotografiert sie nach dem zuletzt geschickten
+# Plan selbst weiter – auf die SD-Karte, ohne Karte in ihren internen Speicher (8 MB). FloraSpec schickt den Plan alle
 # PUFFER_ABSTAND_S Sekunden (das ist zugleich das Lebenszeichen) und holt danach gespeicherte Fotos ab: in
 # Aufnahme-Reihenfolge, Zeit berichtigt, ausgewertet wie ein eigenes Foto, dann auf der Kamera gelöscht – außer
 # „auf der SD-Karte behalten“ ist an (dann wird dort nur die Zeit im Foto berichtigt).
 PUFFER_FIRMWARE = 7
 PUFFER_ABSTAND_S = 300
 PUFFER_WARTEN_MIN = 15              # so lange über das Foto-Intervall hinaus, bis die Kamera selbst fotografiert
-PUFFER_DOPPELT_S = int(os.environ.get("PLANTY_PUFFER_DOPPELT_S") or 90)   # gibt es schon ein Foto so nah an dieser
+PUFFER_DOPPELT_S = int(os.environ.get("FLORASPEC_PUFFER_DOPPELT_S") or 90)   # gibt es schon ein Foto so nah an dieser
 #                                                                           Zeit, wird das gespeicherte nicht gewertet
-PUFFER_EXIF_LAENGE = 186            # siehe firmware/PlantyCam/puffer_exif.h
-PUFFER_BESCHREIBUNG = (62, 64)      # Stelle und Länge der Beschreibung „planty b=… u=… t=… q=…“
+PUFFER_EXIF_LAENGE = 186            # siehe firmware/FloraSpecCam/puffer_exif.h
+PUFFER_BESCHREIBUNG = (62, 64)      # Stelle und Länge der Beschreibung „floraspec b=… u=… t=… q=…“
 PUFFER_DATUM = (126, 166)           # DateTime und DateTimeOriginal (je 20 Bytes, Ortszeit)
 PUFFER_NAME = re.compile(r"F\d{8}\.jpg")
 
 
 def firmware_nr(text):
-    m = re.fullmatch(r"planty-(\d+)", str(text or ""))
+    m = re.fullmatch(r"(?:floraspec|planty)-(\d+)", str(text or ""))  # ALT_PLANTY: Firmware vor der Umbenennung
     return int(m.group(1)) if m else 0
 
 
@@ -66,8 +66,8 @@ def puffer_dunkel(cfg):
 
 
 def kamera_immer(cfg):
-    """Modus „Kamera fotografiert immer selbst“ wirksam? Nur mit SD-Karte (ohne Karte: Planty fotografiert wieder).
-    Im selbstständigen Verbund (planty-11) immer – die Fotos gehen an die Server-Kamera, Planty holt sie dort ab."""
+    """Modus „Kamera fotografiert immer selbst“ wirksam? Nur mit SD-Karte (ohne Karte: FloraSpec fotografiert wieder).
+    Im selbstständigen Verbund (floraspec-11) immer – die Fotos gehen an die Server-Kamera, FloraSpec holt sie dort ab."""
     if verbund_selbst():
         return True
     return bool(cfg.get("kamera_immer") and cfg.get("puffer_an") and puffer_moeglich(cfg)
@@ -85,7 +85,7 @@ def puffer_plan(cfg, an=None):
 
 def puffer_behalten(cfg):
     """Fotos nach dem Abholen auf der Kamera lassen? Eingestellt – oder die Server-Kamera im selbstständigen Verbund
-    (ihre SD-Karte ist das Archiv für Planty UND die App, sie räumt selbst auf, wenn sie voll wird)."""
+    (ihre SD-Karte ist das Archiv für FloraSpec UND die App, sie räumt selbst auf, wenn sie voll wird)."""
     return bool(cfg.get("puffer_behalten")) or (verbund_selbst() and verbund_rolle() == 1)
 
 
@@ -97,7 +97,7 @@ def puffer_zeiten(fotos, boot, uptime, jetzt):
     """Aufnahmezeit jedes gespeicherten Fotos (Unix-Zeit, Art "p" genau / "e" geschätzt). Gerechnet wird je
     Kamerastart (Neustart-Nr. b) mit dessen Startzeit: Foto-Zeit = Start + Laufzeit beim Foto (u).
     - Laufender Start: Start = jetzt − Laufzeit jetzt – genau, auch wenn die Kamera die Uhr nur geschätzt hatte.
-    - Frühere Starts, neueste zuerst: Start aus dem letzten Foto mit Zeit von Planty (t − u), sonst aus dem letzten
+    - Frühere Starts, neueste zuerst: Start aus dem letzten Foto mit Zeit von FloraSpec (t − u), sonst aus dem letzten
       mit geschätzter Zeit; ohne jede Zeit (oder wenn er dann in den nächsten Start hineinragte): direkt vor dem
       nächsten Start. Abstände der Fotos innerhalb eines Starts stimmen immer (Laufzeit der Kamera)."""
     nach_start = {}
@@ -127,8 +127,8 @@ def puffer_zeiten(fotos, boot, uptime, jetzt):
 
 
 def puffer_exif_zeit(daten, t, q):
-    """Zeit im Planty-Kopf des Fotos berichtigen (wie die Kamera bei /puffer/zeit) – Beschreibung, DateTime und
-    DateTimeOriginal. Fotos ohne Planty-Kopf bleiben, wie sie sind."""
+    """Zeit im FloraSpec-Kopf des Fotos berichtigen (wie die Kamera bei /puffer/zeit) – Beschreibung, DateTime und
+    DateTimeOriginal. Fotos ohne FloraSpec-Kopf bleiben, wie sie sind."""
     stelle, laenge = PUFFER_BESCHREIBUNG
     roh = daten[stelle:stelle + laenge]
     m = re.match(rb"planty b=(\d+) u=(\d+) t=\d+ q=.", roh)
@@ -227,7 +227,7 @@ def puffer_abgleich(cfg, an=None):
     immer = kamera_immer(cfg)
     try:
         antwort = json.loads(kamera_anfrage(cfg, "/puffer/plan?" + urllib.parse.urlencode(puffer_plan(cfg, an), safe=":"), 10))
-        if immer:                       # Planty fotografiert nicht selbst: Bildeinstellungen hier an die Kamera geben
+        if immer:                       # FloraSpec fotografiert nicht selbst: Bildeinstellungen hier an die Kamera geben
             with P().foto_sperre:
                 status = json.loads(kamera_anfrage(cfg, "/status", 5))
                 neustart_pruefen(status)
@@ -242,8 +242,8 @@ def puffer_abgleich(cfg, an=None):
         erreichbarkeit_merken(True)
     if not immer and antwort.get("boot") is not None and antwort.get("boot") != puffer_zustand().get("info_boot"):
         # Kamera neu gestartet (z. B. Firmware-Update per WLAN): Firmware-Stand neu lesen – sonst bliebe er bei
-        # Kameras, bei denen Planty selten selbst fotografiert (Tracker, Freecam), veraltet, und der selbstständige
-        # Verbund (ab planty-11) würde nicht erkannt
+        # Kameras, bei denen FloraSpec selten selbst fotografiert (Tracker, Freecam), veraltet, und der selbstständige
+        # Verbund (ab floraspec-11) würde nicht erkannt
         try:
             with P().foto_sperre:
                 kamera_info_merken(json.loads(kamera_anfrage(cfg, "/status", 5)))
@@ -262,8 +262,8 @@ def puffer_abgleich(cfg, an=None):
     if antwort.get("id") == z.get("liste_id") and antwort.get("naechste_nr", 0) <= z.get("bis", 0) + 1:
         return                                      # nichts Neues auf der Kamera
     if (verbund_selbst() and verbund_rolle() == 2
-            and not (int(antwort.get("v_offen") or 0) and not 0 <= int(antwort.get("v_server_ok_s", -1)) < VERBUND_NACH_PLANTY_S)):
-        return              # selbstständiges Mitglied: liefert an die Server-Kamera, Planty holt es dort ab – außer der
+            and not (int(antwort.get("v_offen") or 0) and not 0 <= int(antwort.get("v_server_ok_s", -1)) < VERBUND_NACH_FLORASPEC_S)):
+        return              # selbstständiges Mitglied: liefert an die Server-Kamera, FloraSpec holt es dort ab – außer der
         #                     Server ist seit über einer Stunde nicht erreichbar (dann direkt, die Fotos bleiben dort)
     if not puffer_auswertbar(cfg):
         return

@@ -1,5 +1,5 @@
-# Baustein von Planty healthcare: Messungen: CSV, Einmessen/Korrektur, Erreichbarkeit, auswerten() nach jedem Foto.
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Messungen: CSV, Einmessen/Korrektur, Erreichbarkeit, auswerten() nach jedem Foto.
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
 def lese_messungen():
@@ -244,7 +244,7 @@ def eine_runde(anzahl=1):
 
 
 def auswerten(cfg, zeit, daten, nachtrag=False):
-    """nachtrag=True: Foto aus dem Fotospeicher der Kamera (aufgenommen, als Planty nicht erreichbar war) – wird
+    """nachtrag=True: Foto aus dem Fotospeicher der Kamera (aufgenommen, als FloraSpec nicht erreichbar war) – wird
     gemessen und archiviert, löst aber keine Prüfungen/Warnungen aus (die wären längst überholt)."""
     # Gemessen wird das gespeicherte Arbeitsfoto (800x600) – genau wie bei „Alle Fotos neu messen“,
     # damit live gemessene und neu gemessene Werte exakt übereinstimmen.

@@ -1,14 +1,14 @@
-# Planty healthcare – https://github.com/artetremo-cell/planty-healthcare (PolyForm Noncommercial 1.0.0)
+# FloraSpec – https://github.com/artetremo-cell/floraspec (PolyForm Noncommercial 1.0.0)
 """Anzeige ablesen: 7-Segment-Ziffern eines Thermo-/Hygrometers im Foto.
 
-Teil von planty_kern: reine Auswertung ohne Webserver, Dateien oder Planty-Zustand –
-läuft genauso in Planty (PC/Pi) und später in der Android-App."""
+Teil von floraspec_kern: reine Auswertung ohne Webserver, Dateien oder FloraSpec-Zustand –
+läuft genauso in FloraSpec (PC/Pi) und später in der Android-App."""
 from PIL import Image, ImageChops, ImageFilter
 
 
-# Liegt ein Thermo-/Hygrometer mit LCD (7-Segment-Ziffern) im Bild, liest Planty Temperatur und Luftfeuchte bei
+# Liegt ein Thermo-/Hygrometer mit LCD (7-Segment-Ziffern) im Bild, liest FloraSpec Temperatur und Luftfeuchte bei
 # jedem Foto ab. Der Admin zieht einmal je Wert ein Rechteck um die Ziffern; die Drehung der Anzeige (0/90/180/270°)
-# erkennt Planty beim Speichern selbst. Nur Pillow, keine Texterkennung von außen.
+# erkennt FloraSpec beim Speichern selbst. Nur Pillow, keine Texterkennung von außen.
 SEGMENTE = {  # a b c d e f g → Ziffer
     (1, 1, 1, 1, 1, 1, 0): "0", (0, 1, 1, 0, 0, 0, 0): "1", (1, 1, 0, 1, 1, 0, 1): "2", (1, 1, 1, 1, 0, 0, 1): "3",
     (0, 1, 1, 0, 0, 1, 1): "4", (1, 0, 1, 1, 0, 1, 1): "5", (1, 0, 1, 1, 1, 1, 1): "6", (0, 0, 1, 1, 1, 1, 1): "6",

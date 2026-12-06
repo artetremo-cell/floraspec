@@ -1,12 +1,12 @@
-// Planty-Konfiguration der Kamera: Name, WLAN, Zertifikat, Schlüssel und Passwort-Hash.
-// Planty schreibt sie beim Einbinden in die Partition „planty“ (siehe partitions.csv) – die Firmware selbst
+// FloraSpec-Konfiguration der Kamera: Name, WLAN, Zertifikat, Schlüssel und Passwort-Hash.
+// FloraSpec schreibt sie beim Einbinden in die Partition „floraspec“ (siehe partitions.csv) – die Firmware selbst
 // enthält keine Geheimnisse, jede Kamera bekommt ihre eigenen.
 #pragma once
 #include <Arduino.h>
 
-struct PlantyKonfig {
+struct FloraSpecKonfig {
   bool ok = false;
-  char name[33] = "planty-cam";
+  char name[33] = "floraspec-cam";
   char ssid[33] = "";
   char wlanPasswort[65] = "";
   uint8_t passwortHash[32] = {0};
@@ -15,8 +15,8 @@ struct PlantyKonfig {
   char *schluessel = nullptr;   // PEM, nullterminiert
 };
 
-extern PlantyKonfig konfig;
+extern FloraSpecKonfig konfig;
 bool konfigLaden();
-// Einträge (Typ | Länge | Daten, Aufbau siehe konfig.cpp) mit Kopf und Prüfsumme in die Partition „planty“ schreiben
+// Einträge (Typ | Länge | Daten, Aufbau siehe konfig.cpp) mit Kopf und Prüfsumme in die Partition „floraspec“ schreiben
 bool konfigSchreiben(const uint8_t *eintraege, size_t n);
 bool konfigLoeschen();

@@ -1,17 +1,17 @@
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="marke/floraspec-logo-quer-hell.svg"><img src="marke/floraspec-logo-quer.svg" alt="Planty healthcare" width="420"></picture></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="marke/floraspec-logo-quer-hell.svg"><img src="marke/floraspec-logo-quer.svg" alt="FloraSpec" width="420"></picture></p>
 
-<p align="center"><b>Messen statt raten: Planty behält deine Pflanzen im Blick – von der Fensterbank bis zum Gewächshaus.<br>Mit Kameras, Sensoren und deinem Team. Lokal, ohne Cloud, ohne Abo.</b></p>
+<p align="center"><b>Messen statt raten: FloraSpec behält deine Pflanzen im Blick – von der Fensterbank bis zum Gewächshaus.<br>Mit Kameras, Sensoren und deinem Team. Lokal, ohne Cloud, ohne Abo.</b></p>
 
-<p align="center"><a href="README.md">🇬🇧 English</a> · <a href="docs/HANDBUCH.md">📖 Handbuch</a> · <a href="https://github.com/artetremo-cell/planty-healthcare/releases">⬇ Download</a> · <a href="https://github.com/artetremo-cell/planty-healthcare/issues">🐞 Problem melden</a> · <a href="https://discord.gg/wp8vjTJ9bn">💬 Discord</a></p>
+<p align="center"><a href="README.md">🇬🇧 English</a> · <a href="docs/HANDBUCH.md">📖 Handbuch</a> · <a href="https://github.com/artetremo-cell/floraspec/releases">⬇ Download</a> · <a href="https://github.com/artetremo-cell/floraspec/issues">🐞 Problem melden</a> · <a href="https://discord.gg/wp8vjTJ9bn">💬 Discord</a></p>
 
 > [!WARNING]
-> **Beta – work in progress.** Planty healthcare ist ein Hobbyprojekt, an dem noch fleißig gearbeitet wird. Es läuft bei mir jeden Tag, ist aber **keine fertige Software**: Rechne mit Fehlern und Änderungen von Version zu Version. Bitte verlass dich bei nichts Wichtigem darauf, sichere Fotos, die dir wichtig sind, und [melde Probleme](https://github.com/artetremo-cell/planty-healthcare/issues) – das hilft sehr.
+> **Beta – work in progress.** FloraSpec ist ein Hobbyprojekt, an dem noch fleißig gearbeitet wird. Es läuft bei mir jeden Tag, ist aber **keine fertige Software**: Rechne mit Fehlern und Änderungen von Version zu Version. Bitte verlass dich bei nichts Wichtigem darauf, sichere Fotos, die dir wichtig sind, und [melde Probleme](https://github.com/artetremo-cell/floraspec/issues) – das hilft sehr.
 
 <p align="center"><img src="marke/demo/uebersicht.jpg" alt="Übersicht eines Pflanzenplatzes: Wachstum, Blattfläche, Klima und Diagramme" width="860"></p>
 
-## Was ist Planty?
+## Was ist FloraSpec?
 
-Planty healthcare ist ein Überwachungswerkzeug für **Pflanzen aller Art**. Es misst alles, was sich an und um eine Pflanze messen lässt – Wachstum, Blattfarbe, Licht, Temperatur, Luftfeuchte, Bodenfeuchte – und sagt dir rechtzeitig, wenn etwas nicht stimmt. Du musst kein Profi sein: Planty ist genauso für Menschen gedacht, deren Daumen nicht ganz so grün ist.
+FloraSpec ist ein Überwachungswerkzeug für **Pflanzen aller Art**. Es misst alles, was sich an und um eine Pflanze messen lässt – Wachstum, Blattfarbe, Licht, Temperatur, Luftfeuchte, Bodenfeuchte – und sagt dir rechtzeitig, wenn etwas nicht stimmt. Du musst kein Profi sein: FloraSpec ist genauso für Menschen gedacht, deren Daumen nicht ganz so grün ist.
 
 **Für wen?**
 - 🪴 **Zuhause** – die Orchidee auf der Fensterbank, Monstera, Kakteen, Kräuter in der Küche
@@ -23,7 +23,7 @@ Planty healthcare ist ein Überwachungswerkzeug für **Pflanzen aller Art**. Es 
 **Wie?**
 
 - **📷 Kameras** messen von oben die Blattfläche und zeigen das **Wachstum pro Tag in %**. Sie warnen bei gelben Blättern, ausgefallenem Licht oder Rauch und machen nebenbei einen Zeitraffer.
-- **🌡 Sensoren und Werte**: Temperatur, Luftfeuchte, VPD mit Richtwerten je Phase, Substrat. Heute kommen die Werte von Hand, vom Hygrometer im Kamerabild oder vom Sensor an der Kamera; **eigene Sensor-ESP32s** (Temperatur, Luftfeuchte, Bodenfeuchte …) sind in Arbeit. Damit ist Planty dann **auch ganz ohne Kamera** nutzbar – Tagebuch, Klima und Kalender gehen jetzt schon ohne.
+- **🌡 Sensoren und Werte**: Temperatur, Luftfeuchte, VPD mit Richtwerten je Phase, Substrat. Heute kommen die Werte von Hand, vom Hygrometer im Kamerabild oder vom Sensor an der Kamera; **eigene Sensor-ESP32s** (Temperatur, Luftfeuchte, Bodenfeuchte …) sind in Arbeit. Damit ist FloraSpec dann **auch ganz ohne Kamera** nutzbar – Tagebuch, Klima und Kalender gehen jetzt schon ohne.
 - **👥 Für Teams**: du bist Chef und legst bis zu 4 Rollen mit eigenen Rechten an, jede Person mit Profilbild und Aufgabe, dazu ein **Kalender** mit Aufträgen, Zusagen und Erinnerungen per **Telegram**.
 
 Alles läuft auf deinem eigenen Rechner oder Raspberry Pi. Keine Cloud, kein Konto bei irgendwem, keine Daten, die das Haus verlassen.
@@ -36,14 +36,14 @@ Alles läuft auf deinem eigenen Rechner oder Raspberry Pi. Keine Cloud, kein Kon
 | <img src="marke/demo/kalender.jpg" alt="Kalender" width="420"><br>**Kalender mit Aufträgen und Erinnerungen** | <img src="marke/demo/tagebuch.jpg" alt="Tagebuch" width="420"><br>**Tagebuch mit Fotos** |
 | <img src="marke/demo/telegram.jpg" alt="Konten" width="420"><br>**Team: Chef und Rollen** | <img src="marke/demo/handy.jpg" alt="Auf dem Handy" width="200"><br>**Auch auf dem Handy** |
 
-*Bilder mit Beispieldaten. Vor der ersten Anmeldung zeigt Planty sie auch selbst unter „Demo ansehen“.*
+*Bilder mit Beispieldaten. Vor der ersten Anmeldung zeigt FloraSpec sie auch selbst unter „Demo ansehen“.*
 
-## Was Planty kann
+## Was FloraSpec kann
 
 **📈 Wachstum messen**
 - Foto alle 30 Minuten, Blattfläche je Pflanze (bis zu 16 pro Kamera), Wachstum pro Tag, Durchschnitt und Gesamt
 - Diagramme, Overlay zum Prüfen der Erkennung, ein Tagesfoto in voller Auflösung für den Zeitraffer
-- Kamera höher hängen ohne Sprung in der Kurve; nach Updates der Erkennung misst Planty von selbst neu
+- Kamera höher hängen ohne Sprung in der Kurve; nach Updates der Erkennung misst FloraSpec von selbst neu
 
 **🌡 Klima, Sensoren und Pflanzenprofile**
 - Temperatur, Luftfeuchte und **VPD** mit Richtwerten je Phase und für Tag und Nacht, Kälte- und Hitzewarnung
@@ -79,40 +79,42 @@ Alles läuft auf deinem eigenen Rechner oder Raspberry Pi. Keine Cloud, kein Kon
 
 ## Schnellstart
 
-**Windows 10/11:** Unter [Releases](https://github.com/artetremo-cell/planty-healthcare/releases) `Planty-healthcare-Setup-<Version>.exe` herunterladen und starten – alles Nötige ist dabei. Meldet Windows „Der Computer wurde durch Windows geschützt“: *Weitere Informationen → Trotzdem ausführen* (der Installer ist nicht kostenpflichtig signiert).
+**Windows 10/11:** Unter [Releases](https://github.com/artetremo-cell/floraspec/releases) `FloraSpec-Setup-<Version>.exe` herunterladen und starten – alles Nötige ist dabei. Meldet Windows „Der Computer wurde durch Windows geschützt“: *Weitere Informationen → Trotzdem ausführen* (der Installer ist nicht kostenpflichtig signiert).
 
 **Linux:**
 
 ```bash
 sudo apt install git python3-pil esptool
-git clone https://github.com/artetremo-cell/planty-healthcare.git
-cd planty-healthcare
+git clone https://github.com/artetremo-cell/floraspec.git
+cd floraspec
 ./install.sh --autostart      # Desktop-Verknüpfung, startet nach jeder Anmeldung
 ```
 
 **Raspberry Pi:** genauso, dazu ein paar Tipps für den Dauerbetrieb – siehe [Handbuch → Raspberry Pi](docs/HANDBUCH.md#raspberry-pi).
 
-Danach **https://localhost:8090** öffnen. Warnt der Browser vor dem Zertifikat: Plantys eigenes Zertifikat einmal je Gerät eintragen (Link auf der Anmeldeseite, unter Windows macht das der Installer) – dann ist Ruhe. Verschlüsselt ist die Verbindung so oder so. Dann führt der Assistent durch alles Weitere.
+Danach **https://localhost:8090** öffnen. Warnt der Browser vor dem Zertifikat: FloraSpecs eigenes Zertifikat einmal je Gerät eintragen (Link auf der Anmeldeseite, unter Windows macht das der Installer) – dann ist Ruhe. Verschlüsselt ist die Verbindung so oder so. Dann führt der Assistent durch alles Weitere.
 
 ## Was du brauchst
 
 | | |
 |---|---|
 | **Einen Rechner, der durchläuft** | Linux, Windows 10/11 oder ein Raspberry Pi (ab Pi 3B+ oder Zero 2 W). Python 3.8+ und Pillow – sonst nichts. |
-| **Optional: Kamera** | ESP32-S3-Kameramodul mit PSRAM (z. B. „ESP32-S3 CAM N16R8“ mit OV3660 oder OV5640), ein USB-Netzteil und eine feste Halterung über den Pflanzen. Planty spielt die Firmware selbst auf – ohne Arduino und ohne Programmieren. |
+| **Optional: Kamera** | ESP32-S3-Kameramodul mit PSRAM (z. B. „ESP32-S3 CAM N16R8“ mit OV3660 oder OV5640), ein USB-Netzteil und eine feste Halterung über den Pflanzen. FloraSpec spielt die Firmware selbst auf – ohne Arduino und ohne Programmieren. |
 | **Optional: Sensoren** | Für die kommenden Sensor-ESP32s z. B. SHT31/SHT4x, BME280, DS18B20 oder kapazitive Bodenfeuchte-Sensoren. Wie man sie anschließt, erklären die **📘 Anleitungen** in der App. |
 | **Optional: Telegram** | Für Warnungen und Erinnerungen aufs Handy über einen eigenen Bot. |
 
 ## Hilfe
 
-- In Planty: das **?** an jeder Einstellung, dazu **❓ FAQ** und **📘 Anleitungen** im Menü oben rechts
+- In FloraSpec: das **?** an jeder Einstellung, dazu **❓ FAQ** und **📘 Anleitungen** im Menü oben rechts
 - Das **[Handbuch](docs/HANDBUCH.md)** mit allen Details
 - Fragen, Ideen, Austausch: unser **[Discord-Server](https://discord.gg/wp8vjTJ9bn)** (Deutsch und Englisch)
-- Fehler gefunden? **🐞 Fehler melden** beim Protokoll füllt einen Bericht vor (ohne persönliche Daten) – oder direkt ein [Issue](https://github.com/artetremo-cell/planty-healthcare/issues) anlegen
+- Fehler gefunden? **🐞 Fehler melden** beim Protokoll füllt einen Bericht vor (ohne persönliche Daten) – oder direkt ein [Issue](https://github.com/artetremo-cell/floraspec/issues) anlegen
 
 ## Über das Projekt
 
-Planty healthcare ist zusammen mit **Claude** (KI-Assistent von Anthropic) in [Claude Code](https://claude.com/claude-code) entstanden. Ich habe beschrieben, was ich brauche, Claude hat bestehende Ansätze recherchiert, das Programm geschrieben und mit meiner Kamera getestet, und ich habe es ausprobiert und Rückmeldung gegeben.
+> **Neuer Name:** FloraSpec hieß bis Dezember 2026 **Planty healthcare**. Planty ist nicht verschwunden – Planty ist jetzt unser Maskottchen 🌱. Bestehende Installationen und Kameras laufen nach dem Update einfach weiter.
+
+FloraSpec ist zusammen mit **Claude** (KI-Assistent von Anthropic) in [Claude Code](https://claude.com/claude-code) entstanden. Ich habe beschrieben, was ich brauche, Claude hat bestehende Ansätze recherchiert, das Programm geschrieben und mit meiner Kamera getestet, und ich habe es ausprobiert und Rückmeldung gegeben.
 
 Unten rechts auf jeder Seite sind wir beide zu sehen – *vibecoding is cool*. Der Schriftzug ist in der Schrift [Caveat](https://github.com/googlefonts/caveat) gesetzt (SIL Open Font License), das Muster im Hintergrund hat Claude gezeichnet.
 

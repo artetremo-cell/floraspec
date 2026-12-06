@@ -1,8 +1,8 @@
-# Planty healthcare – https://github.com/artetremo-cell/planty-healthcare (PolyForm Noncommercial 1.0.0)
+# FloraSpec – https://github.com/artetremo-cell/floraspec (PolyForm Noncommercial 1.0.0)
 """Klima: Sättigungsdampfdruck, VPD, Einordnung gegenüber Richtwerten.
 
-Teil von planty_kern: reine Auswertung ohne Webserver, Dateien oder Planty-Zustand –
-läuft genauso in Planty (PC/Pi) und später in der Android-App."""
+Teil von floraspec_kern: reine Auswertung ohne Webserver, Dateien oder FloraSpec-Zustand –
+läuft genauso in FloraSpec (PC/Pi) und später in der Android-App."""
 import math
 
 

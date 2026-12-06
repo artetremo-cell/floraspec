@@ -1,16 +1,16 @@
-// Konten auf der Server-Kamera (planty-11) – für die App, die ohne PC direkt mit dem Verbund spricht.
+// Konten auf der Server-Kamera (floraspec-11) – für die App, die ohne PC direkt mit dem Verbund spricht.
 //
-// Aufbau wie in PC-Planty: ein Chef (darf alles, kann übergeben), bis zu 4 Rollen mit frei wählbaren Rechten
-// (dieselben Rechte-Namen wie in Planty), Konten ohne Rolle sehen nur den Zustand. Ein Konto hat Geräte (Handys).
+// Aufbau wie in PC-FloraSpec: ein Chef (darf alles, kann übergeben), bis zu 4 Rollen mit frei wählbaren Rechten
+// (dieselben Rechte-Namen wie in FloraSpec), Konten ohne Rolle sehen nur den Zustand. Ein Konto hat Geräte (Handys).
 // Jedes Gerät weist sich mit einem eigenen Geräte-Schlüssel aus (Kopfzeile „Authorization: Token <64 Hex-Zeichen>“);
-// auf der SD-Karte steht nur sein SHA-256-Hash (/planty/verbund/konten.txt).
+// auf der SD-Karte steht nur sein SHA-256-Hash (/floraspec/verbund/konten.txt).
 //
 // Koppeln: Das Handy erzeugt seinen Schlüssel selbst und schickt ihn mit POST /konto/koppeln (über HTTPS). Die Anfrage
 // wartet 3 Minuten auf die Freigabe – entweder kurz auf den BOOT-Taster der Server-Kamera drücken (LED blinkt grün)
 // oder ein Chef/Konto mit dem Recht „Konten“ gibt sie in der App frei. Beide Seiten zeigen denselben 4-stelligen Code
 // (aus dem Hash des Schlüssels), damit man sieht, dass es die richtige Anfrage ist. Gibt es noch keinen Chef, wird das
 // erste per BOOT-Taster freigegebene Gerät Chef (wer an die Kamera kommt, kann sie ohnehin zurücksetzen).
-// Planty (PC) benutzt weiterhin das Kamera-Passwort und darf damit alles (wie der Chef).
+// FloraSpec (PC) benutzt weiterhin das Kamera-Passwort und darf damit alles (wie der Chef).
 #include "verbund_intern.h"
 #include "diagnose.h"
 #include "einrichtung.h"
@@ -19,10 +19,10 @@
 #include "freertos/semphr.h"
 #include <vector>
 
-bool plantyErlaubt(httpd_req_t *req);           // app_httpd.cpp
+bool floraspecErlaubt(httpd_req_t *req);           // app_httpd.cpp
 
 #define ROLLEN_MAX 4
-#define KONTEN_MAX 81                           // Chef + 4 Rollen × 20 (wie Planty)
+#define KONTEN_MAX 81                           // Chef + 4 Rollen × 20 (wie FloraSpec)
 #define GERAETE_MAX 40
 #define CHEF 255
 #define ANFRAGE_MS (3UL * 60 * 1000)
@@ -255,7 +255,7 @@ bool erlaubt(httpd_req_t *req, const char *recht) {
     httpd_resp_send(req, "Geraet unbekannt", HTTPD_RESP_USE_STRLEN);
     return false;
   }
-  if (!plantyErlaubt(req)) return false;
+  if (!floraspecErlaubt(req)) return false;
   aufruferPasswort = true;
   aufruferRolle = CHEF;
   return true;
@@ -388,7 +388,7 @@ static esp_err_t ich(httpd_req_t *req) {
   }
   if (!erlaubt(req, "")) return ESP_OK;
   String s = "{\"konto\":";
-  jsonText(s, aufruferPasswort ? "Planty" : aufruferKonto);
+  jsonText(s, aufruferPasswort ? "FloraSpec" : aufruferKonto);
   s += ",\"chef\":";
   s += aufruferRolle == CHEF ? 1 : 0;
   s += ",\"rolle\":";
@@ -541,7 +541,7 @@ static esp_err_t rolle_handler(httpd_req_t *req) {
 
 // POST /konto/konto  name=…&rolle=0..4|chef[&neu=<neuer Name>]  bzw.  name=…&weg=1
 // Chef übergeben (rolle=chef) und den Chef ändern darf nur der Chef; sonst reicht das Recht „Konten“. Das Chef-Konto
-// löschen kann nur Planty mit dem Kamera-Passwort (danach wird das nächste per BOOT-Taster freigegebene Handy Chef).
+// löschen kann nur FloraSpec mit dem Kamera-Passwort (danach wird das nächste per BOOT-Taster freigegebene Handy Chef).
 static esp_err_t konto_handler(httpd_req_t *req) {
   if (!erlaubt(req, "konten")) return ESP_OK;
   char inhalt[300], name[40], v[40];
@@ -554,7 +554,7 @@ static esp_err_t konto_handler(httpd_req_t *req) {
   if (k && k->rolle == CHEF && !chef) f = "nur der Chef";
   else if (urlWert(inhalt, "weg", v, sizeof(v)) && !strcmp(v, "1")) {
     if (!k) f = "Konto unbekannt";
-    else if (k->rolle == CHEF && !aufruferPasswort) f = "erst Chef uebergeben";   // Planty (Kamera-Passwort) darf
+    else if (k->rolle == CHEF && !aufruferPasswort) f = "erst Chef uebergeben";   // FloraSpec (Kamera-Passwort) darf
     else {
       for (int i = geraeteN - 1; i >= 0; i--)
         if (!strcmp(geraete[i].konto, k->name)) memmove(&geraete[i], &geraete[i + 1], (--geraeteN - i) * sizeof(Geraet));

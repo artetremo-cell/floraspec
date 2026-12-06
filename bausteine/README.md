@@ -1,25 +1,25 @@
-# Bausteine von Planty healthcare
+# Bausteine von FloraSpec
 
-Bis Dezember 2026 stand das ganze Programm in einer Datei (`planty.py`, fast 14 000 Zeilen). Jetzt ist es nach
+Bis Dezember 2026 stand das ganze Programm in einer Datei (`floraspec.py`, fast 14 000 Zeilen). Jetzt ist es nach
 Themen aufgeteilt:
 
-- **`planty_kern/`** – ein echtes, eigenständiges Python-Paket mit der reinen Bildauswertung (Blattfläche, Gelb,
+- **`floraspec_kern/`** – ein echtes, eigenständiges Python-Paket mit der reinen Bildauswertung (Blattfläche, Gelb,
   Tracker, Bewegung, Schärfe, Anzeige ablesen, Substrat, Brand, Klima-Formeln, Sonnenzeiten). Es kennt weder
   Webserver noch Dateien, Einstellungen oder Texte – Bilder und Zahlen rein, Ergebnisse raus. Genau dieses Paket
   soll später auch in der Android-App laufen (Python per Chaquopy), damit es die Auswertung nur einmal gibt.
-- **`bausteine/`** – der Rest des Programms, je Thema eine Datei. `planty.py` lädt sie in der Reihenfolge der
+- **`bausteine/`** – der Rest des Programms, je Thema eine Datei. `floraspec.py` lädt sie in der Reihenfolge der
   Liste `BAUSTEINE` in **einen gemeinsamen Namensraum**: Alles verhält sich so, als stünde es wie früher in einer
   Datei. Jeder Baustein kann jede Funktion eines anderen benutzen, ohne Import.
 
 ## Regeln
 
 - Neuer Code kommt in den Baustein, zu dessen Thema er gehört (Logik und die Karten/Seiten dazu zusammen).
-- Neuer Baustein: Datei anlegen und in `BAUSTEINE` in `planty.py` eintragen. Die Reihenfolge zählt nur für Code,
+- Neuer Baustein: Datei anlegen und in `BAUSTEINE` in `floraspec.py` eintragen. Die Reihenfolge zählt nur für Code,
   der schon beim Laden läuft (z. B. Konstanten, die aus anderen Konstanten berechnet werden). Funktionen dürfen
   alles aufrufen, was irgendein Baustein definiert.
 - Jeder Name wird nur in einem Baustein definiert. Sonst überschreibt der spätere den früheren, und genau so ein
   Fehler steckte vor der Aufteilung in `gelb_maske()`.
-- `planty_kern` bleibt rein: kein `T()`, keine Dateien, keine Einstellungen, kein Zugriff auf Bausteine. Was eine
+- `floraspec_kern` bleibt rein: kein `T()`, keine Dateien, keine Einstellungen, kein Zugriff auf Bausteine. Was eine
   Kern-Funktion braucht, bekommt sie als Argument. Die Bausteine holen den Kern in `bausteine/analyse.py`.
 - Bausteine sind keine Module: nicht `import`ieren und keinen Docstring an den Dateianfang schreiben (er würde
   `__doc__` des gemeinsamen Namensraums überschreiben). Der Kopf ist ein Kommentar.
@@ -28,9 +28,9 @@ Themen aufgeteilt:
 ## Prüfen
 
 - `python3 tests/systemtest.py` und `LANG=en_US.UTF-8 python3 tests/systemtest.py --sprache en`
-- `python3 planty.py --sprachen-pruefen` liest alle Bausteine und den Kern nach benutzten Texten durch.
+- `python3 floraspec.py --sprachen-pruefen` liest alle Bausteine und den Kern nach benutzten Texten durch.
 
-## planty_kern
+## floraspec_kern
 
 | Modul | Inhalt | Zeilen |
 |---|---|---|
@@ -50,7 +50,7 @@ Themen aufgeteilt:
 | Baustein | Inhalt | Zeilen |
 |---|---|---|
 | `grundlagen.py` | Grundlagen: Importe, Datenorte, Standard-Einstellungen, Kamera-Objekt, Protokoll | 318 |
-| `analyse.py` | Auswertung: bindet planty_kern ein (reine Bildauswertung, auch für die App) | 17 |
+| `analyse.py` | Auswertung: bindet floraspec_kern ein (reine Bildauswertung, auch für die App) | 17 |
 | `sprache.py` | Sprachpakete und T() für alle Texte | 121 |
 | `konfiguration.py` | Konfiguration, verschlüsselte Felder, Änderungsprotokoll, JSON sicher schreiben/lesen | 337 |
 | `kamera.py` | Kamera: Verbindung (HTTPS, Zertifikat), Bildeinstellungen, Foto machen, Livebild | 409 |
@@ -77,7 +77,7 @@ Themen aufgeteilt:
 | `zertifikat.py` | Zertifikat eintragen: Seite /zertifikat, Download, Eintragen per Knopf/Startmenü | 120 |
 | `werksreset.py` | Werksreset | 99 |
 | `usb.py` | Kamera per USB einbinden (flashen mit esptool) | 457 |
-| `kamera_wlan.py` | Kamera im WLAN einbinden (Einrichtungsmodus ab planty-10: mDNS-Suche, Bestätigung per BOOT-Taster) | 250 |
+| `kamera_wlan.py` | Kamera im WLAN einbinden (Einrichtungsmodus ab floraspec-10: mDNS-Suche, Bestätigung per BOOT-Taster) | 250 |
 | `wlan.py` | WLAN der Kameras: Netze suchen, speichern | 155 |
 | `aussehen.py` | Aussehen: Hintergrund, eigenes Logo, Abzeichen | 220 |
 | `hilfe.py` | Hilfe (?-Knöpfe) und FAQ | 80 |
@@ -94,10 +94,10 @@ Themen aufgeteilt:
 | `fehlerbericht.py` | Fehlerbericht | 242 |
 | `update.py` | Update (nur auf Knopfdruck) und Sicherung | 407 |
 | `brand.py` | Rauch- und Flammenverdacht (App-Seite: Schleife, Melden) | 110 |
-| `puffer.py` | Fotospeicher der Kamera (ab planty-7) | 384 |
-| `verbund.py` | Kamera-Verbund (ab planty-8), selbstständiger Verbund, Warnungen und Handys an der Server-Kamera (ab planty-11) | 540 |
+| `puffer.py` | Fotospeicher der Kamera (ab floraspec-7) | 384 |
+| `verbund.py` | Kamera-Verbund (ab floraspec-8), selbstständiger Verbund, Warnungen und Handys an der Server-Kamera (ab floraspec-11) | 540 |
 | `kamera_ota.py` | Kamera-Firmware über WLAN aktualisieren | 132 |
 | `kameras_verwalten.py` | Kameras zuordnen und löschen | 336 |
-| `geraete.py` | Gerätestatus: Diagnose der Kameras (Temperatur, WLAN, Speicher, Fehlerliste, Strom/INA219) und des Planty-Rechners | 412 |
+| `geraete.py` | Gerätestatus: Diagnose der Kameras (Temperatur, WLAN, Speicher, Fehlerliste, Strom/INA219) und des FloraSpec-Rechners | 412 |
 | `webserver.py` | Webserver: Sicherheits-Kopfzeilen und Handler (alle Routen) | 1133 |
 | `start.py` | Start: alte Daten umziehen, main() | 132 |

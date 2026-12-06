@@ -1,5 +1,5 @@
-# Baustein von Planty healthcare: Übersicht: Hinweise, Diagramme, Pflanzen-Chips, Startseite, Alle Kameras.
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Übersicht: Hinweise, Diagramme, Pflanzen-Chips, Startseite, Alle Kameras.
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
 def kamera_modus(kam):
@@ -480,8 +480,8 @@ def seite_start(tag=""):
 <button title="{html.escape(T("start.tauschen_hilfe"))}">{T("start.tauschen")}</button></form>
 <span class="klein">{T("start.foto_licht", n=cfg["intervall_minuten"], licht=html.escape(licht_text(cfg)))}</span></div>"""
     protokoll = (f'<div class="karte"><h3 style="margin-top:0">{T("start.protokoll")}{hilfe_knopf("protokoll")}</h3>'
-                 f'<p class="klein">{T("start.protokoll_hilfe", pfad=f"daten/kameras/{P().id}/planty.log")} '
-                 f'<a href="/daten.csv" download="planty-messungen.csv">{T("start.csv")}</a></p>'
+                 f'<p class="klein">{T("start.protokoll_hilfe", pfad=f"daten/kameras/{P().id}/floraspec.log")} '
+                 f'<a href="/daten.csv" download="floraspec-messungen.csv">{T("start.csv")}</a></p>'
                  f'<p><a href="/fehlerbericht"><button type="button">{T("fb.knopf")}</button></a></p>'
                  f'<pre>{html.escape(chr(10).join(reversed(P().log)))}</pre></div>')
     tage_html = (f'<div class="karte"><h3 style="margin-top:0">{T("start.tage")}{zusammen}{hilfe_knopf("werte")}</h3><table><tr>'

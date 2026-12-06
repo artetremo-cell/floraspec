@@ -1,7 +1,7 @@
-// Firmware-Update über WLAN (ab planty-7): Planty schickt die neue Firmware per POST /ota (mit Kamera-Passwort,
+// Firmware-Update über WLAN (ab floraspec-7): FloraSpec schickt die neue Firmware per POST /ota (mit Kamera-Passwort,
 // über HTTPS). Sie wird in den freien App-Bereich (app0/app1) geschrieben, ihre SHA-256 mit dem Header
-// X-Planty-Sha256 verglichen und erst dann als Start-Firmware gesetzt. Name, WLAN, Zertifikat, Schlüssel,
-// Passwort-Hash (Partition „planty“) und gespeicherte Fotos bleiben dabei erhalten.
+// X-FloraSpec-Sha256 verglichen und erst dann als Start-Firmware gesetzt. Name, WLAN, Zertifikat, Schlüssel,
+// Passwort-Hash (Partition „floraspec“) und gespeicherte Fotos bleiben dabei erhalten.
 #include <Arduino.h>
 #include "esp_http_server.h"
 #include "esp_ota_ops.h"
@@ -9,7 +9,7 @@
 #include "puffer.h"
 #include "diagnose.h"
 
-bool plantyErlaubt(httpd_req_t *req);
+bool floraspecErlaubt(httpd_req_t *req);
 
 static esp_err_t ota_fehler(httpd_req_t *req, const char *text) {
   diagFehler("ota", text);
@@ -18,10 +18,11 @@ static esp_err_t ota_fehler(httpd_req_t *req, const char *text) {
 }
 
 static esp_err_t ota_handler(httpd_req_t *req) {
-  if (!plantyErlaubt(req)) return ESP_OK;
+  if (!floraspecErlaubt(req)) return ESP_OK;
   char soll[65];
-  if (httpd_req_get_hdr_value_str(req, "X-Planty-Sha256", soll, sizeof(soll)) != ESP_OK || strlen(soll) != 64)
-    return ota_fehler(req, "X-Planty-Sha256 fehlt");
+  if ((httpd_req_get_hdr_value_str(req, "X-FloraSpec-Sha256", soll, sizeof(soll)) != ESP_OK || strlen(soll) != 64) &&
+      (httpd_req_get_hdr_value_str(req, "X-Planty-Sha256", soll, sizeof(soll)) != ESP_OK || strlen(soll) != 64))  // ALT_PLANTY
+    return ota_fehler(req, "X-FloraSpec-Sha256 fehlt");
   const esp_partition_t *ziel = esp_ota_get_next_update_partition(NULL);
   if (!ziel) return ota_fehler(req, "kein Update-Bereich (Kamera einmal per USB neu einbinden)");
   size_t gesamt = req->content_len;

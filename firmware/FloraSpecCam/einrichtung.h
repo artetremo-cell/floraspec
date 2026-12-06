@@ -1,7 +1,7 @@
-// BOOT-Taster und Einrichtungsmodus (ab planty-10)
+// BOOT-Taster und Einrichtungsmodus (ab floraspec-10)
 //
 // BOOT-Taster (GPIO0), in jedem Zustand:
-//   - kurz drücken (unter 1,5 s): Bestätigen – z. B. „diese Kamera in Planty einbinden“ (LED blinkt grün)
+//   - kurz drücken (unter 1,5 s): Bestätigen – z. B. „diese Kamera in FloraSpec einbinden“ (LED blinkt grün)
 //   - gedrückt halten: ab 2 s blinkt die LED gelb, ab 7 s leuchtet sie rot → loslassen = Werkseinstellungen:
 //     Name, WLAN, Zertifikat, Schlüssel, Passwort-Hash, Aufnahmeplan und Verbund werden gelöscht.
 //     Firmware, gespeicherte Fotos (SD-Karte / intern) und die Fehlerliste der Diagnose bleiben.
@@ -9,12 +9,12 @@
 //
 // Einrichtungsmodus (keine Konfiguration, z. B. nach dem Werksreset):
 //   1. WLAN holen – zwei Wege gleichzeitig: WPS (2 Minuten, Taste am Router drücken) und Bluetooth
-//      (15 Minuten, Espressif-Einrichtungsprotokoll „Security 2“, Gerätename „PROV_Planty_xxxx“,
-//      Benutzer „wifiprov“, Passwort „plantycam“). LED blinkt blau.
+//      (15 Minuten, Espressif-Einrichtungsprotokoll „Security 2“, Gerätename „PROV_FloraSpec_xxxx“,
+//      Benutzer „wifiprov“, Passwort „floraspeccam“). LED blinkt blau.
 //   2. Im WLAN: Die Kamera erzeugt selbst Schlüssel + Zertifikat (der Schlüssel verlässt sie nie) und meldet sich
-//      per mDNS als „planty-neu-xxxx“ (Dienst _planty-einr._tcp). LED leuchtet blau.
-//   3. Planty schickt Name, Passwort-Hash und LED-Wunsch (POST /einrichtung). LED blinkt grün:
-//      kurz auf BOOT drücken → übernommen, Neustart als normale Planty-Kamera.
+//      per mDNS als „floraspec-neu-xxxx“ (Dienst _floraspec-einr._tcp). LED leuchtet blau.
+//   3. FloraSpec schickt Name, Passwort-Hash und LED-Wunsch (POST /einrichtung). LED blinkt grün:
+//      kurz auf BOOT drücken → übernommen, Neustart als normale FloraSpec-Kamera.
 #pragma once
 #include <Arduino.h>
 

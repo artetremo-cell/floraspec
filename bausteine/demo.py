@@ -1,5 +1,5 @@
-# Baustein von Planty healthcare: Demo: Bildergalerie vor dem ersten Login, Democam ohne eigene Kamera.
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Demo: Bildergalerie vor dem ersten Login, Democam ohne eigene Kamera.
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
 # Die Bilder in marke/demo/ entstehen mit werkzeuge/demo_bilder.py aus einer Testinstanz (Fake-Kamera,
@@ -13,7 +13,7 @@ def demo_vorhanden():
 
 
 def seite_demo():
-    """Ohne Anmeldung: was Planty kann, in Bildern (Diashow mit Pfeilen, Tasten und Wischen)."""
+    """Ohne Anmeldung: was FloraSpec kann, in Bildern (Diashow mit Pfeilen, Tasten und Wischen)."""
     bilder = demo_vorhanden()
     if not bilder:
         inhalt = f'<p>{T("demo.keine")}</p>'

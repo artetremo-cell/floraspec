@@ -1,4 +1,4 @@
-// BOOT-Taster und Einrichtungsmodus (ab planty-10) – Ablauf siehe einrichtung.h
+// BOOT-Taster und Einrichtungsmodus (ab floraspec-10) – Ablauf siehe einrichtung.h
 #include "einrichtung.h"
 #include "konfig.h"
 #include "diagnose.h"
@@ -17,7 +17,7 @@
 #include "mbedtls/pk.h"
 #include "mbedtls/x509_crt.h"
 
-extern const char *plantyFirmware;
+extern const char *floraspecFirmware;
 
 #define TASTER_PIN 0
 #define LED_PIN 48
@@ -27,10 +27,10 @@ extern const char *plantyFirmware;
 #define KURZ_MAX_MS 1500                          // kürzer = Bestätigen
 #define WPS_MS (2UL * 60 * 1000)
 #define BLE_MS (15UL * 60 * 1000)
-#define ANFRAGE_MS (3UL * 60 * 1000)              // so lange wartet eine Anfrage von Planty auf den Tastendruck
+#define ANFRAGE_MS (3UL * 60 * 1000)              // so lange wartet eine Anfrage von FloraSpec auf den Tastendruck
 #define WLAN_WEG_MS 60000
 #define BLE_BENUTZER "wifiprov"                   // Vorgabe der Espressif-Apps
-#define BLE_PASSWORT "plantycam"
+#define BLE_PASSWORT "floraspeccam"
 
 enum LedArt : uint8_t { LED_AUS, LED_SUCHT, LED_BEREIT, LED_ANFRAGE, LED_RUHE, LED_FERTIG };
 static volatile LedArt ledArt = LED_AUS;
@@ -43,7 +43,7 @@ void tasterLedAnfrage(bool an) { ledArt = an ? LED_ANFRAGE : LED_AUS; }
 static void led(uint8_t r, uint8_t g, uint8_t b) { rgbLedWrite(LED_PIN, r, g, b); }
 
 // wlanBehalten: WLAN-Name und -Passwort für den Einrichtungsmodus aufheben – die Kamera ist danach gleich
-// wieder im WLAN und kann in Planty neu eingebunden werden (nur über Planty, nicht über den Taster)
+// wieder im WLAN und kann in FloraSpec neu eingebunden werden (nur über FloraSpec, nicht über den Taster)
 static void werkReset(bool wlanBehalten = false) {
   Serial.println("Werkseinstellungen – Name, Schlüssel und Plan werden gelöscht");
   diagFehler(wlanBehalten ? "werkreset_wlan" : "werkreset");
@@ -114,11 +114,11 @@ static void tasterAufgabe(void *) {
   }
 }
 
-// POST /werkreset (mit Kamera-Passwort): dasselbe wie 7 s BOOT – z. B. wenn Planty die Kamera entfernt.
+// POST /werkreset (mit Kamera-Passwort): dasselbe wie 7 s BOOT – z. B. wenn FloraSpec die Kamera entfernt.
 // POST /werkreset?wlan=behalten: WLAN bleibt, die Kamera wartet gleich im WLAN aufs neue Einbinden.
-bool plantyErlaubt(httpd_req_t *req);
+bool floraspecErlaubt(httpd_req_t *req);
 static esp_err_t werkreset_handler(httpd_req_t *req) {
-  if (!plantyErlaubt(req)) return ESP_OK;
+  if (!floraspecErlaubt(req)) return ESP_OK;
   httpd_resp_set_type(req, "application/json");
   httpd_resp_send(req, "{\"ok\":1,\"neustart\":1}", HTTPD_RESP_USE_STRLEN);
   char q[32] = "", w[12] = "";
@@ -163,9 +163,9 @@ static void wpsStarten() {
   esp_wps_config_t c;
   memset(&c, 0, sizeof(c));
   c.wps_type = WPS_TYPE_PBC;
-  snprintf(c.factory_info.manufacturer, sizeof(c.factory_info.manufacturer), "Planty healthcare");
-  snprintf(c.factory_info.model_number, sizeof(c.factory_info.model_number), "%s", plantyFirmware);
-  snprintf(c.factory_info.model_name, sizeof(c.factory_info.model_name), "PlantyCam");
+  snprintf(c.factory_info.manufacturer, sizeof(c.factory_info.manufacturer), "FloraSpec");
+  snprintf(c.factory_info.model_number, sizeof(c.factory_info.model_number), "%s", floraspecFirmware);
+  snprintf(c.factory_info.model_name, sizeof(c.factory_info.model_name), "FloraSpecCam");
   snprintf(c.factory_info.device_name, sizeof(c.factory_info.device_name), "%s", mdnsName);
   if (esp_wifi_wps_enable(&c) != ESP_OK) return;
 #if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(6, 0, 0)
@@ -209,7 +209,7 @@ static void wlanEreignis(arduino_event_id_t ereignis, arduino_event_info_t) {
 
 static void fensterOeffnen() {
   char ble[24];
-  snprintf(ble, sizeof(ble), "PROV_Planty_%s", mdnsName + 11);
+  snprintf(ble, sizeof(ble), "PROV_FloraSpec_%s", mdnsName + 14);
   Serial.printf("Einrichtung: WPS 2 Min. und Bluetooth „%s“ 15 Min. – WLAN-Daten werden gesucht\n", ble);
   // Bluetooth-Einrichtung (Espressif-Protokoll, Sicherheit 2 = SRP6a + AES-GCM). Benutzer und Passwort sind
   // fest und öffentlich (BLE_BENUTZER/BLE_PASSWORT): Sie schützen nicht vor Fremden in Funkreichweite, aber die
@@ -245,7 +245,7 @@ static int zufall(void *, unsigned char *b, size_t n) {
   return 0;
 }
 
-// Eigenes Schlüsselpaar (P-256) + selbst ausgestelltes Zertifikat. Planty merkt sich beim Einbinden den
+// Eigenes Schlüsselpaar (P-256) + selbst ausgestelltes Zertifikat. FloraSpec merkt sich beim Einbinden den
 // Fingerabdruck des Zertifikats – der private Schlüssel verlässt die Kamera nie.
 static bool schluesselErzeugen() {
   if (psa_crypto_init() != PSA_SUCCESS) return false;
@@ -267,7 +267,7 @@ static bool schluesselErzeugen() {
   mbedtls_x509write_crt_init(&c);
   if (!r) {
     char dn[80];
-    snprintf(dn, sizeof(dn), "CN=%s.local,O=Planty healthcare", mdnsName);
+    snprintf(dn, sizeof(dn), "CN=%s.local,O=FloraSpec", mdnsName);
     uint8_t seriennr[16];
     zufall(nullptr, seriennr, sizeof(seriennr));
     seriennr[0] = (seriennr[0] & 0x7F) | 0x01;
@@ -311,7 +311,7 @@ static void eintrag(uint8_t *&p, uint8_t typ, const void *d, size_t n) {
   p += n;
 }
 
-// Bestätigte Anfrage übernehmen: alles in die Partition „planty“, dann Neustart als normale Kamera
+// Bestätigte Anfrage übernehmen: alles in die Partition „floraspec“, dann Neustart als normale Kamera
 static void uebernehmen() {
   size_t n = 7 * 3 + strlen(anfrage.name) + strlen(ssid) + strlen(wpw) + strlen(zert) + strlen(schl) + 32 + 1;
   uint8_t *b = (uint8_t *)malloc(n), *p = b;
@@ -335,7 +335,7 @@ static void uebernehmen() {
   Serial.printf("Eingebunden als „%s“ – Neustart\n", anfrage.name);
   einr.clear();
   diagSichern();
-  delay(4000);                               // Planty sieht in der Zwischenzeit „bestätigt“
+  delay(4000);                               // FloraSpec sieht in der Zwischenzeit „bestätigt“
   ESP.restart();
 }
 
@@ -351,7 +351,7 @@ static esp_err_t info_handler(httpd_req_t *req) {
   bool offen = anfrage.da && millis() - anfrage.zeit < ANFRAGE_MS;
   snprintf(t, sizeof(t), "{\"modus\":\"einrichtung\",\"mac\":\"%s\",\"firmware\":\"%s\",\"anfrage\":%d,"
            "\"bestaetigt\":%d,\"name\":\"%s\",\"rssi\":%d}",
-           macText, plantyFirmware, offen ? 1 : 0, bestaetigt ? 1 : 0, offen ? anfrage.name : "", (int)WiFi.RSSI());
+           macText, floraspecFirmware, offen ? 1 : 0, bestaetigt ? 1 : 0, offen ? anfrage.name : "", (int)WiFi.RSSI());
   xSemaphoreGive(sperre);
   return json(req, "200 OK", t);
 }
@@ -410,7 +410,7 @@ static esp_err_t anfrage_handler(httpd_req_t *req) {
       anfrage.da = true;
       kurzNeu = false;                         // nur ein Druck NACH der Anfrage zählt
       ledArt = LED_ANFRAGE;
-      Serial.printf("Planty möchte die Kamera als „%s“ einbinden – zum Bestätigen kurz BOOT drücken\n", name);
+      Serial.printf("FloraSpec möchte die Kamera als „%s“ einbinden – zum Bestätigen kurz BOOT drücken\n", name);
     }
     e = json(req, "202 Accepted", "{\"warte\":\"taster\"}");
   }
@@ -443,9 +443,9 @@ void einrichtungLaufen() {
   einr.begin("einr", false);
   uint8_t mac[6];
   esp_read_mac(mac, ESP_MAC_WIFI_STA);
-  snprintf(mdnsName, sizeof(mdnsName), "planty-neu-%02x%02x", mac[4], mac[5]);
+  snprintf(mdnsName, sizeof(mdnsName), "floraspec-neu-%02x%02x", mac[4], mac[5]);
   snprintf(macText, sizeof(macText), "%02x:%02x:%02x:%02x:%02x:%02x", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
-  Serial.printf("PlantyCam %s: keine Konfiguration – Einrichtungsmodus (%s)\n", plantyFirmware, mdnsName);
+  Serial.printf("FloraSpecCam %s: keine Konfiguration – Einrichtungsmodus (%s)\n", floraspecFirmware, mdnsName);
   WiFi.onEvent(wlanEreignis);
   WiFi.setHostname(mdnsName);
   ledArt = LED_SUCHT;
@@ -484,13 +484,13 @@ void einrichtungLaufen() {
     ESP.restart();
   }
   if (MDNS.begin(mdnsName)) {
-    MDNS.addService("planty-einr", "tcp", 443);
-    MDNS.addServiceTxt("planty-einr", "tcp", "mac", (const char *)macText);
-    MDNS.addServiceTxt("planty-einr", "tcp", "fw", plantyFirmware);
+    MDNS.addService("floraspec-einr", "tcp", 443);
+    MDNS.addServiceTxt("floraspec-einr", "tcp", "mac", (const char *)macText);
+    MDNS.addServiceTxt("floraspec-einr", "tcp", "fw", floraspecFirmware);
   }
   serverStarten();
   ledArt = LED_BEREIT;
-  Serial.printf("Bereit: Planty findet die Kamera als %s.local – „Kamera im WLAN einbinden“\n", mdnsName);
+  Serial.printf("Bereit: FloraSpec findet die Kamera als %s.local – „Kamera im WLAN einbinden“\n", mdnsName);
   enableLoopWDT();
 
   uint32_t wegSeit = 0;

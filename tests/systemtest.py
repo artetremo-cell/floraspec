@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Systemtest für Planty healthcare – läuft unter Linux und Windows (auch automatisch auf GitHub).
+"""Systemtest für FloraSpec – läuft unter Linux und Windows (auch automatisch auf GitHub).
 
-Startet eine Fake-Kamera und ein Planty mit leerem Datenordner, richtet Zugang und Kamera ein, wartet auf das
+Startet eine Fake-Kamera und ein FloraSpec mit leerem Datenordner, richtet Zugang und Kamera ein, wartet auf das
 erste Foto, ruft alle Seiten auf (Admin), schickt die wichtigsten Formulare ab, schließt einen Grow ab und setzt
-ihn fort, lädt ein ZIP, startet Planty über die Einstellungen neu und beendet es mit --beenden.
+ihn fort, lädt ein ZIP, startet FloraSpec über die Einstellungen neu und beendet es mit --beenden.
 
-    python tests/systemtest.py                       # testet ../planty.py mit diesem Python
-    python tests/systemtest.py --planty X --python Y --ohne-datenordner   # z. B. die installierte Version
+    python tests/systemtest.py                       # testet ../floraspec.py mit diesem Python
+    python tests/systemtest.py --floraspec X --python Y --ohne-datenordner   # z. B. die installierte Version
 
 Braucht nur Pillow (für das Testbild). Exit-Code 0 = alles in Ordnung.
 """
@@ -141,14 +141,14 @@ def testbild_flamme():
 
 FAKE = {"bild": None, "abrufe": 0,      # Fake-Kamera: aktuelles Bild und Zahl der /capture-Abrufe
         "af": False, "fokus": -1, "unscharf": {},   # Fokusmotor (OV5640 AF): scharf bei Linsenposition 600
-        "firmware": "planty-5",
-        # Fotospeicher (planty-7): Fotos {Name: Bytes}, Neustart-Nr., Startzeit (→ uptime), letzter Plan, Aufrufe
+        "firmware": "floraspec-5",
+        # Fotospeicher (floraspec-7): Fotos {Name: Bytes}, Neustart-Nr., Startzeit (→ uptime), letzter Plan, Aufrufe
         "puffer": {}, "verbund": {}, "boot": 3,
-        # selbstständiger Verbund (planty-11): Pläne je Mitglied, Mitglieder, Warnungen, Konten, POSTs an /konto/…
+        # selbstständiger Verbund (floraspec-11): Pläne je Mitglied, Mitglieder, Warnungen, Konten, POSTs an /konto/…
         "v_plaene": {}, "mitglieder": [], "warnung": {"an": 0, "telegram": 0, "ntfy": 0, "letzter_versand": ""},
         "warnung_posts": [], "konten": {"rollen": [], "konten": [], "anfrage": None, "chef_da": 0}, "konto_posts": [], "start": time.time() - 7200, "speicher": "intern", "plan": None, "zeit_aufrufe": [],
         "naechste_nr": 1, "ota_neu": "",
-        # Diagnose (planty-9): INA219-Pins und Fehlerliste
+        # Diagnose (floraspec-9): INA219-Pins und Fehlerliste
         "ina": {"sda": -1, "scl": -1}, "diag_fehler": [
             {"zeit": int(time.time()) - 3600, "up": 120, "boot": 3, "anzahl": 1, "code": "neustart", "detail": "9"},
             {"zeit": int(time.time()) - 600, "up": 4000, "boot": 3, "anzahl": 4, "code": "passwort_falsch", "detail": "192.0.2.7"}]}
@@ -169,7 +169,7 @@ def fake_bild():
 
 
 def puffer_kopf(boot, uptime, t, q, tz=0):
-    """Planty-EXIF-Kopf wie firmware/PlantyCam/puffer_exif.h (gleiche Bytes)."""
+    """FloraSpec-EXIF-Kopf wie firmware/FloraSpecCam/puffer_exif.h (gleiche Bytes)."""
     import struct
     k = bytearray(186)
     k[0:6] = b"\xff\xd8\xff\xe1" + struct.pack(">H", 182)
@@ -241,7 +241,7 @@ def fake_puffer(pfad, q):
 
 
 def fake_verbund(pfad, q):
-    """/verbund/… der Fake-Kamera (Server-Kamera ab planty-8, selbstständig ab planty-11)."""
+    """/verbund/… der Fake-Kamera (Server-Kamera ab floraspec-8, selbstständig ab floraspec-11)."""
     n = q.get("n", [""])[0]
     if pfad == "/verbund/liste":
         ab = int(q.get("ab", ["0"])[0])
@@ -357,7 +357,7 @@ def fake_kamera(port):
                     self.end_headers()
                     return
                 daten, typ = erg
-            elif pfad.startswith("/puffer/") and FAKE["firmware"] in ("planty-7", FAKE["ota_neu"]):
+            elif pfad.startswith("/puffer/") and FAKE["firmware"] in ("floraspec-7", FAKE["ota_neu"]):
                 erg = fake_puffer(pfad, urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query))
                 if erg is None:
                     self.send_response(404)
@@ -392,11 +392,11 @@ def fake_kamera(port):
                     return self.antwort(json.dumps(FAKE["warnung"]).encode(), "application/json")
                 FAKE["konto_posts"].append((pfad, felder))
                 return self.antwort(b'{"ok":1}', "application/json")
-            if self.path != "/ota" or FAKE["firmware"] != "planty-7":
+            if self.path != "/ota" or FAKE["firmware"] != "floraspec-7":
                 self.send_response(404)
                 self.end_headers()
                 return
-            if hashlib.sha256(daten).hexdigest() != self.headers.get("X-Planty-Sha256"):
+            if hashlib.sha256(daten).hexdigest() != self.headers.get("X-FloraSpec-Sha256"):
                 self.send_response(400)
                 self.end_headers()
                 return
@@ -411,7 +411,7 @@ def fake_kamera(port):
             try:
                 self.wfile.write(daten)
             except (BrokenPipeError, ConnectionResetError):
-                pass                    # Planty bricht zu große Antworten ab (Test „über 16 MB“)
+                pass                    # FloraSpec bricht zu große Antworten ab (Test „über 16 MB“)
 
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", port), H)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -422,7 +422,7 @@ KW = {"anfrage": None, "bestaetigt": False, "druecken": True}
 
 
 def fake_einrichtung(port, zert, schl):
-    """Attrappe einer PlantyCam im Einrichtungsmodus (planty-10): /einrichtung, nach dem „Tastendruck“ /status."""
+    """Attrappe einer FloraSpecCam im Einrichtungsmodus (floraspec-10): /einrichtung, nach dem „Tastendruck“ /status."""
     import hashlib
 
     class H(http.server.BaseHTTPRequestHandler):
@@ -440,14 +440,14 @@ def fake_einrichtung(port, zert, schl):
 
         def do_GET(self):
             if self.path == "/einrichtung":
-                return self.senden(200, {"modus": "einrichtung", "mac": "aa:bb:cc:dd:ee:ff", "firmware": "planty-10",
+                return self.senden(200, {"modus": "einrichtung", "mac": "aa:bb:cc:dd:ee:ff", "firmware": "floraspec-10",
                                          "anfrage": int(bool(KW["anfrage"])), "bestaetigt": int(KW["bestaetigt"]), "rssi": -50})
             if KW["bestaetigt"] and (self.path == "/status" or self.path.startswith("/capture")):
                 pw = self.headers.get("Authorization", "")[7:]
                 if hashlib.sha256(pw.encode()).digest() != KW["anfrage"][1]:
                     return self.senden(401, {})
                 if self.path == "/status":
-                    return self.senden(200, {"name": KW["anfrage"][0], "sensor": "OV3660", "firmware": "planty-10",
+                    return self.senden(200, {"name": KW["anfrage"][0], "sensor": "OV3660", "firmware": "floraspec-10",
                                              "rssi": -50, "uptime_s": 5, "reset_grund": 3})
                 return self.senden(200, fake_bild(), "image/jpeg")
             self.senden(404, {})
@@ -500,7 +500,7 @@ class Browser:
         return self._auf(urllib.request.Request(self.basis + pfad))
 
     def kopfzeilen(self, pfad):
-        """GET → (Status, Kopfzeilen) – z. B. für Werte, die Planty im Kopf mitschickt."""
+        """GET → (Status, Kopfzeilen) – z. B. für Werte, die FloraSpec im Kopf mitschickt."""
         try:
             with self.op.open(urllib.request.Request(self.basis + pfad), timeout=120) as r:
                 r.read()
@@ -513,7 +513,7 @@ class Browser:
 
     def post_datei(self, pfad, daten, feld, dateiname, inhalt):
         """Formular mit Datei (multipart/form-data) – wie ein Upload im Browser."""
-        grenze = "----planty-test-grenze"
+        grenze = "----floraspec-test-grenze"
         teile = [f'--{grenze}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode() for k, v in daten.items()]
         teile.append(f'--{grenze}\r\nContent-Disposition: form-data; name="{feld}"; filename="{dateiname}"\r\n'
                      f'Content-Type: image/png\r\n\r\n'.encode() + inhalt + b"\r\n")
@@ -642,7 +642,7 @@ def warten(bedingung, sekunden, schritt=0.5):
 
 
 def raster_abwarten(vorlauf=90, nachlauf=20, intervall_min=30):
-    """Zur vollen/halben Stunde (Raster des Standard-Intervalls) macht Planty sein reguläres Foto. Prüfungen, die
+    """Zur vollen/halben Stunde (Raster des Standard-Intervalls) macht FloraSpec sein reguläres Foto. Prüfungen, die
     Zeilen der Messreihe zählen, würden dieses zusätzliche Foto mitzählen (so wackelte die CI). Darum vor solchen
     Prüfungen: ist der nächste Rasterzeitpunkt nah, bis kurz danach warten."""
     iv = intervall_min * 60
@@ -718,7 +718,7 @@ def main():
         except (AttributeError, ValueError):
             pass
     ap = argparse.ArgumentParser()
-    ap.add_argument("--planty", default=str(HIER.parent / "planty.py"))
+    ap.add_argument("--floraspec", default=str(HIER.parent / "floraspec.py"))
     ap.add_argument("--python", default=sys.executable)
     ap.add_argument("--ohne-datenordner", action="store_true",
                     help="keinen eigenen Datenordner setzen (für die installierte Version: deren Standardort)")
@@ -730,43 +730,43 @@ def main():
     fake_kamera(kamport)
     fake_telegram(tgport)
     umgebung = dict(os.environ, PYTHONIOENCODING="utf-8")
-    umgebung["PLANTY_TELEGRAM_API"] = f"http://127.0.0.1:{tgport}/bot{{token}}/{{methode}}"
-    umgebung["PLANTY_TEST_KWLAN_URL"] = f"https://127.0.0.1:{kwport}"   # Kamera im WLAN einbinden → Attrappe
-    umgebung["PLANTY_BRAND_SEKUNDEN"] = "2"            # Rauch-/Flammenprüfung im Test alle 2 s
-    umgebung["PLANTY_NACHMESSEN_S"] = "4"              # Ausreißer: Kontrollfoto nach 4 s statt 10 Min.
-    umgebung["PLANTY_PUFFER_DOPPELT_S"] = "1"          # Fotospeicher: Fotos dürfen dicht an Planty-Fotos liegen
-    # Kamera-Firmware-Update: Planty bringt im Test eine „neuere“ Firmware mit (Kopie mit höherer Versionsnummer)
-    fw_test = Path(tempfile.mkdtemp(prefix="planty-fw-"))
-    fw_echt = Path(args.planty).parent / "firmware" / "bin" / "esp32s3-cam"
+    umgebung["FLORASPEC_TELEGRAM_API"] = f"http://127.0.0.1:{tgport}/bot{{token}}/{{methode}}"
+    umgebung["FLORASPEC_TEST_KWLAN_URL"] = f"https://127.0.0.1:{kwport}"   # Kamera im WLAN einbinden → Attrappe
+    umgebung["FLORASPEC_BRAND_SEKUNDEN"] = "2"            # Rauch-/Flammenprüfung im Test alle 2 s
+    umgebung["FLORASPEC_NACHMESSEN_S"] = "4"              # Ausreißer: Kontrollfoto nach 4 s statt 10 Min.
+    umgebung["FLORASPEC_PUFFER_DOPPELT_S"] = "1"          # Fotospeicher: Fotos dürfen dicht an FloraSpec-Fotos liegen
+    # Kamera-Firmware-Update: FloraSpec bringt im Test eine „neuere“ Firmware mit (Kopie mit höherer Versionsnummer)
+    fw_test = Path(tempfile.mkdtemp(prefix="floraspec-fw-"))
+    fw_echt = Path(args.floraspec).parent / "firmware" / "bin" / "esp32s3-cam"
     for f in fw_echt.glob("*"):
         shutil.copy(f, fw_test / f.name)
     fw_json = json.loads((fw_test / "firmware.json").read_text(encoding="utf-8"))
-    FAKE["ota_neu"] = "planty-" + str(int(fw_json["version"].split("-")[1]) + 1)
+    FAKE["ota_neu"] = "floraspec-" + str(int(fw_json["version"].split("-")[1]) + 1)
     fw_json["version"] = FAKE["ota_neu"]
     (fw_test / "firmware.json").write_text(json.dumps(fw_json), encoding="utf-8")
-    umgebung["PLANTY_FIRMWARE_ORDNER"] = str(fw_test)
+    umgebung["FLORASPEC_FIRMWARE_ORDNER"] = str(fw_test)
     if args.ohne_datenordner:
         if os.name == "nt":
-            daten = Path(os.environ["LOCALAPPDATA"]) / "Planty healthcare"
+            daten = Path(os.environ["LOCALAPPDATA"]) / "FloraSpec"
         else:
-            daten = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "planty-healthcare"
+            daten = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "floraspec"
     else:
-        daten = Path(tempfile.mkdtemp(prefix="planty-test-"))
-        umgebung["PLANTY_DATEN"] = str(daten)
-        umgebung["PLANTY_BILDER"] = str(daten / "bilder")     # Tagesfotos nicht in den echten Bilder-Ordner
+        daten = Path(tempfile.mkdtemp(prefix="floraspec-test-"))
+        umgebung["FLORASPEC_DATEN"] = str(daten)
+        umgebung["FLORASPEC_BILDER"] = str(daten / "bilder")     # Tagesfotos nicht in den echten Bilder-Ordner
     daten.mkdir(parents=True, exist_ok=True)
     roh = json.loads((daten / "config.json").read_text(encoding="utf-8")) if (daten / "config.json").exists() else {}
     roh.update(web_port=port)
     roh.setdefault("kameras", [])
     (daten / "config.json").write_text(json.dumps(roh), encoding="utf-8")
-    print(f"Planty: {args.planty}\nPython: {args.python}\nDaten:  {daten}\nPort {port}, Fake-Kamera {kamport}")
+    print(f"FloraSpec: {args.floraspec}\nPython: {args.python}\nDaten:  {daten}\nPort {port}, Fake-Kamera {kamport}")
 
-    neben = [Path(args.planty).parent / n for n in ("daten", "config.json")]
+    neben = [Path(args.floraspec).parent / n for n in ("daten", "config.json")]
     neben_vorher = [x.exists() for x in neben]
     log = open(daten / "systemtest-ausgabe.txt", "w", encoding="utf-8")
-    proc = subprocess.Popen([args.python, args.planty], stdout=log, stderr=subprocess.STDOUT, env=umgebung)
+    proc = subprocess.Popen([args.python, args.floraspec], stdout=log, stderr=subprocess.STDOUT, env=umgebung)
     try:
-        if not ok(warten(lambda: erreichbar(port), 60), "Planty startet und lauscht auf dem Port"):
+        if not ok(warten(lambda: erreichbar(port), 60), "FloraSpec startet und lauscht auf dem Port"):
             return
         b = Browser(f"https://127.0.0.1:{port}")
         code, url, inhalt = b.get("/login")
@@ -776,7 +776,7 @@ def main():
             m = re.search(r'<html lang="([a-z]+)"', inhalt.decode("utf-8", "replace"))
             ok(m and m.group(1) == args.sprache, f"Oberfläche in Sprache {args.sprache} (ist: {m and m.group(1)})")
         if args.nur_start:
-            r = subprocess.run([args.python, args.planty, "--beenden"], env=umgebung, capture_output=True, timeout=60)
+            r = subprocess.run([args.python, args.floraspec, "--beenden"], env=umgebung, capture_output=True, timeout=60)
             ok(r.returncode == 0 and not erreichbar(port), "--beenden")
             return
 
@@ -836,7 +836,7 @@ def main():
             ok(code == 200, f"GET {pfad}")
         code, _, fb = b.get("/fehlerbericht")
         fb = fb.decode("utf-8", "replace")
-        ok(code == 200 and "fbSenden" in fb and "bug.yml" in fb and "kamera-2" in fb and "===== planty.log" in fb,
+        ok(code == 200 and "fbSenden" in fb and "bug.yml" in fb and "kamera-2" in fb and "===== floraspec.log" in fb,
            "Fehlerbericht-Seite (System, Kameras, Protokoll)")
 
         # Einstellungen je Kamera in Reitern (Grow | Kamera), was für alle gilt unter /system; Menü auch auf globalen Seiten
@@ -934,7 +934,7 @@ def main():
         # Änderungsprotokoll
         code, _, t = b.get("/aenderungen")
         t = t.decode("utf-8", "replace")
-        ok(code == 200 and "tester" in t and "rollen" in t and "kamera_passwort" not in t.split("Planty healthcare")[0],
+        ok(code == 200 and "tester" in t and "rollen" in t and "kamera_passwort" not in t.split("FloraSpec")[0],
            "Änderungsprotokoll (wer, was)")
         code, url, _ = w.get("/aenderungen")
         ok("/aenderungen" not in url, "Änderungsprotokoll nicht für Wächter")
@@ -957,7 +957,7 @@ def main():
         # Pflanzenprofile: Editor, Export, Import, Auswahl unter Klima
         t = b.get("/k/kamera-1/profile")[2].decode("utf-8", "replace")
         ok("Cannabis" in t and "/profile/export?id=cannabis" in t, "Profile: Liste mit eingebautem Cannabis-Profil")
-        mitgeliefert = sorted(p.stem for p in (Path(args.planty).resolve().parent / "pflanzenprofile_eingebaut").glob("*.json"))
+        mitgeliefert = sorted(p.stem for p in (Path(args.floraspec).resolve().parent / "pflanzenprofile_eingebaut").glob("*.json"))
         fehlen = [x for x in mitgeliefert if f"/profile/export?id={x}" not in t]
         ok(len(mitgeliefert) >= 50 and not fehlen and "/profile/loeschen" not in t,
            f"Profile: alle {len(mitgeliefert)} mitgelieferten eingebaut (nicht löschbar)" + (f" – FEHLEN: {fehlen}" if fehlen else ""))
@@ -984,7 +984,7 @@ def main():
         ok('name="ph_name"' in t and "Fruchtbildung" in t and 'value="1,3"' not in t, "Profile: falscher Bereich abgelehnt, Editor behält die Eingaben")
         code, _, roh = b.get("/k/kamera-1/profile/export?id=testtomate")
         export = json.loads(roh)
-        ok(code == 200 and export["planty_profil"] == 2 and [p["id"] for p in export["phasen"]] == ["jungpflanze", "fruchtbildung"]
+        ok(code == 200 and export["floraspec_profil"] == 2 and [p["id"] for p in export["phasen"]] == ["jungpflanze", "fruchtbildung"]
            and export["phasen"][1]["vpd"] == [0.9, 1.3], "Profile: Export als JSON (fehlerhafte Änderung nicht gespeichert)")
         t = b.post_datei("/k/kamera-1/profile/import", {}, "datei", "testtomate.json", roh)[2].decode("utf-8", "replace")
         ok("id=testtomate-2" in t, "Profile: Import legt bei gleicher id eine Kopie an")
@@ -1003,7 +1003,7 @@ def main():
         ok('class="minus"' in t, "Profile: Kältegrenze über dem erlaubten Bereich abgelehnt")
         b.post("/k/kamera-1/profile/speichern", nacht)
         export = json.loads(b.get("/k/kamera-1/profile/export?id=testtomate")[2])
-        ok(export["planty_profil"] == 2 and export.get("kaelte") == 10 and export.get("hitze") == 32
+        ok(export["floraspec_profil"] == 2 and export.get("kaelte") == 10 and export.get("hitze") == 32
            and export["phasen"][1].get("nacht", {}).get("temp") == [15, 19] and export["phasen"][1].get("licht") == [14, 18]
            and "nacht" not in export["phasen"][0] and "licht" not in export["phasen"][0],
            "Profile: Nachtwerte, Lichtstunden und Grenzen gespeichert und exportiert")
@@ -1070,11 +1070,11 @@ def main():
         ok(w.get("/k/kamera-1/tracker_einrichten")[0] != 200 or "anzeige_temp" not in w.get("/k/kamera-1/tracker_einrichten")[2].decode("utf-8", "replace"),
            "Tracker einrichten: nicht für Wächter")
 
-        # Logo: Planty-Logo auf der Anmeldeseite und als Tab-Symbol, runder Rahmen oben links (eigenes Bild, aus)
+        # Logo: FloraSpec-Logo auf der Anmeldeseite und als Tab-Symbol, runder Rahmen oben links (eigenes Bild, aus)
         anon = Browser(f"https://127.0.0.1:{port}")
         t = anon.get("/login")[2].decode("utf-8", "replace")
         ok("/marke/floraspec-logo-quer.svg" in t and 'rel="icon"' in t and 'class="eigenlogo"' in t,
-           "Logo: Anmeldeseite mit Planty-Logo, Tab-Symbol und Rahmen")
+           "Logo: Anmeldeseite mit FloraSpec-Logo, Tab-Symbol und Rahmen")
         ok(anon.get("/marke/floraspec-app-icon.svg")[0] == 200, "Logo: Dateien ohne Anmeldung abrufbar")
         from PIL import Image
         puffer = io.BytesIO()
@@ -1082,7 +1082,7 @@ def main():
         b.post_datei("/k/kamera-1/logo", {"aktion": "speichern", "logo_an": "on"}, "logo", "pflanze.png", puffer.getvalue())
         t = b.get("/k/kamera-1/")[2].decode("utf-8", "replace")
         m = re.search(r'src="(/logo/logo-[0-9a-f]{8}\.(?:jpg|png))"', t)
-        ok(m is not None and 'class="titel-zeichen"' in t, "Logo: eigenes Bild im Rahmen, Planty-Zeichen dann im Titel")
+        ok(m is not None and 'class="titel-zeichen"' in t, "Logo: eigenes Bild im Rahmen, FloraSpec-Zeichen dann im Titel")
         if m:
             code, _, bild = b.get(m.group(1))
             groesse = Image.open(io.BytesIO(bild)).size if code == 200 else (0, 0)
@@ -1094,7 +1094,7 @@ def main():
         ok('class="eigenlogo' not in t and 'class="titel-zeichen"' in t, "Logo: Rahmen ausschaltbar")
         b.post("/k/kamera-1/logo", {"aktion": "loeschen"})
         b.post("/k/kamera-1/logo", {"aktion": "speichern", "logo_an": "on"})
-        ok("/marke/floraspec-icon.svg" in b.get("/k/kamera-1/")[2].decode("utf-8", "replace"), "Logo: zurück zum Planty-Logo")
+        ok("/marke/floraspec-icon.svg" in b.get("/k/kamera-1/")[2].decode("utf-8", "replace"), "Logo: zurück zum FloraSpec-Logo")
 
         # Rauch-/Flammenverdacht (Prüfabstand im Test 2 s): Flamme wird gemeldet, ausgeschaltet keine Prüfbilder mehr
         b.post("/k/kamera-1/brand", {"brand_an": "on"})
@@ -1253,7 +1253,7 @@ def main():
            "Übersicht: Anordnung gilt nur für das eigene Konto")
         code, url, _ = w.post("/konto/uebersicht", {"anordnung": json.dumps({"bloecke": {"reihe": ["klima"], "aus": []}}),
                                                      "weiter": "//boese.example/"})
-        ok(code == 200 and "boese" not in url, "Übersicht: Wächter darf anpassen, Weiterleitung nur auf Planty")
+        ok(code == 200 and "boese" not in url, "Übersicht: Wächter darf anpassen, Weiterleitung nur auf FloraSpec")
         b.post("/konto/uebersicht", {"anordnung": "", "weiter": "/"})
         t = b.get("/k/kamera-1/")[2].decode("utf-8", "replace")
         ok(t.index('data-ub="diagramme"') < t.index('data-ub="protokoll"') and " ub-aus" not in t, "Übersicht: zurück auf Standard")
@@ -1264,7 +1264,7 @@ def main():
         ok(code == 200 and 'id="sch-bild"' in t and "/faq#linse" in t and 'action="/k/kamera-1/fokus"' not in t,
            "Schärfe-Assistent (feste Linse: ohne Autofokus-Teil)")
         code, kopf = b.kopfzeilen("/k/kamera-1/schaerfe.jpg")
-        wert = kopf.get("X-Planty-Schaerfe") or ""
+        wert = kopf.get("X-FloraSpec-Schaerfe") or ""
         ok(code == 200 and wert.isdigit() and int(wert) > 0, f"Live-Schärfewert ({wert})")
         ok(w.get("/k/kamera-1/schaerfe")[1].endswith("/k/kamera-1/"), "Schärfe-Assistent nicht für Wächter")
         FAKE["af"] = True
@@ -1289,9 +1289,9 @@ def main():
         FAKE.update(af=False, fokus=-1)
         b.post("/k/kamera-1/jetzt", {})
 
-        # Fotospeicher der Kamera (planty-7): Fotos, die die Kamera ohne Planty gemacht hat, abholen und auswerten
-        FAKE["firmware"] = "planty-7"
-        b.post("/k/kamera-1/jetzt", {})                 # Planty merkt sich die neue Firmware
+        # Fotospeicher der Kamera (floraspec-7): Fotos, die die Kamera ohne FloraSpec gemacht hat, abholen und auswerten
+        FAKE["firmware"] = "floraspec-7"
+        b.post("/k/kamera-1/jetzt", {})                 # FloraSpec merkt sich die neue Firmware
         t = b.get("/k/kamera-1/einstellungen")[2].decode("utf-8", "replace")
         ok('data-bereich="puffer"' in t and 'action="/k/kamera-1/puffer"' in t, "Karte „Fotospeicher in der Kamera“")
         zeilen = lambda: [z.split(",")[0] for z in b.get("/k/kamera-1/daten.csv")[2].decode("utf-8").splitlines()[1:]]
@@ -1301,7 +1301,7 @@ def main():
                 if time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(jetzt - s_)) not in belegt][:3]
         # 1) aus diesem Start, Uhr nur geschätzt (falsch) → genau aus der Laufzeit
         # 2) aus diesem Start, Uhr unbekannt → genau aus der Laufzeit
-        # 3) aus diesem Start mit Zeit von Planty
+        # 3) aus diesem Start mit Zeit von FloraSpec
         # 4) älterer Start, liegt (laut Laufzeit) vor dem Grow-Beginn → nicht gewertet, aber von der Kamera gelöscht
         puffer_foto(FAKE["boot"], up - frei[0], jetzt - frei[0], "p")
         puffer_foto(FAKE["boot"] - 1, 500, jetzt - frei[0], "e")
@@ -1316,7 +1316,7 @@ def main():
            f"Fotos aus dem Kameraspeicher mit berichtigter Zeit ausgewertet ({erwartet} in CSV)")
         ok(neu == sorted(neu), "Messreihe nach dem Nachtragen zeitlich sortiert")
         ok(not FAKE["puffer"], "abgeholte Fotos auf der Kamera gelöscht")
-        # Automatisch: Planty schickt den Plan (Lebenszeichen) und holt dabei Neues ab
+        # Automatisch: FloraSpec schickt den Plan (Lebenszeichen) und holt dabei Neues ab
         name = puffer_foto(FAKE["boot"], fake_uptime() - 3, 0, "u")
         b.post("/k/kamera-1/puffer", {"aktion": "speichern", "puffer_an": "on"})
         ok(warten(lambda: not FAKE["puffer"] and FAKE["plan"], 30), "Plan an die Kamera geschickt, neues Foto automatisch abgeholt")
@@ -1343,8 +1343,8 @@ def main():
 
         # Gerätestatus mit alter Firmware: nur /status, Hinweis aufs Update
         t = b.get("/geraete")[2].decode("utf-8", "replace")
-        ok('data-reiter="planty"' in t and 'id="geraet-kamera-1"' in t and "plantyTeil(" in t and "Python" in t,
-           "Gerätestatus: Reiter Planty + Kamera, Kamera wird im Hintergrund abgefragt")
+        ok('data-reiter="floraspec"' in t and 'id="geraet-kamera-1"' in t and "floraspecTeil(" in t and "Python" in t,
+           "Gerätestatus: Reiter FloraSpec + Kamera, Kamera wird im Hintergrund abgefragt")
         t = b.get("/geraete?holen=kamera-1")[2].decode("utf-8", "replace")
         ok("/k/kamera-1/einstellungen#firmware" in teil(t, 'id="geraet-kamera-1"', 4000) and "-55 dBm" in t,
            "Gerätestatus mit alter Firmware: Werte aus /status + Hinweis aufs Update")
@@ -1355,13 +1355,13 @@ def main():
         t = b.get("/k/kamera-1/einstellungen")[2].decode("utf-8", "replace")
         ok('data-bereich="firmware"' in t and 'action="/k/kamera-1/kamera_update"' in t, "Knopf „Kamera-Firmware aktualisieren“")
         code, _, t = b.post("/k/kamera-1/kamera_update", {"login_passwort": "falsch"})
-        ok(FAKE["firmware"] == "planty-7" and "minus" in t.decode("utf-8", "replace"), "Firmware-Update nur mit Planty-Passwort")
+        ok(FAKE["firmware"] == "floraspec-7" and "minus" in t.decode("utf-8", "replace"), "Firmware-Update nur mit FloraSpec-Passwort")
         b.post("/k/kamera-1/kamera_update", {"login_passwort": pw})
         ok(warten(lambda: FAKE["firmware"] == FAKE["ota_neu"], 60), "Firmware per WLAN zur Kamera übertragen (Prüfsumme stimmt)")
         ok(warten(lambda: "✅" in teil(b.get("/k/kamera-1/einstellungen")[2].decode("utf-8", "replace"), 'id="kamera-firmware"', 3000), 60),
            "Kamera meldet sich mit neuer Firmware zurück")
 
-        # Gerätestatus mit planty-9: Diagnose, Fehlerliste, INA219
+        # Gerätestatus mit floraspec-9: Diagnose, Fehlerliste, INA219
         t = teil(b.get("/geraete?holen=kamera-1")[2].decode("utf-8", "replace"), 'id="geraet-kamera-1"', 20000)
         ok("47.2 °C" in t and "52.0 °C" in t and "-61 dBm" in t and "192.0.2.7" in t and "🔴" in t and 'data-laeuft="0"' in t,
            "Gerätestatus: Temperatur mit 24-h-Spitze, WLAN, Fehlerliste, ungewollter Neustart rot")
@@ -1376,7 +1376,7 @@ def main():
         b.post("/geraete/leeren", {"kamera": "kamera-1"})
         ok(FAKE["diag_fehler"] == [], "Fehlerliste der Kamera leeren")
 
-        # Modus „Kamera fotografiert immer selbst“ (nur mit SD-Karte): Planty holt nur ab
+        # Modus „Kamera fotografiert immer selbst“ (nur mit SD-Karte): FloraSpec holt nur ab
         FAKE["speicher"] = "sd"
         b.post("/k/kamera-1/puffer", {"aktion": "speichern", "puffer_an": "on", "kamera_immer": "on"})
         ok(warten(lambda: (FAKE["plan"] or {}).get("immer") == ["1"], 30), "Plan an die Kamera: immer selbst fotografieren")
@@ -1386,7 +1386,7 @@ def main():
            f"Immer-Modus als aktiv angezeigt (HTTP {code}, {len(t)} Zeichen)")
         raster_abwarten()
         vorher = len(zeilen())
-        # eine Sekunde ohne eigenes Planty-Foto wählen, sonst gilt das Kamerafoto zu Recht als doppelt
+        # eine Sekunde ohne eigenes FloraSpec-Foto wählen, sonst gilt das Kamerafoto zu Recht als doppelt
         belegt, jetzt = {z[:19] for z in zeilen()}, int(time.time())
         s_ = next(x for x in range(25, 90) if not any(time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(jetzt - x + d)) in belegt
                                                        for d in (-2, -1, 0, 1, 2)))
@@ -1394,7 +1394,7 @@ def main():
         b.post("/k/kamera-1/puffer", {"aktion": "speichern", "puffer_an": "on", "kamera_immer": "on"})
         ok(warten(lambda: not FAKE["puffer"] and len(zeilen()) == vorher + 1, 30), "Foto der Kamera automatisch abgeholt und gemessen")
         b.post("/k/kamera-1/puffer", {"aktion": "speichern", "puffer_an": "on"})
-        ok(warten(lambda: (FAKE["plan"] or {}).get("immer") == ["0"], 30), "Immer-Modus aus: Planty fotografiert wieder selbst")
+        ok(warten(lambda: (FAKE["plan"] or {}).get("immer") == ["0"], 30), "Immer-Modus aus: FloraSpec fotografiert wieder selbst")
 
         # Bild-Effekt nur in der Anzeige: Kamera bekommt immer special_effect=0, die Seite einen CSS-Filter
         FAKE.setdefault("control", {})["special_effect"] = "5"           # als hätte eine alte Version ihn gesetzt
@@ -1434,7 +1434,7 @@ def main():
         FAKE["bild"] = testbild_verschoben()
         b.post("/k/kamera-1/jetzt", {})
         ok(warten(lambda: len(kj().get("positionen", [])) == vorher_pos + 1, 60), "verschobene Kamera: neue Position nach dem Kontrollfoto")
-        # Planty speichert erst die Position, dann die Referenz, dann die Warnung – also kurz auf alles warten
+        # FloraSpec speichert erst die Position, dann die Referenz, dann die Warnung – also kurz auf alles warten
         ok(warten(lambda: kj()["positionen"][-1].get("automatisch") == "bewegung"
                   and any(w["art"] == "kamera_bewegt" for w in warn1()), 30)
            and not any(w["art"] == "sprung" and w.get("offen") for w in warn1()),
@@ -1552,14 +1552,14 @@ def main():
            and b.get("/k/kamera-4/")[0] == 404, "Platz gelöscht, Daten in der Sicherung (ohne Geheimnisse)")
         b.post("/kamera_loeschen", {"kamera": "kamera-2", "login_passwort": pw})
         ok(lade_kamera("kamera-2"), "Platz mit laufendem Grow nur mit Bestätigung löschbar")
-        # Kamera im WLAN einbinden (Einrichtungsmodus ab planty-10) – Attrappe mit Plantys eigenem Zertifikat
+        # Kamera im WLAN einbinden (Einrichtungsmodus ab floraspec-10) – Attrappe mit FloraSpecs eigenem Zertifikat
         tls_ = daten / "daten" / "tls"
         fake_einrichtung(kwport, str(tls_ / "zertifikat.pem"), str(tls_ / "schluessel.pem"))
         pem_ = (tls_ / "zertifikat.pem").read_text(encoding="utf-8")
         fp_ = hashlib.sha256(ssl.PEM_cert_to_DER_cert(pem_[:pem_.index("-----END CERTIFICATE-----") + 25])).hexdigest()
         ok(b.get("/usb/wlan_geraete")[0] == 200, "WLAN-Kameraliste (mDNS-Suche) lädt")
         usb_ = lambda: b.get("/usb")[2].decode("utf-8", "replace")
-        einbinden_ = {"ziel": "neu", "verwendung": "frei", "platz": "WLAN-Test", "name": "planty-wlan1", "leds_aus": "on",
+        einbinden_ = {"ziel": "neu", "verwendung": "frei", "platz": "WLAN-Test", "name": "floraspec-wlan1", "leds_aus": "on",
                       "login_passwort": pw}
         KW.update(anfrage=("fremd", b"x" * 32, b"\0"), druecken=False)       # eine fremde Anfrage wartet schon
         b.post("/usb/wlan_waehlen", {"ip": f"127.0.0.1:{kwport}"})
@@ -1645,11 +1645,11 @@ def main():
         ok("KameraEntfernt" not in (daten / "systemtest-ausgabe.txt").read_text(encoding="utf-8", errors="replace"),
            "Fäden gelöschter Kameras enden still")
 
-        # Kamera-Verbund: Server-Kamera sammelt Notfall-Fotos der anderen, Planty holt sie ab und ordnet sie zu
+        # Kamera-Verbund: Server-Kamera sammelt Notfall-Fotos der anderen, FloraSpec holt sie ab und ordnet sie zu
         t = b.get("/system")[2].decode("utf-8", "replace")
         ok('action="/verbund"' in t and 'data-bereich="verbund"' in t, "System: Karte Kamera-Verbund")
         FAKE["speicher"] = "sd"
-        b.post("/k/kamera-2/puffer", {"aktion": "abholen"})        # Speicherart (SD) bei Planty bekannt machen
+        b.post("/k/kamera-2/puffer", {"aktion": "abholen"})        # Speicherart (SD) bei FloraSpec bekannt machen
         b.post("/k/kamera-2/puffer", {"aktion": "speichern", "puffer_an": "on"})
         b.post("/verbund", {"server": "kamera-2"})
         roh = json.loads((daten / "config.json").read_text(encoding="utf-8"))
@@ -1679,7 +1679,7 @@ def main():
            f"Verbund-Foto der richtigen Kamera zugeordnet und ausgewertet ({n1} → {len(m1)})")
         ok(list(FAKE["verbund"]) == ["V00000002-unbekannt.jpg"], "abgeholtes Foto auf der Server-Kamera gelöscht, unbekanntes bleibt")
 
-        # Selbstständiger Verbund (planty-11): Pläne auf der Server-Kamera, Abholen ohne Löschen, Warnungen, Handys
+        # Selbstständiger Verbund (floraspec-11): Pläne auf der Server-Kamera, Abholen ohne Löschen, Warnungen, Handys
         csv1 = daten / "daten" / "kameras" / "kamera-1" / "messungen.csv"
         FAKE["v_plaene"].clear()
         FAKE["konten"] = {"rollen": [{"id": 1, "name": "Gäste", "rechte": ["fotos"]}],
@@ -1692,7 +1692,7 @@ def main():
         ok(warten(lambda: any(p_.get("vsel") == ["1"] for p_ in FAKE.get("plaene", [])[-6:]), 20), "Kameras bekommen vsel=1 im Plan")
         ok(warten(lambda: any("vsel=1" in v_ and "immer=1" in v_ and "an=" in v_ for v_ in FAKE["v_plaene"].values()), 90),
            "Pläne der Mitglieder liegen auf der Server-Kamera: " + str(FAKE["v_plaene"])[:160])
-        ok(warten(lambda: any(p_ == "/konto/rolle" for p_, _ in FAKE["konto_posts"]), 20), "Rollen aus Planty an die Server-Kamera übertragen")
+        ok(warten(lambda: any(p_ == "/konto/rolle" for p_, _ in FAKE["konto_posts"]), 20), "Rollen aus FloraSpec an die Server-Kamera übertragen")
         raster_abwarten()
         n1 = len(lese_csv(csv1))
         t_s = int(time.time()) - 10                          # nach dem Grow-Start, frisch, nicht zeitgleich mit anderen
@@ -1705,16 +1705,16 @@ def main():
         FAKE["verbund"][f"V00000005-{host1}.jpg"] = puffer_kopf(7, 100, t_s, "p") + FAKE["bild"][2:]
         b.post("/k/kamera-2/puffer", {"aktion": "abholen"})
         ok(len(lese_csv(csv1)) == n1 + 1, f"selbstständig: Verbund-Foto ausgewertet ({n1} → {len(lese_csv(csv1))})")
-        ok(f"V00000005-{host1}.jpg" in FAKE["verbund"], "… und bleibt auf der Server-Kamera (Archiv für Planty und App)")
+        ok(f"V00000005-{host1}.jpg" in FAKE["verbund"], "… und bleibt auf der Server-Kamera (Archiv für FloraSpec und App)")
         b.post("/k/kamera-2/puffer", {"aktion": "abholen"})
         ok(len(lese_csv(csv1)) == n1 + 1, "… und wird nicht zweimal abgeholt (Nummer gemerkt)")
         t = b.get("/system")[2].decode("utf-8", "replace")
         ok("4711" in t and "Omas Handy" in t and "Oma &lt;b&gt;x&lt;/b&gt;" in t, "System: Kopplungsanfrage und Handys der Server-Kamera (maskiert)")
         b.post("/verbund", {"aktion": "geraet_freigeben", "code": "4711", "rolle": "1"})
         ok(("/konto/freigeben", {"code": "4711", "rolle": "1"}) in FAKE["konto_posts"], "Handy-Freigabe an die Server-Kamera geschickt")
-        b.post("/verbund", {"aktion": "warnung", "an": "on", "ntfy": "https://ntfy.sh/planty-test_1", "still": "45", "sd": "85"})
+        b.post("/verbund", {"aktion": "warnung", "an": "on", "ntfy": "https://ntfy.sh/floraspec-test_1", "still": "45", "sd": "85"})
         w_ = FAKE["warnung_posts"][-1] if FAKE["warnung_posts"] else {}
-        ok(w_.get("an") == "1" and w_.get("ntfy") == "https://ntfy.sh/planty-test_1" and w_.get("still") == "45"
+        ok(w_.get("an") == "1" and w_.get("ntfy") == "https://ntfy.sh/floraspec-test_1" and w_.get("still") == "45"
            and w_.get("sd") == "85" and "test" not in w_, "Warnungen der Server-Kamera eingestellt: " + str(w_)[:120])
         n_w = len(FAKE["warnung_posts"])
         t = b.post("/verbund", {"aktion": "warnung", "ntfy": "javascript:alert(1)"})[2].decode("utf-8", "replace")
@@ -1825,7 +1825,7 @@ def main():
         ok("login" in url, "Login-Sperre greift trotz Wächter-Anmeldung zwischendurch")
 
         # Neustart (Zugriff im WLAN an und wieder aus)
-        protokoll =daten / "daten" / "planty.log"          # Plantys eigenes Protokoll (auch mit pythonw.exe)
+        protokoll =daten / "daten" / "floraspec.log"          # FloraSpecs eigenes Protokoll (auch mit pythonw.exe)
         starts = lambda: protokoll.read_text(encoding="utf-8", errors="replace").count("Weboberfläche:")
         for an in (True, False):
             vorher = starts()
@@ -1851,7 +1851,7 @@ def main():
                         c = Browser(f"https://{adresse}:{port}").get("/login")[0]
                         ok(c == 200, f"mit Zugriff im WLAN erreichbar über {adresse} ({c})")
             if not ok(neu, f"Neustart nach „Zugriff im WLAN {'an' if an else 'aus'}“"):
-                print("---- Ende von daten/planty.log ----\n" + "\n".join(
+                print("---- Ende von daten/floraspec.log ----\n" + "\n".join(
                     protokoll.read_text(encoding="utf-8", errors="replace").splitlines()[-15:]))
                 break
         b2 = Browser(f"https://127.0.0.1:{port}")
@@ -1862,34 +1862,34 @@ def main():
         ok((daten / "config.json").exists() and (daten / "daten" / "kameras" / "kamera-1").is_dir(),
            "Daten im Datenordner")
         if not args.ohne_datenordner:
-            ok([x.exists() for x in neben] == neben_vorher, "nichts neben planty.py angelegt (Daten nur im Datenordner)")
+            ok([x.exists() for x in neben] == neben_vorher, "nichts neben floraspec.py angelegt (Daten nur im Datenordner)")
 
-        # Knopf „Neu starten“ / „Planty beenden“ (System → Wartung)
+        # Knopf „Neu starten“ / „FloraSpec beenden“ (System → Wartung)
         t = b.get("/system")[2].decode("utf-8", "replace")
-        ok('action="/planty_dienst"' in t, "System: Karte Beenden/Neustart")
-        b.post("/planty_dienst", {"aktion": "beenden", "login_passwort": "falsch"})
+        ok('action="/floraspec_dienst"' in t, "System: Karte Beenden/Neustart")
+        b.post("/floraspec_dienst", {"aktion": "beenden", "login_passwort": "falsch"})
         time.sleep(3)
         ok(erreichbar(port), "Beenden mit falschem Passwort abgelehnt")
         vorher = starts()
-        code, _, t = b.post("/planty_dienst", {"aktion": "neustart", "login_passwort": pw})
+        code, _, t = b.post("/floraspec_dienst", {"aktion": "neustart", "login_passwort": pw})
         ok(code == 200 and warten(lambda: starts() > vorher and erreichbar(port), 90, 1), "Knopf „Neu starten“")
-        code, _, t = b.post("/planty_dienst", {"aktion": "beenden", "login_passwort": pw})
+        code, _, t = b.post("/floraspec_dienst", {"aktion": "beenden", "login_passwort": pw})
         ok(code == 200 and warten(lambda: not erreichbar(port) and proc.poll() is not None, 90, 1)
-           and proc.returncode == 0, f"Knopf „Planty beenden“ (Exit-Code {proc.returncode})")
+           and proc.returncode == 0, f"Knopf „FloraSpec beenden“ (Exit-Code {proc.returncode})")
 
         # Beenden
-        r = subprocess.run([args.python, args.planty, "--beenden"], env=umgebung, capture_output=True, text=True,
+        r = subprocess.run([args.python, args.floraspec, "--beenden"], env=umgebung, capture_output=True, text=True,
                            encoding="utf-8", errors="replace", timeout=60)
         ok(r.returncode == 0 and not erreichbar(port), f"--beenden ({(r.stdout or r.stderr).strip()})")
     finally:
         if erreichbar(port):
-            subprocess.run([args.python, args.planty, "--beenden"], env=umgebung, capture_output=True, timeout=60)
+            subprocess.run([args.python, args.floraspec, "--beenden"], env=umgebung, capture_output=True, timeout=60)
         if proc.poll() is None:
             proc.kill()
         log.close()
         ausgabe = (daten / "systemtest-ausgabe.txt").read_text(encoding="utf-8", errors="replace")
-        ok("Traceback" not in ausgabe, "keine Python-Fehler in der Ausgabe von Planty")
-        print("---- Ausgabe von Planty ----\n" + ausgabe[-6000:])
+        ok("Traceback" not in ausgabe, "keine Python-Fehler in der Ausgabe von FloraSpec")
+        print("---- Ausgabe von FloraSpec ----\n" + ausgabe[-6000:])
         shutil.rmtree(fw_test, ignore_errors=True)
         if not args.ohne_datenordner and not FEHLER:
             shutil.rmtree(daten, ignore_errors=True)               # Testordner nur bei Erfolg aufräumen

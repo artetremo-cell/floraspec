@@ -1,5 +1,5 @@
-# Baustein von Planty healthcare: Licht: Lichtplan, Sonnenzeiten, Ort suchen, Lichtkontrolle.
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Licht: Lichtplan, Sonnenzeiten, Ort suchen, Lichtkontrolle.
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
 def licht_plan(cfg):
@@ -54,12 +54,12 @@ ORT_SUCHE = "https://nominatim.openstreetmap.org/search"
 
 def ort_suchen(name):
     """Ortsname → bis zu 5 Treffer [{"name", "koord"}] über OpenStreetMap (Nominatim).
-    Nur beim Eintragen; danach rechnet Planty mit den gespeicherten Koordinaten offline.
+    Nur beim Eintragen; danach rechnet FloraSpec mit den gespeicherten Koordinaten offline.
     ValueError mit lesbarem Text, wenn das Netz fehlt."""
     url = ORT_SUCHE + "?" + urllib.parse.urlencode({"q": name, "format": "jsonv2", "limit": 5,
                                                     "addressdetails": 1, "featureType": "settlement"})
     anfrage = urllib.request.Request(url, headers={
-        "User-Agent": f"planty-healthcare ({REPO_URL})",
+        "User-Agent": f"floraspec ({REPO_URL})",
         "Accept-Language": f"{SPRACHE['code']},en"})
     try:
         with urllib.request.urlopen(anfrage, timeout=10) as r:

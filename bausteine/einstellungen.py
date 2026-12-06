@@ -1,5 +1,5 @@
-# Baustein von Planty healthcare: Einstellungen: Formular, Prüfen, Reiter Grow/Kamera, System-Seite, Änderungsprotokoll.
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Einstellungen: Formular, Prüfen, Reiter Grow/Kamera, System-Seite, Änderungsprotokoll.
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
 def formular(c, abschnitte, anzahl_waehlbar=False, schritte=False, loeschen=False, ohne_kamera=False):
@@ -35,7 +35,7 @@ def formular(c, abschnitte, anzahl_waehlbar=False, schritte=False, loeschen=Fals
                          f'u.disabled=this.checked"> {T("form.ohne_kamera")}</label><div class="klein">{T("form.ohne_kamera_hilfe")}</div>'
                          if ohne_kamera else "")
                       + feld("kamera_url", T("form.kamera_url"), c["kamera_url"],
-                             extra=('required ' if c["kamera_url"] or not loeschen else '') + 'placeholder="https://planty-cam1.local"',
+                             extra=('required ' if c["kamera_url"] or not loeschen else '') + 'placeholder="https://floraspec-cam1.local"',
                              hilfe=T("form.kamera_url_hilfe"))
                       + f'<label>{T("form.kamera_passwort")}</label><input type="password" name="kamera_passwort" '
                         f'autocomplete="new-password" placeholder="{e(T("form.kamera_passwort_gespeichert") if c.get("kamera_passwort") else "")}">'
@@ -473,7 +473,7 @@ def update_karte():
             f'</a></p></div>')
 
 
-# Einstellungen je Kamera: zwei Reiter (Grow = die Pflanzen, Kamera = das Gerät); was für ganz Planty gilt, steht unter /system.
+# Einstellungen je Kamera: zwei Reiter (Grow = die Pflanzen, Kamera = das Gerät); was für ganz FloraSpec gilt, steht unter /system.
 # (Thema, Symbol) – das Thema ist zugleich der Anker in der Adresse (#licht) und die Suche springt dorthin.
 REITER_GROW = (("pflanzen", "🌱"), ("licht", "💡"), ("erkennung", "🔬"), ("tracker", "🔎"), ("abschluss", "📦"))
 REITER_KAMERA = (("kamera", "📡"), ("tauschen", "🔁"), ("fotos", "📸"), ("aufbewahrung", "🗂"), ("bild", "🎨"),
@@ -708,7 +708,7 @@ def system_bereiche_sichtbar():
 
 def seite_system(meldung="", telegram=("", False), speicher=("", False), netz="", wlan=("", False), reset="", dienst="",
                  hintergrund=("", False), logo=("", False), meldungen=None, verbund=("", False)):
-    """Alles, was für ganz Planty gilt (nicht für eine Kamera): Kameras, Warnungen, Zugang, Aussehen, Wartung."""
+    """Alles, was für ganz FloraSpec gilt (nicht für eine Kamera): Kameras, Warnungen, Zugang, Aussehen, Wartung."""
     def th(name, *karten):          # nur Kacheln, für die das Konto das Recht hat (Tabelle in bausteine/rechte.py)
         return thema(name, *(k() for k in karten)) if darf_recht(SYSTEM_RECHT[name]) else ""
     warn, brand = warnungen_karten(meldungen or {}) if darf("einstellungen") else ("", "")

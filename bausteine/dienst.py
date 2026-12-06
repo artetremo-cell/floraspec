@@ -1,9 +1,9 @@
-# Baustein von Planty healthcare: Dienst: Neustart, Beenden, Öffnen.
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Dienst: Neustart, Beenden, Öffnen.
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
 def neu_starten():
-    """Startet Planty neu (nach Änderung der Netzwerk-Einstellung). Wartet laufende Fotos ab."""
+    """Startet FloraSpec neu (nach Änderung der Netzwerk-Einstellung). Wartet laufende Fotos ab."""
     melde("Neustart, damit die Netzwerk-Einstellung gilt")
     for k in KAMERAS.values():
         k.foto_sperre.acquire(timeout=60)
@@ -11,7 +11,7 @@ def neu_starten():
 
 
 def neu_ausfuehren():
-    """Startet Planty im selben Prozess neu (Linux). Unter Windows ist os.execv ein neuer Prozess – der wartet
+    """Startet FloraSpec im selben Prozess neu (Linux). Unter Windows ist os.execv ein neuer Prozess – der wartet
     dank --neustart, bis dieser hier den Port freigegeben hat."""
     befehl = ([sys.executable, str(Path(__file__).resolve())]
               + [a for a in sys.argv[1:] if a not in ("--oeffnen", "--neustart")] + ["--neustart"])
@@ -25,7 +25,7 @@ def neu_ausfuehren():
 
 
 def als_dienst():
-    """Läuft Planty als systemd-Dienst (Autostart unter Linux/Pi)?"""
+    """Läuft FloraSpec als systemd-Dienst (Autostart unter Linux/Pi)?"""
     return bool(os.environ.get("INVOCATION_ID")) and os.name != "nt"
 
 
@@ -33,17 +33,17 @@ def wieder_starten_text():
     if os.name == "nt":
         return T("dienst.start_windows")
     if als_dienst():
-        return T("dienst.start_dienst", befehl="systemctl --user start planty-healthcare")
+        return T("dienst.start_dienst", befehl="systemctl --user start floraspec")
     return T("dienst.start_hand", befehl=f'python3 "{Path(__file__).resolve()}"')
 
 
 def dienst_karte(meldung=""):
-    """Planty beenden (Dienst stoppen) oder neu starten – mit Planty-Passwort."""
+    """FloraSpec beenden (Dienst stoppen) oder neu starten – mit FloraSpec-Passwort."""
     e = html.escape
     meldung = f'<p class="minus"><b>{e(meldung)}</b></p>' if meldung else ""
     return f"""<div class="karte"><h3 style="margin-top:0">⏹ {T("dienst.titel")}</h3>{meldung}
 <p>{T("dienst.text")}</p><p class="klein">{T("dienst.wieder_starten")} {e(wieder_starten_text())}</p>
-<form method="post" action="/planty_dienst" autocomplete="off">
+<form method="post" action="/floraspec_dienst" autocomplete="off">
 <label>{T("usb.login_passwort")}</label><input type="password" name="login_passwort" autocomplete="current-password" required>
 <p><button name="aktion" value="neustart">🔁 {T("dienst.neustart")}</button>
 <button class="gefahr" name="aktion" value="beenden" onclick="return confirm({e(json.dumps(T("dienst.beenden_frage")))})">⏹ {T("dienst.beenden")}</button></p>
@@ -62,33 +62,33 @@ def dienst_ausfuehren(aktion):
     os._exit(0)
 
 
-PID_DATEI = DATEN / "planty.pid"
+PID_DATEI = DATEN / "floraspec.pid"
 
 
 def beenden(cfg):
-    """planty.py --beenden: hält ein laufendes Planty an (Windows: Startmenü „Planty beenden“, Deinstallation).
+    """floraspec.py --beenden: hält ein laufendes FloraSpec an (Windows: Startmenü „FloraSpec beenden“, Deinstallation).
     True, wenn danach keins mehr läuft."""
     if not laeuft_schon(cfg):
-        print("Planty läuft nicht.")
+        print("FloraSpec läuft nicht.")
         return True
     try:
         pid = int(PID_DATEI.read_text(encoding="utf-8").strip())
     except (OSError, ValueError):
-        print("Planty läuft, aber die Prozessnummer ist unbekannt (daten/planty.pid fehlt).")
+        print("FloraSpec läuft, aber die Prozessnummer ist unbekannt (daten/floraspec.pid fehlt).")
         return False
     import signal
     try:
         os.kill(pid, signal.SIGTERM)
     except OSError as e:
-        print(f"Konnte Planty (PID {pid}) nicht beenden: {e}")
+        print(f"Konnte FloraSpec (PID {pid}) nicht beenden: {e}")
         return False
     for _ in range(50):
         if not laeuft_schon(cfg):
-            print("Planty beendet.")
+            print("FloraSpec beendet.")
             PID_DATEI.unlink(missing_ok=True)
             return True
         time.sleep(0.2)
-    print("Planty antwortet noch – bitte gleich noch einmal versuchen.")
+    print("FloraSpec antwortet noch – bitte gleich noch einmal versuchen.")
     return False
 
 

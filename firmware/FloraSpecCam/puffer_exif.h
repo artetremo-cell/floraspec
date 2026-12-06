@@ -1,10 +1,10 @@
-// Planty-Kopf (EXIF) für Fotos, die die Kamera selbst speichert – reines C, ohne Arduino, damit es sich auch am
+// FloraSpec-Kopf (EXIF) für Fotos, die die Kamera selbst speichert – reines C, ohne Arduino, damit es sich auch am
 // PC testen lässt. Aufbau mit festen Stellen: Die Aufnahmezeit lässt sich später an Ort und Stelle berichtigen
 // (ein paar Bytes überschreiben), ohne die Datei neu zu schreiben.
 //
 // Datei = FF D8 | APP1 „Exif“ (PUFFER_EXIF_LAENGE Bytes ab Dateibeginn, SOI eingerechnet) | JPEG ohne sein SOI
 // Beschreibung (ImageDescription, 64 Bytes) = "planty b=<Neustart> u=<Sekunden seit Start> t=<Unix-Zeit> q=<p|e|u>"
-//   q = p: Zeit kam von Planty (genau), e: nach einem Neustart geschätzt, u: unbekannt (t = 0)
+//   q = p: Zeit kam von FloraSpec (genau), e: nach einem Neustart geschätzt, u: unbekannt (t = 0)
 // DateTime und DateTimeOriginal = Ortszeit "JJJJ:MM:TT HH:MM:SS" (für Fotoprogramme)
 #pragma once
 #include <stdint.h>
@@ -70,7 +70,7 @@ static inline void puffer_exif_bauen(uint8_t *kopf, uint32_t boot, uint32_t upti
   puffer_exif_zeit(kopf, boot, uptime_s, t, q, tz);
 }
 
-// Kopf einer gespeicherten Datei lesen; false = keine Planty-Datei
+// Kopf einer gespeicherten Datei lesen; false = keine FloraSpec-Datei
 static inline int puffer_exif_lesen(const uint8_t *kopf, size_t n, uint32_t *boot, uint32_t *uptime_s, uint32_t *t, char *q) {
   if (n < PUFFER_EXIF_LAENGE || kopf[0] != 0xFF || kopf[1] != 0xD8) return 0;
   char text[PUFFER_BESCHREIBUNG_LAENGE + 1];

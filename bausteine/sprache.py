@@ -1,11 +1,11 @@
-# Baustein von Planty healthcare: Sprachpakete und T() für alle Texte.
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Sprachpakete und T() für alle Texte.
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
 # Alle Texte der Oberfläche, Warnungen und Telegram-Nachrichten stehen in sprachen/<code>.json.
-# Eigene Sprache: en.json kopieren (z. B. nach fr.json), "_name" und die Texte übersetzen, Planty neu
-# starten. Fehlt ein Text, nimmt Planty Englisch, dann Deutsch. Prüfen: planty.py --sprachen-pruefen
-# Das Protokoll (planty.log) bleibt deutsch – es dient der Fehlersuche.
+# Eigene Sprache: en.json kopieren (z. B. nach fr.json), "_name" und die Texte übersetzen, FloraSpec neu
+# starten. Fehlt ein Text, nimmt FloraSpec Englisch, dann Deutsch. Prüfen: floraspec.py --sprachen-pruefen
+# Das Protokoll (floraspec.log) bleibt deutsch – es dient der Fehlersuche.
 SPRACH_ORDNER = BASIS / "sprachen"
 SPRACHE = {"code": "de"}                 # gewählte Sprache (config.json „sprache“)
 _pakete = {}                             # code → (Änderungszeit, Texte)
@@ -77,9 +77,9 @@ def sprache_setzen(code):
 
 
 def sprachen_pruefen():
-    """planty.py --sprachen-pruefen: Welche Texte fehlen in welchem Sprachpaket, wo passen Platzhalter nicht?"""
+    """floraspec.py --sprachen-pruefen: Welche Texte fehlen in welchem Sprachpaket, wo passen Platzhalter nicht?"""
     sprachen_laden()
-    quelle = "\n".join(p.read_text(encoding="utf-8") for ordner in ("bausteine", "planty_kern")
+    quelle = "\n".join(p.read_text(encoding="utf-8") for ordner in ("bausteine", "floraspec_kern")
                         for p in sorted((BASIS / ordner).glob("*.py")))
     benutzt = set(re.findall(r"""\bT\(\s*["']([^"']+)["']""", quelle))
     for k in re.findall(r"""\bwarnen\(\s*["'][^"']+["']\s*,\s*["']([^"']+)["']""", quelle):

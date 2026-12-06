@@ -1,11 +1,11 @@
-# Baustein von Planty healthcare: Tracker (App-Seite): Gelbtafel-Kamera, Befall melden, Karten.
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Tracker (App-Seite): Gelbtafel-Kamera, Befall melden, Karten.
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
-# Gelbtafeln fangen Trauermücken, Weiße Fliegen, Thripse, Blattläuse … Planty sucht die Tafel (große, kräftig gelbe,
+# Gelbtafeln fangen Trauermücken, Weiße Fliegen, Thripse, Blattläuse … FloraSpec sucht die Tafel (große, kräftig gelbe,
 # rechteckige Fläche), zählt darauf dunkle und helle Punkte und ordnet sie grob nach Größe ein. Gedruckte Gitterlinien
 # und der Tafelrand fallen raus (zu lang/dünn bzw. am Rand). Eine echte Bestimmung kann später ein KI-Modell liefern:
-# Ist PLANTY_KI_URL gesetzt, schickt Planty das Foto dorthin (POST image/jpeg) und nimmt dessen Antwort
+# Ist FLORASPEC_KI_URL gesetzt, schickt FloraSpec das Foto dorthin (POST image/jpeg) und nimmt dessen Antwort
 # {"tiere": [{"x": 0–1, "y": 0–1, "art": "…", "mm": Zahl, "sicher": 0–1}, …]} statt der eigenen Zählung.
 TRACKER_ALARM_MIN = 30                  # bei Befall alle 30 Min. ein Foto – bis „gesehen“ oder „ignorieren“
 TRACKER_MAX = 3000                      # so viele Zählungen merken
@@ -46,7 +46,7 @@ def tracker_intervall(cfg):
 
 def schaedlinge_ki(daten):
     """Schnittstelle für ein späteres KI-Modell (siehe oben). None = nicht eingerichtet oder Fehler (dann grob zählen)."""
-    url = os.environ.get("PLANTY_KI_URL", "").strip()
+    url = os.environ.get("FLORASPEC_KI_URL", "").strip()
     if not url or not daten:
         return None
     try:

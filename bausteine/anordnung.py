@@ -1,5 +1,5 @@
-# Baustein von Planty healthcare: Übersicht frei anordnen: Blöcke, Kacheln und Infos je Konto verschieben und ausblenden.
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Übersicht frei anordnen: Blöcke, Kacheln und Infos je Konto verschieben und ausblenden.
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
 # Jede Person richtet sich die Übersicht selbst ein (gespeichert im Konto, gilt für alle Kameras).

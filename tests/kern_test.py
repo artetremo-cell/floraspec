@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test für planty_kern: läuft der Kern ganz allein (ohne Bausteine, Webserver, Dateien) und rechnet er richtig?
+"""Test für floraspec_kern: läuft der Kern ganz allein (ohne Bausteine, Webserver, Dateien) und rechnet er richtig?
 
     python3 tests/kern_test.py
 
@@ -28,7 +28,7 @@ def ok(bedingung, text):
 
 # 1. Der Kern ist rein: importiert nur Standardbibliothek, Pillow und sich selbst
 ERLAUBT = {"math", "io", "statistics", "datetime", "PIL"}
-for datei in sorted((WURZEL / "planty_kern").glob("*.py")):
+for datei in sorted((WURZEL / "floraspec_kern").glob("*.py")):
     baum = ast.parse(datei.read_text(encoding="utf-8"))
     fremd = set()
     for k in ast.walk(baum):
@@ -38,9 +38,9 @@ for datei in sorted((WURZEL / "planty_kern").glob("*.py")):
             fremd |= {k.module.split(".")[0]} - ERLAUBT
     ok(not fremd, f"{datei.name}: nur erlaubte Importe {sorted(fremd) if fremd else ''}")
 
-import planty_kern  # noqa: E402
-from planty_kern import anzeige, bewegung, bild, brand, klima, schaerfe, sonne, substrat, tracker, wachstum  # noqa
-ok("bausteine" not in sys.modules and "planty" not in sys.modules, "Kern lädt ohne Planty")
+import floraspec_kern  # noqa: E402
+from floraspec_kern import anzeige, bewegung, bild, brand, klima, schaerfe, sonne, substrat, tracker, wachstum  # noqa
+ok("bausteine" not in sys.modules and "floraspec" not in sys.modules, "Kern lädt ohne FloraSpec")
 
 # 2. Blattfläche: grünes Quadrat auf grauem Grund
 CFG = {"gruen_schwelle": 0.06, "gelb_ausblenden": True, "roi": [0.0, 0.0, 1.0, 1.0], "pflanzen": [{"name": "A"}],

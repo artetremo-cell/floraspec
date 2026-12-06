@@ -1,9 +1,9 @@
-# Baustein von Planty healthcare: Klima: Temperatur, Luftfeuchte, VPD, Richtwerte, Klima-Seite.
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Klima: Temperatur, Luftfeuchte, VPD, Richtwerte, Klima-Seite.
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
 # Werte je Grow (pflanze 0) oder je Pflanze (1…), von Hand eingetragen oder (vorbereitet) von einem Sensor an der
-# Kamera: Liefert /status der Kamera "temperatur" (°C) und "luftfeuchte" (%), merkt Planty sie bei jedem Foto
+# Kamera: Liefert /status der Kamera "temperatur" (°C) und "luftfeuchte" (%), merkt FloraSpec sie bei jedem Foto
 # (höchstens alle KLIMA_SENSOR_MIN Minuten) mit Quelle "kamera". Liegen in klima.json des Grows.
 PHASEN = ("wachstum", "fruehe_bluete", "bluete", "endbluete")
 # Richtwerte für Cannabis (übliche VPD-Tabellen, Blatt etwas kühler als die Luft) – Orientierung, keine Pflicht
@@ -171,7 +171,7 @@ def klima_aus_status(status, nachpruefen=False):
 
 def tageszeit(cfg, t):
     """„tag“ oder „nacht“ zum Zeitpunkt t: nach dem Lichtplan (Lampe an/aus), ohne Plan nach der Sonne (bei Tages- oder
-    Mischlicht mit Ort). None, wenn Planty es nicht weiß – dann gelten die Tageswerte."""
+    Mischlicht mit Ort). None, wenn FloraSpec es nicht weiß – dann gelten die Tageswerte."""
     m = t.hour * 60 + t.minute
     plan = licht_plan(cfg)
     if plan:

@@ -1,19 +1,19 @@
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="marke/floraspec-logo-quer-hell.svg"><img src="marke/floraspec-logo-quer.svg" alt="Planty healthcare" width="420"></picture></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="marke/floraspec-logo-quer-hell.svg"><img src="marke/floraspec-logo-quer.svg" alt="FloraSpec" width="420"></picture></p>
 
-<p align="center"><b>Measure instead of guessing: Planty keeps an eye on your plants – from the windowsill to the greenhouse.<br>With cameras, sensors and your team. Local, no cloud, no subscription.</b></p>
+<p align="center"><b>Measure instead of guessing: FloraSpec keeps an eye on your plants – from the windowsill to the greenhouse.<br>With cameras, sensors and your team. Local, no cloud, no subscription.</b></p>
 
-<p align="center"><a href="README.de.md">🇩🇪 Deutsch</a> · <a href="docs/MANUAL.md">📖 Manual</a> · <a href="https://github.com/artetremo-cell/planty-healthcare/releases">⬇ Download</a> · <a href="https://github.com/artetremo-cell/planty-healthcare/issues">🐞 Report a problem</a> · <a href="https://discord.gg/wp8vjTJ9bn">💬 Discord</a></p>
+<p align="center"><a href="README.de.md">🇩🇪 Deutsch</a> · <a href="docs/MANUAL.md">📖 Manual</a> · <a href="https://github.com/artetremo-cell/floraspec/releases">⬇ Download</a> · <a href="https://github.com/artetremo-cell/floraspec/issues">🐞 Report a problem</a> · <a href="https://discord.gg/wp8vjTJ9bn">💬 Discord</a></p>
 
 > [!WARNING]
-> **Beta – work in progress.** Planty healthcare is a hobby project under active development. It works for me every day, but it is **not finished software**: expect bugs and changes from one version to the next. Please don't rely on it for anything important, keep backups of photos you care about, and [report problems](https://github.com/artetremo-cell/planty-healthcare/issues) – that helps a lot.
+> **Beta – work in progress.** FloraSpec is a hobby project under active development. It works for me every day, but it is **not finished software**: expect bugs and changes from one version to the next. Please don't rely on it for anything important, keep backups of photos you care about, and [report problems](https://github.com/artetremo-cell/floraspec/issues) – that helps a lot.
 
 <p align="center"><img src="marke/demo/uebersicht.jpg" alt="Overview of a plant spot: growth, leaf area, climate and charts" width="860"></p>
 
-> The screenshots show the German interface; Planty is fully available in English too (switch at the top of every page).
+> The screenshots show the German interface; FloraSpec is fully available in English too (switch at the top of every page).
 
-## What is Planty?
+## What is FloraSpec?
 
-Planty healthcare is a monitoring tool for **plants of every kind**. It measures everything that can be measured on and around a plant – growth, leaf colour, light, temperature, humidity, soil moisture – and tells you in time when something is wrong. You don't need to be a pro: Planty is just as much for people whose thumb isn't quite that green.
+FloraSpec is a monitoring tool for **plants of every kind**. It measures everything that can be measured on and around a plant – growth, leaf colour, light, temperature, humidity, soil moisture – and tells you in time when something is wrong. You don't need to be a pro: FloraSpec is just as much for people whose thumb isn't quite that green.
 
 **Who is it for?**
 - 🪴 **At home** – the orchid on the windowsill, monstera, cacti, kitchen herbs
@@ -25,7 +25,7 @@ Planty healthcare is a monitoring tool for **plants of every kind**. It measures
 **How?**
 
 - **📷 Cameras** measure the leaf area from above and show the **growth per day in %**. They warn about yellow leaves, failed lights or smoke, and make a time-lapse on the side.
-- **🌡 Sensors and readings**: temperature, humidity, VPD with target values per phase, substrate. Today the values come from manual entry, from a hygrometer in the camera picture or from a sensor on the camera; **dedicated sensor ESP32s** (temperature, humidity, soil moisture …) are in the works. Then Planty is usable **entirely without a camera** – diary, climate and calendar already work without one.
+- **🌡 Sensors and readings**: temperature, humidity, VPD with target values per phase, substrate. Today the values come from manual entry, from a hygrometer in the camera picture or from a sensor on the camera; **dedicated sensor ESP32s** (temperature, humidity, soil moisture …) are in the works. Then FloraSpec is usable **entirely without a camera** – diary, climate and calendar already work without one.
 - **👥 For teams**: you're the boss and create up to 4 roles with their own rights, everyone with profile picture and role description, plus a **calendar** with tasks, confirmations and reminders via **Telegram**.
 
 Everything runs on your own computer or Raspberry Pi. No cloud, no account with anyone, no data leaving the house.
@@ -38,14 +38,14 @@ Everything runs on your own computer or Raspberry Pi. No cloud, no account with 
 | <img src="marke/demo/kalender.jpg" alt="Calendar" width="420"><br>**Calendar with tasks and reminders** | <img src="marke/demo/tagebuch.jpg" alt="Diary" width="420"><br>**Diary with photos** |
 | <img src="marke/demo/telegram.jpg" alt="Accounts" width="420"><br>**Team: boss and roles** | <img src="marke/demo/handy.jpg" alt="On the phone" width="200"><br>**On your phone too** |
 
-*Pictures with sample data. Before the first login, Planty shows them itself under “View demo”.*
+*Pictures with sample data. Before the first login, FloraSpec shows them itself under “View demo”.*
 
-## What Planty can do
+## What FloraSpec can do
 
 **📈 Measuring growth**
 - A photo every 30 minutes, leaf area per plant (up to 16 per camera), growth per day, average and total
 - Charts, an overlay to check the detection, one full-resolution daily photo for the time-lapse
-- Hang the camera higher without a jump in the curve; after detection updates Planty re-measures by itself
+- Hang the camera higher without a jump in the curve; after detection updates FloraSpec re-measures by itself
 
 **🌡 Climate, sensors and plant profiles**
 - Temperature, humidity and **VPD** with target values per phase and for day and night, cold and heat warnings
@@ -81,40 +81,42 @@ Everything runs on your own computer or Raspberry Pi. No cloud, no account with 
 
 ## Quick start
 
-**Windows 10/11:** download `Planty-healthcare-Setup-<version>.exe` from [Releases](https://github.com/artetremo-cell/planty-healthcare/releases) and run it – everything needed is included. If Windows says “Windows protected your PC”: *More info → Run anyway* (the installer isn't signed with a paid certificate).
+**Windows 10/11:** download `FloraSpec-Setup-<version>.exe` from [Releases](https://github.com/artetremo-cell/floraspec/releases) and run it – everything needed is included. If Windows says “Windows protected your PC”: *More info → Run anyway* (the installer isn't signed with a paid certificate).
 
 **Linux:**
 
 ```bash
 sudo apt install git python3-pil esptool
-git clone https://github.com/artetremo-cell/planty-healthcare.git
-cd planty-healthcare
+git clone https://github.com/artetremo-cell/floraspec.git
+cd floraspec
 ./install.sh --autostart      # desktop shortcut, starts after every login
 ```
 
 **Raspberry Pi:** the same, plus a few tips for running it around the clock – see [Manual → Raspberry Pi](docs/MANUAL.md#raspberry-pi).
 
-Then open **https://localhost:8090**. If the browser warns about the certificate: install Planty's own certificate once per device (link on the login page; on Windows the installer does it) – then it's quiet. The connection is encrypted either way. The wizard takes you through the rest.
+Then open **https://localhost:8090**. If the browser warns about the certificate: install FloraSpec's own certificate once per device (link on the login page; on Windows the installer does it) – then it's quiet. The connection is encrypted either way. The wizard takes you through the rest.
 
 ## What you need
 
 | | |
 |---|---|
 | **A computer that stays on** | Linux, Windows 10/11 or a Raspberry Pi (Pi 3B+ or Zero 2 W and up). Python 3.8+ and Pillow – nothing else. |
-| **Optional: camera** | ESP32-S3 camera module with PSRAM (e.g. “ESP32-S3 CAM N16R8” with OV3660 or OV5640), a USB power supply and a fixed mount above the plants. Planty flashes the firmware itself – no Arduino, no programming. |
+| **Optional: camera** | ESP32-S3 camera module with PSRAM (e.g. “ESP32-S3 CAM N16R8” with OV3660 or OV5640), a USB power supply and a fixed mount above the plants. FloraSpec flashes the firmware itself – no Arduino, no programming. |
 | **Optional: sensors** | For the upcoming sensor ESP32s, e.g. SHT31/SHT4x, BME280, DS18B20 or capacitive soil moisture sensors. The **📘 Tutorials** in the app explain how to connect them. |
 | **Optional: Telegram** | For warnings and reminders on your phone via your own bot. |
 
 ## Help
 
-- In Planty: the **?** at every setting, plus **❓ FAQ** and **📘 Tutorials** in the menu at the top right
+- In FloraSpec: the **?** at every setting, plus **❓ FAQ** and **📘 Tutorials** in the menu at the top right
 - The **[Manual](docs/MANUAL.md)** with all the details
 - Questions, ideas, chat: our **[Discord server](https://discord.gg/wp8vjTJ9bn)** (English and German)
-- Found a bug? **🐞 Report a bug** at the log pre-fills a report (without personal data) – or open an [issue](https://github.com/artetremo-cell/planty-healthcare/issues) directly
+- Found a bug? **🐞 Report a bug** at the log pre-fills a report (without personal data) – or open an [issue](https://github.com/artetremo-cell/floraspec/issues) directly
 
 ## About
 
-Planty healthcare was built together with **Claude** (Anthropic's AI assistant) in [Claude Code](https://claude.com/claude-code). I described what I needed, Claude researched existing approaches, wrote the program and tested it with my camera, and I tried it out and gave feedback.
+> **New name:** FloraSpec was called **Planty healthcare** until December 2026. Planty hasn't gone anywhere – Planty is now our mascot 🌱. Existing installations and cameras simply keep working after the update.
+
+FloraSpec was built together with **Claude** (Anthropic's AI assistant) in [Claude Code](https://claude.com/claude-code). I described what I needed, Claude researched existing approaches, wrote the program and tested it with my camera, and I tried it out and gave feedback.
 
 At the bottom right of every page you can see the two of us – *vibecoding is cool*. The lettering is set in the [Caveat](https://github.com/googlefonts/caveat) font (SIL Open Font License); Claude drew the pattern in the background.
 

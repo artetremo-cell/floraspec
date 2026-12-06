@@ -1,9 +1,9 @@
-# Baustein von Planty healthcare: Kamera: Verbindung (HTTPS, Zertifikat), Bildeinstellungen, Foto machen, Livebild.
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Kamera: Verbindung (HTTPS, Zertifikat), Bildeinstellungen, Foto machen, Livebild.
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
 class KameraFehler(Exception):
-    """Kamera antwortet, aber Planty darf/soll nicht weitermachen (Passwort falsch, fremdes Zertifikat)."""
+    """Kamera antwortet, aber FloraSpec darf/soll nicht weitermachen (Passwort falsch, fremdes Zertifikat)."""
 
 
 def fingerabdruck_kurz(fp):
@@ -13,7 +13,7 @@ def fingerabdruck_kurz(fp):
 def zertifikat_pruefen(cfg, fp):
     """Vertrauen beim ersten Kontakt: Der Fingerabdruck des Kamera-Zertifikats wird gemerkt. Meldet sich
     später ein anderes Gerät unter der Adresse (oder die Kamera wurde mit neuem Zertifikat geflasht),
-    verweigert Planty die Verbindung, bis man dem neuen Zertifikat in den Einstellungen vertraut."""
+    verweigert FloraSpec die Verbindung, bis man dem neuen Zertifikat in den Einstellungen vertraut."""
     gemerkt = cfg.get("kamera_zertifikat") or ""
     if not gemerkt:
         neu = lade_config()
@@ -46,7 +46,7 @@ KAMERA_MAX_BYTES = 16 * 1024 * 1024    # ein Foto (bis 5 MP) hat wenige MB – m
 
 def kamera_lesen(r):
     """Antwort der Kamera lesen, aber höchstens KAMERA_MAX_BYTES – sonst könnte ein fremdes Gerät unter der
-    Kamera-Adresse Planty mit endlosen Daten den Arbeitsspeicher füllen."""
+    Kamera-Adresse FloraSpec mit endlosen Daten den Arbeitsspeicher füllen."""
     daten = r.read(KAMERA_MAX_BYTES + 1)
     if len(daten) > KAMERA_MAX_BYTES:
         raise KameraFehler(T("kamera.antwort_zu_gross", mb=KAMERA_MAX_BYTES // (1024 * 1024)))
@@ -54,7 +54,7 @@ def kamera_lesen(r):
 
 
 def kamera_anfrage(cfg, pfad, timeout=15, methode="GET", daten=None, kopf=None):
-    """Holt pfad (z. B. "/capture") von der Kamera. https:// (Planty-Firmware ab planty-2): verschlüsselt, mit
+    """Holt pfad (z. B. "/capture") von der Kamera. https:// (FloraSpec-Firmware ab floraspec-2): verschlüsselt, mit
     Kamera-Passwort und geprüftem Zertifikat. http://: ältere Firmware ohne Schutz (geht weiter, bis neu geflasht).
     methode="POST" mit daten (bytes): z. B. Firmware-Update (/ota)."""
     if not cfg.get("kamera_url"):
@@ -106,7 +106,7 @@ def kamera_info():
 
 
 def kamera_info_html(info):
-    """Eine Zeile: planty-cam1 · OV3660 · ESP32-S3 · 8 MB PSRAM · WLAN gut (−55 dBm) · Firmware planty-3."""
+    """Eine Zeile: floraspec-cam1 · OV3660 · ESP32-S3 · 8 MB PSRAM · WLAN gut (−55 dBm) · Firmware floraspec-3."""
     if not info:
         return f'<p class="klein">{T("kamerainfo.unbekannt")}</p>'
     teile = []
@@ -211,7 +211,7 @@ NEUSTART_GRUENDE = {
 
 def neustart_pruefen(status):
     """Erkennt Neustarts der Kamera (Laufzeit wird kleiner) und protokolliert den Grund.
-    Funktioniert nur mit der Planty-Kamera-Firmware, die uptime_s/reset_grund meldet."""
+    Funktioniert nur mit der FloraSpec-Kamera-Firmware, die uptime_s/reset_grund meldet."""
     if "uptime_s" not in status:
         return
     jetzt = int(status["uptime_s"])

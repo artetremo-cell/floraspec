@@ -1,8 +1,8 @@
-# Baustein von Planty healthcare: Speicherplatz: Wächter, Messbilder löschen.
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Speicherplatz: Wächter, Messbilder löschen.
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
-# Gilt für alle Kameras: Planty prüft regelmäßig den freien Platz dort, wo es schreibt (daten/ und die
+# Gilt für alle Kameras: FloraSpec prüft regelmäßig den freien Platz dort, wo es schreibt (daten/ und die
 # Archivordner), und warnt einmal bei „knapp“ und – falls gewünscht – noch einmal bei „voll“.
 SPEICHER_STANDARD = {"warnen": True, "grenze_gb": 2.0, "voll_warnen": True}
 SPEICHER_VOLL_MB = 200              # darunter gilt der Speicher als voll (neue Fotos schlagen bald fehl)
@@ -21,7 +21,7 @@ def lade_speicher():
 
 
 def speicher_orte():
-    """[(Ordner, frei in Bytes)] – je Laufwerk einmal, auf das Planty schreibt (daten/ und Archivordner)."""
+    """[(Ordner, frei in Bytes)] – je Laufwerk einmal, auf das FloraSpec schreibt (daten/ und Archivordner)."""
     ordner = [DATEN]
     for e in lade_gesamt().get("kameras", []):
         a = e.get("archiv_ordner") or str(standard_archiv(e.get("name") or "Kamera"))
@@ -141,7 +141,7 @@ def messbilder_loeschen(behalten_tage):
     Messwerte, Tagesfotos, Tagebuch und abgeschlossene Grows bleiben unberührt. Gibt (Anzahl, Bytes) zurück."""
     grenze = datetime.now() - timedelta(days=behalten_tage)
     n = groesse = 0
-    for f, zeit in messbilder():                # nur Planty-Fotos, fremde Dateien bleiben
+    for f, zeit in messbilder():                # nur FloraSpec-Fotos, fremde Dateien bleiben
         if behalten_tage and zeit >= grenze:
             continue
         try:

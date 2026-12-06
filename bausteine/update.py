@@ -1,21 +1,22 @@
-# Baustein von Planty healthcare: Update (nur auf Knopfdruck) und Sicherung.
-# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Baustein von FloraSpec: Update (nur auf Knopfdruck) und Sicherung.
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
-# Planty sucht nie von selbst nach Updates und installiert nie von selbst etwas. Auf Knopfdruck fragt es GitHub
+# FloraSpec sucht nie von selbst nach Updates und installiert nie von selbst etwas. Auf Knopfdruck fragt es GitHub
 # nach dem neuesten Release – und zwar über die feste Nummer des echten Repositorys (bleibt auch bei Umbenennung
 # gleich, ein Nachbau hätte eine andere). Heruntergeladen wird nur per HTTPS mit geprüftem Zertifikat von GitHub
 # selbst (auch Weiterleitungen nur zu GitHub-Adressen), der Installer muss die SHA-256-Prüfsumme haben, die
 # GitHub für genau diese Datei nennt, ein Git-Stand muss denselben Commit ergeben, den GitHub für das Release-Tag
 # meldet. Vorher kann (und sollte) man eine Sicherung machen.
-REPO_ID = 1482433931                      # GitHub-Nummer von artetremo-cell/planty-healthcare (unveränderlich)
-REPO_NAME = "artetremo-cell/planty-healthcare"
+REPO_ID = 1482433931                      # GitHub-Nummer von artetremo-cell/floraspec (unveränderlich)
+REPO_NAME = "artetremo-cell/floraspec"
+REPO_NAMEN = {REPO_NAME, "artetremo-cell/planty-healthcare"}   # ALT_PLANTY: Name vor der Umbenennung
 REPO_BESITZER_ID = 286244923              # GitHub-Nummer des Kontos artetremo-cell
 GITHUB_API = "https://api.github.com"
 UPDATE_HOSTS = {"api.github.com", "github.com", "codeload.github.com", "objects.githubusercontent.com",
                 "release-assets.githubusercontent.com"}
 UPDATE_HOCHLADER = {"github-actions[bot]", "artetremo-cell"}   # wer Installer an Releases hängen darf
-INSTALLER_NAME = re.compile(r"Planty-healthcare-Setup-\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?\.exe")
+INSTALLER_NAME = re.compile(r"(?:FloraSpec|Planty-healthcare)-Setup-\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?\.exe")
 UPDATE_ORDNER = DATENORT / "update"
 SICHERUNG_ORDNER = DATENORT / "sicherungen"
 UPDATE = {"laeuft": False, "schritt": "", "prozent": 0, "fehler": "", "info": None, "fertig": False}
@@ -38,7 +39,7 @@ def github_holen(url, accept="application/vnd.github+json", ziel=None, max_bytes
         raise ValueError(T("upd.fremde_adresse", adresse=teile.hostname or url[:80]))
     oeffner = urllib.request.build_opener(_NurGithub(), urllib.request.HTTPSHandler(
         context=ssl.create_default_context()))
-    anfrage = urllib.request.Request(url, headers={"User-Agent": f"planty-healthcare ({REPO_URL})",
+    anfrage = urllib.request.Request(url, headers={"User-Agent": f"floraspec ({REPO_URL})",
                                                    "Accept": accept, "X-GitHub-Api-Version": "2022-11-28"})
     try:
         with oeffner.open(anfrage, timeout=30) as r:
@@ -111,7 +112,7 @@ def git(*args, timeout=60):
 def repo_pruefen():
     """Fragt GitHub über die feste Repository-Nummer und prüft Name und Besitzer – sonst ValueError."""
     repo = github_json(f"/repositories/{REPO_ID}")
-    if (repo.get("id") != REPO_ID or repo.get("full_name") != REPO_NAME
+    if (repo.get("id") != REPO_ID or repo.get("full_name") not in REPO_NAMEN
             or (repo.get("owner") or {}).get("id") != REPO_BESITZER_ID):
         raise ValueError(T("upd.falsches_repo", name=str(repo.get("full_name"))[:80]))
     return repo
@@ -184,7 +185,7 @@ def release_firmware(tag):
         fw = str(json.loads(base64.b64decode(str(roh.get("content") or ""))).get("version") or "")
     except (ValueError, TypeError, AttributeError, binascii.Error):
         return ""
-    return fw if re.fullmatch(r"planty-\d+", fw) else ""
+    return fw if re.fullmatch(r"(?:floraspec|planty)-\d+", fw) else ""
 
 
 def release_firmware_hinweis(info):
@@ -201,7 +202,7 @@ def release_firmware_hinweis(info):
 def sicherung_teile(komplett=False):
     """[(Pfad im ZIP, Datei)] für eine Sicherung des Datenordners: Einstellungen, Zugang, Schlüssel, Messwerte,
     Tagebuch, Grows … – ohne Messbilder (fotos/), außer komplett. Sitzungen und Laufzeitdateien bleiben weg."""
-    weg = {"planty.pid", "sitzungen.json"}
+    weg = {"floraspec.pid", "planty.pid", "sitzungen.json"}  # ALT_PLANTY
     teile = [("config.json", CONFIG)] if CONFIG.is_file() else []
     if DATEN.is_dir():
         for f in sorted(DATEN.rglob("*")):
@@ -214,8 +215,8 @@ def sicherung_teile(komplett=False):
 
 
 def sicherung_name(komplett=False):
-    v = re.sub(r"[^0-9A-Za-z.-]+", "_", planty_version().split(" ")[0]) or "unbekannt"
-    return f"planty-sicherung-{datetime.now():%Y-%m-%d_%H-%M}-{v}{'-komplett' if komplett else ''}.zip"
+    v = re.sub(r"[^0-9A-Za-z.-]+", "_", floraspec_version().split(" ")[0]) or "unbekannt"
+    return f"floraspec-sicherung-{datetime.now():%Y-%m-%d_%H-%M}-{v}{'-komplett' if komplett else ''}.zip"
 
 
 def sicherung_anlegen():
@@ -282,9 +283,9 @@ def update_ausfuehren(info, sichern):
             for k in KAMERAS.values():
                 k.foto_sperre.acquire(timeout=60)
             sprache = SPRACHE["code"] if SPRACHE["code"] in ("de", "en") else "en"
-            # /SILENT: Fortschrittsfenster, keine Fragen; der Installer beendet Planty und startet es danach neu
+            # /SILENT: Fortschrittsfenster, keine Fragen; der Installer beendet FloraSpec und startet es danach neu
             subprocess.Popen([str(ziel), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", f"/LANG={sprache}",
-                              "/PLANTYNEUSTART=1"],
+                              "/FLORASPECNEUSTART=1"],
                              creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP,
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                              close_fds=True)
@@ -319,7 +320,7 @@ def update_ausfuehren(info, sichern):
 
 
 def update_aufraeumen():
-    """Beim Start: heruntergeladene Installer früherer Updates entfernen (nur Plantys eigene Dateien)."""
+    """Beim Start: heruntergeladene Installer früherer Updates entfernen (nur FloraSpecs eigene Dateien)."""
     if UPDATE_ORDNER.is_dir():
         for f in UPDATE_ORDNER.iterdir():
             if f.is_file() and INSTALLER_NAME.fullmatch(f.name):
@@ -339,7 +340,7 @@ def seite_update(meldung="", fehler=False):
     with update_sperre:
         zustand = dict(UPDATE)
     info = zustand["info"]
-    version = planty_version() or T("fb.version_unbekannt")
+    version = floraspec_version() or T("fb.version_unbekannt")
     art_text = {"windows": T("upd.art_windows"), "git": T("upd.art_git")}.get(art, "–")
     meldung = (f'<p class="{"minus" if fehler else ""}"><b>{e(meldung)}</b></p>' if meldung else "")
     if zustand["fehler"]:
@@ -354,7 +355,9 @@ def seite_update(meldung="", fehler=False):
         groesse_alles += n
         if "fotos" not in Path(pfad).parts[1:-1]:
             groesse_klein += n
-    vorhandene = sorted(SICHERUNG_ORDNER.glob("planty-sicherung-*.zip")) if SICHERUNG_ORDNER.is_dir() else []
+    # ALT_PLANTY: auch Sicherungen von vor der Umbenennung (planty-sicherung-…), nach Datum im Namen sortiert
+    vorhandene = (sorted([*SICHERUNG_ORDNER.glob("floraspec-sicherung-*.zip"), *SICHERUNG_ORDNER.glob("planty-sicherung-*.zip")],
+                         key=lambda f: f.name.split("sicherung-", 1)[1]) if SICHERUNG_ORDNER.is_dir() else [])
     sicherung = f"""<div class="karte"><h3 style="margin-top:0">💾 {T("upd.sicherung_titel")}</h3>
 <p>{T("upd.sicherung_text")}</p>
 <form method="post" action="/sicherung.zip" autocomplete="off">
@@ -369,7 +372,7 @@ def seite_update(meldung="", fehler=False):
     if zustand["laeuft"]:
         prozent = f" {zustand['prozent']} %" if zustand["prozent"] else ""
         text = T("upd.fertig_neustart") if zustand["fertig"] else e(zustand["schritt"]) + prozent
-        # Planty startet gleich neu: so lange nachfragen, bis das neue Planty antwortet (kein Fehlerbild im Browser)
+        # FloraSpec startet gleich neu: so lange nachfragen, bis das neue FloraSpec antwortet (kein Fehlerbild im Browser)
         teil = (f'<p><b id="upd-stand">⏳ {text}</b></p><p class="klein">{T("upd.nicht_schliessen")}</p>'
                 '<script>setInterval(function(){fetch("/update/status",{cache:"no-store"}).then(function(r){'
                 'return r.json()}).then(function(d){if(!d.laeuft)location.href="/update";'

@@ -48,6 +48,7 @@ Verwaltung: `GET /konto/liste` (Rollen, Konten, Geräte mit 8-stelliger `id`, wa
 `POST /konto/rolle` (`id=1..4&name=…&rechte=fotos,klima` bzw. `id=…&weg=1`),
 `POST /konto/konto` (`name=…&rolle=0..4|chef[&neu=<Name>]` bzw. `name=…&weg=1`),
 `POST /konto/geraet_weg` (`id=<8 Hex>`). Auf der SD-Karte steht nur `SHA-256(token)`.
+Wer nur das Recht `konten` hat (nicht Chef), verwaltet nur Konten, deren Rolle nicht mehr darf als seine eigene (Konten ohne Rolle immer): Geräte freigeben, Rolle setzen, umbenennen, löschen, Geräte entfernen – sonst `409`. Das gilt auch für den Kontonamen, den eine Kopplungsanfrage mitbringt (ab floraspec-13).
 
 ## Mitglieder (Kameras, Sensor-ESPs)
 

@@ -125,6 +125,19 @@ static bool chefDa() {
   return false;
 }
 
+// Darf der Aufrufer Konten dieser Rolle verwalten (Gerät freigeben, Rolle setzen, umbenennen, löschen, Geräte
+// entfernen)? Der Chef immer; wer nur das Recht „Konten“ hat, nur Rollen, die nicht mehr dürfen als seine eigene –
+// wie rolle_erreichbar() in FloraSpec. Sonst könnte er sich selbst (oder ein zweites Handy unter dem Namen eines
+// anderen Kontos, auch des Chefs) mehr Rechte verschaffen. 0 = Konto ohne Rolle (darf nur ansehen).
+static bool rolleVerwaltbar(uint8_t rolle) {
+  if (aufruferRolle == CHEF) return true;
+  if (rolle == CHEF || rolle > ROLLEN_MAX) return false;
+  if (aufruferRolle < 1 || aufruferRolle > ROLLEN_MAX || !rollen[aufruferRolle - 1].da) return false;
+  if (rolle == 0) return true;
+  if (!rollen[rolle - 1].da) return false;
+  return (rollen[rolle - 1].rechte & ~rollen[aufruferRolle - 1].rechte) == 0;
+}
+
 static int mitgliederVonRolle(uint8_t r) {
   int n = 0;
   for (int i = 0; i < kontenN; i++) n += konten[i].rolle == r;
@@ -278,9 +291,14 @@ static const char *freigeben(uint8_t rolleNeu, bool perTaster) {
       strcpy(k->name, name);
     }
     k->rolle = CHEF;
+  } else if (!perTaster && k && !rolleVerwaltbar(k->rolle)) {
+    // Den Namen des Kontos wählt, wer die Kopplung anfragt (ohne Anmeldung) – ein Gerät für ein Konto mit mehr
+    // Rechten (oder den Chef) darf nur freigeben, wer dieses Konto auch verwalten darf
+    return "Keine Berechtigung fuer dieses Konto";
   } else if (!k) {
     if (kontenN >= KONTEN_MAX) return "zu viele Konten";
     if (rolleNeu == CHEF || (rolleNeu && (rolleNeu > ROLLEN_MAX || !rollen[rolleNeu - 1].da))) rolleNeu = 0;
+    if (!perTaster && !rolleVerwaltbar(rolleNeu)) return "Keine Berechtigung fuer diese Rolle";
     if (rolleNeu && mitgliederVonRolle(rolleNeu) >= 20) return "Rolle voll";
     k = &konten[kontenN++];
     memset(k, 0, sizeof(*k));
@@ -552,6 +570,7 @@ static esp_err_t konto_handler(httpd_req_t *req) {
   Konto *k = kontoSuchen(name);
   bool chef = aufruferRolle == CHEF;
   if (k && k->rolle == CHEF && !chef) f = "nur der Chef";
+  else if (k && !rolleVerwaltbar(k->rolle)) f = "Keine Berechtigung fuer dieses Konto";
   else if (urlWert(inhalt, "weg", v, sizeof(v)) && !strcmp(v, "1")) {
     if (!k) f = "Konto unbekannt";
     else if (k->rolle == CHEF && !aufruferPasswort) f = "erst Chef uebergeben";   // FloraSpec (Kamera-Passwort) darf
@@ -583,6 +602,8 @@ static esp_err_t konto_handler(httpd_req_t *req) {
         f = "erst Chef uebergeben";
       } else if (r && !rollen[r - 1].da) {
         f = "Rolle unbekannt";
+      } else if (!rolleVerwaltbar(r)) {
+        f = "Keine Berechtigung fuer diese Rolle";
       } else if (r && r != k->rolle && mitgliederVonRolle(r) >= 20) {
         f = "Rolle voll";
       } else {
@@ -620,6 +641,7 @@ static esp_err_t geraet_weg_handler(httpd_req_t *req) {
     Konto *k = kontoSuchen(geraete[i].konto);
     if (!selbst && !darf(aufruferRolle, "konten")) f = "Keine Berechtigung";
     else if (!selbst && k && k->rolle == CHEF && aufruferRolle != CHEF) f = "nur der Chef";
+    else if (!selbst && k && !rolleVerwaltbar(k->rolle)) f = "Keine Berechtigung fuer dieses Konto";
     else {
       memmove(&geraete[i], &geraete[i + 1], (--geraeteN - i) * sizeof(Geraet));
       speichern();

@@ -31,6 +31,8 @@
 //   - floraspec-10: POST /werkreset (einrichtung.cpp) – Werkseinstellungen wie 7 s BOOT-Taster
 //   - floraspec-11: selbstständiger Verbund (zentrale.cpp) und Konten für die App (konten.cpp): außer dem
 //     Kamera-Passwort (FloraSpec, darf alles) gibt es Geräte-Schlüssel (Authorization: Token …) mit Rechten je Rolle
+//   - floraspec-13: Sicherheit – Empfang mit Zeitgrenze (hängende Clients blockieren den Server nicht mehr),
+//     Recht „Konten“ verwaltet nur Rollen, die nicht mehr dürfen als die eigene
 
 #include "Arduino.h"
 #include "esp_https_server.h"
@@ -49,7 +51,7 @@
 #include <arpa/inet.h>
 void otaHandlerRegistrieren(httpd_handle_t server);   // ota.cpp
 
-#define FLORASPEC_FIRMWARE "floraspec-12"
+#define FLORASPEC_FIRMWARE "floraspec-13"
 const char *floraspecFirmware = FLORASPEC_FIRMWARE;
 
 extern int letzterResetGrund;

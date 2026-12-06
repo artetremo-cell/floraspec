@@ -1,5 +1,5 @@
 {
-  "version": "floraspec-12",
+  "version": "floraspec-13",
   "chip": "esp32s3",
   "flash_groesse": "16MB",
   "flash_modus": "dio",

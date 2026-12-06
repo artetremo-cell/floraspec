@@ -561,6 +561,8 @@ def lade_gesamt():
         roh["telegram"]["token"] = entschluesseln(roh["telegram"]["token"])
     if isinstance(roh.get("wlan"), dict) and "passwort" in roh["wlan"]:
         roh["wlan"]["passwort"] = entschluesseln(roh["wlan"]["passwort"])
+    if isinstance(roh.get("verbund"), dict) and roh["verbund"].get("schluessel"):
+        roh["verbund"]["schluessel"] = entschluesseln(roh["verbund"]["schluessel"])
     return roh
 
 
@@ -577,6 +579,8 @@ def speichere_gesamt(roh):
         roh["telegram"]["token"] = verschluesseln(roh["telegram"]["token"])
     if isinstance(roh.get("wlan"), dict) and roh["wlan"].get("passwort"):
         roh["wlan"]["passwort"] = verschluesseln(roh["wlan"]["passwort"])
+    if isinstance(roh.get("verbund"), dict) and roh["verbund"].get("schluessel"):
+        roh["verbund"]["schluessel"] = verschluesseln(roh["verbund"]["schluessel"])
     json_schreiben(CONFIG, roh, geheim=True)
 
 
@@ -6944,7 +6948,7 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
                       + warn_hinweis() + firmware_hinweis() + inhalt)
         # /usb, /wlan, /werksreset, /system und /konto gibt es nur einmal (nicht je Kamera): nicht mit dem Kamera-Präfix versehen
         # nur echte HTML-Attribute (mit Leerraum davor) – nicht location.href="/…" oder bild.src="/…" im JavaScript
-        inhalt = re.sub(r'(?<=\s)(href|formaction|action|src)="/(?!/|usb\b|wlan\b|werksreset\b|hintergrund/|konto\b|fehlerbericht\b|update\b|sicherung\.zip|aenderungen\b|profil\b|logo/|marke/|faq\b|system\b|suche\b|kamera_verwalten\b|kamera_zuordnen\b|kamera_loeschen\b|planty_dienst\b|k/)', lambda m: f'{m.group(1)}="{kam.basis}/', inhalt)
+        inhalt = re.sub(r'(?<=\s)(href|formaction|action|src)="/(?!/|usb\b|wlan\b|werksreset\b|hintergrund/|konto\b|fehlerbericht\b|update\b|sicherung\.zip|aenderungen\b|profil\b|logo/|marke/|faq\b|system\b|suche\b|kamera_verwalten\b|kamera_zuordnen\b|kamera_loeschen\b|planty_dienst\b|verbund\b|k/)', lambda m: f'{m.group(1)}="{kam.basis}/', inhalt)
         titel = f"{html.escape(kc['name'])} – {titel}"
         inhalt = effekt_css(kc) + inhalt
     elif hinweise and not oeffentlich:
@@ -10375,7 +10379,7 @@ REITER_KAMERA = (("kamera", "📡"), ("tauschen", "🔁"), ("fotos", "📸"), ("
 REITER_FREI = (("frei", "📹"), ("kamera", "📡"), ("bild", "🎨"), ("puffer", "💾"), ("firmware", "🔄"), ("modus", "🌱"))
 SYSTEM_BEREICHE = ("kameras", "warnungen", "zugang", "aussehen", "wartung")
 SYSTEM_POSTS = ("/telegram", "/netzwerk", "/hintergrund", "/logo", "/speicher")   # gehen auch ohne /k/<id>/
-SYSTEM_THEMEN = {"kameras": (("kameraliste", "📷"), ("usb", "🔌"), ("kamera_wlan", "📡")),
+SYSTEM_THEMEN = {"kameras": (("kameraliste", "📷"), ("usb", "🔌"), ("kamera_wlan", "📡"), ("verbund", "🔗")),
                  "warnungen": (("warnungen", "⚠"), ("telegram", "📨"), ("brand", "🔥"), ("speicher", "💾")),
                  "zugang": (("konten", "👥"), ("netz", "📶")),
                  "aussehen": (("hintergrund", "🖼"),),
@@ -10591,11 +10595,11 @@ def warnungen_karten(meldungen):
 
 
 def seite_system(meldung="", telegram=("", False), speicher=("", False), netz="", wlan=("", False), reset="", dienst="",
-                 hintergrund=("", False), profil=("", False), logo=("", False), meldungen=None):
+                 hintergrund=("", False), profil=("", False), logo=("", False), meldungen=None, verbund=("", False)):
     """Alles, was für ganz Planty gilt (nicht für eine Kamera): Kameras, Warnungen, Zugang, Aussehen, Wartung."""
     warn, brand = warnungen_karten(meldungen or {})
     inhalt = (thema("kameraliste", kameras_liste_karte()) + thema("usb", usb_karte())
-              + thema("kamera_wlan", wlan_karte(*wlan, zurueck="/system"))
+              + thema("kamera_wlan", wlan_karte(*wlan, zurueck="/system")) + thema("verbund", verbund_karte(*verbund))
               + warn + thema("telegram", telegram_karte(*telegram)) + brand + thema("speicher", speicher_karte(*speicher))
               + thema("konten", profil_karte(*profil), konto_verweis()) + thema("netz", netz_karte(netz))
               + thema("hintergrund", logo_karte(*logo), hintergrund_karte(*hintergrund))
@@ -11636,7 +11640,7 @@ def puffer_plan(cfg, an=None):
     tz = int(datetime.now().astimezone().utcoffset().total_seconds())
     return {"zeit": int(time.time()), "tz": tz, "an": int(puffer_soll_an(cfg) if an is None else an), "iv": iv,
             "warten": min(2880, iv + PUFFER_WARTEN_MIN), "fs": int(cfg["foto_aufloesung"]), "dvon": von, "dbis": bis,
-            "beh": int(bool(cfg.get("puffer_behalten"))), "immer": int(kamera_immer(cfg))}
+            "beh": int(bool(cfg.get("puffer_behalten"))), "immer": int(kamera_immer(cfg)), **verbund_plan_werte()}
 
 
 def puffer_moeglich(cfg):
@@ -11791,8 +11795,12 @@ def puffer_abgleich(cfg, an=None):
         erreichbarkeit_merken(True)
     z = puffer_zustand_merken(speicher=antwort.get("speicher"), frei=antwort.get("frei"), gesamt=antwort.get("gesamt"),
                               voll=antwort.get("voll"), an=antwort.get("an"), behalten=antwort.get("behalten"),
-                              immer=antwort.get("immer", 0),
+                              immer=antwort.get("immer", 0), verbund=antwort.get("verbund"),
+                              v_gesendet=antwort.get("v_gesendet"), v_fehler=antwort.get("v_fehler"),
+                              v_letzter_fehler=antwort.get("v_letzter_fehler"),
                               zeit=datetime.now().replace(microsecond=0).isoformat(), fehler="")
+    if antwort.get("verbund") == 1:         # Server-Kamera: gesammelte Fotos der anderen abholen
+        verbund_abholen(cfg)
     if antwort.get("id") == z.get("liste_id") and antwort.get("naechste_nr", 0) <= z.get("bis", 0) + 1:
         return                                      # nichts Neues auf der Kamera
     if not puffer_auswertbar(cfg):
@@ -11830,7 +11838,7 @@ def puffer_schleife(kam):
             cfg = lade_config()
             if not puffer_moeglich(cfg):
                 pass
-            elif puffer_soll_an(cfg):
+            elif puffer_soll_an(cfg) or verbund_rolle() == 1:   # Server-Kamera: immer abgleichen (Verbund-Fotos)
                 puffer_abgleich(cfg)
                 gesendet_aus = False
             elif not gesendet_aus:              # Pause, kein Grow, Freecam, ausgeschaltet: Kamera soll nicht selbst
@@ -11847,6 +11855,199 @@ def puffer_schleife(kam):
         if kam.puffer_wecken.wait(PUFFER_ABSTAND_S):
             gesendet_aus = False
         kam.puffer_wecken.clear()
+
+
+# ---------------------------------------------------------------- Kamera-Verbund (ab Firmware planty-8)
+# Eine Kamera mit SD-Karte wird „Server-Kamera“: Meldet sich Planty nicht (PC aus, Planty beendet …), schicken die
+# anderen Kameras ihre Notfall-Fotos über WLAN dorthin (HTTPS, Zertifikat per Fingerabdruck geprüft, eigener
+# Verbund-Schlüssel) und holen sich dort die Uhrzeit. Ist die Server-Kamera nicht erreichbar, speichert jede Kamera
+# selbst (wie ohne Verbund). Läuft Planty wieder, holt es alles bei der Server-Kamera ab und ordnet jedes Foto der
+# Kamera zu, die es gemacht hat. Tiefschlaf gibt es nicht: die Kameras hängen am Netzteil und müssen erreichbar sein.
+VERBUND_FIRMWARE = 8
+VERBUND_NAME = re.compile(r"V\d{8}-[A-Za-z0-9-]{1,32}\.jpg")
+
+
+def verbund_einstellung():
+    v = lade_gesamt().get("verbund") or {}
+    return {"server": str(v.get("server") or ""), "schluessel": str(v.get("schluessel") or "")}
+
+
+def verbund_rolle(kid=None):
+    """0 = kein Verbund, 1 = Server-Kamera, 2 = schickt Notfall-Fotos an die Server-Kamera."""
+    kid = kid or P().id
+    server = verbund_einstellung()["server"]
+    if not server or server not in KAMERAS:
+        return 0
+    return 1 if kid == server else 2
+
+
+def verbund_server_bereit(kam):
+    """(bereit, Grund) – kann diese Kamera Server sein? Braucht Firmware ≥ planty-8 und eine SD-Karte.
+    (Damit die anderen ihr Fotos schicken, braucht sie außerdem HTTPS – siehe verbund_client_ziel.)"""
+    if firmware_nr(mit_kamera(kam, kamera_info).get("firmware")) < VERBUND_FIRMWARE:
+        return False, T("verbund.grund_firmware")
+    if mit_kamera(kam, puffer_zustand).get("speicher") != "sd":
+        return False, T("verbund.grund_sd")
+    return True, ""
+
+
+def verbund_plan_werte():
+    """Zusätze für /puffer/plan. Nur an Firmware ≥ planty-8 – ältere verwerfen eine so lange Adresse ganz."""
+    if firmware_nr(kamera_info().get("firmware")) < VERBUND_FIRMWARE:
+        return {}
+    v = verbund_einstellung()
+    rolle = verbund_rolle()
+    if rolle == 1:
+        return {"vrol": 1, "vkey": v["schluessel"]}
+    if rolle == 2:
+        server = KAMERAS[v["server"]]
+        sc = mit_kamera(server, lade_config)
+        if (verbund_server_bereit(server)[0] and str(sc.get("kamera_url") or "").startswith("https://")
+                and sc.get("kamera_zertifikat")):
+            return {"vrol": 2, "vhost": urllib.parse.urlsplit(sc["kamera_url"]).hostname or "",
+                    "vfp": sc["kamera_zertifikat"], "vkey": v["schluessel"]}
+    return {"vrol": 0}
+
+
+def verbund_kamera(name):
+    """Die Kamera, deren Netzwerkname (bzw. Name in /status) name ist."""
+    name = name.lower()
+    for k in KAMERAS.values():
+        host = (urllib.parse.urlsplit(str(mit_kamera(k, lade_config).get("kamera_url") or "")).hostname or "").lower()
+        if host.split(".")[0] == name or str(mit_kamera(k, kamera_info).get("name") or "").lower() == name:
+            return k
+    return None
+
+
+def verbund_foto_verarbeiten(daten, t, q, name):
+    """Im Zusammenhang der Kamera, die das Foto gemacht hat: auswerten (Grow) bzw. ablegen (Freecam/Tracker)."""
+    try:
+        Image.open(io.BytesIO(daten)).verify()
+    except Exception:
+        melde(f"Foto {name} vom Verbund-Server ist beschädigt – übersprungen")
+        return False
+    if not t:
+        t = int(time.time())
+        melde(f"Foto {name} vom Verbund-Server ohne Aufnahmezeit – Abholzeit genommen")
+    zeit = datetime.fromtimestamp(t)
+    with P().foto_sperre:
+        cfg = lade_config()
+        if cfg.get("modus") == "frei":
+            if any(abs(v - t) < PUFFER_DOPPELT_S for v in frei_zeiten(cfg)):
+                return False
+            frei_ablegen(cfg, zeit, daten)
+        else:
+            start = cfg.get("grow_start") or ""
+            if (any(abs(datetime.fromisoformat(m["zeit"]).timestamp() - t) < PUFFER_DOPPELT_S for m in lese_messungen())
+                    or (start and zeit.isoformat() < start) or not puffer_auswertbar(cfg)):
+                melde(f"Foto {name} ({zeit:%d.%m. %H:%M}) vom Verbund-Server nicht gewertet – doppelt oder kein laufender Grow")
+                return False
+            auswerten(cfg, zeit, daten, nachtrag=True)
+            with P().sperre:
+                zeilen = lese_messungen()
+                if any(a["zeit"] > b["zeit"] for a, b in zip(zeilen, zeilen[1:])):
+                    schreibe_messungen(sorted(zeilen, key=lambda m: m["zeit"]))
+    melde(f"Foto vom {zeit:%d.%m. %H:%M} über die Server-Kamera nachgeholt" + ("" if q == "p" else " (Zeit geschätzt)"))
+    return True
+
+
+def verbund_abholen(cfg):
+    """Auf der Server-Kamera: gesammelte Fotos der anderen abholen, zuordnen, dort löschen. Gibt die Anzahl zurück."""
+    if verbund_rolle() != 1 or firmware_nr(kamera_info().get("firmware")) < VERBUND_FIRMWARE:
+        return 0
+    n = 0
+    unbekannt = set()
+    for _ in range(500):
+        liste = json.loads(kamera_anfrage(cfg, "/verbund/liste", 20))
+        puffer_zustand_merken(verbund_wartet=int(liste.get("anzahl") or 0), verbund_empfangen=int(liste.get("empfangen") or 0))
+        erledigt = 0
+        for f in liste.get("fotos", []):
+            datei = str(f.get("n", ""))
+            if not VERBUND_NAME.fullmatch(datei):
+                continue
+            ziel = verbund_kamera(str(f.get("k", "")))
+            if ziel is None:
+                unbekannt.add(str(f.get("k", "")))
+                continue
+            daten = kamera_anfrage(cfg, "/verbund/foto?n=" + urllib.parse.quote(datei), 60)
+            if len(daten) != int(f.get("g") or -1):
+                raise OSError(f"{datei}: {len(daten)} statt {f.get('g')} Bytes übertragen")
+            try:
+                mit_kamera(ziel, verbund_foto_verarbeiten, daten, int(f.get("t") or 0), str(f.get("q") or "u"), datei)
+            except Exception as e:
+                melde(f"Verbund: {datei} nicht verarbeitet: {e!r}")
+                continue                    # bleibt auf der Server-Kamera
+            kamera_anfrage(cfg, "/verbund/loeschen?n=" + urllib.parse.quote(datei), 15)
+            erledigt += 1
+        n += erledigt
+        if not erledigt:
+            break
+    if unbekannt:
+        melde(f"Verbund: Fotos von unbekannten Kameras bleiben auf der Server-Kamera: {', '.join(sorted(unbekannt))[:200]}")
+    if n:
+        melde(f"Verbund: {n} Fotos anderer Kameras von der Server-Kamera abgeholt")
+        puffer_zustand_merken(verbund_wartet=max(0, int(puffer_zustand().get("verbund_wartet") or 0) - n))
+    return n
+
+
+def verbund_speichern(form):
+    server = (form.get("server") or [""])[0].strip()
+    if server and server not in KAMERAS:
+        raise ValueError(T("http.nicht_gefunden"))
+    if server:
+        def auffrischen():                  # Firmware/Speicher frisch abfragen (vielleicht gerade aktualisiert)
+            try:
+                kamera_info_merken(json.loads(kamera_anfrage(lade_config(), "/status", 5)))
+                puffer_zustand_merken(speicher=json.loads(kamera_anfrage(lade_config(), "/puffer/liste?max=0", 10)).get("speicher"))
+            except Exception:
+                pass
+        mit_kamera(KAMERAS[server], auffrischen)
+        bereit, grund = verbund_server_bereit(KAMERAS[server])
+        if not bereit:
+            raise ValueError(T("verbund.nicht_bereit", grund=grund))
+    roh = lade_gesamt()
+    v = roh.get("verbund") or {}
+    v["server"] = server
+    if not v.get("schluessel"):
+        v["schluessel"] = secrets.token_hex(16)
+    roh["verbund"] = v
+    speichere_gesamt(roh)
+    melde(f"Kamera-Verbund: Server-Kamera „{kamera_name(KAMERAS[server])}“" if server else "Kamera-Verbund aus")
+    for k in KAMERAS.values():             # gleich den neuen Plan an alle Kameras
+        k.puffer_wecken.set()
+    return T("verbund.gespeichert")
+
+
+def verbund_karte(meldung="", fehler=False):
+    e = html.escape
+    v = verbund_einstellung()
+    meldung = f'<p class="{"minus" if fehler else "plus"}"><b>{e(meldung)}</b></p>' if meldung else ""
+    wahl = f'<option value="">{T("verbund.aus")}</option>'
+    zeilen = []
+    for k in KAMERAS.values():
+        bereit, grund = verbund_server_bereit(k)
+        name = kamera_name(k)
+        wahl += (f'<option value="{e(k.id)}"{" selected" if v["server"] == k.id else ""}{"" if bereit else " disabled"}>'
+                 f'{e(name)}{"" if bereit else " – " + e(grund)}</option>')
+        z = mit_kamera(k, puffer_zustand)
+        fw = mit_kamera(k, kamera_info).get("firmware") or "–"
+        rolle = verbund_rolle(k.id)
+        if rolle == 1:
+            stand = T("verbund.stand_server", wartet=int(z.get("verbund_wartet") or 0), empfangen=int(z.get("verbund_empfangen") or 0))
+        elif rolle == 2 and firmware_nr(fw) >= VERBUND_FIRMWARE:
+            stand = T("verbund.stand_client", gesendet=int(z.get("v_gesendet") or 0), fehler=int(z.get("v_fehler") or 0))
+            if z.get("v_letzter_fehler"):
+                stand += f' <span class="klein">({e(str(z["v_letzter_fehler"]))})</span>'
+        elif rolle == 2:
+            stand = T("verbund.grund_firmware")
+        else:
+            stand = "–"
+        zeilen.append(f'<tr><td><b>{e(name)}</b></td><td class="klein">{e(fw)} · {e(str(z.get("speicher") or "?"))}</td><td>{stand}</td></tr>')
+    tabelle = (f'<div style="overflow-x:auto"><table class="links"><tr><th>{T("kameras.name")}</th><th>{T("verbund.technik")}</th>'
+               f'<th>{T("verbund.zustand")}</th></tr>{"".join(zeilen)}</table></div>' if zeilen else "")
+    return f"""<div class="karte"><h3 style="margin-top:0">🔗 {T("verbund.titel")}</h3>{meldung}<p>{T("verbund.text")}</p>
+<form method="post" action="/verbund"><label>{T("verbund.server")}</label><select name="server">{wahl}</select>
+<p><button>{T("knopf.speichern")}</button></p></form>{tabelle}<p class="klein">{T("verbund.hinweis")}</p></div>"""
 
 
 def puffer_karte(meldung="", fehler=False):
@@ -11910,6 +12111,8 @@ def puffer_post(form):
                 abgeholt, gewertet = puffer_abholen(cfg)
             if abgeholt:
                 melde(f"{abgeholt} Fotos aus dem Kameraspeicher abgeholt, {gewertet} davon ausgewertet")
+            n = verbund_abholen(cfg)
+            abgeholt, gewertet = abgeholt + n, gewertet + n
             return T("puffer.abgeholt", n=abgeholt, gewertet=gewertet), False
         if aktion == "loeschen":
             with P().foto_sperre:
@@ -13214,6 +13417,11 @@ class Handler(BaseHTTPRequestHandler):
                 if zurueck == "/system" or re.fullmatch(r"/k/([^/]+)/einstellungen", zurueck):
                     return self.system_antwort(wlan=ergebnis)
                 return self.senden(seite_usb(wlan=ergebnis))
+            if roh_pfad == "/verbund":
+                try:
+                    return self.system_antwort(verbund=(verbund_speichern(form), False))
+                except ValueError as e:
+                    return self.system_antwort(verbund=(str(e), True))
             if roh_pfad == "/planty_dienst":
                 aktion = wert("aktion")
                 try:

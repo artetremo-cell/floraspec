@@ -16,6 +16,7 @@ import http.client
 import http.cookiejar
 import http.server
 import io
+import csv
 import json
 import os
 import re
@@ -141,7 +142,7 @@ FAKE = {"bild": None, "abrufe": 0,      # Fake-Kamera: aktuelles Bild und Zahl d
         "af": False, "fokus": -1, "unscharf": {},   # Fokusmotor (OV5640 AF): scharf bei Linsenposition 600
         "firmware": "planty-5",
         # Fotospeicher (planty-7): Fotos {Name: Bytes}, Neustart-Nr., Startzeit (→ uptime), letzter Plan, Aufrufe
-        "puffer": {}, "boot": 3, "start": time.time() - 7200, "speicher": "intern", "plan": None, "zeit_aufrufe": [],
+        "puffer": {}, "verbund": {}, "boot": 3, "start": time.time() - 7200, "speicher": "intern", "plan": None, "zeit_aufrufe": [],
         "naechste_nr": 1, "ota_neu": ""}
 FAKE_SCHARF_BEI = 600
 
@@ -199,6 +200,9 @@ def fake_puffer(pfad, q):
                "naechste_nr": FAKE["naechste_nr"], "fotos_seit_start": 0}
     if pfad == "/puffer/plan":
         FAKE["plan"] = q
+        FAKE.setdefault("plaene", []).append(q)
+        if "vrol" in q:
+            zustand["verbund"] = int(q["vrol"][0])
         return json.dumps(zustand).encode(), "application/json"
     if pfad == "/puffer/liste":
         ab, anzahl = int(q.get("ab", ["0"])[0]), int(q.get("max", ["50"])[0])
@@ -225,6 +229,20 @@ def fake_puffer(pfad, q):
         FAKE["zeit_aufrufe"].append((n, int(q["t"][0]), q["q"][0]))
         FAKE["puffer"][n] = puffer_kopf(int(m.group(1)), int(m.group(2)), int(q["t"][0]), q["q"][0]) + alt[186:]
         return b'{"ok":1}', "application/json"
+    return None
+
+
+def fake_verbund(pfad, q):
+    """/verbund/… der Fake-Kamera (Server-Kamera ab planty-8)."""
+    n = q.get("n", [""])[0]
+    if pfad == "/verbund/liste":
+        fotos = [{"n": k, "k": k[10:-4], "g": len(v), "t": int(v[62:126].split(b"t=")[1][:10]), "q": "p"}
+                 for k, v in sorted(FAKE["verbund"].items())]
+        return json.dumps({"verbund": 1, "anzahl": len(fotos), "empfangen": len(fotos), "fotos": fotos}).encode(), "application/json"
+    if pfad == "/verbund/foto" and n in FAKE["verbund"]:
+        return FAKE["verbund"][n], "image/jpeg"
+    if pfad == "/verbund/loeschen":
+        return json.dumps({"geloescht": int(FAKE["verbund"].pop(n, None) is not None)}).encode(), "application/json"
     return None
 
 
@@ -255,6 +273,13 @@ def fake_kamera(port):
                         return
                     FAKE["fokus"] = int(q["val"][0])
                 daten, typ = b"", "text/plain"
+            elif pfad.startswith("/verbund/") and FAKE["firmware"] == FAKE["ota_neu"]:
+                erg = fake_verbund(pfad, urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query))
+                if erg is None:
+                    self.send_response(404)
+                    self.end_headers()
+                    return
+                daten, typ = erg
             elif pfad.startswith("/puffer/") and FAKE["firmware"] in ("planty-7", FAKE["ota_neu"]):
                 erg = fake_puffer(pfad, urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query))
                 if erg is None:
@@ -447,6 +472,11 @@ def durchklicken(b, start="/"):
 
 
 # ------------------------------------------------------------------ Ablauf
+def lese_csv(pfad):
+    with open(pfad, encoding="utf-8", newline="") as f:
+        return list(csv.DictReader(f))
+
+
 def warten(bedingung, sekunden, schritt=0.5):
     ende = time.time() + sekunden
     while time.time() < ende:
@@ -1156,6 +1186,36 @@ def main():
         time.sleep(1)
         ok("KameraEntfernt" not in (daten / "systemtest-ausgabe.txt").read_text(encoding="utf-8", errors="replace"),
            "Fäden gelöschter Kameras enden still")
+
+        # Kamera-Verbund: Server-Kamera sammelt Notfall-Fotos der anderen, Planty holt sie ab und ordnet sie zu
+        t = b.get("/system")[2].decode("utf-8", "replace")
+        ok('action="/verbund"' in t and 'data-bereich="verbund"' in t, "System: Karte Kamera-Verbund")
+        FAKE["speicher"] = "sd"
+        b.post("/k/kamera-2/puffer", {"aktion": "abholen"})        # Speicherart (SD) bei Planty bekannt machen
+        b.post("/k/kamera-2/puffer", {"aktion": "speichern", "puffer_an": "on"})
+        b.post("/verbund", {"server": "kamera-2"})
+        roh = json.loads((daten / "config.json").read_text(encoding="utf-8"))
+        ok(roh.get("verbund", {}).get("server") == "kamera-2" and roh["verbund"].get("schluessel")
+           and len(roh["verbund"]["schluessel"]) != 32, "Server-Kamera gespeichert, Verbund-Schlüssel verschlüsselt")
+        ok(warten(lambda: any(p_.get("vrol") == ["1"] and len(p_.get("vkey", [""])[0]) == 32 for p_ in FAKE.get("plaene", [])), 20),
+           "Server-Kamera bekommt Rolle und Schlüssel im Plan")
+        host1 = urllib.parse.urlsplit(url_von("kamera-1")).hostname.split(".")[0]
+        n1 = len(lese_csv(daten / "daten" / "kameras" / "kamera-1" / "messungen.csv"))
+        t_v = int(time.time()) - 20
+        FAKE["verbund"][f"V00000001-{host1}.jpg"] = puffer_kopf(7, 100, t_v, "p") + FAKE["bild"][2:]
+        FAKE["verbund"]["V00000002-unbekannt.jpg"] = puffer_kopf(7, 100, t_v, "p") + FAKE["bild"][2:]
+        b.post("/k/kamera-2/puffer", {"aktion": "abholen"})
+        m1 = lese_csv(daten / "daten" / "kameras" / "kamera-1" / "messungen.csv")
+        ok(len(m1) == n1 + 1 and any(m_["zeit"] == time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(t_v)) for m_ in m1),
+           f"Verbund-Foto der richtigen Kamera zugeordnet und ausgewertet ({n1} → {len(m1)})")
+        ok(list(FAKE["verbund"]) == ["V00000002-unbekannt.jpg"], "abgeholtes Foto auf der Server-Kamera gelöscht, unbekanntes bleibt")
+        FAKE["speicher"] = "intern"
+        b.post("/verbund", {"server": "kamera-1"})
+        ok(json.loads((daten / "config.json").read_text(encoding="utf-8"))["verbund"]["server"] == "kamera-2",
+           "Kamera ohne SD/HTTPS kann nicht Server werden")
+        b.post("/verbund", {"server": ""})
+        FAKE["verbund"].clear()
+        FAKE["speicher"] = "intern"
 
         # Sicherheit: Kopfzeilen gegen Einbetten/fremde Skripte, fremde Seiten und fremde Namen werden abgewiesen
         kontext = kontext_ohne_pruefung()

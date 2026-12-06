@@ -1586,5 +1586,21 @@
   "warn.schaedlinge.text": "{neu} new insects (now {n}): {arten}. Planty now takes a photo every 30 minutes until you press “seen” or “ignore”.",
   "warn.schaedlinge_pflanze.titel": "Pest suspicion",
   "warn.schaedlinge_pflanze.text": "{neu} insects were added on the sticky trap in the picture (now {n}): {arten}.",
-  "tracker.jetzt": "Take a photo and count now"
+  "tracker.jetzt": "Take a photo and count now",
+  "kachel.verbund": "Camera network",
+  "kachel.verbund_text": "One camera collects the emergency photos of the others",
+  "verbund.titel": "Camera network",
+  "verbund.text": "A camera with an SD card becomes the <b>server camera</b>. If Planty does not respond (PC off, Planty stopped …), the other cameras send their photos to it over Wi-Fi and get the time from it. If the server camera cannot be reached, each camera stores the photos itself (emergency mode as before). When Planty runs again, it fetches everything from the server camera and assigns each photo to the right camera. Requires camera firmware planty-8 and “keep taking photos” in the camera storage settings.",
+  "verbund.server": "Server camera",
+  "verbund.aus": "– no network –",
+  "verbund.grund_firmware": "needs firmware planty-8",
+  "verbund.grund_https": "needs an encrypted connection (reconnect it)",
+  "verbund.grund_sd": "no SD card",
+  "verbund.nicht_bereit": "This camera cannot be the server: {grund}",
+  "verbund.gespeichert": "Saved – the cameras get the setting with the next sync.",
+  "verbund.technik": "Firmware · storage",
+  "verbund.zustand": "Network",
+  "verbund.stand_server": "Server: {wartet} photos waiting, {empfangen} received since start",
+  "verbund.stand_client": "sends to the server: {gesendet} sent, {fehler} errors",
+  "verbund.hinweis": "Bluetooth would be too slow for photos – the network runs over your Wi-Fi. There is no deep sleep: the cameras are powered by a power supply and must be reachable at all times."
 }

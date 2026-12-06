@@ -1586,5 +1586,21 @@
   "warn.schaedlinge.text": "{neu} neue Tiere (jetzt {n}): {arten}. Planty fotografiert jetzt alle 30 Minuten, bis du „gesehen“ oder „ignorieren“ drückst.",
   "warn.schaedlinge_pflanze.titel": "Schädlingsverdacht",
   "warn.schaedlinge_pflanze.text": "Auf der Gelbtafel im Bild sind {neu} Tiere dazugekommen (jetzt {n}): {arten}.",
-  "tracker.jetzt": "Jetzt fotografieren und zählen"
+  "tracker.jetzt": "Jetzt fotografieren und zählen",
+  "kachel.verbund": "Kamera-Verbund",
+  "kachel.verbund_text": "Eine Kamera sammelt die Notfall-Fotos der anderen",
+  "verbund.titel": "Kamera-Verbund",
+  "verbund.text": "Eine Kamera mit SD-Karte wird zur <b>Server-Kamera</b>. Meldet sich Planty nicht (PC aus, Planty beendet …), schicken die anderen Kameras ihre Fotos über WLAN an sie und holen sich dort die Uhrzeit. Ist die Server-Kamera nicht erreichbar, speichert jede Kamera selbst (Notfallmodus wie bisher). Läuft Planty wieder, holt es alles bei der Server-Kamera ab und ordnet jedes Foto der richtigen Kamera zu. Voraussetzung: Kamera-Firmware planty-8 und „Selbst weiterfotografieren“ im Kameraspeicher.",
+  "verbund.server": "Server-Kamera",
+  "verbund.aus": "– kein Verbund –",
+  "verbund.grund_firmware": "braucht Firmware planty-8",
+  "verbund.grund_https": "braucht eine verschlüsselte Verbindung (neu einbinden)",
+  "verbund.grund_sd": "keine SD-Karte",
+  "verbund.nicht_bereit": "Diese Kamera kann nicht Server sein: {grund}",
+  "verbund.gespeichert": "Gespeichert – die Kameras bekommen die Einstellung mit dem nächsten Abgleich.",
+  "verbund.technik": "Firmware · Speicher",
+  "verbund.zustand": "Verbund",
+  "verbund.stand_server": "Server: {wartet} Fotos warten, {empfangen} seit dem Start angenommen",
+  "verbund.stand_client": "schickt an den Server: {gesendet} gesendet, {fehler} Fehler",
+  "verbund.hinweis": "Bluetooth wäre für Fotos zu langsam – der Verbund läuft über dein WLAN. Tiefschlaf gibt es nicht: Die Kameras hängen am Netzteil und müssen jederzeit erreichbar sein."
 }

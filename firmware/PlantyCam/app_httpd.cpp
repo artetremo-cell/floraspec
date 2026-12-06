@@ -26,6 +26,7 @@
 //   - planty-7: Fotospeicher (puffer.cpp) – /puffer/plan, /liste, /foto, /loeschen, /zeit; Kamerazugriffe über
 //     kameraSperre, damit eigene Fotos und Anfragen von Planty sich nicht in die Quere kommen; /status meldet "puffer"
 //   - planty-7: Firmware-Update über WLAN (ota.cpp, POST /ota)
+//   - planty-8: Kamera-Verbund (puffer.cpp): Server-Kamera sammelt Notfall-Fotos der anderen, Uhrzeit-Abgleich
 
 #include "Arduino.h"
 #include "esp_https_server.h"
@@ -39,7 +40,7 @@
 #include "puffer.h"
 void otaHandlerRegistrieren(httpd_handle_t server);   // ota.cpp
 
-#define PLANTY_FIRMWARE "planty-7"
+#define PLANTY_FIRMWARE "planty-8"
 
 extern int letzterResetGrund;
 static httpd_handle_t planty_httpd = NULL;
@@ -181,7 +182,7 @@ void startCameraServer() {
   conf.httpd.stack_size = 12288;          // TLS braucht mehr Stapel als einfaches HTTP
   conf.httpd.max_open_sockets = 3;
   conf.httpd.lru_purge_enable = true;     // hängende Verbindungen machen Platz für neue
-  conf.httpd.max_uri_handlers = 10;
+  conf.httpd.max_uri_handlers = 16;
 
   httpd_uri_t status_uri = {.uri = "/status", .method = HTTP_GET, .handler = status_handler, .user_ctx = NULL};
   httpd_uri_t cmd_uri = {.uri = "/control", .method = HTTP_GET, .handler = cmd_handler, .user_ctx = NULL};

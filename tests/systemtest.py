@@ -648,7 +648,7 @@ def main():
         code, _, text = b.get("/demo")
         ok(code == 200 and "demo.zurueck" not in text.decode("utf-8", "replace"), "Demo-Seite ohne Anmeldung")
         bild = re.search(r'src="(/demo/[a-z]+\.jpg)"', text.decode("utf-8", "replace"))
-        ok((not bild or b.get(bild.group(1))[0] == 200) and b.get("/demo/..%2Fconfig.jpg")[0] == 404
+        ok(bild and b.get(bild.group(1))[0] == 200 and b.get("/demo/..%2Fconfig.jpg")[0] == 404
            and b.get("/demo/nix.jpg")[0] == 404, "Demo-Bilder")
 
         # Zugang

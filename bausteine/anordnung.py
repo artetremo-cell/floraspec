@@ -101,9 +101,9 @@ body.ub-an .ub-teil a,body.ub-an .ub-teil button:not(.ub-w),body.ub-an .ub-teil 
 .ub-werkzeug{{position:absolute;top:-12px;right:6px;z-index:5;display:flex;gap:4px;align-items:center}}
 .ub-werkzeug .ub-name{{background:var(--akzent);color:#fff;border-radius:8px;padding:2px 8px;font-size:12px;font-weight:600;white-space:nowrap}}
 .ub-w{{padding:2px 8px;font-size:13px;line-height:1.3;background:var(--karte);color:var(--text);border:1px solid var(--akzent)}}
-#ub-leiste{{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:40;display:flex;gap:10px;align-items:center;flex-wrap:wrap;
+#ub-leiste{{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:40;gap:10px;align-items:center;flex-wrap:wrap;
 background:var(--karte);border:2px solid var(--akzent);border-radius:14px;padding:10px 14px;box-shadow:0 6px 24px var(--schatten);max-width:94vw}}
-#ub-leiste:not([hidden]){{display:flex}}
+#ub-leiste[hidden]{{display:none}}#ub-leiste:not([hidden]){{display:flex}}
 .ub-liste .ub-liste .ub-werkzeug{{right:auto;left:6px}}
 body.ub-an .infos-liste{{gap:26px 14px;padding-top:16px}}body.ub-an .infos-liste .ub-name{{display:none}}
 </style>

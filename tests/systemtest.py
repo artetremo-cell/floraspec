@@ -1199,6 +1199,9 @@ def main():
            and len(roh["verbund"]["schluessel"]) != 32, "Server-Kamera gespeichert, Verbund-Schlüssel verschlüsselt")
         ok(warten(lambda: any(p_.get("vrol") == ["1"] and len(p_.get("vkey", [""])[0]) == 32 for p_ in FAKE.get("plaene", [])), 20),
            "Server-Kamera bekommt Rolle und Schlüssel im Plan")
+        schl_ = next(p_["vkey"][0] for p_ in reversed(FAKE["plaene"]) if p_.get("vkey"))
+        ok(schl_ not in (daten / "daten" / "aenderungen.jsonl").read_text(encoding="utf-8"),
+           "Verbund-Schlüssel steht nicht im Änderungsprotokoll")
         host1 = urllib.parse.urlsplit(url_von("kamera-1")).hostname.split(".")[0]
         n1 = len(lese_csv(daten / "daten" / "kameras" / "kamera-1" / "messungen.csv"))
         start_ = lade_kamera("kamera-1").get("grow_start") or ""

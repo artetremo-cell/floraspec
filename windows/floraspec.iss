@@ -135,10 +135,14 @@ Type: dirifempty; Name: "{app}"
 procedure FloraSpecBeenden();
 var
   Ergebnis: Integer;
+  Skript: String;
 begin
   { läuft eine ältere Version, erst anhalten – sonst sind ihre Dateien gesperrt }
-  if FileExists(ExpandConstant('{app}\python\python.exe')) and FileExists(ExpandConstant('{app}\floraspec.py')) then
-    Exec(ExpandConstant('{app}\python\python.exe'), '"' + ExpandConstant('{app}\floraspec.py') + '" --beenden',
+  Skript := ExpandConstant('{app}\floraspec.py');
+  if not FileExists(Skript) then
+    Skript := ExpandConstant('{app}\planty.py');  { ALT_PLANTY: Installation von vor der Umbenennung }
+  if FileExists(ExpandConstant('{app}\python\python.exe')) and FileExists(Skript) then
+    Exec(ExpandConstant('{app}\python\python.exe'), '"' + Skript + '" --beenden',
          ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Ergebnis);
 end;
 

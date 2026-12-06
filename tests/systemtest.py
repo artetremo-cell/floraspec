@@ -798,6 +798,9 @@ def main():
         ok('name="profil"' not in b.get("/zugang-einrichten")[2].decode("utf-8", "replace"), "Ersteinrichtung ohne Profil-Wahl")
         code, url, _ = b.post("/zugang-einrichten", {"benutzer": "tester", "passwort": pw, "passwort2": pw})
         ok(code == 200 and "zugang" not in url, "eigene Zugangsdaten festgelegt (Chef)")
+        if os.name != "nt":
+            ok((daten / "config.json").stat().st_mode & 0o077 == 0 and not list(daten.glob(".config.json.*.tmp")),
+               "config.json (Passwort-Hashes) nur für den eigenen Benutzer lesbar")
         t = b.get("/konto")[2].decode("utf-8", "replace")
         ok('action="/konto/rolle' in t and 'action="/konto/neu' not in t and "<table" not in t.split('id="konten"')[-1],
            "Allein: nur „Rolle hinzufügen“, keine Kontenverwaltung sichtbar")

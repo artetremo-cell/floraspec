@@ -268,12 +268,16 @@ def json_schreiben(pfad, daten, einrueckung=2, geheim=False):
     """Schreibt JSON sicher: erst in eine Hilfsdatei, dann umbenennen. Fällt mitten im Schreiben
     der Strom aus (z. B. beim Raspberry Pi), bleibt die alte Datei vollständig erhalten."""
     tmp = pfad.with_name(f".{pfad.name}.{threading.get_ident()}.tmp")
-    with tmp.open("w", encoding="utf-8") as f:
-        if geheim:
-            try:
-                os.chmod(tmp, 0o600)        # Passwort-Hash, Kamera-Passwörter, Telegram-Token: nur für dich lesbar
-            except OSError:
-                pass
+    if geheim:
+        # Passwort-Hash, Kamera-Passwörter, Telegram-Token: nur für dich lesbar – und zwar von Anfang an. Erst
+        # anlegen und danach chmod hieße: kurz mit der umask (oft für alle lesbar), und wer die Datei in diesem
+        # Moment öffnet, liest über sein offenes Handle auch alles, was danach hineingeschrieben wird.
+        tmp.unlink(missing_ok=True)         # übrig gebliebene Hilfsdatei nicht mit ihren alten Rechten weiterverwenden
+        datei = os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600),
+                          "w", encoding="utf-8")
+    else:
+        datei = tmp.open("w", encoding="utf-8")
+    with datei as f:
         f.write(json.dumps(daten, indent=einrueckung, ensure_ascii=False) + "\n")
         f.flush()
         os.fsync(f.fileno())

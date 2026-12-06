@@ -599,6 +599,13 @@ Die Blattfläche von oben hängt gut mit der Pflanzenmasse zusammen, besonders b
 - Leichte Bewegung durch einen Ventilator stört kaum: In einem Test mit 15 Fotos im Abstand von 1,5 s bewegten sich die Blattränder sichtbar, die gemessene Fläche schwankte aber nur um 0,1 % (Standardabweichung). Größer ist der Effekt, wenn Blätter sich im Tagesverlauf heben und senken. Deshalb zählt der Median aller Fotos eines Tages, und für den laufenden Tag wird mit dem Vortag bis zur gleichen Uhrzeit verglichen.
 - Nach Änderungen an Messbereich oder Schwelle **Alle Fotos neu messen** drücken, sonst passen alte und neue Werte nicht zusammen.
 
+## Programmaufbau
+
+`planty.py` ist nur noch die Startdatei. Das Programm steckt in zwei Ordnern (Übersicht: [`bausteine/README.md`](bausteine/README.md)):
+
+- **`planty_kern/`**: eigenständiges Python-Paket mit der reinen Bildauswertung (Blattfläche, Gelbanteil, Tracker, Bewegung, Schärfe, Hygrometer ablesen, Substrat, Rauch/Flammen, VPD, Sonnenzeiten). Ohne Webserver, Dateien oder Einstellungen, nur Pillow. Es soll später auch in einer Android-App laufen. Test: `python3 tests/kern_test.py`
+- **`bausteine/`**: der Rest des Programms, je Thema eine Datei (Kamera, Messungen, Telegram, Konten, Klima, Webserver …). `planty.py` lädt sie in einen gemeinsamen Namensraum, als stünde alles in einer Datei.
+
 ## Über das Projekt
 
 Planty healthcare ist zusammen mit **Claude** (KI-Assistent von Anthropic) in [Claude Code](https://claude.com/claude-code) entstanden. Ich habe beschrieben, was ich brauche, Claude hat bestehende Ansätze recherchiert, das Programm geschrieben und mit meiner Kamera getestet, und ich habe es ausprobiert und Rückmeldung gegeben.

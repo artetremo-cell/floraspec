@@ -1,0 +1,1133 @@
+# Baustein von Planty healthcare: Webserver: Sicherheits-Kopfzeilen und Handler (alle Routen).
+# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
+
+# Für jede Antwort: Planty darf nicht in fremde Seiten eingebettet werden (Clickjacking), Formulare und Skripte nur
+# von Planty selbst, keine Adressen an fremde Seiten weitergeben (Referer), Dateitypen nicht erraten.
+SICHERHEITS_KOPF = (
+    ("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' "
+     "'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; "
+     "form-action 'self'; frame-ancestors 'none'"),
+    ("X-Frame-Options", "DENY"),
+    ("X-Content-Type-Options", "nosniff"),
+    ("Referrer-Policy", "same-origin"),      # nicht no-referrer: dann schickt Firefox „Origin: null“ (CSRF-Schutz lehnt ab)
+    ("Cross-Origin-Opener-Policy", "same-origin"),
+    ("Cross-Origin-Resource-Policy", "same-origin"),
+    ("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()"),
+)
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "Planty"                      # verrät weder Python- noch Planty-Version
+    sys_version = ""
+
+    def log_message(self, *a):
+        pass
+
+    def end_headers(self):
+        for k, v in SICHERHEITS_KOPF:
+            self.send_header(k, v)
+        super().end_headers()
+
+    timeout = 60                                   # hängende Verbindungen nicht ewig offen halten
+
+    def setup(self):
+        super().setup()
+        ip = self.client_address[0]
+        if ip.startswith("::ffff:") and "." in ip:        # IPv4 über den IPv6-Anschluss → wie gewohnt 192.168.…
+            self.client_address = (ip[7:],) + tuple(self.client_address[1:])
+
+    def system_antwort(self, **kw):
+        """Antwort auf ein Formular der System-Seite: ohne Kamera-Präfix (die Seite gilt für alle Kameras)."""
+        _aktuell.set(None)
+        return self.senden(seite_system(**kw))
+
+    def senden(self, inhalt, typ="text/html; charset=utf-8", code=200, kopf=()):
+        if isinstance(inhalt, str):
+            inhalt = inhalt.encode()
+        self.send_response(code)
+        for k, v in kopf:
+            self.send_header(k, v)
+        self.send_header("Content-Type", typ)
+        self.send_header("Content-Length", str(len(inhalt)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(inhalt)
+
+    def zip_senden(self, dateiname, gruppen):
+        """Schickt ein ZIP direkt beim Packen (ohne Zwischendatei): braucht kaum Arbeitsspeicher und keinen
+        Platz auf der Platte – wichtig auf dem Raspberry Pi. gruppen: [(Ordner im ZIP, [(Pfad, Datei|bytes)])]."""
+        ersatz = "".join(c if c.isascii() and c.isprintable() and c not in '"\\' else "_" for c in dateiname)
+        self.send_response(200)
+        self.send_header("Content-Type", "application/zip")
+        self.send_header("Content-Disposition",
+                         f"attachment; filename=\"{ersatz}\"; filename*=UTF-8''{urllib.parse.quote(dateiname)}")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.close_connection = True              # Ende der Datei = Verbindung zu (Größe steht vorher nicht fest)
+        try:
+            with zipfile.ZipFile(self.wfile, "w", allowZip64=True) as z:
+                for ordner, teile in gruppen:
+                    for pfad, quelle in teile:
+                        ziel = f"{ordner}/{pfad}" if ordner else pfad
+                        art = zipfile.ZIP_STORED if ziel.lower().endswith(".jpg") else zipfile.ZIP_DEFLATED
+                        if isinstance(quelle, bytes):
+                            z.writestr(ziel, quelle, compress_type=art)
+                        else:
+                            try:
+                                z.write(quelle, ziel, compress_type=art)
+                            except FileNotFoundError:
+                                pass                    # inzwischen gelöscht
+        except (BrokenPipeError, ConnectionResetError):
+            melde(f"Download „{dateiname}“ abgebrochen")
+
+    def umleiten(self, ziel, cookie=None):
+        """303 ohne Kamera-Präfix (für Login/Abmelden)."""
+        self.send_response(303)
+        if cookie is not None:
+            self.send_header("Set-Cookie", cookie)
+        self.send_header("Location", ziel)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def token(self):
+        from http.cookies import CookieError, SimpleCookie
+        c = SimpleCookie()
+        try:
+            c.load(self.headers.get("Cookie") or "")
+        except CookieError:
+            return ""
+        m = c.get(SITZUNG_COOKIE)
+        return m.value if m else ""
+
+    def tor(self):
+        """Nur mit Anmeldung weiter. True = angemeldet (Konto steht dann in _konto); sonst ist die Antwort schon
+        verschickt. Wer nur Zugangsdaten festlegen darf (Einmal-Code, neues Passwort nötig), landet immer dort."""
+        _konto.set(None)
+        erg = sitzung_pruefen(self.token())
+        if erg and not erg[1].get("nur_zugang"):
+            _konto.set(erg[0])
+            return True
+        if self.command == "GET":
+            if erg or (not admin_da() and einrichtung_aktiv(self.token())):
+                self.umleiten("/zugang-einrichten")
+            else:
+                self.umleiten("/login?weiter=" + urllib.parse.quote(self.path))
+        else:
+            self.senden(T("zugang.abgelaufen"), "text/plain; charset=utf-8", 401)
+        return False
+
+    def oeffentlich_get(self, u):
+        """Login und Ersteinrichtung des Zugangs (ohne Anmeldung erreichbar). True = beantwortet."""
+        q = urllib.parse.parse_qs(u.query)
+        if u.path.startswith("/marke/") and u.path[7:] in MARKE_DATEIEN:
+            daten = (MARKE_ORDNER / u.path[7:]).read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", MARKE_DATEIEN[u.path[7:]])
+            self.send_header("Content-Length", str(len(daten)))
+            self.send_header("Cache-Control", "public, max-age=86400")
+            self.end_headers()
+            self.wfile.write(daten)
+            return True
+        if u.path == "/muster.svg":
+            self.send_response(200)
+            daten = (BASIS / "muster.svg").read_bytes()
+            self.send_header("Content-Type", "image/svg+xml")
+            self.send_header("Content-Length", str(len(daten)))
+            self.send_header("Cache-Control", "public, max-age=86400")
+            self.end_headers()
+            self.wfile.write(daten)
+            return True
+        if u.path == "/hilfe":
+            self.senden(json.dumps(hilfe_json(q.get("t", [""])[0]), ensure_ascii=False), "application/json; charset=utf-8")
+            return True
+        if u.path == "/login":
+            erg = sitzung_pruefen(self.token())
+            if erg and not erg[1].get("nur_zugang"):
+                self.umleiten(sicheres_ziel(q.get("weiter", ["/"])[0]))
+            elif erg or (not admin_da() and einrichtung_aktiv(self.token())):
+                self.umleiten("/zugang-einrichten")
+            else:
+                self.senden(seite_login(weiter=sicheres_ziel(q.get("weiter", ["/"])[0])))
+            return True
+        if u.path == "/zugang-einrichten":
+            erg = sitzung_pruefen(self.token())
+            if erg and erg[1].get("nur_zugang"):
+                self.senden(seite_zugang_einrichten(k=erg[0]))
+            elif erg:
+                self.umleiten("/")
+            elif not admin_da() and einrichtung_aktiv(self.token()):
+                self.senden(seite_zugang_einrichten())
+            else:
+                self.umleiten("/login")
+            return True
+        return False
+
+    def oeffentlich_post(self, pfad, form):
+        wert = lambda k: form.get(k, [""])[0]
+        ip = self.client_address[0]
+        if pfad == "/login":
+            weiter = sicheres_ziel(wert("weiter"))
+            with pruef_sperre:
+                warte = login_wartezeit(ip)
+                if warte:
+                    return self.senden(seite_login(T("zugang.gesperrt", s=warte), weiter, wert("benutzer")))
+                k = anmelden_pruefen(wert("benutzer"), wert("passwort"))
+                if not k and not admin_da() and wert("benutzer").strip().lower() == ERST_BENUTZER:
+                    return self.erstanmeldung(ip, wert("benutzer").strip(), wert("passwort"))
+                if not k:
+                    login_fehlschlag(ip)
+                    return self.senden(seite_login(T("zugang.falsch"), weiter, wert("benutzer")))
+            login_erfolg(ip, k)
+            if not k["name"]:           # Zugang von vor Dezember 2026: Namen ab jetzt verschlüsselt merken
+                name = wert("benutzer").strip()
+                konto_aendern(k["id"], lambda e: (e.update(name=verschluesseln(name)), e.pop("benutzer_hash", None)))
+            if k.get("pw_neu"):
+                melde(f"Angemeldet von {ip} – Konto {k['id']} muss ein neues Passwort festlegen")
+                return self.umleiten("/zugang-einrichten", cookie_text(sitzung_neu(k, False, ip, nur_zugang=True)))
+            merken = "merken" in form and k.get("rolle") == "admin"      # Wächter melden sich jedes Mal an
+            melde(f"Angemeldet von {ip} ({rolle_text(k.get('rolle'))})" + (" (angemeldet bleiben)" if merken else ""))
+            return self.umleiten(weiter, cookie_text(sitzung_neu(k, merken, ip), merken))
+        if pfad == "/einloesen":
+            with pruef_sperre:
+                warte = login_wartezeit(ip)
+                if warte:
+                    return self.senden(seite_login(code_meldung=T("zugang.gesperrt", s=warte)))
+                code = wert("code").strip()
+                k = code_einloesen(code) if 12 <= len(code) <= 40 else None
+                if not k:
+                    login_fehlschlag(ip)
+                    return self.senden(seite_login(code_meldung=T("konten.code_falsch")))
+            login_erfolg(ip, k)
+            melde(f"Einmal-Code eingelöst von {ip} (Konto {k['id']}, {rolle_text(k.get('rolle'))})")
+            return self.umleiten("/zugang-einrichten", cookie_text(sitzung_neu(k, False, ip, nur_zugang=True)))
+        if pfad == "/zugang-einrichten":
+            erg = sitzung_pruefen(self.token())
+            if erg and erg[1].get("nur_zugang"):
+                k = erg[0]
+                try:
+                    name = zugangsdaten_pruefen(wert("benutzer"), wert("passwort"), wert("passwort2"), kid=k["id"])
+                    if eingerichtet(k) and passwort_pruefen(wert("passwort"), k["hash"]):
+                        raise ValueError(T("konten.pw_gleich_alt"))
+                except ValueError as e:
+                    return self.senden(seite_zugang_einrichten(str(e), wert("benutzer"), k=k))
+                konto_zugang_setzen(k["id"], name, wert("passwort"))
+                sitzungen_beenden(k["id"])
+                k = next(x for x in lade_konten() if x["id"] == k["id"])
+                melde(f"Zugangsdaten festgelegt (Konto {k['id']}, {rolle_text(k.get('rolle'))}, von {ip})")
+                return self.umleiten("/", cookie_text(sitzung_neu(k, False, ip)))
+            if erg:
+                return self.umleiten("/")
+            if admin_da() or not einrichtung_aktiv(self.token()):
+                return self.umleiten("/login")
+            try:
+                if wert("profil") not in PROFILE:
+                    raise ValueError(T("profil.fehlt"))
+                name = zugangsdaten_pruefen(wert("benutzer"), wert("passwort"), wert("passwort2"))
+                profil_setzen(wert("profil"))
+            except ValueError as e:
+                return self.senden(seite_zugang_einrichten(str(e), wert("benutzer"), profil=wert("profil")))
+            kid, _ = konto_anlegen("admin", name)
+            konto_zugang_setzen(kid, name, wert("passwort"))
+            with sitzungs_sperre:
+                EINRICHTUNG.update(token="", bis=0.0, ip="")     # admin/admin ist ab jetzt weg
+            melde(f"Zugang eingerichtet (von {ip}) – Erstanmeldung admin/admin abgeschaltet")
+            benachrichtigen_allgemein(T("zugang.eingerichtet_titel"), T("zugang.eingerichtet_meldung", ip=ip), "zugang")
+            k = next(x for x in lade_konten() if x["id"] == kid)
+            return self.umleiten("/", cookie_text(sitzung_neu(k, False, ip)))
+        return None
+
+    def erstanmeldung(self, ip, benutzer, pw):
+        """Anmeldung mit admin/admin, solange kein eigener Zugang existiert."""
+        if time.time() > erst_fenster_bis():
+            return self.senden(seite_login(T("zugang.erst_abgelaufen", min=ERST_FENSTER_MIN)))
+        if not (hmac.compare_digest(benutzer.lower().encode(), ERST_BENUTZER.encode())    # Bytes: Umlaute erlaubt
+                and hmac.compare_digest(pw.encode(), ERST_PASSWORT.encode())):
+            login_fehlschlag(ip)
+            return self.senden(seite_login(T("zugang.falsch"), "/", benutzer))
+        if einrichtung_aktiv():
+            melde(f"Erstanmeldung von {ip} abgelehnt – Einrichtung läuft schon auf einem anderen Gerät")
+            return self.senden(seite_login(T("zugang.erst_belegt", min=EINRICHTUNG_MIN)))
+        login_erfolg(ip)
+        token = secrets.token_urlsafe(32)
+        with sitzungs_sperre:
+            EINRICHTUNG.update(token=token_schluessel(token), bis=time.time() + EINRICHTUNG_MIN * 60, ip=ip)
+        melde(f"Erstanmeldung mit admin/admin von {ip} – jetzt eigene Zugangsdaten festlegen")
+        return self.umleiten("/zugang-einrichten", cookie_text(token))
+
+    def konto_post(self, pfad, form):
+        """Eigenes Konto (alle) und Kontenverwaltung (nur Admins) – Seite /konto."""
+        ich = _konto.get()
+        ip = self.client_address[0]
+        wert = lambda k: form.get(k, [""])[0]
+        if pfad == "/konto/abmelden_alle":
+            weg = sitzungen_beenden(ich["id"], ausser=self.token())
+            melde(f"Andere Geräte von Konto {ich['id']} abgemeldet ({weg})")
+            return self.senden(seite_konto(zugang=(T("zugang.alle_abgemeldet", n=weg), False)))
+        if pfad.startswith("/konto/telegram/"):
+            return self.telegram_post(pfad[len("/konto/telegram/"):], form, ich)
+        if pfad not in ("/konto/zugang", "/konto/neu", "/konto/aendern"):
+            return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
+        bereich = "zugang" if pfad == "/konto/zugang" else "konten"
+        if bereich == "konten" and not ist_admin():
+            return self.senden(T("http.keine_rechte"), "text/plain; charset=utf-8", 403)
+        try:
+            login_bestaetigen(ip, wert("aktuell"))
+        except ValueError as e:
+            return self.senden(seite_konto(**{bereich: (str(e), True)}))
+        if pfad == "/konto/zugang":
+            neuer_name, neues_pw, pw2 = wert("benutzer").strip(), wert("passwort"), wert("passwort2")
+            try:
+                if not (neuer_name or neues_pw or pw2):
+                    raise ValueError(T("zugang.nichts_geaendert"))
+                if neuer_name:
+                    neuer_name = name_pruefen(neuer_name, ich["id"])
+                if neues_pw or pw2:
+                    if neues_pw != pw2:
+                        raise ValueError(T("zugang.fehler_gleich"))
+                    fehler = passwort_fehler(neues_pw, neuer_name or ich["name"])
+                    if fehler:
+                        raise ValueError(T("pw.unsicher") + " " + " · ".join(fehler))
+                    if passwort_pruefen(neues_pw, ich["hash"]):
+                        raise ValueError(T("konten.pw_gleich_alt"))
+            except ValueError as e:
+                return self.senden(seite_konto(zugang=(str(e), True)))
+            version = konto_zugang_setzen(ich["id"], neuer_name or None, neues_pw or None)
+            weg = sitzungen_beenden(ich["id"], ausser=self.token(), version=version)
+            _konto.set(next(x for x in lade_konten() if x["id"] == ich["id"]))
+            melde(f"Zugang geändert (Konto {ich['id']}: {'Benutzername' if neuer_name else ''}"
+                  f"{' und ' if neuer_name and neues_pw else ''}{'Passwort' if neues_pw else ''}) – "
+                  f"{weg} andere Sitzung(en) abgemeldet")
+            return self.senden(seite_konto(zugang=(T("zugang.geaendert", n=weg), False)))
+        if pfad == "/konto/neu":
+            try:
+                kid, code = konto_anlegen(wert("rolle"), wert("bezeichnung"))
+            except ValueError as e:
+                return self.senden(seite_konto(konten=(str(e), True)))
+            melde(f"Konto angelegt ({rolle_text(wert('rolle'))}, {kid}) – Einmal-Code {CODE_GUELTIG_STD} Std. gültig")
+            return self.senden(seite_konto(neu=(wert("bezeichnung").strip(), code)))
+        k = next((x for x in lade_konten() if x["id"] == wert("id")), None)
+        if not k or k["id"] == ich["id"]:
+            return self.senden(seite_konto(konten=(T("konten.unbekannt"), True)))
+        aktion = wert("aktion")
+        if aktion == "code":
+            code = konto_code_neu(k["id"])
+            melde(f"Neuer Einmal-Code für Konto {k['id']} ({CODE_GUELTIG_STD} Std. gültig)")
+            return self.senden(seite_konto(neu=(konto_name(k), code)))
+        if aktion == "rolle":
+            rolle = "admin" if k.get("rolle") == "waechter" else "waechter"
+            fehler = profil_fehler(lade_profil(), [x for x in lade_konten() if x["id"] != k["id"]], dazu=rolle)
+            if fehler:
+                return self.senden(seite_konto(konten=(fehler, True)))
+            konto_aendern(k["id"], lambda e: e.update(rolle=rolle))
+            melde(f"Konto {k['id']} ist jetzt {rolle_text(rolle)}")
+            return self.senden(seite_konto(konten=(T("konten.rolle_geaendert", name=konto_name(k),
+                                                     rolle=rolle_text(rolle)), False)))
+        if aktion == "loeschen":
+            konto_aendern(k["id"], None)
+            weg = sitzungen_beenden(k["id"])
+            melde(f"Konto {k['id']} gelöscht ({weg} Gerät(e) abgemeldet)")
+            return self.senden(seite_konto(konten=(T("konten.geloescht", name=konto_name(k)), False)))
+        return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
+
+    def telegram_post(self, aktion, form, ich):
+        """Eigenes Telegram verbinden/prüfen/trennen (alle Konten); für andere Konten und die Auswahl der
+        Nachrichten (aktion „einstellen“) nur Admins."""
+        wert = lambda k: form.get(k, [""])[0]
+        if aktion != "einstellen":
+            try:
+                if aktion == "link":
+                    if not lade_telegram()["bot_name"]:
+                        raise ValueError(T("telegram.konto_kein_bot"))
+                    telegram_link_neu(ich["id"])
+                    return self.senden(seite_konto(telegram=(T("telegram.link_erzeugt"), False)))
+                if aktion == "pruefen":
+                    telegram_abholen()
+                    # nach dem Stand fragen, nicht nach der Rückgabe: der Hintergrund-Thread kann schneller gewesen sein
+                    jetzt = next((x for x in lade_konten() if x["id"] == ich["id"]), ich)
+                    if konto_telegram(jetzt)["chat"]:
+                        return self.senden(seite_konto(telegram=(T("telegram.jetzt_verbunden"), False)))
+                    return self.senden(seite_konto(telegram=(T("telegram.noch_nicht"), True)))
+                if aktion == "trennen":
+                    telegram_konto_aendern(ich["id"], chat=None, chat_name=None)
+                    melde(f"Telegram von Konto {ich['id']} getrennt")
+                    return self.senden(seite_konto(telegram=(T("telegram.getrennt"), False)))
+            except ValueError as e:
+                return self.senden(seite_konto(telegram=(str(e), True)))
+            return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
+        if not ist_admin():
+            return self.senden(T("http.keine_rechte"), "text/plain; charset=utf-8", 403)
+        k = next((x for x in lade_konten() if x["id"] == wert("id")), None)
+        if not k:
+            return self.senden(seite_konto(konten=(T("konten.unbekannt"), True)))
+        unter = wert("aktion")
+        if unter == "link":
+            if not lade_telegram()["bot_name"]:
+                return self.senden(seite_konto(konten=(T("telegram.konto_kein_bot"), True)))
+            telegram_link_neu(k["id"])
+            melde(f"Telegram-Verbinden-Link für Konto {k['id']} erzeugt ({TELEGRAM_LINK_TAGE} Tage gültig)")
+            return self.senden(seite_konto(konten=(T("telegram.link_erzeugt_fuer", name=konto_name(k)), False)))
+        if unter == "trennen":
+            telegram_konto_aendern(k["id"], chat=None, chat_name=None)
+            melde(f"Telegram von Konto {k['id']} getrennt (durch Konto {ich['id']})")
+            return self.senden(seite_konto(konten=(T("telegram.getrennt_fuer", name=konto_name(k)), False)))
+        arten = [a for a in ALLE_NACHRICHTEN if a in form.get("art", [])]
+        kameras = [i for i in KAMERAS if i in form.get("kamera", [])]
+        telegram_konto_aendern(k["id"], arten=arten, arten_stand=NACHRICHTEN_STAND, kameras=None if len(kameras) == len(KAMERAS) else kameras)
+        melde(f"Telegram-Nachrichten für Konto {k['id']} geändert ({len(arten)} Arten, "
+              f"{'alle Kameras' if len(kameras) == len(KAMERAS) else f'{len(kameras)} Kamera(s)'})")
+        return self.senden(seite_konto(konten=(T("telegram.gespeichert_fuer", name=konto_name(k)), False)))
+
+    def weiter(self, ziel="/"):
+        kam = _aktuell.get()
+        if kam and ziel.startswith("/") and not ziel.startswith("/k/"):
+            ziel = kam.basis + ziel
+        self.send_response(303)
+        self.send_header("Location", ziel)
+        self.end_headers()
+
+    def foto_pfad(self, q):
+        f = urllib.parse.parse_qs(q).get("f", [""])[0]
+        pfad = (P().fotos / f).resolve()
+        if P().fotos.resolve() not in pfad.parents or not pfad.is_file():
+            return None
+        return pfad
+
+    def kamera_waehlen(self):
+        """/k/<id>/rest → Kamera setzen, Pfad ohne Präfix zurückgeben. Sonst None (False = unbekannt)."""
+        u = urllib.parse.urlparse(self.path)
+        teile = u.path.split("/", 3)
+        if len(teile) >= 3 and teile[1] == "k":
+            kam = KAMERAS.get(teile[2])
+            if not kam:
+                return False
+            _aktuell.set(kam)
+            return "/" + (teile[3] if len(teile) > 3 else "")
+        return None
+
+    def erlaubt(self):
+        """Schutz vor fremden Webseiten: Eine Seite im Internet darf Planty nicht über den
+        Browser fernsteuern (Formular an 127.0.0.1 schicken) und nicht über einen auf
+        127.0.0.1 umgebogenen Namen (DNS-Rebinding) lesen."""
+        host = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]").lower()
+        rechner = socket.gethostname().lower()
+        eigene = {"localhost", rechner} | {rechner + e for e in (".local", ".lan", ".home", ".fritz.box",
+                                                                ".speedport.ip", ".localdomain", ".home.arpa")}
+        try:
+            ipaddress.ip_address(host)
+        except ValueError:
+            if host not in eigene:
+                return False
+        if self.command == "POST":
+            herkunft = self.headers.get("Origin")
+            if herkunft and herkunft != f"{'https' if TLS['an'] else 'http'}://{self.headers.get('Host')}":
+                return False                       # auch Schema muss passen (kein http://… an die https-Seite)
+            if (self.headers.get("Sec-Fetch-Site") or "").lower() in ("cross-site", "same-site"):
+                return False                       # Formular von einer anderen Seite (auch ohne Origin-Kopf)
+        return True
+
+    def do_GET(self):
+        _client_ip.set(self.client_address[0])
+        if not self.erlaubt():
+            return self.senden(T("http.verboten"), "text/plain; charset=utf-8", 403)
+        u = urllib.parse.urlparse(self.path)
+        try:
+            if self.oeffentlich_get(u) or not self.tor():
+                return
+            if u.path == "/konto":
+                return self.senden(seite_konto())
+            if u.path == "/faq":
+                return self.senden(seite_faq())
+            if u.path == "/fehlerbericht":
+                return self.senden(seite_fehlerbericht()) if ist_admin() else self.umleiten("/")
+            if u.path == "/aenderungen":
+                if not ist_admin():
+                    return self.umleiten("/")
+                try:
+                    nr = int(urllib.parse.parse_qs(u.query).get("seite", ["1"])[0])
+                except ValueError:
+                    nr = 1
+                return self.senden(seite_aenderungen(nr))
+            if u.path == "/suche.json":
+                return self.senden(json.dumps(suchindex(), ensure_ascii=False), "application/json; charset=utf-8")
+            if u.path == "/system":
+                if not ist_admin():
+                    return self.umleiten("/")
+                return self.senden(seite_system()) if KAMERAS else self.weiter("/einrichten")
+            if u.path in ("/update", "/update/status"):
+                if not ist_admin():
+                    return self.umleiten("/")
+                if u.path == "/update/status":
+                    return self.senden(update_status(), "application/json; charset=utf-8")
+                return self.senden(seite_update())
+            pfad = self.kamera_waehlen()
+            if pfad is False:
+                return self.senden(T("http.kamera_unbekannt"), "text/plain; charset=utf-8", 404)
+            if pfad is not None and u.path == P().basis:
+                # /k/<id> ohne „/“: relative Adressen (Livebild, Testfoto) zeigten sonst ins Leere
+                return self.umleiten(P().basis + "/" + (f"?{u.query}" if u.query else ""))
+            if not ist_admin() and not waechter_darf(pfad, u.path):
+                return self.weiter("/") if pfad is not None else self.umleiten("/")
+            if pfad is None:
+                if u.path == "/":
+                    return self.senden(seite_alle()) if KAMERAS or not ist_admin() else self.weiter("/einrichten")
+                if u.path == "/einrichten":
+                    return self.senden(seite_einrichten())
+                if u.path == "/usb":
+                    return self.senden(seite_usb(kamera_id=urllib.parse.parse_qs(u.query).get("kamera", [""])[0]))
+                if u.path == "/usb/geraete":
+                    return self.senden(usb_geraete_html())
+                if u.path == "/wlan/netze.json":
+                    return self.senden(json.dumps(wlan_netze(), ensure_ascii=False), "application/json; charset=utf-8")
+                if u.path == "/kamera_verwalten":
+                    inhalt = seite_kamera_verwalten(urllib.parse.parse_qs(u.query).get("kamera", [""])[0])
+                    if inhalt is None:
+                        return self.senden(T("http.kamera_unbekannt"), "text/plain; charset=utf-8", 404)
+                    return self.senden(inhalt)
+                if u.path.startswith("/logo/"):
+                    d = lade_darstellung()
+                    if not d["logo_bild"] or u.path != f"/logo/{d['logo_bild']}":
+                        return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
+                    daten = (HINTERGRUND_ORDNER / d["logo_bild"]).read_bytes()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "image/png" if d["logo_bild"].endswith(".png") else "image/jpeg")
+                    self.send_header("Content-Length", str(len(daten)))
+                    self.send_header("Cache-Control", "private, max-age=31536000, immutable")
+                    self.end_headers()
+                    self.wfile.write(daten)
+                    return
+                if u.path.startswith("/hintergrund/"):
+                    d = lade_darstellung()
+                    if not d["bild"] or u.path != f"/hintergrund/{d['bild']}":
+                        return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
+                    daten = (HINTERGRUND_ORDNER / d["bild"]).read_bytes()
+                    self.send_response(200)       # Name ändert sich mit jedem neuen Bild → darf zwischengespeichert werden
+                    self.send_header("Content-Type", "image/png" if d["bild"].endswith(".png") else "image/jpeg")
+                    self.send_header("Content-Length", str(len(daten)))
+                    self.send_header("Cache-Control", "private, max-age=31536000, immutable")
+                    self.end_headers()
+                    self.wfile.write(daten)
+                    return
+                if u.path.startswith("/p/"):        # Adressen von vor Dezember 2026
+                    return self.weiter("/")
+                return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
+            frei = lade_config().get("modus") == "frei"
+            if frei and pfad in ("/umhaengen", "/einrichten", "/ausrichten", "/tagebuch", "/klima", "/anzeige", "/substrat", "/anzeige.jpg", "/grows", "/foto",
+                                 "/overlay", "/grow.zip", "/alle_grows.zip", "/grow.csv", "/daten.csv"):
+                return self.weiter("/")
+            if pfad == "/":
+                return self.senden(seite_start(urllib.parse.parse_qs(u.query).get("tag", [""])[0]))
+            if pfad == "/freifoto":
+                q = urllib.parse.parse_qs(u.query)
+                basis = frei_ordner(lade_config()).resolve()
+                datei = (basis / q.get("f", [""])[0]).resolve()
+                if (datei.parent.parent != basis or not TAG_ORDNER.fullmatch(datei.parent.name)
+                        or not FREI_DATEI.fullmatch(datei.name) or not datei.is_file()):
+                    return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
+                if "klein" in q:
+                    puffer = io.BytesIO()
+                    with Image.open(datei) as b:
+                        b.draft("RGB", (480, 360))
+                        b = b.convert("RGB")
+                        b.thumbnail((480, 360))
+                        b.save(puffer, "JPEG", quality=80)
+                    return self.senden(puffer.getvalue(), "image/jpeg")
+                return self.senden(datei.read_bytes(), "image/jpeg")
+            seiten = {"/einstellungen": seite_einstellungen, "/umhaengen": seite_umhaengen,
+                      "/einrichten": seite_einrichten, "/ausrichten": seite_ausrichten}
+            if pfad in seiten:
+                return self.senden(seiten[pfad]())
+            if pfad == "/klima":
+                return self.senden(seite_klima())
+            if pfad == "/profile":
+                q = urllib.parse.parse_qs(u.query, keep_blank_values=True)
+                b = q.get("bearbeiten")
+                return self.senden(seite_profile(bearbeiten=b[0] if b else None, name=q.get("name", [""])[0]))
+            if pfad == "/profile/export":
+                p = lade_profile().get(urllib.parse.parse_qs(u.query).get("id", [""])[0])
+                if not p:
+                    return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
+                return self.senden(profil_export(p), "application/json; charset=utf-8",
+                                   kopf=(("Content-Disposition", f'attachment; filename="planty-profil-{p["id"]}.json"'),))
+            if pfad == "/schaerfe":
+                return self.senden(seite_schaerfe())
+            if pfad == "/schaerfe.jpg":
+                try:
+                    daten = livebild(lade_config())
+                    wert, hell = schaerfe_messen(daten, schaerfe_bereich(punkte_fuer()))
+                except Exception as e:
+                    return self.senden(T("http.kamera_weg", fehler=e), "text/plain; charset=utf-8", 502)
+                return self.senden(daten, "image/jpeg", kopf=[("X-Planty-Schaerfe", str(wert)),
+                                                               ("X-Planty-Helligkeit", str(hell))])
+            if pfad == "/fokus/status":
+                zustand = dict(AUTOFOKUS.get(P().id, {"laeuft": False, "prozent": 0, "meldung": "", "fehler": False}))
+                if not zustand["laeuft"] and not zustand["fehler"]:
+                    zustand["wert"] = lade_config().get("fokus_wert")
+                return self.senden(json.dumps(zustand), "application/json; charset=utf-8")
+            if pfad == "/substrat":
+                return self.senden(seite_substrat())
+            if pfad == "/anzeige":
+                if "neu" in urllib.parse.parse_qs(u.query):
+                    P().anzeige_bild = None
+                return self.senden(seite_anzeige())
+            if pfad == "/anzeige.jpg":
+                try:
+                    daten = anzeige_foto("neu" in urllib.parse.parse_qs(u.query))
+                except Exception as e:
+                    return self.senden(T("http.kamera_weg", fehler=e), "text/plain; charset=utf-8", 502)
+                puffer = io.BytesIO()
+                Image.open(io.BytesIO(daten)).convert("RGB").resize(ANALYSE_GROESSE, Image.LANCZOS).save(
+                    puffer, "JPEG", quality=85)
+                return self.senden(puffer.getvalue(), "image/jpeg")
+            if pfad == "/tagebuch":
+                q = urllib.parse.parse_qs(u.query)
+                return self.senden(seite_tagebuch(q.get("grow", [""])[0],
+                                                  q.get("bearbeiten", [""])[0] if ist_admin() else ""))
+            if pfad == "/tagebuch.jpg":
+                q = urllib.parse.parse_qs(u.query)
+                try:
+                    ordner = (tagebuch_ordner(q.get("grow", [""])[0]) / "tagebuch").resolve()
+                except ValueError:
+                    ordner = None
+                datei = (ordner / q.get("f", [""])[0]).resolve() if ordner else None
+                if not datei or datei.parent != ordner or not datei.is_file():
+                    return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
+                return self.senden(datei.read_bytes(), "image/jpeg")
+            if pfad in ("/foto", "/overlay"):
+                datei = self.foto_pfad(u.query)
+                if not datei:
+                    return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
+                if pfad == "/foto":
+                    return self.senden(datei.read_bytes(), "image/jpeg")
+                try:
+                    punkte = punkte_fuer(datei_zeit(datei.relative_to(P().fotos.resolve()).as_posix()))
+                except ValueError:
+                    punkte = punkte_fuer()
+                return self.senden(overlay(datei, lade_config(), punkte), "image/jpeg")
+            if pfad == "/live.jpg":
+                try:
+                    return self.senden(livebild(lade_config()), "image/jpeg")
+                except Exception as e:
+                    return self.senden(T("http.kamera_weg", fehler=e), "text/plain; charset=utf-8", 502)
+            if pfad == "/vorschau.jpg":
+                cfg = lade_config()
+                q = urllib.parse.parse_qs(u.query)
+                if "test" in q:            # Testfoto mit den Werten aus dem Formular (noch nicht gespeichert)
+                    cfg.update(bild_werte_lesen(lambda k: q[k][0] if k in q else None, streng=False,
+                                                sensor=kamera_info().get("sensor")))
+                try:
+                    with P().foto_sperre:
+                        daten = foto_machen(cfg, 1)[0][1]
+                except Exception as e:
+                    return self.senden(T("http.kamera_weg", fehler=e), "text/plain; charset=utf-8", 502)
+                puffer = io.BytesIO()
+                Image.open(io.BytesIO(daten)).convert("RGB").resize(ANALYSE_GROESSE, Image.LANCZOS).save(
+                    puffer, "JPEG", quality=85)
+                return self.senden(puffer.getvalue(), "image/jpeg")
+            if pfad == "/grow.csv":
+                name = urllib.parse.parse_qs(u.query).get("name", [""])[0]
+                datei = (P().grows / name / "messungen.csv").resolve()
+                if P().grows.resolve() not in datei.parents or not datei.is_file():
+                    return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
+                return self.senden(csv_export(datei.parent), "text/csv; charset=utf-8")
+            if pfad == "/grows":
+                return self.senden(seite_grows())
+            if pfad == "/grow.zip":
+                name = urllib.parse.parse_qs(u.query).get("name", [""])[0]
+                try:
+                    teile = zip_teile(name)
+                except ValueError:
+                    return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
+                titel = name or lade_config()["grow_name"] or T("grows.laufend_name")
+                return self.zip_senden(f"Planty – {lade_config()['name']} – {titel}.zip", [(ordnername(titel), teile)])
+            if pfad == "/alle_grows.zip":
+                gruppen = [(ordnername(g["name"]), zip_teile("" if g["laufend"] else g["name"])) for g in grows_liste()]
+                return self.zip_senden(f"Planty – {lade_config()['name']} – {T('grows.alle_name')}.zip", gruppen)
+            if pfad == "/daten.csv":
+                return self.senden(csv_export(P().ordner), "text/csv; charset=utf-8")
+            self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
+        except Exception as e:
+            self.senden(T("http.fehler", fehler=html.escape(str(e))), code=500)
+
+    def do_POST(self):
+        _client_ip.set(self.client_address[0])
+        if not self.erlaubt():
+            return self.senden(T("http.verboten"), "text/plain; charset=utf-8", 403)
+        try:
+            self.post()
+        except (ConnectionError, ssl.SSLError, TimeoutError):
+            self.close_connection = True            # Browser hat die Verbindung abgebrochen – kein Fehler von Planty
+        except Exception as e:
+            try:
+                melde(f"Fehler bei {self.path}: {e}")
+                self.senden(T("http.fehler", fehler=e), "text/plain; charset=utf-8", 500)
+            except Exception:
+                pass
+
+    def post(self):
+        roh_pfad = urllib.parse.urlparse(self.path).path
+        oeffentlich = roh_pfad in ("/login", "/zugang-einrichten", "/einloesen")
+        laenge_text = (self.headers.get("Content-Length") or "0").strip()
+        if not laenge_text.isdigit() or "chunked" in (self.headers.get("Transfer-Encoding") or "").lower():
+            # negativ/unsinnig hieße „lesen bis die Verbindung zugeht“ – unbegrenzt Speicher, auch ohne Login
+            self.close_connection = True
+            return self.senden(T("http.ungueltig"), "text/plain; charset=utf-8", 400)
+        laenge = int(laenge_text)
+        eigenes = (roh_pfad == "/abmelden" or re.fullmatch(r"/k/[^/]+/abmelden", roh_pfad)
+                   or roh_pfad.startswith("/konto/"))
+        if not oeffentlich and (not self.tor() or not (ist_admin() or eigenes)):   # erst anmelden, dann Daten annehmen
+            if 0 < laenge <= 10_000:
+                self.rfile.read(laenge)             # kleine Formulare lesen, damit die Ablehnung sauber ankommt
+            self.close_connection = True
+            if _konto.get():                        # Wächter: darf nur ansehen
+                self.senden(T("http.keine_rechte"), "text/plain; charset=utf-8", 403)
+            return
+        if oeffentlich and laenge > 10_000:
+            return self.senden(T("http.zu_gross"), "text/plain; charset=utf-8", 413)
+        if laenge > 60_000_000:
+            return self.senden(T("http.zu_gross"), "text/plain; charset=utf-8", 413)
+        roh = self.rfile.read(laenge)
+        typ = self.headers.get("Content-Type", "")
+        dateien = []
+        if typ.startswith("multipart/form-data"):
+            form, dateien = multipart_lesen(typ, roh)
+        else:
+            form = urllib.parse.parse_qs(roh.decode())
+        wert = lambda k: form.get(k, [""])[0].strip()
+        if oeffentlich:
+            return self.oeffentlich_post(roh_pfad, form)
+        if roh_pfad == "/abmelden" or re.fullmatch(r"/k/[^/]+/abmelden", roh_pfad):
+            with sitzungs_sperre:
+                d = json_lesen(SITZUNGEN, {})
+                d.pop(token_schluessel(self.token()), None)
+                json_schreiben(SITZUNGEN, d)
+            melde("Abgemeldet")
+            return self.umleiten("/login", cookie_text(""))
+        if roh_pfad.startswith("/konto/"):
+            return self.konto_post(roh_pfad, form)
+        pfad = self.kamera_waehlen()
+        if pfad is False:
+            return self.senden(T("http.kamera_unbekannt"), "text/plain; charset=utf-8", 404)
+        if pfad is None and roh_pfad in SYSTEM_POSTS and KAMERAS:
+            _aktuell.set(next(iter(KAMERAS.values())))      # Einstellungen für alle: irgendeine Kamera als Rahmen
+            pfad = roh_pfad
+        if pfad is None:
+            if self.path == "/sprache":
+                try:
+                    sprache_setzen(wert("sprache"))
+                    melde(f"Sprache: {wert('sprache')}")
+                except ValueError:
+                    return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
+                return self.senden("ok", "text/plain")
+            if self.path == "/ort":
+                try:
+                    antwort = {"treffer": ort_suchen(wert("q")[:100]) if wert("q") else []}
+                except ValueError as e:
+                    antwort = {"fehler": str(e)}
+                return self.senden(json.dumps(antwort), "application/json; charset=utf-8")
+            if roh_pfad == "/usb/pruefen":
+                try:
+                    with flash_sperre:
+                        if FLASH["laeuft"]:
+                            raise ValueError(T("usb.laeuft_schon"))
+                    usb_pruefen(wert("port"))
+                    return self.weiter("/usb")
+                except (ValueError, RuntimeError) as e:
+                    return self.senden(seite_usb(str(e), fehler=True))
+            if roh_pfad == "/usb/einbinden":
+                try:
+                    usb_einbinden(form, self.client_address[0])
+                    return self.weiter("/usb")
+                except ValueError as e:
+                    return self.senden(seite_usb(str(e), fehler=True))
+            if roh_pfad == "/update/suchen":
+                with update_sperre:
+                    laeuft = UPDATE["laeuft"]
+                if laeuft:
+                    return self.senden(seite_update())
+                try:
+                    update_suchen()
+                except ValueError as e:
+                    with update_sperre:
+                        UPDATE["info"] = None
+                    return self.senden(seite_update(str(e), fehler=True))
+                return self.senden(seite_update())
+            if roh_pfad == "/profil":
+                zurueck = urllib.parse.urlparse(self.headers.get("Referer") or "").path
+                m = re.fullmatch(r"/k/([^/]+)/einstellungen", zurueck)
+                kam = KAMERAS.get(m.group(1)) if m else next(iter(KAMERAS.values()), None)
+                try:
+                    profil_setzen(wert("profil"))
+                    ergebnis = (T("profil.gespeichert", profil=profil_text(wert("profil"))), False)
+                    melde(f"Profil: {wert('profil')}")
+                except ValueError as e:
+                    ergebnis = (str(e), True)
+                if not kam or zurueck == "/konto":
+                    return self.senden(seite_konto(konten=ergebnis))
+                return self.system_antwort(profil=ergebnis)
+            if roh_pfad == "/sicherung.zip":
+                # enthält Schlüssel und verschlüsselte Passwörter (WLAN, Kameras) – nur mit dem Planty-Passwort
+                try:
+                    login_bestaetigen(self.client_address[0], wert("login_passwort"))
+                except ValueError as e:
+                    return self.senden(seite_update(str(e), fehler=True))
+                komplett = wert("komplett") == "1"
+                melde(f"Sicherung heruntergeladen{' (komplett)' if komplett else ''}")
+                return self.zip_senden(sicherung_name(komplett), [("", sicherung_teile(komplett))])
+            if roh_pfad == "/update/installieren":
+                try:
+                    update_starten(form, self.client_address[0])
+                except ValueError as e:
+                    return self.senden(seite_update(str(e), fehler=True))
+                return self.senden(seite_update())
+            if roh_pfad == "/werksreset":
+                ip = self.client_address[0]
+                zurueck = urllib.parse.urlparse(self.headers.get("Referer") or "").path
+                m = re.fullmatch(r"/k/([^/]+)/einstellungen", zurueck)
+                if m and m.group(1) in KAMERAS:
+                    _aktuell.set(KAMERAS[m.group(1)])
+                elif KAMERAS:
+                    _aktuell.set(next(iter(KAMERAS.values())))
+                try:
+                    if not am_geraet(ip):
+                        raise ValueError(T("reset.nur_am_geraet", port=web_config()["web_port"]))
+                    if "verstanden" not in form:
+                        raise ValueError(T("reset.verstanden_fehlt"))
+                    if login_wartezeit(ip):
+                        raise ValueError(T("zugang.gesperrt", s=login_wartezeit(ip)))
+                    k = anmelden_pruefen(form.get("benutzer", [""])[0], form.get("passwort", [""])[0])
+                    if not k or k["id"] != _konto.get()["id"]:
+                        login_fehlschlag(ip)
+                        raise ValueError(T("zugang.falsch"))
+                except ValueError as e:
+                    if not KAMERAS:
+                        return self.senden(T("http.verboten") + " " + str(e), "text/plain; charset=utf-8", 403)
+                    return self.system_antwort(reset=str(e))
+                mit = "tagesfotos" in form
+                melde(f"WERKSRESET von {ip} gestartet{' (mit Tagesfotos)' if mit else ''}")
+
+                def ausfuehren():
+                    time.sleep(1.5)                 # Antwort erst noch ausliefern
+                    for k in KAMERAS.values():      # laufende Fotos abwarten, danach schreibt keine Kamera mehr
+                        k.foto_sperre.acquire(timeout=60)
+                    werksreset_ausfuehren(mit)
+                    # direkt neu starten – ohne melde(), das würde daten/ sofort wieder anlegen
+                    neu_ausfuehren()
+                threading.Thread(target=ausfuehren, daemon=True, name="werksreset").start()
+                self.senden(seite(T("reset.titel"), f'<div class="karte" style="max-width:520px;margin:30px auto">'
+                                  f'<h2 style="margin-top:0">🧨 {T("reset.laeuft")}</h2><p>{T("reset.laeuft_text")}</p></div>'
+                                  '<script>setTimeout(function(){location.href="/login"},8000)</script>',
+                                  hinweise=False, oeffentlich=True), kopf=[("Set-Cookie", cookie_text(""))])
+                return
+            if roh_pfad == "/wlan":
+                zurueck = form.get("zurueck", [""])[0]
+                try:
+                    ergebnis = (wlan_speichern(form, self.client_address[0]), False)
+                except ValueError as e:
+                    ergebnis = (str(e), True)
+                if zurueck == "/system" or re.fullmatch(r"/k/([^/]+)/einstellungen", zurueck):
+                    return self.system_antwort(wlan=ergebnis)
+                return self.senden(seite_usb(wlan=ergebnis))
+            if roh_pfad == "/verbund":
+                try:
+                    return self.system_antwort(verbund=(verbund_speichern(form), False))
+                except ValueError as e:
+                    return self.system_antwort(verbund=(str(e), True))
+            if roh_pfad == "/planty_dienst":
+                aktion = wert("aktion")
+                try:
+                    if aktion not in ("beenden", "neustart"):
+                        raise ValueError(T("http.nicht_gefunden"))
+                    login_bestaetigen(self.client_address[0], wert("login_passwort"))
+                except ValueError as e:
+                    return self.system_antwort(dienst=str(e))
+                if aktion == "beenden":
+                    melde(f"Planty wird von {self.client_address[0]} über die Weboberfläche beendet")
+                    inhalt = (f'<h2 style="margin-top:0">⏹ {T("dienst.beendet")}</h2><p>{T("dienst.beendet_text")}</p>'
+                              f'<p><b>{html.escape(wieder_starten_text())}</b></p>')
+                else:
+                    melde(f"Planty wird von {self.client_address[0]} über die Weboberfläche neu gestartet")
+                    inhalt = (f'<h2 style="margin-top:0">🔁 {T("dienst.startet_neu")}</h2><p>{T("dienst.startet_neu_text")}</p>'
+                              '<script>setTimeout(function(){setInterval(function(){fetch("/login",{cache:"no-store"})'
+                              '.then(function(r){if(r.ok)location.href="/system#dienst"}).catch(function(){})},2000)},4000)</script>')
+                self.senden(seite(T("dienst.titel"), f'<div class="karte" style="max-width:560px;margin:30px auto">{inhalt}</div>',
+                                  hinweise=False, oeffentlich=True))
+                threading.Thread(target=dienst_ausfuehren, args=(aktion,), daemon=True, name="dienst").start()
+                return
+            if roh_pfad == "/kamera_zuordnen":
+                quelle = wert("quelle")
+                try:
+                    ziel = kamera_zuordnen(quelle, wert("ziel"), name=wert("name"), ip=self.client_address[0],
+                                           passwort=wert("login_passwort"), entfernen=wert("entfernen") == "1")
+                except ValueError as e:
+                    seite_ = seite_kamera_verwalten(quelle if quelle in KAMERAS else wert("ziel"), str(e), True)
+                    return self.senden(seite_ or str(e), code=200 if seite_ else 404)
+                kam = KAMERAS[ziel]
+                c = mit_kamera(kam, lade_config)
+                if c.get("modus", "pflanzen") == "pflanzen" and not c["grow_laeuft"]:
+                    return self.weiter(kam.basis + "/einrichten")
+                if pause_info_von(kam):
+                    return self.weiter(kam.basis + "/umhaengen")
+                return self.weiter(kam.basis + "/")
+            if roh_pfad == "/kamera_loeschen":
+                kid = wert("kamera")
+                try:
+                    kamera_loeschen(kid, ip=self.client_address[0], passwort=wert("login_passwort"),
+                                    grow_verwerfen=wert("grow_verwerfen") == "1")
+                except ValueError as e:
+                    seite_ = seite_kamera_verwalten(kid, str(e), True)
+                    return self.senden(seite_ or str(e), code=200 if seite_ else 404)
+                return self.weiter("/system#kameraliste" if KAMERAS else "/einrichten")
+            if roh_pfad == "/usb/fertig":
+                with flash_sperre:
+                    if not FLASH["laeuft"]:
+                        FLASH.update(ergebnis=None, fehler="", log=[], schritt="", prozent=0)
+                return self.weiter("/usb")
+            if self.path == "/einrichten":
+                try:
+                    kam = kamera_anlegen(form)
+                    return self.weiter(kam.basis + "/ausrichten")
+                except ValueError as e:
+                    return self.senden(seite_einrichten(T("meldung.korrigieren", fehler=e), form))
+            return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
+        cfg = lade_config()
+        if cfg.get("modus") == "frei" and pfad not in (
+                "/einstellungen", "/modus", "/telegram", "/speicher", "/kamera_vertrauen", "/puffer", "/tracker", "/jetzt",
+                "/netzwerk", "/hintergrund", "/logo", "/fokus"):
+            return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
+        if pfad == "/tracker":
+            try:
+                return self.senden(seite_frei("", tracker_post(form)))
+            except ValueError as e:
+                return self.senden(seite_frei("", str(e), True))
+        if pfad == "/modus":
+            try:
+                modus_setzen(wert("modus"))
+            except ValueError as e:
+                return self.senden(seite_einstellungen(str(e)))
+            return self.weiter("/" if wert("modus") == "frei" else "/einrichten")
+        if pfad == "/tauschen":
+            umhaengen_starten(tausch=True)
+            return self.umleiten(f"/usb?kamera={urllib.parse.quote(P().id)}")
+        if pfad == "/jetzt":
+            if cfg.get("modus") == "frei":          # Freecam/Tracker: ein Foto außer der Reihe (Tracker zählt gleich)
+                try:
+                    frei_foto()
+                except Exception as e:
+                    melde(f"Fehler beim Foto: {e}")
+                return self.weiter("/")
+            if cfg["grow_laeuft"] and not pause_info():
+                try:
+                    eine_runde()
+                except Exception as e:
+                    melde(f"Fehler beim Foto: {e}")
+            return self.weiter("/")
+        if pfad == "/werten":
+            if wert("zeit"):
+                foto_werten(wert("zeit"), wert("werten") == "1")
+            return self.weiter("/")
+        if pfad == "/tagebuch":
+            try:
+                grow, eid = tagebuch_speichern(form, dateien)
+                return self.weiter(f"/tagebuch?grow={urllib.parse.quote(grow)}#e-{eid}")
+            except ValueError as e:
+                return self.senden(seite_tagebuch(wert("grow"), wert("id"), T("meldung.korrigieren", fehler=e), form))
+        if pfad == "/klima":
+            try:
+                klima_eintragen(wert("temp"), wert("rlf"), wert("pflanze") or 0, wert("zeit") or None)
+            except ValueError as e:
+                return self.senden(seite_klima(str(e), True))
+            return self.weiter("/klima")
+        if pfad == "/fokus":
+            meldung, fehler, als_json = fokus_post(form)
+            if als_json:
+                return self.senden(json.dumps({"ok": not fehler, "meldung": meldung}), "application/json; charset=utf-8",
+                                   400 if fehler else 200)
+            return self.senden(seite_schaerfe(meldung, fehler))
+        if pfad == "/kamera_update":
+            try:
+                kamera_update_starten(form, _client_ip.get())
+            except ValueError as e:
+                return self.senden(seite_einstellungen(kfw=(str(e), True)))
+            return self.weiter("/einstellungen#firmware")
+        if pfad == "/puffer":
+            return self.senden(seite_einstellungen(puffer=puffer_post(form)))
+        if pfad == "/brand":
+            cfg = lade_config()
+            cfg["brand_an"] = "brand_an" in form
+            speichere_config(cfg)
+            P().brand_wecken.set()
+            melde(f"Rauch-/Flammenprüfung {'an' if cfg['brand_an'] else 'aus'}")
+            return self.system_antwort(meldungen={("brand", P().id): (T("brand.an_ok") if cfg["brand_an"] else T("brand.aus_ok"), False)})
+        if pfad == "/warnungen":
+            try:
+                cfg.update(formular_lesen(form, cfg, ("warnungen",), kamera_id=P().id))
+            except ValueError as e:
+                return self.system_antwort(meldungen={("warnungen", P().id): (T("meldung.nicht_gespeichert", fehler=e), True)})
+            speichere_config(cfg)
+            melde("Warnungen gespeichert")
+            return self.system_antwort(meldungen={("warnungen", P().id): (T("meldung.gespeichert"), False)})
+        if pfad == "/substrat":
+            try:
+                return self.senden(seite_substrat(substrat_post(form)))
+            except ValueError as e:
+                return self.senden(seite_substrat(str(e), True))
+        if pfad == "/anzeige":
+            aktion = wert("aktion") if wert("aktion") in ("testen", "speichern") else "testen"
+            try:
+                neu, erg = anzeige_speichern(form, aktion)
+            except (KameraFehler, ValueError) as e:
+                return self.senden(seite_anzeige(str(e), True))     # Formular kann kaputt sein: gespeicherte Werte zeigen
+            except Exception as e:
+                return self.senden(seite_anzeige(T("http.kamera_weg", fehler=e), True))
+            if aktion == "speichern":
+                return self.senden(seite_anzeige(T("anzeige.gespeichert"), False, None, erg))
+            return self.senden(seite_anzeige("", False, neu, erg))
+        if pfad == "/klima/loeschen":
+            klima_loeschen(wert("id"))
+            return self.weiter("/klima")
+        if pfad == "/profile/speichern":
+            entwurf = None
+            try:
+                entwurf = profil_aus_formular(form)
+                p = profil_speichern(entwurf)
+            except ValueError as e:
+                return self.senden(seite_profile(str(e), True, entwurf))
+            return self.senden(seite_profile(T("pp.gespeichert", name=p["name"])))
+        if pfad == "/profile/import":
+            try:
+                p = profil_importieren(dateien)
+            except ValueError as e:
+                return self.senden(seite_profile(str(e), True))
+            return self.senden(seite_profile(T("pp.importiert", name=p["name"])))
+        if pfad == "/profile/loeschen":
+            profil_loeschen(wert("id"))
+            return self.weiter("/profile")
+        if pfad == "/klima/einstellung":
+            try:
+                klima_einstellung_speichern(form)
+            except ValueError as e:
+                return self.senden(seite_klima(str(e), True))
+            return self.weiter("/klima")
+        if pfad == "/tagebuch/loeschen":
+            try:
+                tagebuch_loeschen(wert("grow"), wert("id"))
+            except ValueError:
+                pass
+            return self.weiter(f"/tagebuch?grow={urllib.parse.quote(wert('grow'))}")
+        if pfad == "/tagebuch/merken":
+            try:
+                tagebuch_merken(wert("grow"), wert("id"), wert("merken") == "1")
+            except ValueError:
+                pass
+            return self.weiter("/tagebuch")
+        if pfad == "/warnung/ok":
+            if wert("id").isdigit():
+                warnungen_erledigen(None, "gesehen", int(wert("id")))
+            return self.weiter("/")
+        if pfad == "/umhaengen/start":
+            umhaengen_starten()
+            return self.weiter("/umhaengen")
+        if pfad == "/umhaengen/abbrechen":
+            umhaengen_abbrechen()
+            return self.weiter("/")
+        if pfad == "/einrichten":
+            try:
+                grow_einrichten(form)
+                return self.weiter("/ausrichten")
+            except ValueError as e:
+                return self.senden(seite_einrichten(T("meldung.korrigieren", fehler=e), form))
+        if pfad == "/ausrichten":
+            try:
+                ausrichten_speichern(form)
+                return self.weiter("/")
+            except ValueError as e:
+                return self.senden(seite_ausrichten(str(e)))
+        if pfad == "/fortsetzen":
+            try:
+                grow_fortsetzen(wert("name"))
+                P().jetzt_foto.set()
+                return self.senden(seite_grows(T("meldung.fortgesetzt", name=wert("name"))))
+            except Exception as e:
+                return self.senden(seite_grows(T("meldung.nicht_ausgefuehrt", fehler=e), fehler=True))
+        if pfad == "/grow_loeschen":
+            try:
+                groesse = grow_loeschen(wert("name"))
+                return self.senden(seite_grows(T("grows.geloescht", name=wert("name"), groesse=platz_text(groesse))))
+            except Exception as e:
+                return self.senden(seite_grows(T("meldung.nicht_ausgefuehrt", fehler=e), fehler=True))
+        if pfad == "/netzwerk":
+            neu = "0.0.0.0" if "wlan" in form else "127.0.0.1"
+            if neu == web_config()["web_adresse"]:
+                return self.system_antwort(netz=T("netz.unveraendert"))
+            with config_sperre:
+                roh = lade_gesamt()
+                roh["web_adresse"] = neu
+                speichere_gesamt(roh)
+            melde(f"Zugriff im WLAN {'eingeschaltet' if neu == '0.0.0.0' else 'ausgeschaltet'} (web_adresse {neu})")
+            self.senden(seite(T("netz.titel"), f'<div class="karte"><p><b>{T("netz.neustart")}</b></p></div>'
+                              f'<script>setTimeout(function(){{location.href="/system#netz"}},5000)</script>'))
+            threading.Timer(1.0, neu_starten).start()
+            return
+        if pfad == "/abschliessen":
+            grow_abschliessen(wert("name"))
+            return self.weiter("/einrichten")
+        if pfad == "/telegram":
+            try:
+                antwort = (telegram_formular(form), False)
+            except ValueError as e:
+                antwort = (str(e), True)
+            return self.system_antwort(telegram=antwort)
+        if pfad == "/kamera_vertrauen":
+            cfg["kamera_zertifikat"] = ""
+            speichere_config(cfg)
+            zustand("zertifikat_fremd", "")
+            warnungen_erledigen(lambda w: w["art"] == "zertifikat", "neuem Zertifikat vertraut")
+            melde("Kamera-Zertifikat zurückgesetzt – das nächste wird gemerkt")
+            P().jetzt_foto.set()
+            return self.senden(seite_einstellungen(T("kamera.vertrauen_ok")))
+        if pfad == "/hintergrund":
+            try:
+                antwort = (hintergrund_speichern(form, dateien), False)
+            except ValueError as e:
+                antwort = (str(e), True)
+            return self.system_antwort(hintergrund=antwort)
+        if pfad == "/logo":
+            try:
+                antwort = (logo_speichern(form, dateien), False)
+            except ValueError as e:
+                antwort = (str(e), True)
+            return self.system_antwort(logo=antwort)
+        if pfad == "/speicher":
+            try:
+                antwort = (speicher_formular(form), False)
+            except ValueError as e:
+                antwort = (str(e), True)
+            return self.system_antwort(speicher=antwort)
+        if pfad == "/messbilder_loeschen":
+            tage = {"0": 0, "1": 1, "7": 7}.get(wert("behalten"))
+            if tage is None:
+                return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
+            n, groesse = messbilder_loeschen(tage)
+            return self.senden(seite_einstellungen(T("messbilder.geloescht", n=n, groesse=platz_text(groesse))))
+        if pfad == "/neuberechnen":
+            if P().rechnet.locked():
+                return self.senden(seite_einstellungen(T("meldung.neu_messen_laeuft")))
+            kontext = contextvars.copy_context()
+            threading.Thread(target=kontext.run, args=(neu_berechnen,), daemon=True).start()
+            return self.senden(seite_einstellungen(T("meldung.neu_messen_gestartet")))
+        if pfad == "/einstellungen":
+            try:
+                if cfg.get("modus") == "frei":
+                    cfg.update(formular_lesen(form, cfg, ("kamera", "belichtung"), kamera_id=P().id))
+                    cfg.update(frei_lesen(form, cfg, P().id))
+                else:
+                    cfg.update(formular_lesen(form, cfg, EINSTELLUNGEN, kamera_id=P().id))
+            except ValueError as e:
+                return self.senden(seite_einstellungen(T("meldung.nicht_gespeichert", fehler=e), form))
+            speichere_config(cfg)
+            P().nur_planen = True   # Aufnahmeplan sofort neu berechnen, ohne Foto
+            P().jetzt_foto.set()
+            melde("Einstellungen gespeichert")
+            return self.senden(seite_einstellungen(T("meldung.gespeichert")))
+        self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)

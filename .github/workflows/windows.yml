@@ -26,6 +26,7 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: pip install pillow cryptography
       - run: python planty.py --sprachen-pruefen
+      - run: python tests/kern_test.py
       - run: python tests/systemtest.py
 
   windows:
@@ -53,7 +54,7 @@ jobs:
           Start-Process $exe -Wait -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LANG=en','/TASKS=desktop,autostart','/DIR="C:\Test Pfad\Planty healthcare"','/LOG=install.log'
           Get-Content install.log -Tail 15
           $ziel = 'C:\Test Pfad\Planty healthcare'
-          foreach ($d in "planty.py", "python\pythonw.exe", "python\python.exe", "installiert.json", "unins000.exe", "firmware\bin\esp32s3-cam\firmware.bin") {
+          foreach ($d in "planty.py", "bausteine\start.py", "planty_kern\bild.py", "python\pythonw.exe", "python\python.exe", "installiert.json", "unins000.exe", "firmware\bin\esp32s3-cam\firmware.bin") {
             if (-not (Test-Path (Join-Path $ziel $d))) { throw "fehlt nach der Installation: $d" }
           }
           Get-Content (Join-Path $ziel "installiert.json")

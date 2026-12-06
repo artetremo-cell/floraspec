@@ -35,7 +35,7 @@ if ($LASTEXITCODE -ne 0) { throw "pip install fehlgeschlagen" }
 foreach ($d in "planty.py", "muster.svg", "icon.svg", "icon.ico", "README.md", "README.de.md", "LICENSE.md") {
     Copy-Item (Join-Path $wurzel $d) $app
 }
-foreach ($d in "sprachen", "marke", "pflanzenprofile_eingebaut") { Copy-Item -Recurse (Join-Path $wurzel $d) (Join-Path $app $d) }
+foreach ($d in "bausteine", "planty_kern", "sprachen", "marke", "pflanzenprofile_eingebaut") { Copy-Item -Recurse (Join-Path $wurzel $d) (Join-Path $app $d) }
 New-Item -ItemType Directory -Force (Join-Path $app "firmware") | Out-Null
 Copy-Item -Recurse (Join-Path $wurzel "firmware\bin") (Join-Path $app "firmware\bin")
 Copy-Item (Join-Path $wurzel "firmware\LICENSE-APACHE-2.0.txt") (Join-Path $app "firmware")
@@ -46,6 +46,7 @@ if ($LASTEXITCODE -ne 0) { throw "Eingebettetes Python unvollständig" }
 & (Join-Path $app "python\python.exe") (Join-Path $app "planty.py") --sprachen-pruefen
 if ($LASTEXITCODE -ne 0) { throw "Sprachpakete unvollständig" }
 Remove-Item -Recurse -Force (Join-Path $app "daten") -ErrorAction SilentlyContinue   # vom Selbsttest
+Get-ChildItem $app -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse -Force
 
 # 5. Installer
 $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe",

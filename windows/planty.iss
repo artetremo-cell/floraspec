@@ -85,6 +85,8 @@ Source: "{#Quelle}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs cre
 ; alte Programmdateien eines Updates (die Daten liegen woanders und bleiben)
 Type: filesandordirs; Name: "{app}\python"
 Type: filesandordirs; Name: "{app}\__pycache__"
+Type: filesandordirs; Name: "{app}\bausteine"
+Type: filesandordirs; Name: "{app}\planty_kern"
 
 [Icons]
 Name: "{group}\Planty healthcare"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\planty.py"" --oeffnen"; WorkingDir: "{app}"; IconFilename: "{app}\icon.ico"
@@ -105,6 +107,8 @@ Filename: "{app}\python\python.exe"; Parameters: """{app}\planty.py"" --beenden"
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\__pycache__"
+Type: filesandordirs; Name: "{app}\bausteine"
+Type: filesandordirs; Name: "{app}\planty_kern"
 Type: files; Name: "{app}\installiert.json"
 Type: dirifempty; Name: "{app}"
 

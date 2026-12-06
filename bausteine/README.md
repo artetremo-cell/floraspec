@@ -1,0 +1,98 @@
+# Bausteine von Planty healthcare
+
+Bis Dezember 2026 stand das ganze Programm in einer Datei (`planty.py`, fast 14 000 Zeilen). Jetzt ist es nach
+Themen aufgeteilt:
+
+- **`planty_kern/`** – ein echtes, eigenständiges Python-Paket mit der reinen Bildauswertung (Blattfläche, Gelb,
+  Tracker, Bewegung, Schärfe, Anzeige ablesen, Substrat, Brand, Klima-Formeln, Sonnenzeiten). Es kennt weder
+  Webserver noch Dateien, Einstellungen oder Texte – Bilder und Zahlen rein, Ergebnisse raus. Genau dieses Paket
+  soll später auch in der Android-App laufen (Python per Chaquopy), damit es die Auswertung nur einmal gibt.
+- **`bausteine/`** – der Rest des Programms, je Thema eine Datei. `planty.py` lädt sie in der Reihenfolge der
+  Liste `BAUSTEINE` in **einen gemeinsamen Namensraum**: Alles verhält sich so, als stünde es wie früher in einer
+  Datei. Jeder Baustein kann jede Funktion eines anderen benutzen, ohne Import.
+
+## Regeln
+
+- Neuer Code kommt in den Baustein, zu dessen Thema er gehört (Logik und die Karten/Seiten dazu zusammen).
+- Neuer Baustein: Datei anlegen und in `BAUSTEINE` in `planty.py` eintragen. Die Reihenfolge zählt nur für Code,
+  der schon beim Laden läuft (z. B. Konstanten, die aus anderen Konstanten berechnet werden). Funktionen dürfen
+  alles aufrufen, was irgendein Baustein definiert.
+- Jeder Name wird nur in einem Baustein definiert. Sonst überschreibt der spätere den früheren, und genau so ein
+  Fehler steckte vor der Aufteilung in `gelb_maske()`.
+- `planty_kern` bleibt rein: kein `T()`, keine Dateien, keine Einstellungen, kein Zugriff auf Bausteine. Was eine
+  Kern-Funktion braucht, bekommt sie als Argument. Die Bausteine holen den Kern in `bausteine/analyse.py`.
+- Bausteine sind keine Module: nicht `import`ieren und keinen Docstring an den Dateianfang schreiben (er würde
+  `__doc__` des gemeinsamen Namensraums überschreiben). Der Kopf ist ein Kommentar.
+- Python 3.11 muss reichen (Raspberry Pi OS): keine f-Strings mit denselben Anführungszeichen innen wie außen.
+
+## Prüfen
+
+- `python3 tests/systemtest.py` und `LANG=en_US.UTF-8 python3 tests/systemtest.py --sprache en`
+- `python3 planty.py --sprachen-pruefen` liest alle Bausteine und den Kern nach benutzten Texten durch.
+
+## planty_kern
+
+| Modul | Inhalt | Zeilen |
+|---|---|---|
+| `bild.py` | Blattfläche: grüne und gelbe Pixel, zusammenhängende Flächen, Pflanzen-Markierungen, Overlay-Bild | 242 |
+| `wachstum.py` | Wachstum: Tageswerte (Median) und durchschnittliches Wachstum pro Tag | 49 |
+| `schaerfe.py` | Schärfe und Helligkeit eines Fotos (Schärfe-Assistent, Kontrast-Autofokus) | 33 |
+| `bewegung.py` | Kamera bewegt? Kantenbild des Hintergrunds und Vergleich mit einem Referenzbild | 63 |
+| `sonne.py` | Sonnenauf- und -untergang (NOAA-Formel, offline) | 29 |
+| `klima.py` | Klima: Sättigungsdampfdruck, VPD, Einordnung gegenüber Richtwerten | 25 |
+| `tracker.py` | Tracker: Gelbtafel finden, Tiere darauf grob zählen und nach Größe einordnen (ohne KI) | 96 |
+| `anzeige.py` | Anzeige ablesen: 7-Segment-Ziffern eines Thermo-/Hygrometers im Foto | 193 |
+| `substrat.py` | Substrat: Kennzahl der Erdoberfläche (feucht/trocken) und Einordnung | 47 |
+| `brand.py` | Rauch- und Flammenverdacht: Merkmale eines Bildes und Vergleich mit früheren Bildern | 51 |
+
+## Bausteine (in Ladereihenfolge)
+
+| Baustein | Inhalt | Zeilen |
+|---|---|---|
+| `grundlagen.py` | Grundlagen: Importe, Datenorte, Standard-Einstellungen, Kamera-Objekt, Protokoll | 318 |
+| `analyse.py` | Auswertung: bindet planty_kern ein (reine Bildauswertung, auch für die App) | 17 |
+| `sprache.py` | Sprachpakete und T() für alle Texte | 121 |
+| `konfiguration.py` | Konfiguration, verschlüsselte Felder, Änderungsprotokoll, JSON sicher schreiben/lesen | 337 |
+| `kamera.py` | Kamera: Verbindung (HTTPS, Zertifikat), Bildeinstellungen, Foto machen, Livebild | 409 |
+| `fokus.py` | Schärfe & Fokus: Autofokus (OV5640) und Schärfe-Assistent | 239 |
+| `messungen.py` | Messungen: CSV, Einmessen/Korrektur, Erreichbarkeit, auswerten() nach jedem Foto | 380 |
+| `warnungen.py` | Warnungen: speichern, Desktop-Meldung, benachrichtigen, Prüfungen nach jedem Foto | 206 |
+| `telegram.py` | Telegram: Bot, Verbinden-Links, Versand, Karten auf Einstellungen/Konto | 423 |
+| `speicherplatz.py` | Speicherplatz: Wächter, Messbilder löschen | 196 |
+| `ausreisser.py` | Ausreißer: nachmessen, dann glauben (Blattfläche und Klima) | 151 |
+| `bewegung.py` | Kamera bewegt? (App-Seite: Referenzbild, Prüfung, neu einmessen) | 85 |
+| `licht.py` | Licht: Lichtplan, Sonnenzeiten, Ort suchen, Lichtkontrolle | 176 |
+| `grow.py` | Grow: Umhängen, Starten, Aufräumen, Neu berechnen, Abschließen, Fortsetzen, CSV | 430 |
+| `tagebuch.py` | Tagebuch je Grow | 364 |
+| `grows.py` | Grows: Liste, Download (ZIP), Löschen | 173 |
+| `netzwerk.py` | Netzwerk: Zugriff im WLAN | 54 |
+| `dienst.py` | Dienst: Neustart, Beenden, Öffnen | 120 |
+| `aufnahme.py` | Aufnahme: Uhr abwarten, Foto-Schleife je Kamera | 141 |
+| `freecam.py` | Freecam: Fotos ohne Messung, Modus-Wahl | 292 |
+| `tracker.py` | Tracker (App-Seite): Gelbtafel-Kamera, Befall melden, Karten | 221 |
+| `zugang.py` | Zugang: Passwörter, Sitzungen, Login-Sperre | 198 |
+| `konten.py` | Konten (Admin/Wächter), Profile, Erstanmeldung, Konto-Seiten | 609 |
+| `tls.py` | HTTPS: Zertifikat, TLS-Kontext, Server mit Verbindungsgrenzen | 238 |
+| `werksreset.py` | Werksreset | 99 |
+| `usb.py` | Kamera per USB einbinden (flashen mit esptool) | 457 |
+| `wlan.py` | WLAN der Kameras: Netze suchen, speichern | 155 |
+| `aussehen.py` | Aussehen: Hintergrund, eigenes Logo, Abzeichen | 220 |
+| `hilfe.py` | Hilfe (?-Knöpfe) und FAQ | 80 |
+| `oberflaeche.py` | Weboberfläche: CSS, Menüleiste, Seitenrahmen seite() | 334 |
+| `suche.py` | Suche (Strg+K) und Teil-Nachladen | 201 |
+| `uebersicht.py` | Übersicht: Hinweise, Diagramme, Pflanzen-Chips, Startseite, Alle Kameras | 549 |
+| `pflanzenprofile.py` | Pflanzenprofile | 367 |
+| `klima.py` | Klima: Temperatur, Luftfeuchte, VPD, Richtwerte, Klima-Seite | 477 |
+| `anzeige.py` | Anzeige ablesen (App-Seite): Einrichten, Auswerten nach jedem Foto | 224 |
+| `substrat.py` | Substrat feucht/trocken (App-Seite) | 162 |
+| `einstellungen.py` | Einstellungen: Formular, Prüfen, Reiter Grow/Kamera, System-Seite, Änderungsprotokoll | 752 |
+| `einrichten.py` | Einrichten: neue Kamera, neuer Grow, Pflanzen markieren | 196 |
+| `fehlerbericht.py` | Fehlerbericht | 242 |
+| `update.py` | Update (nur auf Knopfdruck) und Sicherung | 407 |
+| `brand.py` | Rauch- und Flammenverdacht (App-Seite: Schleife, Melden) | 110 |
+| `puffer.py` | Fotospeicher der Kamera (ab planty-7) | 369 |
+| `verbund.py` | Kamera-Verbund (ab planty-8) | 197 |
+| `kamera_ota.py` | Kamera-Firmware über WLAN aktualisieren | 132 |
+| `kameras_verwalten.py` | Kameras zuordnen und löschen | 336 |
+| `webserver.py` | Webserver: Sicherheits-Kopfzeilen und Handler (alle Routen) | 1133 |
+| `start.py` | Start: alte Daten umziehen, main() | 132 |

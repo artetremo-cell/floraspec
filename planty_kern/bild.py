@@ -1,0 +1,242 @@
+# Planty healthcare – https://github.com/artetremo-cell/planty-healthcare (PolyForm Noncommercial 1.0.0)
+"""Blattfläche: grüne und gelbe Pixel, zusammenhängende Flächen, Pflanzen-Markierungen, Overlay-Bild.
+
+Teil von planty_kern: reine Auswertung ohne Webserver, Dateien oder Planty-Zustand –
+läuft genauso in Planty (PC/Pi) und später in der Android-App."""
+import math
+import io
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
+
+
+# je Pflanze (Overlay / Diagramm) – kein Grün (Pflanzen), Orange (gelbe Blätter) oder Gelb (Messbereich);
+# ab der 9. Pflanze wiederholen sich die Farben, die Nummer unterscheidet sie
+FARBEN = [(255, 0, 255), (0, 190, 255), (255, 60, 60), (60, 100, 255),
+          (150, 70, 255), (255, 110, 180), (255, 255, 255), (120, 20, 80)]
+FARBEN_CSS = ["#d61fd6", "#0aa2dc", "#e04040", "#4064ff", "#9646ff", "#ff5fae", "#8c97a3", "#8a2a64"]
+
+
+def pflanzen_farbe(i, css=True):
+    """Farbe der Pflanze Nr. i (ab 1)."""
+    liste = FARBEN_CSS if css else FARBEN
+    return liste[(i - 1) % len(liste)]
+GROB = (200, 150)                   # Raster für zusammenhängende Flächen
+SUCHRADIUS = 25                     # so weit (Rasterpunkte) darf eine Markierung neben der Pflanze liegen
+ANALYSE_GROESSE = (800, 600)
+
+
+def pixel(bild):
+    """Alle Pixel eines Bildes (Pillow ≥ 12: get_flattened_data, getdata fällt in Pillow 14 weg)."""
+    return bild.get_flattened_data() if hasattr(bild, "get_flattened_data") else bild.getdata()
+
+
+def gruen_maske(bild, cfg):
+    """Grüne Pixel im Messbereich → (Maske, Helligkeit, Anzahl Pixel im Messbereich)."""
+    w, h = bild.size
+    px = pixel(bild)
+    th = cfg["gruen_schwelle"]
+    gr = 1.1 if cfg.get("gelb_ausblenden", True) else 0.0
+    x1, y1, x2, y2 = cfg["roi"]
+    rx1, ry1, rx2, ry2 = int(x1 * w), int(y1 * h), int(x2 * w), int(y2 * h)
+    werte = bytearray(w * h)
+    summe = 0
+    for i, (r, g, b) in enumerate(px):
+        s = r + g + b
+        summe += s
+        if s > 60 and (2 * g - r - b) > th * s and g > r * gr:
+            y, x = divmod(i, w)
+            if rx1 <= x < rx2 and ry1 <= y < ry2:
+                werte[i] = 255
+    helligkeit = summe / (3 * w * h)
+    return Image.frombytes("L", (w, h), bytes(werte)), helligkeit, max(1, (rx2 - rx1) * (ry2 - ry1))
+
+
+def komponenten(maske):
+    """Zusammenhängende grüne Flächen auf einem groben Raster (Blätter einer Pflanze werden
+    leicht verbunden). Gibt (Label je Rasterpunkt, {Label: Größe}) zurück."""
+    kw, kh = GROB
+    klein = maske.resize((kw, kh), Image.BOX).point(lambda v: 255 if v > 20 else 0)
+    klein = klein.filter(ImageFilter.MaxFilter(5))
+    p = klein.tobytes()
+    label = [0] * (kw * kh)
+    groessen, aktuell = {}, 0
+    for start in range(kw * kh):
+        if p[start] and not label[start]:
+            aktuell += 1
+            label[start] = aktuell
+            stapel, n = [start], 0
+            while stapel:
+                i = stapel.pop()
+                n += 1
+                y, x = divmod(i, kw)
+                for j in (i - 1 if x else -1, i + 1 if x < kw - 1 else -1,
+                          i - kw if y else -1, i + kw if y < kh - 1 else -1):
+                    if j >= 0 and p[j] and not label[j]:
+                        label[j] = aktuell
+                        stapel.append(j)
+            groessen[aktuell] = n
+    return label, groessen
+
+
+def naechste_komponente(label, punkt, radius=SUCHRADIUS):
+    """Die Fläche unter der Markierung einer Pflanze – oder die nächstgelegene im Umkreis
+    (die Markierung muss nicht genau auf dem Stängel sitzen). 0 = nichts gefunden."""
+    kw, kh = GROB
+    x = min(kw - 1, max(0, int(punkt[0] * kw)))
+    y = min(kh - 1, max(0, int(punkt[1] * kh)))
+    if label[y * kw + x]:
+        return label[y * kw + x]
+    beste, abstand = 0, radius ** 2
+    for i, l in enumerate(label):
+        if l:
+            yy, xx = divmod(i, kw)
+            d = (xx - x) ** 2 + (yy - y) ** 2
+            if d < abstand:
+                beste, abstand = l, d
+    return beste
+
+
+def suchradien(punkte):
+    """Wie weit jede Markierung neben ihrer Pflanze liegen darf: höchstens SUCHRADIUS, bei eng stehenden
+    Pflanzen (z. B. 15 Keimlinge in einem Topf) nur bis zur halben Entfernung zur nächsten Markierung –
+    sonst „findet“ eine Markierung, deren Pflanze gerade nicht zu sehen ist, die Nachbarpflanze."""
+    kw, kh = GROB
+    pts = [(p[0] * kw, p[1] * kh) if p else None for p in punkte]
+    erg = []
+    for i, a in enumerate(pts):
+        andere = [math.dist(a, b) for j, b in enumerate(pts) if a and b and j != i]
+        erg.append(max(3, min(SUCHRADIUS, int(min(andere) / 2))) if andere else SUCHRADIUS)
+    return erg
+
+
+def komponenten_maske(maske, label, ids):
+    """Nur die Pixel der Maske, die zu den Flächen ids gehören."""
+    kw, kh = GROB
+    ids = set(ids)
+    bereich = Image.frombytes("L", (kw, kh), bytes(255 if l in ids else 0 for l in label))
+    return Image.composite(maske, Image.new("L", maske.size, 0), bereich.resize(maske.size, Image.NEAREST))
+
+
+def messen(bild, cfg, punkte=None):
+    """Misst ein Foto. punkte = Markierung je Pflanze ([x, y] als Anteil des Bildes) oder None.
+
+    Jede Pflanze ist die grüne Fläche unter (bzw. nahe) ihrer Markierung. Solange die Pflanzen
+    getrennt stehen, bekommt jede ihren eigenen Wert. Sind zwei oder mehr zu einer Fläche
+    zusammengewachsen, lässt sich nicht mehr sagen, welches Blatt zu wem gehört: Dann gibt es
+    für diese Pflanzen nur noch die gemeinsame Fläche (in „flaeche“), einzeln None.
+    Ergebnis: maske (alle Pflanzen), helligkeit, flaeche (alle zusammen, % des Messbereichs),
+    einzeln (je Pflanze % oder None), verbunden (z. B. "1+2"), teile [(Maske, [Pflanzen-Nr.])]."""
+    bild = bild.convert("RGB")
+    if bild.size != ANALYSE_GROESSE:
+        bild = bild.resize(ANALYSE_GROESSE, Image.BILINEAR)
+    maske, hell, roi_pixel = gruen_maske(bild, cfg)
+    n = max(1, len(cfg["pflanzen"]))
+    punkte = [p for p in (punkte or [])][:n]
+    erg = {"helligkeit": hell, "einzeln": [None] * n, "verbunden": "", "teile": []}
+    if n == 1 and not (punkte and punkte[0]):
+        # Eine Pflanze ohne Markierung: größte grüne Fläche (oder alles Grüne)
+        if cfg["nur_groesste_pflanze"]:
+            label, groessen = komponenten(maske)
+            if groessen:
+                maske = komponenten_maske(maske, label, [max(groessen, key=groessen.get)])
+        f = maske.histogram()[255] / roi_pixel * 100
+        erg.update(maske=maske, flaeche=f, einzeln=[f], teile=[(maske, [1])])
+        return erg
+    label, _ = komponenten(maske)
+    zu = {}                                   # Fläche → Nummern der Pflanzen darauf
+    radien = suchradien(punkte)
+    for i, p in enumerate(punkte, 1):
+        if p:
+            k = naechste_komponente(label, p, radien[i - 1])
+            if k:
+                zu.setdefault(k, []).append(i)
+    gesamt = Image.new("L", maske.size, 0)
+    for k, nrn in zu.items():
+        m = komponenten_maske(maske, label, [k])
+        if len(nrn) == 1:
+            erg["einzeln"][nrn[0] - 1] = m.histogram()[255] / roi_pixel * 100
+        erg["teile"].append((m, nrn))
+        gesamt = ImageChops.lighter(gesamt, m)
+    erg["verbunden"] = ",".join("+".join(map(str, nrn)) for nrn in sorted(zu.values()) if len(nrn) > 1)
+    erg.update(maske=gesamt, flaeche=gesamt.histogram()[255] / roi_pixel * 100)
+    return erg
+
+
+def gelb_maske(bild):
+    """Gelbe Pixel: Rot und Grün etwa gleich, kaum Blau, nicht zu dunkel. Braune Erde, Holz und Karton
+    (Grün deutlich unter Rot bzw. zu blass/zu dunkel) zählen nicht – sie liegen oft direkt an der Pflanze."""
+    w, h = bild.size
+    out = bytearray(w * h)
+    for i, (r, g, b) in enumerate(pixel(bild)):
+        s = r + g + b
+        if s > 240 and r * 0.8 < g <= r * 1.1 and b < 0.75 * min(r, g) and (r + g - 2 * b) > 0.3 * s:
+            out[i] = 255
+    return Image.frombytes("L", (w, h), bytes(out))
+
+
+def gelb_anteil(bild, pflanze):
+    """Anteil gelber Fläche an der Pflanze in % und die Maske dazu. Gezählt wird nur Gelb,
+    das an der Pflanze hängt (vergilbte Blätter) – eine Gelbtafel daneben zählt nicht."""
+    bild = bild.convert("RGB")
+    if bild.size != ANALYSE_GROESSE:
+        bild = bild.resize(ANALYSE_GROESSE, Image.BILINEAR)
+    gelb = gelb_maske(bild)
+    leer = Image.new("L", bild.size, 0)
+    if not pflanze.getbbox() or not gelb.getbbox():
+        return 0.0, leer
+    kw, kh = 200, 150
+    klein = lambda m: m.resize((kw, kh), Image.BOX).point(lambda v: 255 if v > 20 else 0)
+    kp, kg = klein(pflanze), klein(gelb)
+    p = bytearray(ImageChops.lighter(kp, kg).filter(ImageFilter.MaxFilter(3)).tobytes())
+    saat = kp.tobytes()
+    drin = bytearray(kw * kh)
+    stapel = [i for i in range(kw * kh) if saat[i] and p[i]]
+    for i in stapel:
+        drin[i] = 255
+    while stapel:
+        i = stapel.pop()
+        y, x = divmod(i, kw)
+        for j in (i - 1 if x else -1, i + 1 if x < kw - 1 else -1,
+                  i - kw if y else -1, i + kw if y < kh - 1 else -1):
+            if j >= 0 and p[j] and not drin[j]:
+                drin[j] = 255
+                stapel.append(j)
+    bereich = Image.frombytes("L", (kw, kh), bytes(drin)).resize(bild.size, Image.NEAREST)
+    gelb = ImageChops.multiply(gelb, bereich)
+    ng, npf = gelb.histogram()[255], pflanze.histogram()[255]
+    return (ng / (ng + npf) * 100 if ng + npf else 0.0), gelb
+
+
+def overlay(pfad, cfg, punkte=None):
+    from PIL import ImageDraw, ImageFont
+    bild = Image.open(pfad).convert("RGB").resize(ANALYSE_GROESSE)
+    erg = messen(bild, cfg, punkte)
+    _, gelb = gelb_anteil(bild, erg["maske"])
+    farbig = bild.copy()
+    for m, nrn in erg["teile"]:
+        farbig.paste(pflanzen_farbe(nrn[0], css=False), mask=m)
+    farbig.paste((255, 140, 0), mask=gelb)
+    ergebnis = Image.blend(bild, farbig, 0.55)
+    zeichnen = ImageDraw.Draw(ergebnis)
+    w, h = ergebnis.size
+    x1, y1, x2, y2 = cfg["roi"]
+    if (x1, y1, x2, y2) != (0, 0, 1, 1):      # Messbereich einzeichnen
+        zeichnen.rectangle([x1 * w, y1 * h, x2 * w - 1, y2 * h - 1], outline=(255, 220, 0), width=3)
+    viele = len(punkte or []) > 4               # viele Pflanzen: kleinere Markierungen
+    rm = 11 if viele else 13
+    try:
+        schrift = ImageFont.load_default(size=14 if viele else 18)
+    except TypeError:                          # Pillow < 10.1
+        schrift = ImageFont.load_default()
+    for i, p in enumerate(punkte or [], 1):    # Markierungen der Pflanzen
+        if p:
+            x, y = p[0] * w, p[1] * h
+            hell = pflanzen_farbe(i, css=False) == (255, 255, 255)
+            schrift_farbe, rand = ((0, 0, 0), (0, 0, 0)) if hell else ((255, 255, 255), (255, 255, 255))
+            zeichnen.ellipse([x - rm, y - rm, x + rm, y + rm], fill=pflanzen_farbe(i, css=False), outline=rand, width=2)
+            try:
+                zeichnen.text((x, y), str(i), fill=schrift_farbe, font=schrift, anchor="mm")
+            except ValueError:                 # ältere Pillow (z. B. Raspberry Pi OS): Bitmap-Schrift ohne anchor
+                zeichnen.text((x - 3 * len(str(i)), y - 6), str(i), fill=schrift_farbe, font=schrift)
+    puffer = io.BytesIO()
+    ergebnis.save(puffer, "JPEG", quality=85)
+    return puffer.getvalue()

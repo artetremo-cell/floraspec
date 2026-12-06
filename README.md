@@ -601,6 +601,13 @@ The top-view leaf area correlates well with plant biomass, especially for young 
 - Slight movement from a fan hardly matters: in a test with 15 photos 1.5 s apart, the leaf edges visibly moved, but the measured area varied by only 0.1 % (standard deviation). Leaves rising and drooping over the day have a bigger effect. That is why the median of all photos of a day is used, and the current day is compared with the previous day up to the same time.
 - After changing the measuring area or threshold, press **Alle Fotos neu messen** (re-measure all photos), otherwise old and new values do not match.
 
+## Program structure
+
+`planty.py` is only the start file. The program lives in two folders (overview, in German: [`bausteine/README.md`](bausteine/README.md)):
+
+- **`planty_kern/`**: standalone Python package with the pure image analysis (leaf area, yellow share, tracker, movement, sharpness, hygrometer reading, substrate, smoke/flames, VPD, sun times). No web server, files or settings, only Pillow. It is meant to run in an Android app later too. Test: `python3 tests/kern_test.py`
+- **`bausteine/`** ("building blocks"): the rest of the program, one file per topic (camera, measurements, Telegram, accounts, climate, web server …). `planty.py` loads them into one shared namespace, as if everything were still one file.
+
 ## About
 
 Planty healthcare was built together with **Claude** (Anthropic's AI assistant) in [Claude Code](https://claude.com/claude-code). I described what I needed, Claude researched existing approaches, wrote the program and tested it with my camera, and I tried it out and gave feedback.

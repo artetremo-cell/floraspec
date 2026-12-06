@@ -1,0 +1,110 @@
+# Baustein von Planty healthcare: Rauch- und Flammenverdacht (App-Seite: Schleife, Melden).
+# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
+
+# Zusätzlich zum Rauchmelder, nie statt ihm: Alle BRAND_MINUTEN holt Planty ein kleines Bild in der aktuellen
+# (Livebild-)Auflösung – ohne die Auflösung umzuschalten – und vergleicht es mit den letzten unauffälligen Bildern.
+#   Flammen: neue, sehr helle, warm gefärbte Flecken (rot/orange/gelb), die vorher nicht da waren.
+#   Rauch:   das Bild wird plötzlich dunstig – viel weniger Kanten und Farbe bei ähnlicher Helligkeit.
+# Jeder Verdacht wird mit einem zweiten Bild ein paar Sekunden später geprüft; Rauch muss zusätzlich bei der nächsten
+# Prüfung noch da sein. Ist die Prüfung aus, holt Planty dafür auch keine Bilder.
+BRAND_MINUTEN = 2
+BRAND_ABSTAND_S = float(os.environ.get("PLANTY_BRAND_SEKUNDEN") or BRAND_MINUTEN * 60)   # Tests: kürzer
+BRAND_BESTAETIGEN_S = 4
+BRAND_WIEDERHOLEN_MIN = 30          # bei anhaltendem Verdacht höchstens so oft erneut melden
+NOTFALL_NACHRICHTEN = ("brand",)    # gehen an jeden verbundenen Telegram-Chat, egal was dort ausgewählt ist
+
+
+def brand_bild_holen(cfg):
+    """Ein Bild in der aktuellen Auflösung – wartet nicht, wenn gerade ein Foto läuft (dann eben beim nächsten Mal)."""
+    if not lade_config().get("brand_an"):
+        return None
+    if not P().foto_sperre.acquire(timeout=5):
+        return None
+    try:
+        return kamera_anfrage(cfg, "/capture", 10)
+    finally:
+        P().foto_sperre.release()
+
+
+def brand_melden(art, daten, kennzahlen):
+    ordner = P().ordner / "brand"
+    ordner.mkdir(parents=True, exist_ok=True)
+    datei = ordner / datetime.now().strftime("%Y-%m-%d_%H-%M-%S.jpg")
+    datei.write_bytes(daten)
+    melde(f"BRANDVERDACHT ({art}): {kennzahlen}")
+    warnen("brand", f"warnung.brand_{art}", foto_pfad=datei)
+
+
+def brand_pruefen(kam, zustand):
+    """Eine Prüfung. zustand (im Speicher je Kamera): referenz, rauch_vorher, gemeldet."""
+    cfg = lade_config()
+    daten = brand_bild_holen(cfg)
+    if not daten:
+        return
+    m = brand_merkmale(daten)
+    art, k = brand_vergleich(m, zustand["referenz"])
+    if art:                                         # zweites Bild: hält der Verdacht?
+        kam.brand_wecken.wait(BRAND_BESTAETIGEN_S)
+        if not lade_config().get("brand_an"):       # inzwischen ausgeschaltet: kein weiteres Bild
+            return
+        daten2 = brand_bild_holen(cfg)
+        if daten2:
+            m2 = brand_merkmale(daten2)
+            art2, k = brand_vergleich(m2, zustand["referenz"])
+            if art2 == art:
+                daten, m = daten2, m2
+            else:
+                art = None
+        else:
+            art = None
+    if art == "rauch" and not zustand["rauch_vorher"]:
+        zustand["rauch_vorher"] = True              # Rauch erst glauben, wenn er bei der nächsten Prüfung noch da ist
+        melde(f"Rauchverdacht – wird in {BRAND_MINUTEN} Min. noch einmal geprüft ({k})")
+        return
+    if art:
+        if time.time() - zustand["gemeldet"] >= BRAND_WIEDERHOLEN_MIN * 60:
+            zustand["gemeldet"] = time.time()
+            brand_melden(art, daten, k)
+        return                                      # verdächtige Bilder nicht in die Referenz
+    zustand["rauch_vorher"] = False
+    if zustand["referenz"] and abs(m["hell"] / max(zustand["referenz"][-1]["hell"], 0.1) - 1) > 0.45:
+        zustand["referenz"] = []                    # Licht an/aus: neu anfangen
+    zustand["referenz"] = (zustand["referenz"] + [m])[-6:]
+
+
+def brand_schleife(kam):
+    """Eigener Faden je Kamera. Aus = keine Kamera-Anfragen, nur alle 30 s nachsehen, ob es eingeschaltet wurde."""
+    _aktuell.set(kam)
+    zustand = {"referenz": [], "rauch_vorher": False, "gemeldet": 0.0}
+    while True:
+        try:
+            cfg = lade_config()
+            if not cfg.get("brand_an") or pause_info() or not cfg.get("kamera_url"):
+                zustand.update(referenz=[], rauch_vorher=False)
+                kam.brand_wecken.wait(30)
+                kam.brand_wecken.clear()
+                continue
+            beginn = time.time()
+            try:
+                brand_pruefen(kam, zustand)
+            except KameraFehler:
+                pass
+            except (OSError, http.client.HTTPException, KameraHttpFehler):
+                pass                                # Kamera gerade weg – dafür gibt es die eigene Warnung
+            kam.brand_wecken.wait(max(1, BRAND_ABSTAND_S - (time.time() - beginn)))
+            kam.brand_wecken.clear()
+        except KameraEntfernt:
+            return
+        except Exception as e:
+            melde(f"Rauch-/Flammenprüfung: {e!r}")
+            time.sleep(60)
+
+
+def brand_karte(meldung="", fehler=False):
+    c = lade_config()
+    meldung = f'<p class="{"minus" if fehler else "plus"}"><b>{html.escape(meldung)}</b></p>' if meldung else ""
+    return f"""<div class="karte"><h3 style="margin-top:0">🔥 {T("brand.titel")}{hilfe_knopf("brand")}</h3>{meldung}
+<p class="minus"><b>{T("brand.kein_ersatz")}</b></p><p>{T("brand.text", minuten=BRAND_MINUTEN)}</p>
+<form method="post" action="/brand"><label><input type="checkbox" name="brand_an"{" checked" if c.get("brand_an") else ""}> {T("brand.an")}</label>
+<p><button>{T("knopf.speichern")}</button></p></form></div>"""

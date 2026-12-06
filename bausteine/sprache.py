@@ -1,0 +1,121 @@
+# Baustein von Planty healthcare: Sprachpakete und T() für alle Texte.
+# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
+
+# Alle Texte der Oberfläche, Warnungen und Telegram-Nachrichten stehen in sprachen/<code>.json.
+# Eigene Sprache: en.json kopieren (z. B. nach fr.json), "_name" und die Texte übersetzen, Planty neu
+# starten. Fehlt ein Text, nimmt Planty Englisch, dann Deutsch. Prüfen: planty.py --sprachen-pruefen
+# Das Protokoll (planty.log) bleibt deutsch – es dient der Fehlersuche.
+SPRACH_ORDNER = BASIS / "sprachen"
+SPRACHE = {"code": "de"}                 # gewählte Sprache (config.json „sprache“)
+_pakete = {}                             # code → (Änderungszeit, Texte)
+
+
+def sprachen_laden():
+    """Liest die Sprachpakete (neu) ein, wenn sie sich geändert haben – Übersetzer sehen Änderungen sofort."""
+    vorhanden = set()
+    for f in SPRACH_ORDNER.glob("*.json"):
+        vorhanden.add(f.stem)
+        try:
+            zeit = f.stat().st_mtime
+            if f.stem in _pakete and _pakete[f.stem][0] == zeit:
+                continue
+            daten = json.loads(f.read_text(encoding="utf-8"))
+            if not isinstance(daten, dict):
+                raise ValueError("kein JSON-Objekt")
+            _pakete[f.stem] = (zeit, daten)
+        except (OSError, ValueError) as e:
+            print(f"Sprachpaket {f.name} wird ignoriert: {e}", flush=True)
+    for code in list(_pakete):
+        if code not in vorhanden:
+            del _pakete[code]
+
+
+def sprachen():
+    """[(code, Name)] aller Sprachpakete, z. B. [("de", "Deutsch"), ("en", "English")]."""
+    return sorted((c, str(d[1].get("_name", c))) for c, d in _pakete.items())
+
+
+def T(schluessel, **werte):
+    """Text in der gewählten Sprache; {platzhalter} werden mit werte gefüllt."""
+    for code in (SPRACHE["code"], "en", "de"):
+        text = _pakete.get(code, (0, {}))[1].get(schluessel)
+        if isinstance(text, str):
+            break
+    else:
+        return schluessel
+    if werte:
+        try:
+            return text.format(**werte)
+        except (KeyError, ValueError, IndexError):
+            return text
+    return text
+
+
+def standard_sprache():
+    """Die im Installer gewählte Sprache; sonst Deutsch, wenn das System deutsch eingestellt ist, sonst Englisch."""
+    if isinstance(INSTALLIERT, dict) and INSTALLIERT.get("sprache") in ("de", "en"):
+        return INSTALLIERT["sprache"]
+    lang = os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES") or os.environ.get("LANG") or ""
+    if not lang:
+        try:
+            import locale
+            lang = locale.getlocale()[0] or ""
+        except (ValueError, ImportError):
+            pass
+    return "de" if lang.lower().startswith(("de", "german")) else "en"
+
+
+def sprache_setzen(code):
+    if code not in _pakete:
+        raise ValueError(code)
+    with config_sperre:
+        roh = lade_gesamt()
+        roh["sprache"] = code
+        speichere_gesamt(roh)
+    SPRACHE["code"] = code
+
+
+def sprachen_pruefen():
+    """planty.py --sprachen-pruefen: Welche Texte fehlen in welchem Sprachpaket, wo passen Platzhalter nicht?"""
+    sprachen_laden()
+    quelle = "\n".join(p.read_text(encoding="utf-8") for ordner in ("bausteine", "planty_kern")
+                        for p in sorted((BASIS / ordner).glob("*.py")))
+    benutzt = set(re.findall(r"""\bT\(\s*["']([^"']+)["']""", quelle))
+    for k in re.findall(r"""\bwarnen\(\s*["'][^"']+["']\s*,\s*["']([^"']+)["']""", quelle):
+        benutzt |= {k + ".titel", k + ".text"}
+    benutzt |= {f"nachricht.{a}" for a in ALLE_NACHRICHTEN} | {f"nachricht.gruppe.{g}" for g in NACHRICHTEN}
+    for k in HILFE_THEMEN:                      # Hilfethemen (Fenster hinter den ?-Knöpfen)
+        benutzt |= {f"hilfe.{k}.titel", f"hilfe.{k}.text"}
+    # zusammengesetzte Schlüssel (T("kachel." + b) usw.)
+    benutzt |= {f"kachel.{k}{x}" for k in KACHEL_IDS for x in ("", "_text")}
+    benutzt |= {f"nav.system_{b}" for b in SYSTEM_BEREICHE}
+    benutzt |= {f"substrat.stufe_{st}" for _, st in SUBSTRAT_STUFEN}
+    benutzt |= {f"tracker.art_{a}" for a in TRACKER_ARTEN}
+    benutzt |= {f"pp.wert_{k}" for k in PROFIL_GRENZEN}
+    benutzt |= {f"klima.phase_{p}" for p in PHASEN} | {f"klima.quelle_{q}" for q in KLIMA_QUELLEN}
+    benutzt |= {f"klima.stufe_{x}" for x in ("ok", "niedrig", "hoch")}
+    benutzt |= {f"profil.{p}{x}" for p in PROFILE for x in ("", "_text")} | {f"profil.grenzen_{p}" for p in PROFILE}
+    benutzt |= {f"warnung.brand_{a}.{x}" for a in ("flamme", "rauch") for x in ("titel", "text")}
+    benutzt |= {f"faq.{k}.{x}" for k in FAQ_THEMEN for x in ("frage", "antwort")}
+    benutzt |= {f"fokus.modus_{m}" for m in FOKUS_MODI}
+    benutzt = {k for k in benutzt if not k.endswith((".", "_"))}
+    fehlende_knoepfe = [k for k in HILFE_THEMEN if f'hilfe_knopf("{k}")' not in quelle]
+    if fehlende_knoepfe:
+        print("Hilfethemen ohne ?-Knopf:", ", ".join(fehlende_knoepfe))
+    platz = lambda s: set(re.findall(r"\{(\w+)\}", s))
+    de = _pakete.get("de", (0, {}))[1]
+    ok = True
+    for code, name in sprachen():
+        texte = _pakete[code][1]
+        fehlt = sorted(k for k in benutzt if k not in texte)
+        unbenutzt = sorted(k for k in texte if not k.startswith("_") and k not in benutzt)
+        falsch = sorted(k for k in texte if k in de and not k.startswith("_") and isinstance(texte[k], str)
+                        and platz(texte[k]) != platz(de[k]))
+        print(f"{code} ({name}): {len(texte)} Texte – {len(fehlt)} fehlen, {len(falsch)} mit anderen Platzhaltern, "
+              f"{len(unbenutzt)} unbenutzt")
+        for titel, liste in (("fehlt", fehlt), ("Platzhalter", falsch), ("unbenutzt", unbenutzt)):
+            for k in liste:
+                print(f"   {titel}: {k}")
+        ok = ok and not fehlt and not falsch
+    return ok

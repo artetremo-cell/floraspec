@@ -1,0 +1,80 @@
+# Baustein von Planty healthcare: Hilfe (?-Knöpfe) und FAQ.
+# Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
+
+# Kleine ?-Knöpfe überall auf den Seiten öffnen ein Fenster mit der Hilfe zum Thema. Die Texte stehen in
+# den Sprachpaketen (hilfe.<thema>.titel / .text). [[thema]] im Text wird zum Link auf ein anderes Thema.
+HILFE_THEMEN = ["uebersicht", "werte", "protokoll", "warnung", "kamera_weg", "tagebuch", "grows", "alle",
+                "einstellungen", "kamera", "pflanzen", "licht", "fotos", "bild", "belichtung", "bildwerte", "farbe",
+                "experte", "aufbewahrung", "warnungen", "erkennung", "neu_messen", "telegram", "speicher", "zugang",
+                "netz", "konten", "abschliessen", "umhaengen", "ausrichten", "livebild", "einrichten", "login", "flashen", "wlan", "werksreset", "update", "klima", "anzeige", "brand",
+                "freecam", "hintergrund", "schaerfe", "profile"]
+
+
+def hilfe_knopf(thema):
+    return (f'<button type="button" class="hilfe-knopf" onclick="hilfe(\'{thema}\')" '
+            f'title="{T("hilfe.knopf")}" aria-label="{T("hilfe.knopf")}">?</button>')
+
+
+def hilfe_json(thema):
+    def links(text):
+        return re.sub(r"\[\[(\w+)(?:\|([^\]]+))?\]\]",
+                      lambda m: (f'<a href="#" onclick="hilfe(\'{m.group(1)}\');return false">'
+                                 + (m.group(2) or T(f"hilfe.{m.group(1)}.titel")) + "</a>")
+                      if m.group(1) in HILFE_THEMEN else m.group(0), text)
+    if thema in HILFE_THEMEN:
+        return {"titel": T(f"hilfe.{thema}.titel"), "text": links(T(f"hilfe.{thema}.text"))}
+    liste = "".join(f'<li><a href="#" onclick="hilfe(\'{t}\');return false">{T(f"hilfe.{t}.titel")}</a></li>'
+                    for t in HILFE_THEMEN)
+    return {"titel": T("hilfe.verzeichnis"), "text": f"<ul>{liste}</ul>"}
+
+
+def hilfe_rahmen():
+    """Das Hilfefenster (einmal pro Seite) und das Skript dazu."""
+    return (f'<dialog id="hilfe-dlg" onclick="if(event.target==this)this.close()"><div class="hilfe-kopf">'
+            f'<b id="hilfe-titel"></b><button type="button" onclick="this.closest(\'dialog\').close()" '
+            f'title="{T("hilfe.schliessen")}">✕</button></div><div id="hilfe-text"></div>'
+            f'<p class="klein" style="margin:10px 0 0"><a href="#" onclick="hilfe(\'index\');return false">📖 '
+            f'{T("hilfe.verzeichnis")}</a></p></dialog>'
+            '<script>function hilfe(t){var d=document.getElementById("hilfe-dlg");fetch("/hilfe?t="+encodeURIComponent(t))'
+            '.then(function(r){return r.json()}).then(function(j){document.getElementById("hilfe-titel").textContent=j.titel;'
+            'var x=document.getElementById("hilfe-text");x.innerHTML=j.text;x.scrollTop=0;if(!d.open)d.showModal()})}</script>')
+
+
+FAQ_THEMEN = ["esp32", "kameras", "linse", "autofokus"]      # Reihenfolge = Reihenfolge auf der Seite
+
+
+def faq_kameras_html():
+    """Für die Anleitung: welche Kameras hier hängen und ob sie einen Fokusmotor haben."""
+    zeilen = []
+    for k in KAMERAS.values():
+        info = json_lesen(k.ordner / "kamera_info.json", {})
+        if not info.get("sensor"):
+            fokus = T("faq.unbekannt")
+        elif info.get("af"):
+            fokus = T("faq.fokus_motor")
+        else:
+            fokus = T("faq.fokus_fest")
+        zeilen.append(f'<li>{T("faq.kamera_zeile", name=html.escape(kamera_name(k)), sensor=html.escape(str(info.get("sensor") or "?")), fokus=fokus)}'
+                      + (f' – <a href="{k.basis}/schaerfe">🔍 {T("schaerfe.titel")}</a>' if ist_admin() else "") + '</li>')
+    if not zeilen:
+        return ""
+    return f'<div style="background:var(--bg);border-radius:8px;padding:8px 12px;margin:8px 0"><b>{T("faq.deine_kameras")}</b><ul style="margin:4px 0">{"".join(zeilen)}</ul></div>'
+
+
+def seite_faq():
+    teile = []
+    for k in FAQ_THEMEN:
+        extra = faq_kameras_html() if k == "linse" else ""
+        teile.append(f'<details class="karte faq" id="{k}"><summary><b>{T(f"faq.{k}.frage")}</b></summary>'
+                     f'<div class="faq-text">{extra}{T(f"faq.{k}.antwort")}</div></details>')
+    inhalt = (f'<div class="karte"><h2 style="margin-top:0">❓ {T("faq.titel")}</h2><p>{T("faq.intro")}</p>'
+              f'<p>' + " · ".join(f'<a href="#{k}" onclick="faqAuf(\'{k}\')">{T(f"faq.{k}.frage")}</a>' for k in FAQ_THEMEN) + '</p></div>'
+              + "".join(teile)
+              + '<style>details.faq summary{cursor:pointer;font-size:17px}details.faq[open] summary{margin-bottom:10px}'
+                '.faq-text table{border-collapse:collapse;width:100%}.faq-text td,.faq-text th{border-bottom:1px solid var(--linie);'
+                'padding:6px;text-align:left;vertical-align:top}.faq-text li{margin:4px 0}</style>'
+              '<script>function faqAuf(k){const d=document.getElementById(k);if(d)d.open=true}'
+              'if(location.hash)faqAuf(location.hash.slice(1));'
+              'addEventListener("hashchange",function(){faqAuf(location.hash.slice(1))})</script>')
+    return seite(T("faq.titel"), inhalt, aktiv="faq")

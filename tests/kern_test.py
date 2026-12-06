@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""Test für planty_kern: läuft der Kern ganz allein (ohne Bausteine, Webserver, Dateien) und rechnet er richtig?
+
+    python3 tests/kern_test.py
+
+Genau so soll der Kern später auch in der Android-App laufen. Braucht nur Pillow.
+"""
+import ast
+import io
+import math
+import sys
+from datetime import date
+from pathlib import Path
+
+WURZEL = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(WURZEL))
+
+from PIL import Image, ImageDraw  # noqa: E402
+
+FEHLER = []
+
+
+def ok(bedingung, text):
+    print(("ok    " if bedingung else "FEHLER") + "  " + text)
+    if not bedingung:
+        FEHLER.append(text)
+
+
+# 1. Der Kern ist rein: importiert nur Standardbibliothek, Pillow und sich selbst
+ERLAUBT = {"math", "io", "statistics", "datetime", "PIL"}
+for datei in sorted((WURZEL / "planty_kern").glob("*.py")):
+    baum = ast.parse(datei.read_text(encoding="utf-8"))
+    fremd = set()
+    for k in ast.walk(baum):
+        if isinstance(k, ast.Import):
+            fremd |= {a.name.split(".")[0] for a in k.names} - ERLAUBT
+        elif isinstance(k, ast.ImportFrom) and k.level == 0:
+            fremd |= {k.module.split(".")[0]} - ERLAUBT
+    ok(not fremd, f"{datei.name}: nur erlaubte Importe {sorted(fremd) if fremd else ''}")
+
+import planty_kern  # noqa: E402
+from planty_kern import anzeige, bewegung, bild, brand, klima, schaerfe, sonne, substrat, tracker, wachstum  # noqa
+ok("bausteine" not in sys.modules and "planty" not in sys.modules, "Kern lädt ohne Planty")
+
+# 2. Blattfläche: grünes Quadrat auf grauem Grund
+CFG = {"gruen_schwelle": 0.06, "gelb_ausblenden": True, "roi": [0.0, 0.0, 1.0, 1.0], "pflanzen": [{"name": "A"}],
+       "nur_groesste_pflanze": True}
+foto = Image.new("RGB", (800, 600), (120, 110, 100))
+zeichnen = ImageDraw.Draw(foto)
+zeichnen.rectangle([100, 100, 299, 249], fill=(40, 160, 40))        # 200×150 = 6,25 % von 800×600
+zeichnen.rectangle([600, 400, 619, 414], fill=(40, 160, 40))        # kleiner Störfleck
+erg = bild.messen(foto, CFG)
+ok(abs(erg["flaeche"] - 6.25) < 0.2, f"Blattfläche größte Pflanze {erg['flaeche']:.2f} % (soll 6,25)")
+erg = bild.messen(foto, dict(CFG, nur_groesste_pflanze=False))
+ok(abs(erg["flaeche"] - 6.31) < 0.2, f"Blattfläche alles Grüne {erg['flaeche']:.2f} % (soll ≈ 6,31)")
+zwei = dict(CFG, pflanzen=[{"name": "A"}, {"name": "B"}])
+erg = bild.messen(foto, zwei, punkte=[[0.25, 0.29], [0.76, 0.68]])
+ok(erg["einzeln"][0] and abs(erg["einzeln"][0] - 6.25) < 0.2 and erg["einzeln"][1] and erg["einzeln"][1] < 0.2,
+   f"zwei markierte Pflanzen getrennt gemessen {erg['einzeln']}")
+
+# 3. Gelbe Blätter zählen nur an der Pflanze, die Gelbtafel-Maske ist eine andere
+gelb = foto.copy()
+ImageDraw.Draw(gelb).rectangle([300, 100, 339, 249], fill=(210, 200, 40))   # vergilbtes Stück direkt dran
+pflanze = bild.messen(gelb, CFG)["maske"]
+anteil, _ = bild.gelb_anteil(gelb, pflanze)
+ok(10 < anteil < 25, f"Gelbanteil an der Pflanze {anteil:.1f} % (soll ≈ 17)")
+ok(tracker.gelbtafel_maske is not bild.gelb_maske, "Gelbtafel-Maske und Blatt-Gelb sind getrennt")
+
+# 4. Wachstum: Median je Tag und Wachstum gegenüber dem Vortag
+mess = [{"zeit": f"2026-01-0{t}T12:00:00", "wert": w, "zaehlt": True} for t, w in ((1, 10), (1, 12), (2, 22))]
+tage = wachstum.tageswerte(mess)
+ok(len(tage) == 2, f"zwei Tage ({len(tage)})")
+ok(abs(wachstum.durchschnitt(tage)[1] - 100) < 0.01, f"Gesamtwachstum 11 → 22 = 100 % ({wachstum.durchschnitt(tage)})")
+
+# 5. Klima: VPD bei 25 °C / 60 % ≈ 1,27 kPa (ohne Blatt-Abweichung)
+v = klima.vpd_berechnen(25, 60)
+ok(abs(v - 1.27) < 0.02, f"VPD 25 °C / 60 % = {v:.3f} kPa")
+ok(klima.klima_stufe(1.6, (0.8, 1.2)) == "hoch", "Klima-Stufe hoch")
+
+# 6. Sonne: Berlin am 21. Juni ≈ 16 h 50 min Tag
+auf, unter = sonne.sonne(52.52, 13.405, date(2026, 6, 21))
+ok(abs((unter - auf) - (16 * 60 + 50)) < 10, f"Tageslänge Berlin 21.6. {(unter - auf) / 60:.2f} h")
+ok(sonne.sonne(78.2, 15.6, date(2026, 6, 21)) == "tag", "Spitzbergen im Juni: Polartag")
+
+# 7. Kamera bewegt: dasselbe Bild verschoben wird erkannt
+def jpeg(b):
+    puffer = io.BytesIO()
+    b.save(puffer, "JPEG", quality=90)
+    return puffer.getvalue()
+
+
+hintergrund = Image.new("RGB", (800, 600), (150, 140, 130))
+z = ImageDraw.Draw(hintergrund)
+for i in range(0, 800, 70):
+    z.rectangle([i, 50 + (i % 210), i + 30, 120 + (i % 210)], fill=(60, 50, 40))
+    z.line([i, 0, i + 200, 600], fill=(230, 230, 230), width=5)
+r, rm = bewegung.bewegung_bild(hintergrund)
+verschoben = Image.new("RGB", (800, 600), (150, 140, 130))
+verschoben.paste(hintergrund, (40, 0))
+a, am = bewegung.bewegung_bild(verschoben)
+erg = bewegung.bewegung_vergleich(r, rm, a, am)
+ok(erg is not None, f"Bewegung: Vergleich liefert ein Ergebnis ({erg})")
+
+# 8. Schärfe: scharfes Bild hat mehr Kanten als ein weichgezeichnetes
+from PIL import ImageFilter  # noqa: E402
+s1, h1 = schaerfe.schaerfe_messen(jpeg(hintergrund))
+s2, h2 = schaerfe.schaerfe_messen(jpeg(hintergrund.filter(ImageFilter.GaussianBlur(4))))
+ok(s1 > s2 * 1.5, f"Schärfe scharf {s1:.1f} > weich {s2:.1f}")
+
+# 9. Tracker: Gelbtafel mit dunklen Punkten
+tafel = Image.new("RGB", (1200, 900), (90, 90, 90))
+z = ImageDraw.Draw(tafel)
+z.rectangle([200, 150, 999, 749], fill=(240, 220, 20))
+for i in range(12):
+    x, y = 260 + i * 60, 300 + (i % 3) * 120
+    z.ellipse([x, y, x + 8, y + 8], fill=(20, 20, 20))
+box = tracker.gelbtafel_finden(tafel)
+ok(box is not None, f"Gelbtafel gefunden {box}")
+if box:
+    tiere = tracker.tiere_zaehlen(tafel, box)
+    anzahl = len(tiere) if isinstance(tiere, list) else len(tiere.get("tiere", [])) if isinstance(tiere, dict) else 0
+    ok(8 <= anzahl <= 14, f"Tiere auf der Tafel gezählt: {anzahl} (soll 12)")
+
+# 10. Substrat und Brand liefern Zahlen
+m = substrat.substrat_merkmal(hintergrund, [0.0, 0.0, 1.0, 1.0])
+ok(m is None or 0 <= m <= 1, f"Substrat-Kennzahl {m}")
+bm = brand.brand_merkmale(jpeg(hintergrund))
+ok(bm is not None, "Brand-Merkmale berechnet")
+
+print()
+print("ALLES OK" if not FEHLER else f"{len(FEHLER)} FEHLER")
+sys.exit(1 if FEHLER else 0)

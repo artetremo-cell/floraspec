@@ -1182,8 +1182,7 @@ static esp_err_t vannehmen_handler(httpd_req_t *req) {
   if (!puffer) return httpd_resp_send_500(req);
   size_t gelesen = 0;
   while (gelesen < PUFFER_EXIF_LAENGE) {
-    int n = httpd_req_recv(req, (char *)puffer + gelesen, PUFFER_EXIF_LAENGE - gelesen);
-    if (n == HTTPD_SOCK_ERR_TIMEOUT) continue;
+    int n = httpEmpfangen(req, (char *)puffer + gelesen, PUFFER_EXIF_LAENGE - gelesen);
     if (n <= 0) { free(puffer); return httpd_resp_send_500(req); }
     gelesen += n;
   }
@@ -1208,8 +1207,7 @@ static esp_err_t vannehmen_handler(httpd_req_t *req) {
   if (f) {
     ok = f.write(puffer, PUFFER_EXIF_LAENGE) == PUFFER_EXIF_LAENGE;
     while (ok && gelesen < gesamt) {
-      int n = httpd_req_recv(req, (char *)puffer, gesamt - gelesen < 4096 ? gesamt - gelesen : 4096);
-      if (n == HTTPD_SOCK_ERR_TIMEOUT) continue;
+      int n = httpEmpfangen(req, (char *)puffer, gesamt - gelesen < 4096 ? gesamt - gelesen : 4096);
       ok = n > 0 && f.write(puffer, n) == (size_t)n;
       if (ok) sha.add(puffer, n);
       gelesen += n > 0 ? n : 0;

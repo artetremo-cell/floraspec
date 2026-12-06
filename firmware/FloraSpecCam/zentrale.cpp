@@ -79,13 +79,26 @@ bool urlWert(const char *q, const char *k, char *aus, size_t n) {
   return true;
 }
 
+// Ein Stück des Inhalts empfangen. Kommt EMPFANG_VERSUCHE × recv_wait_timeout lang (Standard 5 s, zusammen 20 s)
+// kein einziges Byte, gilt die Übertragung als abgebrochen. Vorher stand hier überall „bei Zeitüberschreitung weiter
+// warten“ – ohne Ende: Ein Client, der eine Länge ankündigt und dann nichts schickt, hielt den Webserver (ein Task
+// für alle Anfragen) für immer fest, bei /verbund/foto sogar samt der Dateisperre (auch ohne Passwort, z. B.
+// /konto/koppeln oder /verbund/foto mit falschem HMAC).
+#define EMPFANG_VERSUCHE 4
+int httpEmpfangen(httpd_req_t *req, char *puffer, size_t n) {
+  for (int versuch = 0; versuch < EMPFANG_VERSUCHE; versuch++) {
+    int r = httpd_req_recv(req, puffer, n);
+    if (r != HTTPD_SOCK_ERR_TIMEOUT) return r;
+  }
+  return HTTPD_SOCK_ERR_TIMEOUT;
+}
+
 // Inhalt einer POST-Anfrage lesen (Formular „a=1&b=2“ oder Text), höchstens n-1 Zeichen. false = zu groß/abgebrochen.
 bool inhaltLesen(httpd_req_t *req, char *aus, size_t n) {
   if (req->content_len >= n) return false;
   size_t gelesen = 0;
   while (gelesen < req->content_len) {
-    int r = httpd_req_recv(req, aus + gelesen, req->content_len - gelesen);
-    if (r == HTTPD_SOCK_ERR_TIMEOUT) continue;
+    int r = httpEmpfangen(req, aus + gelesen, req->content_len - gelesen);
     if (r <= 0) return false;
     gelesen += r;
   }
@@ -356,8 +369,7 @@ static esp_err_t messwert_handler(httpd_req_t *req) {
   if (!verbundNonceEinloesen(s)) return verbundAbweisen(req, "Einmal-Zahl unbekannt");
   size_t gelesen = 0;
   while (gelesen < req->content_len) {
-    int n = httpd_req_recv(req, werte + gelesen, req->content_len - gelesen);
-    if (n == HTTPD_SOCK_ERR_TIMEOUT) continue;
+    int n = httpEmpfangen(req, werte + gelesen, req->content_len - gelesen);
     if (n <= 0) return httpd_resp_send_500(req);
     gelesen += n;
   }

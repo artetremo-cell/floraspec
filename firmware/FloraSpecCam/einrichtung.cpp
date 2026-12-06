@@ -2,6 +2,7 @@
 #include "einrichtung.h"
 #include "konfig.h"
 #include "diagnose.h"
+#include "verbund_intern.h"   // httpEmpfangen
 #include "puffer.h"
 #include <WiFi.h>
 #include <WiFiProv.h>
@@ -370,8 +371,7 @@ static esp_err_t anfrage_handler(httpd_req_t *req) {
   if (req->content_len > sizeof(b)) return json(req, "400 Bad Request", "{\"fehler\":\"zu_gross\"}");
   size_t gelesen = 0;
   while (gelesen < req->content_len) {
-    int r = httpd_req_recv(req, (char *)b + gelesen, req->content_len - gelesen);
-    if (r == HTTPD_SOCK_ERR_TIMEOUT) continue;
+    int r = httpEmpfangen(req, (char *)b + gelesen, req->content_len - gelesen);
     if (r <= 0) return ESP_FAIL;
     gelesen += r;
   }

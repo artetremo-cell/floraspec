@@ -8,6 +8,7 @@
 #include "SHA2Builder.h"
 #include "puffer.h"
 #include "diagnose.h"
+#include "verbund_intern.h"   // httpEmpfangen
 
 bool floraspecErlaubt(httpd_req_t *req);
 
@@ -39,8 +40,7 @@ static esp_err_t ota_handler(httpd_req_t *req) {
   size_t gelesen = 0;
   bool ok = true;
   while (gelesen < gesamt) {
-    int n = httpd_req_recv(req, (char *)puffer, gesamt - gelesen < 4096 ? gesamt - gelesen : 4096);
-    if (n == HTTPD_SOCK_ERR_TIMEOUT) continue;
+    int n = httpEmpfangen(req, (char *)puffer, gesamt - gelesen < 4096 ? gesamt - gelesen : 4096);
     if (n <= 0 || esp_ota_write(ota, puffer, n) != ESP_OK) { ok = false; break; }
     sha.add(puffer, n);
     gelesen += n;

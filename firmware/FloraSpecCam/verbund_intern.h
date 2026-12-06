@@ -30,6 +30,7 @@ void zentraleHandlerRegistrieren(httpd_handle_t server);
 int zentraleDiagnoseJson(char *p, size_t n);
 bool urlWert(const char *q, const char *k, char *aus, size_t n);   // Wert aus „a=1&b=2“, %-kodiert aufgelöst
 bool inhaltLesen(httpd_req_t *req, char *aus, size_t n);          // POST-Inhalt als Text
+int httpEmpfangen(httpd_req_t *req, char *puffer, size_t n);     // httpd_req_recv mit Zeitgrenze (≤ 0 = abgebrochen)
 void zentraleWerkReset();                        // Einstellungen des Verbunds und Konten vergessen (Fotos/Messwerte bleiben)
 
 // ---- konten.cpp

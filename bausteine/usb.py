@@ -468,9 +468,10 @@ def seite_usb(meldung="", fehler=False, kamera_id=None, wlan=("", False), verwen
         else:
             ende = f'<p class="klein">{T("usb.nicht_abziehen") if zustand_["art"] == "usb" else T("kwlan.hinweis_lauf")}</p>'
         log = e("\n".join(zustand_["log"][-12:]))
+        pre = f'<pre class="klein" style="white-space:pre-wrap">{log}</pre>' if log else ""   # leer: kein leerer Kasten
         lauf = (f'<div class="karte" id="lauf" data-laeuft="{1 if zustand_["laeuft"] else 0}"><h3 style="margin-top:0">{e(zustand_["schritt"])}</h3>'
                 f'<div style="background:var(--bg);border-radius:6px;height:14px;overflow:hidden"><div style="background:var(--akzent);'
-                f'height:100%;width:{int(zustand_["prozent"])}%"></div></div><pre class="klein" style="white-space:pre-wrap">{log}</pre>{ende}</div>')
+                f'height:100%;width:{int(zustand_["prozent"])}%"></div></div>{pre}{ende}</div>')
         nachladen = teil_nachladen("lauf", "/usb", 1500) if zustand_["laeuft"] else ""
         return seite(T("seite.usb"), kopf + lauf + nachladen, hinweise=False)
     g = zustand_["geprueft"]

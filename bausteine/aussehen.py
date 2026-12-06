@@ -193,7 +193,7 @@ def logo_rahmen_html(oeffentlich=False):
         return (f'<a class="eigenlogo eigen" href="/" title="{html.escape(T("logo.start"))}">'
                 f'<img src="/logo/{html.escape(d["logo_bild"])}" alt=""></a>')
     return (f'<a class="eigenlogo" href="/" title="Planty healthcare">'
-            f'<img src="/marke/planty-icon.svg" alt="Planty healthcare"></a>')
+            f'<img src="/marke/floraspec-icon.svg" alt="Planty healthcare"></a>')
 
 
 def logo_karte(meldung="", fehler=False):
@@ -202,7 +202,7 @@ def logo_karte(meldung="", fehler=False):
     if meldung:
         farbe = "var(--gefahr)" if fehler else "var(--plus)"
         meldung = f'<p style="border-left:4px solid {farbe};padding:6px 10px;background:var(--bg)"><b>{e(meldung)}</b></p>'
-    vorschau = (f'/logo/{e(d["logo_bild"])}' if d["logo_bild"] else "/marke/planty-icon.svg")
+    vorschau = (f'/logo/{e(d["logo_bild"])}' if d["logo_bild"] else "/marke/floraspec-icon.svg")
     loeschen = (f' <button type="submit" name="aktion" value="loeschen" class="gefahr" formnovalidate>{T("logo.zuruecksetzen")}</button>'
                 if d["logo_bild"] else "")
     return f"""<div class="karte" id="logo"><h3 style="margin-top:0">⭕ {T("logo.titel")}{hilfe_knopf("hintergrund")}</h3>{meldung}
@@ -243,9 +243,9 @@ def logo_speichern(form, dateien):
 MARKE_ORDNER = BASIS / "marke"
 MARKE_DATEIEN = {"du.png": "image/png", "claude.svg": "image/svg+xml", "vibecoding.png": "image/png",
                  # Planty-Logo: Zeichen (durchsichtig), App-Symbol (Browser-Tab), Schriftzug für helle/dunkle Flächen
-                 "planty-icon.svg": "image/svg+xml", "planty-app-icon.svg": "image/svg+xml",
-                 "planty-app-icon-180.png": "image/png", "planty-logo-quer.svg": "image/svg+xml",
-                 "planty-logo-quer-hell.svg": "image/svg+xml", "sonne.jpg": "image/jpeg"}
+                 "floraspec-icon.svg": "image/svg+xml", "floraspec-app-icon.svg": "image/svg+xml",
+                 "floraspec-app-icon-180.png": "image/png", "floraspec-logo-quer.svg": "image/svg+xml",
+                 "floraspec-logo-quer-hell.svg": "image/svg+xml", "sonne.jpg": "image/jpeg"}
 GITHUB_ZEICHEN = ('<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 '
                   '3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48'
                   '-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64'

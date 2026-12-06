@@ -1073,9 +1073,9 @@ def main():
         # Logo: Planty-Logo auf der Anmeldeseite und als Tab-Symbol, runder Rahmen oben links (eigenes Bild, aus)
         anon = Browser(f"https://127.0.0.1:{port}")
         t = anon.get("/login")[2].decode("utf-8", "replace")
-        ok("/marke/planty-logo-quer.svg" in t and 'rel="icon"' in t and 'class="eigenlogo"' in t,
+        ok("/marke/floraspec-logo-quer.svg" in t and 'rel="icon"' in t and 'class="eigenlogo"' in t,
            "Logo: Anmeldeseite mit Planty-Logo, Tab-Symbol und Rahmen")
-        ok(anon.get("/marke/planty-app-icon.svg")[0] == 200, "Logo: Dateien ohne Anmeldung abrufbar")
+        ok(anon.get("/marke/floraspec-app-icon.svg")[0] == 200, "Logo: Dateien ohne Anmeldung abrufbar")
         from PIL import Image
         puffer = io.BytesIO()
         Image.new("RGB", (900, 700), (60, 160, 70)).save(puffer, "PNG")
@@ -1094,7 +1094,7 @@ def main():
         ok('class="eigenlogo' not in t and 'class="titel-zeichen"' in t, "Logo: Rahmen ausschaltbar")
         b.post("/k/kamera-1/logo", {"aktion": "loeschen"})
         b.post("/k/kamera-1/logo", {"aktion": "speichern", "logo_an": "on"})
-        ok("/marke/planty-icon.svg" in b.get("/k/kamera-1/")[2].decode("utf-8", "replace"), "Logo: zurück zum Planty-Logo")
+        ok("/marke/floraspec-icon.svg" in b.get("/k/kamera-1/")[2].decode("utf-8", "replace"), "Logo: zurück zum Planty-Logo")
 
         # Rauch-/Flammenverdacht (Prüfabstand im Test 2 s): Flamme wird gemeldet, ausgeschaltet keine Prüfbilder mehr
         b.post("/k/kamera-1/brand", {"brand_an": "on"})

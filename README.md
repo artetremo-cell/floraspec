@@ -1,4 +1,4 @@
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="marke/planty-logo-quer-hell.svg"><img src="marke/planty-logo-quer.svg" alt="Planty healthcare" width="420"></picture></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="marke/floraspec-logo-quer-hell.svg"><img src="marke/floraspec-logo-quer.svg" alt="Planty healthcare" width="420"></picture></p>
 
 <p align="center"><b>Measure instead of guessing: Planty keeps an eye on your plants – from the windowsill to the greenhouse.<br>With cameras, sensors and your team. Local, no cloud, no subscription.</b></p>
 

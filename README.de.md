@@ -1,4 +1,4 @@
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="marke/planty-logo-quer-hell.svg"><img src="marke/planty-logo-quer.svg" alt="Planty healthcare" width="420"></picture></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="marke/floraspec-logo-quer-hell.svg"><img src="marke/floraspec-logo-quer.svg" alt="Planty healthcare" width="420"></picture></p>
 
 <p align="center"><b>Messen statt raten: Planty behält deine Pflanzen im Blick – von der Fensterbank bis zum Gewächshaus.<br>Mit Kameras, Sensoren und deinem Team. Lokal, ohne Cloud, ohne Abo.</b></p>
 

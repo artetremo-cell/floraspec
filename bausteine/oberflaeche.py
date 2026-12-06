@@ -337,12 +337,12 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
     rahmen = logo_rahmen_html(oeffentlich)
     # Planty-Zeichen im Titel, wenn der Rahmen es nicht schon zeigt (aus oder eigenes Bild)
     titel_zeichen = ("" if rahmen and 'eigen"' not in rahmen.split(">")[0]
-                     else '<img class="titel-zeichen" src="/marke/planty-app-icon.svg" alt="">')
+                     else '<img class="titel-zeichen" src="/marke/floraspec-app-icon.svg" alt="">')
     return f"""<!DOCTYPE html><html lang="{html.escape(SPRACHE["code"])}" data-thema="auto"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <script>document.documentElement.dataset.thema=localStorage.getItem("planty-thema")||"auto"</script>
-<title>{titel}</title><link rel="icon" href="/marke/planty-app-icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="/marke/planty-app-icon-180.png">
+<title>{titel}</title><link rel="icon" href="/marke/floraspec-app-icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/marke/floraspec-app-icon-180.png">
 <style>{CSS}{KACHEL_CSS}{LOGO_CSS}{AVATAR_CSS}{hintergrund_css(oeffentlich)}</style></head><body{' class="mit-logo"' if rahmen else ''}>
 {rahmen}<header><h1><a href="/" style="color:inherit;text-decoration:none">{titel_zeichen}Planty healthcare</a></h1>{menue}</header>
 <script>var th=document.getElementById("thema");if(th)th.value=document.documentElement.dataset.thema</script>

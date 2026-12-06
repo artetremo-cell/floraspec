@@ -63,7 +63,7 @@ def democam_karte():
         return ""
     return f"""<a href="/usb" style="text-decoration:none;color:inherit"><div class="karte kamkarte democam">
 <div class="oben">📷 {T("demo.cam_name")}</div><h3 style="margin:2px 0 10px">🌱 {T("demo.cam_titel")}</h3>
-<div class="democam-bild"><img src="/marke/planty-icon.svg" alt=""></div>
+<div class="democam-bild"><img src="/marke/floraspec-icon.svg" alt=""></div>
 <p>{T("demo.cam_text")}</p><p><span class="knopf-look">🔌 {T("demo.cam_knopf")}</span></p></div></a>
 <style>.democam{{border:3px dashed var(--akzent);opacity:.92}}.democam:hover{{opacity:1}}.democam-bild{{display:flex;justify-content:center;
 align-items:center;aspect-ratio:4/3;border-radius:10px;background:var(--bg)}}.democam-bild img{{width:38%;opacity:.55}}

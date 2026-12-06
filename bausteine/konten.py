@@ -536,7 +536,7 @@ def seite_login(meldung="", weiter="/", benutzer="", code_meldung=""):
     demo = (f'<p style="border-top:1px solid var(--linie);padding-top:12px"><a href="/demo"><button type="button">'
             f'✨ {T("demo.knopf")}</button></a><br><span class="klein">{T("demo.knopf_hilfe")}</span></p>' if not admin_da() else "")
     return seite(T("seite.login"), f"""<div class="karte" style="max-width:420px;margin:30px auto">
-<img class="login-logo hell" src="/marke/planty-logo-quer.svg" alt="Planty healthcare"><img class="login-logo dunkel" src="/marke/planty-logo-quer-hell.svg" alt="Planty healthcare">
+<img class="login-logo hell" src="/marke/floraspec-logo-quer.svg" alt="Planty healthcare"><img class="login-logo dunkel" src="/marke/floraspec-logo-quer-hell.svg" alt="Planty healthcare">
 <h2 style="margin-top:0">🔐 {T("zugang.login_titel")}{hilfe_knopf("login")}</h2>{meldung}
 <form method="post" action="/login"><input type="hidden" name="weiter" value="{e(weiter)}">
 <label>{T("zugang.benutzer")}</label><input type="text" name="benutzer" value="{e(benutzer)}" autocomplete="username" required autofocus>
@@ -586,7 +586,7 @@ def seite_zugang_einrichten(meldung="", benutzer="", k=None):
         frist, knopf = T("konten.pflicht_frist", min=PFLICHT_MIN), T("konten.knopf_speichern")
         benutzer = benutzer or k.get("name", "")
     return seite(T("seite.zugang"), f"""<div class="karte" style="max-width:520px;margin:30px auto">
-<img class="login-logo hell" src="/marke/planty-logo-quer.svg" alt="Planty healthcare"><img class="login-logo dunkel" src="/marke/planty-logo-quer-hell.svg" alt="Planty healthcare">
+<img class="login-logo hell" src="/marke/floraspec-logo-quer.svg" alt="Planty healthcare"><img class="login-logo dunkel" src="/marke/floraspec-logo-quer-hell.svg" alt="Planty healthcare">
 <h2 style="margin-top:0">🔐 {titel}{hilfe_knopf("zugang")}</h2>
 <p>{text}</p><p class="klein">{frist}</p>{meldung}
 <form method="post" action="/zugang-einrichten">

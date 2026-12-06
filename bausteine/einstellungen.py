@@ -18,7 +18,15 @@ def formular(c, abschnitte, anzahl_waehlbar=False, schritte=False, loeschen=Fals
         return f'<label><input type="checkbox" name="{name}" {"checked" if an else ""}> {titel}</label>'
 
     teile = []
-    if "kamera" in abschnitte:
+    if "kamera" in abschnitte and not darf("kameras"):
+        # Adresse und Passwort der Kamera nur mit dem Recht „Kameras“: Wer die Adresse auf ein fremdes Gerät
+        # umbiegen kann, bekäme sonst beim nächsten Foto das Kamera-Passwort geschickt.
+        teile.append((T("form.kamera"),
+                      feld("name", T("form.kamera_name"), c["name"],
+                           extra=f'required maxlength="60" placeholder="{T("form.kamera_name_bsp")}"')
+                      + f'<label>{T("form.kamera_url")}</label><input type="text" value="{e(c["kamera_url"] or "")}" disabled>'
+                      + f'<div class="klein">{T("form.kamera_nur_recht")}</div>'))
+    elif "kamera" in abschnitte:
         teile.append((T("form.kamera"),
                       feld("name", T("form.kamera_name"), c["name"],
                            extra=f'required maxlength="60" placeholder="{T("form.kamera_name_bsp")}"')
@@ -312,6 +320,9 @@ def formular_lesen(form, c, abschnitte, anzahl_waehlbar=False, kamera_id=None):
         neu["name"] = wert("name")[:60]
         if not neu["name"]:
             raise ValueError(T("fehler.kamera_name"))
+        if not darf("kameras"):             # ohne Recht „Kameras“ bleiben Adresse und Passwort, wie sie sind
+            form = {k: v for k, v in form.items() if k not in ("kamera_url", "kamera_passwort", "ohne_kamera")}
+            form["kamera_url"] = [c.get("kamera_url") or ""]
         url = "" if "ohne_kamera" in form else wert("kamera_url").rstrip("/")
         # leer nur, wenn der Eintrag schon keine Kamera hat (sie wurde einem anderen Grow zugeordnet)
         # oder ein Grow ausdrücklich ohne Kamera eingerichtet wird

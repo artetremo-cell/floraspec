@@ -145,7 +145,8 @@ def seite_grows(meldung="", fehler=False):
     if im_wlan():
         wlan = T("grows.wlan_an", adressen=" · ".join(f'<a href="{a}">{a}</a>' for a in netz_adressen()))
     else:
-        wlan = T("grows.wlan_aus", link='<a href="/system#netz">' + T("netz.titel") + "</a>")
+        wlan = (T("grows.wlan_aus", link='<a href="/system#netz">' + T("netz.titel") + "</a>") if darf("system")
+                else T("grows.wlan_aus_fremd"))
     if not liste:
         inhalt = f"<p>{T('grows.keine')}</p>"
     else:

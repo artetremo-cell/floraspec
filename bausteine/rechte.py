@@ -99,6 +99,8 @@ def link_recht(href):
     """Recht für einen Link auf einer Seite (Bearbeiten-Links und Sprungmarken zum Eintragen brauchen mehr)."""
     teile = urllib.parse.urlsplit(html.unescape(href))
     rest, _ = pfad_teilen(teile.path)
+    if teile.path == "/system" and teile.fragment in SYSTEM_RECHT:     # Sprung zu einer Kachel der System-Seite
+        return SYSTEM_RECHT[teile.fragment]
     if "bearbeiten=" in teile.query or teile.fragment == "formular":
         return {"/tagebuch": "tagebuch", "/klima": "klima", "/profile": "einstellungen"}.get(rest, CHEF)
     return recht_fuer("GET", teile.path)

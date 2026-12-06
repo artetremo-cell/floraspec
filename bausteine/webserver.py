@@ -492,6 +492,11 @@ class Handler(BaseHTTPRequestHandler):
             herkunft = self.headers.get("Origin")
             if herkunft and herkunft != f"{'https' if TLS['an'] else 'http'}://{self.headers.get('Host')}":
                 return False                       # auch Schema muss passen (kein http://… an die https-Seite)
+            herkunft_alt = self.headers.get("Referer")
+            if not herkunft and herkunft_alt:       # ältere Browser ohne Origin: dann muss der Referer passen
+                r = urllib.parse.urlsplit(herkunft_alt)
+                if f"{r.scheme}://{r.netloc}" != f"{'https' if TLS['an'] else 'http'}://{self.headers.get('Host')}":
+                    return False
             if (self.headers.get("Sec-Fetch-Site") or "").lower() in ("cross-site", "same-site"):
                 return False                       # Formular von einer anderen Seite (auch ohne Origin-Kopf)
         return True

@@ -53,6 +53,10 @@ def verbund_plan_werte():
     return {"vrol": 0}
 
 
+def verbund_plan_werte_fuer(kam):
+    return mit_kamera(kam, verbund_plan_werte)
+
+
 def verbund_kamera(name):
     """Die Kamera, deren Netzwerkname (bzw. Name in /status) name ist."""
     name = name.lower()
@@ -181,6 +185,8 @@ def verbund_karte(meldung="", fehler=False):
         rolle = verbund_rolle(k.id)
         if rolle == 1:
             stand = T("verbund.stand_server", wartet=int(z.get("verbund_wartet") or 0), empfangen=int(z.get("verbund_empfangen") or 0))
+        elif rolle == 2 and firmware_nr(fw) >= VERBUND_FIRMWARE and verbund_plan_werte_fuer(k).get("vrol") != 2:
+            stand = T("verbund.grund_https")        # Server-Kamera ohne HTTPS/Zertifikat: Fotos können nicht hin
         elif rolle == 2 and firmware_nr(fw) >= VERBUND_FIRMWARE:
             stand = T("verbund.stand_client", gesendet=int(z.get("v_gesendet") or 0), fehler=int(z.get("v_fehler") or 0))
             if z.get("v_letzter_fehler"):

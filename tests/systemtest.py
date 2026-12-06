@@ -795,6 +795,11 @@ def main():
         b.post("/konto/rolle", {"aktion": "speichern", "id": rid_w, "name": "Wächter", "recht": ["einstellungen"], "aktuell": pw})
         ok(w.get("/k/kamera-1/einstellungen")[0] == 200 and "/einstellungen" in w.get("/k/kamera-1/einstellungen")[1],
            "Rechte einer Rolle gelten sofort")
+        url_k1 = lade_kamera("kamera-1")["kamera_url"]
+        t = w.get("/k/kamera-1/einstellungen")[2].decode("utf-8", "replace")
+        abschicken(w, "/k/kamera-1/einstellungen", "/einstellungen", {"kamera_url": "https://boese.example", "kamera_passwort": "x"})
+        ok('name="kamera_url"' not in t and lade_kamera("kamera-1")["kamera_url"] == url_k1,
+           "Recht „Einstellungen“ ohne „Kameras“: Kamera-Adresse/Passwort nicht änderbar (kein Passwort an fremde Adresse)")
         b.post("/konto/rolle", {"aktion": "speichern", "id": rid_w, "name": "Wächter", "aktuell": pw})
         ok(w.get("/k/kamera-1/einstellungen")[1].endswith("/k/kamera-1/"), "Recht wieder entzogen")
         b.post("/konto/rolle", {"aktion": "loeschen", "id": rid_4, "aktuell": pw})

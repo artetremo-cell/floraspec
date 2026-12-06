@@ -331,4 +331,4 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
 <style>{CSS}{KACHEL_CSS}{LOGO_CSS}{hintergrund_css(oeffentlich)}</style></head><body{' class="mit-logo"' if rahmen else ''}>
 {rahmen}<header><h1><a href="/" style="color:inherit;text-decoration:none">{titel_zeichen}Planty healthcare</a></h1>{menue}</header>
 <script>var th=document.getElementById("thema");if(th)th.value=document.documentElement.dataset.thema</script>
-<main>{inhalt}</main>{marke_html()}{hilfe_rahmen()}{neu}</body></html>"""
+<main>{inhalt}</main>{marke_html()}{hilfe_rahmen()}{neu}{muster_js(oeffentlich)}</body></html>"""

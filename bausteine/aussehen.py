@@ -49,6 +49,48 @@ def hintergrund_css(oeffentlich=False):
     return ebene + f"background:url(/hintergrund/{d['bild']}) {lage}}}"
 
 
+# Zwei Blätter im Standard-Muster (muster.svg) reagieren auf einen Klick. Lage der Blätter in der 900-px-Kachel:
+# [x, y, Drehung °, Maßstab] je Vorkommen und der Umriss in eigenen Koordinaten [x0, x1, y0, y1].
+_BLATT_A = "[[-143.8,637,22.6,1.75],[756.2,637,22.6,1.75]]", "[-40,40,-78,8]"
+_BLATT_B = ("[[-199.3,242.8,63.9,1.65],[700.7,242.8,63.9,1.65],[624.1,37.7,22.4,1.73],[624.1,937.7,22.4,1.73]]",
+            "[-36,36,-36,21]")
+_BLATT_B_FORM = ("M0,20.4 L0,0 L-31.5,-16.8 A35.7,35.7 0 0 1 -2.7,-35.7 L0,-25.7 L2.7,-35.7 A35.7,35.7 0 0 1 31.5,-16.8 Z "
+                 "M0,0 L-23.2,-23.2 M0,0 L-15.4,-29 M0,0 L-6.8,-32.1 M0,0 L6.8,-32.1 M0,0 L15.4,-29 M0,0 L23.2,-23.2")
+
+
+def muster_js(oeffentlich=False):
+    """Nur beim Standard-Hintergrund (hell wie dunkel)."""
+    try:
+        art = lade_darstellung()["art"]
+    except Exception:
+        art = "planty"
+    if art == "aus" or (art == "bild" and not oeffentlich):
+        return ""
+    return ("""<script>(function(){var G=%d,A=%s,AU=%s,B=%s,BU=%s,F="%s";
+function lok(x,y,t){var dx=x-t[0],dy=y-t[1],w=t[2]*Math.PI/180,c=Math.cos(w),s=Math.sin(w);return[(dx*c+dy*s)/t[3],(dy*c-dx*s)/t[3]]}
+function trifft(x,y,L,u){x=((x%%G)+G)%%G;y=((y%%G)+G)%%G;for(var i=-1;i<2;i++)for(var j=-1;j<2;j++)for(var k=0;k<L.length;k++){
+var p=lok(x+i*G,y+j*G,L[k]);if(p[0]>=u[0]&&p[0]<=u[1]&&p[1]>=u[2]&&p[1]<=u[3])return true}return false}
+function bild(){if(document.getElementById("pl-sonne"))return;var d=document.createElement("div");d.id="pl-sonne";
+d.style.cssText="position:fixed;inset:0;z-index:60;background:#000a;display:flex;align-items:center;justify-content:center;cursor:pointer;opacity:0;transition:opacity .4s";
+var i=document.createElement("img");i.src="/marke/sonne.jpg";i.alt="";i.style.cssText="max-width:90vw;max-height:85vh;border-radius:14px;box-shadow:0 10px 40px #000;transform:scale(.6);transition:transform .4s";
+d.appendChild(i);document.body.appendChild(d);requestAnimationFrame(function(){d.style.opacity=1;i.style.transform="scale(1)"});
+function zu(){d.style.opacity=0;setTimeout(function(){d.remove()},400);document.removeEventListener("keydown",zu)}d.onclick=zu;document.addEventListener("keydown",zu)}
+function regen(){if(document.getElementById("pl-regen"))return;var r=document.createElement("div");r.id="pl-regen";
+r.style.cssText="position:fixed;inset:0;z-index:60;pointer-events:none;overflow:hidden";document.body.appendChild(r);
+var h=innerHeight,n=0,t=setInterval(function(){for(var m=0;m<3;m++){var g=24+Math.random()*34,s=document.createElementNS("http://www.w3.org/2000/svg","svg");
+s.setAttribute("viewBox","-40 -40 80 64");s.setAttribute("width",g);s.setAttribute("height",g);
+s.innerHTML='<path d="'+F+'" fill="var(--muster)" fill-opacity=".35" stroke="var(--muster)" stroke-width="2.5"/>';
+s.style.cssText="position:absolute;top:-70px;left:"+(Math.random()*100)+"vw";r.appendChild(s);
+var dx=(Math.random()-.5)*240,dr=(Math.random()-.5)*720,dauer=2200+Math.random()*900;
+s.animate([{transform:"translate(0,0) rotate(0deg)"},{transform:"translate("+dx/2+"px,"+(h/2+40)+"px) rotate("+dr/2+"deg)"},
+{transform:"translate("+dx+"px,"+(h+140)+"px) rotate("+dr+"deg)"}],{duration:dauer,easing:"ease-in",fill:"forwards"})}
+if(++n>=22)clearInterval(t)},100);setTimeout(function(){r.remove()},5000)}
+document.addEventListener("click",function(e){var z=e.target;if(!(z instanceof Element)||z.closest(".karte,a,button,input,select,textarea,label,form,img,svg,canvas,table,details,dialog,h1,h2,h3,p,li,span,b,output,[onclick]"))return;
+var st=getComputedStyle(z);if(st.backgroundColor!="rgba(0, 0, 0, 0)"&&z!=document.body&&z!=document.documentElement)return;
+if(trifft(e.clientX,e.clientY,A,AU))bild();else if(trifft(e.clientX,e.clientY,B,BU))regen()})})()</script>"""
+            % (MUSTER_GROESSE, _BLATT_A[0], _BLATT_A[1], _BLATT_B[0], _BLATT_B[1], _BLATT_B_FORM))
+
+
 def hintergrund_karte(meldung="", fehler=False):
     d = lade_darstellung()
     e = html.escape
@@ -203,7 +245,7 @@ MARKE_DATEIEN = {"du.png": "image/png", "claude.svg": "image/svg+xml", "vibecodi
                  # Planty-Logo: Zeichen (durchsichtig), App-Symbol (Browser-Tab), Schriftzug für helle/dunkle Flächen
                  "planty-icon.svg": "image/svg+xml", "planty-app-icon.svg": "image/svg+xml",
                  "planty-app-icon-180.png": "image/png", "planty-logo-quer.svg": "image/svg+xml",
-                 "planty-logo-quer-hell.svg": "image/svg+xml"}
+                 "planty-logo-quer-hell.svg": "image/svg+xml", "sonne.jpg": "image/jpeg"}
 GITHUB_ZEICHEN = ('<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 '
                   '3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48'
                   '-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64'

@@ -1,610 +1,104 @@
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="marke/planty-logo-quer-hell.svg"><img src="marke/planty-logo-quer.svg" alt="Planty healthcare" width="420"></picture></p>
 
-# Planty healthcare
+<p align="center"><b>Deine Pflanzen im Blick – mit Kameras, Sensoren und deinem Team.<br>Lokal, ohne Cloud, ohne Abo.</b></p>
 
-**[🇬🇧 English version](README.md)**
+<p align="center"><a href="README.md">🇬🇧 English</a> · <a href="docs/HANDBUCH.md">📖 Handbuch</a> · <a href="https://github.com/artetremo-cell/planty-healthcare/releases">⬇ Download</a> · <a href="https://github.com/artetremo-cell/planty-healthcare/issues">🐞 Problem melden</a></p>
 
 > [!WARNING]
-> **Beta – work in progress.** Planty healthcare ist ein Hobbyprojekt, an dem noch fleißig gearbeitet wird. Es läuft bei mir jeden Tag, ist aber **keine fertige Software**: Rechne mit Fehlern, mit Änderungen von Version zu Version und mit der einen oder anderen Ecke, die noch nicht rund ist – auch beim Windows-Installer und der Kamera-Firmware. Bitte verlass dich bei nichts Wichtigem darauf, sichere Fotos, die dir wichtig sind, und [melde Probleme](https://github.com/artetremo-cell/planty-healthcare/issues) – das hilft sehr.
+> **Beta – work in progress.** Planty healthcare ist ein Hobbyprojekt, an dem noch fleißig gearbeitet wird. Es läuft bei mir jeden Tag, ist aber **keine fertige Software**: Rechne mit Fehlern und Änderungen von Version zu Version. Bitte verlass dich bei nichts Wichtigem darauf, sichere Fotos, die dir wichtig sind, und [melde Probleme](https://github.com/artetremo-cell/planty-healthcare/issues) – das hilft sehr.
 
-Misst, wie schnell deine Pflanze wächst, mit einem günstigen **ESP32-Kameramodul**.
-Planty macht alle 30 Minuten ein Foto von oben, misst die sichtbare Blattfläche und zeigt das **Wachstum pro Tag in %** auf einer kleinen Webseite. Pro Tag wird ein Foto in einem Ordner deiner Wahl aufgehoben. So entsteht über Wochen ein Zeitraffer deiner Pflanze.
+<p align="center"><img src="marke/demo/uebersicht.jpg" alt="Übersicht eines Grows: Wachstum, Blattfläche, VPD und Diagramme" width="860"></p>
 
-## Funktionen
+## Was ist Planty?
 
-- **Einrichtungsassistent** beim ersten Start und für jeden neuen Grow: Schritt für Schritt Kamera, Pflanzen, Lichtplan, Fotos, Aufbewahrung, Warnungen und Erkennung einstellen. Zum Schluss die Pflanzen im Bild anklicken, dann startet die Messung. Alles wird als **Startprotokoll** ins Protokoll geschrieben
-- **Bis zu 4 Pflanzen pro Kamera**: Jede Pflanze wird per Klick im Bild markiert und einzeln gemessen, solange sie getrennt steht. Wachsen Pflanzen zusammen, misst Planty für sie nur noch die **gemeinsame Blattfläche (Gesamtmasse)** und sagt einmal Bescheid. Trennen sie sich wieder, gibt es automatisch wieder Einzelwerte
-- **Standort und Herkunft**: je Kamera innen, Gewächshaus oder außen, Kunstlicht, Tageslicht oder beides (z. B. Gewächshaus) und die verwendete Lampe, je Pflanze Art (leer = Cannabis, dann auch Photoperiodisch oder Autoflower), Sorte (z. B. „AK-48 Auto (Zamnesia)“) und Samen oder Steckling – steht in der Übersicht. Bei Samen lässt sich das Saatdatum eintragen: Der Grow zählt dann ab diesem Tag, die Tage bis zum ersten Kamerafoto erscheinen als Keimphase. Bei Tageslicht gibt es keinen Lichtplan und keine Lichtwarnungen (draußen ist es nachts eben dunkel), dunkle Fotos werden einfach nicht gemessen. Mit eingetragenem Ort (z. B. „Hamburg“, einmalig über OpenStreetMap gesucht, oder direkt Breite, Länge) berechnet Planty Sonnenauf- und -untergang selbst – ohne Internet – und macht nachts gar keine Fotos
-- **Tagebuch** je Grow: Gedanken, Beobachtungen, Pflege und Probleme mit Datum, betroffenen Pflanzen und Fotos (vom Handy hochladen oder das aktuelle Kamerafoto anhängen). Durchsuchbar und nach Art filterbar, nach Grow-Tagen sortiert. Mit 📌 gemerkte Notizen erscheinen beim nächsten Grow wieder; beim Abschließen wandert das Tagebuch mit ins Archiv
-- **🌡 Klima & VPD**: Temperatur und Luftfeuchte von Hand eintragen – für den ganzen Grow oder einzelne Pflanzen. Planty berechnet das **VPD** (Dampfdruckdefizit am Blatt, Blatt standardmäßig 2 °C kühler als die Luft) und zeigt den Verlauf der letzten 14 Tage. Bei Cannabis lässt sich die **Phase** wählen (Wachstum, Frühe Blüte, Blüte, Endblüte); dann vergleicht Planty jeden Wert mit üblichen Richtwerten (✓ / ↓ / ↑, abschaltbar). Vorbereitet für einen Sensor an der Kamera – oder liest ein Hygrometer im Kamerabild selbst ab (siehe [Hygrometer im Bild ablesen](#hygrometer-im-bild-ablesen))
-- **💧 VPD auf einen Blick**: Die Übersicht zeigt den aktuellen VPD als große Kachel – farbig mit „im/unter/über dem Richtwert“, dazu Temperatur, Luftfeuchte und Zeitpunkt (Hinweis, wenn der Wert älter als 6 Std. ist)
-- **📚 Pflanzenprofile**: Phasen einer Pflanze mit Richtwerten für VPD, Temperatur und Luftfeuchte – eingebaut Cannabis, Tomate (Sorte „Harzfeuer“), Basilikum und Orchidee (Phalaenopsis) – bearbeitbar, „Zurücksetzen“ holt die Auslieferungswerte zurück; eigene im Editor anlegen oder als `.json` importieren/exportieren (z. B. Tomate, Basilikum, Orchidee). Je Phase wahlweise **🌙 Nachtwerte** (gelten, wenn die Lampe laut Lichtplan aus ist, bei Tageslicht mit Ort nach Sonnenuntergang) und empfohlene **💡 Lichtstunden** (Hinweis, wenn Lichtplan oder Tageslänge nicht passen), fürs Profil eine **❄ Kälte- und 🔥 Hitzegrenze** mit Warnung (Desktop, Telegram). Planty wählt das Profil automatisch über die Pflanzenart: Beim Einrichten des Grows schlägt das Feld „Art“ deine Profile vor, zeigt unter jeder Pflanze, welches Profil passt (sonst „Profil anlegen“), und Profil und Startphase lassen sich gleich mit auswählen. **Draußen** ist der Richtwert-Vergleich anfangs aus (dort lässt sich nichts regeln), die Kälte-/Hitzewarnung gilt überall; drinnen und im **Gewächshaus** wird verglichen
-- **🔍 Schärfe & Fokus**: Live-Schärfemessung zum Scharfstellen der Linse von Hand und **Autofokus** für Kameras mit Fokusmotor (OV5640 AF, ab Firmware planty-6) – siehe [Schärfe & Fokus](#schärfe--fokus)
-- **❓ FAQ** im Menü: Was ist ein ESP32, welche Kamera wofür, Anleitung zum Scharfstellen, Autofokus
-- **Mehrere Kameras**: Übersicht aller Kameras, für jede eigene Einstellungen, Messwerte, Grows, Protokoll und Tagesfoto-Ordner
-- Automatische Fotos in festem Abstand (Standard alle 30 Min., jeweils zur vollen und halben Stunde)
-- Erkennung der Blattfläche (grüne Pixel) mit Vorschau, was gemessen wird
-- Wachstum pro Tag in %, durchschnittliches Wachstum pro Tag, Gesamtwachstum seit Beginn
-- Diagramme: Blattfläche über die Zeit und Wachstum pro Tag
-- Ein Tagesfoto (das nächste an einer Uhrzeit deiner Wahl, Standard 12:00) in voller Auflösung, gespeichert in deinem Ordner als `JJJJ-MM-TT.jpg`
-- Fotos bei ausgeschaltetem Licht werden erkannt und übersprungen
-- Warnung oben auf der Seite, wenn die Kamera länger nicht antwortet (Standard 60 Min.); Planty versucht es alle 5 Minuten weiter und macht von selbst weiter
-- **Warnungen** oben auf der Seite, im Protokoll, als Desktop-Benachrichtigung und **aufs Handy per Telegram** mit aktuellem Foto (jeweils abschaltbar):
-  - Blattfläche springt von Foto zu Foto um mehr als 25 % (Hand, Etikett oder Gelbtafel im Bild, Kamera verrutscht)
-  - Einmessen nach dem Umhängen unsicher (Fotos passen nicht zusammen oder ungewöhnlicher Maßstab)
-  - Mehr als 10 % der Pflanze sind gelb (Hinweis auf Mangel oder Stress; im Overlay orange markiert)
-  - Licht ist aus, obwohl laut Lichtplan Lichtphase ist (zwei dunkle Fotos hintereinander)
-  - Pflanzen sind zusammengewachsen (einmalig, nur zur Info)
-  - Speicherplatz wird knapp (Grenze einstellbar) oder ist voll
-  - **🔥 Rauch- oder Flammenverdacht** (abschaltbar, Standard aus) – siehe [Rauch und Flammen](#rauch-und-flammen)
-- **Lichtplan** von 24/0 (Dauerlicht) bis 6/18: im Dunkeln keine Fotos, und 10 Minuten nach dem Einschalten eine Lichtkontrolle: Ist das Licht an, und ist es so hell und gleichmäßig verteilt wie am Vortag (z. B. eine von mehreren Lampen ausgefallen)?
-- Ignoriert Nachbarpflanzen und Störflecken (gemessen wird nur, was zu einer markierten Pflanze gehört), Messbereich einstellbar
-- **Aufbewahrung der Fotos einstellbar**: Arbeitsfotos und Tagesfotos getrennt nach 1–90 Tagen löschen, 0 = nie (Standard). Dazu Knöpfe, um die Messbilder sofort zu löschen: alle, alle außer den letzten 24 Std. oder alle außer den letzten 7 Tagen. Die Messwerte bleiben immer erhalten
-- **Speicherwarnung**: wenn der Speicherplatz knapp wird (Grenze einstellbar) und wenn er voll ist, beides abschaltbar
-- **Robust im Dauerbetrieb**: Dateien werden so geschrieben, dass ein Stromausfall sie nicht beschädigt, und nach unerwarteten Fehlern macht Planty von selbst weiter
-- Alle gespeicherten Fotos nach geänderten Einstellungen neu messen
-- **Dieses Foto nicht werten**: z. B. wenn eine Hand im Bild ist oder die Kamera nicht auf die Pflanze zeigt. Foto und Rohwert bleiben erhalten, fließen aber nicht in Kurve und Wachstum ein (rückgängig machbar)
-- Messwerte als CSV (Download-Link auf der Seite) und ein dauerhaftes Protokoll
-- **⬆ Update & Sicherung** (Einstellungen): neue Version direkt von GitHub – nur auf Knopfdruck, nie automatisch. Planty prüft, dass es das echte Repository ist (feste GitHub-Nummer, nur HTTPS zu GitHub, Prüfsumme bzw. Commit wie von GitHub genannt). Vorher eine Sicherung als ZIP herunterladen oder automatisch anlegen lassen
-- Knopf **🐞 Fehler melden** (beim Protokoll): Planty trägt System, Version und Kameras ein und hängt das Protokoll an – Persönliches (IP-/MAC-Adressen, Rechner- und Benutzernamen …) ist durch Platzhalter ersetzt. Du wählst, wohin der Bericht geht: das vorausgefüllte GitHub-Fehlerformular oder das Forum #bug-reports im Planty-Discord. Planty selbst verschickt nichts
-- Knopf **Kamera umhängen**: Hängst du die Kamera höher, weil die Pflanze wächst, misst Planty neu ein und die Wachstumskurve läuft ohne Sprung weiter. Jedes Umhängen wird im Protokoll vermerkt und im Diagramm mit 📷 markiert
-- **Grows herunterladen und löschen**: Liste aller Grows (sortierbar), jeder Grow oder alles auf einmal als ZIP – auf Wunsch auch auf Handy oder Laptop im WLAN – und alte Grows endgültig löschen
-- Knopf **Grow abschließen**: sichert den laufenden Grow komplett in eigene Ordner (nichts wird gelöscht), danach richtest du den nächsten Grow ein
-- **Kamera tauschen**: Geht eine Kamera kaputt, kommt eine neue per USB an ihren Platz – der Grow läuft ohne Sprung weiter
-- **Freecam**: eine Kamera ohne Grow – nur Livebild und Fotos nach Zeitplan (jede Minute bis einmal am Tag), z. B. als Überwachungskamera
-- Helles, dunkles oder automatisches Design (richtet sich nach der Systemeinstellung), wählbar oben rechts; Hintergrund mit fein gezeichneten Blättern und Blüten oder einem eigenen Bild (Vereinslogo, Katzenfoto …)
-- **Sprache wählbar** (Deutsch, Englisch) oben rechts – gilt auch für Warnungen und Telegram. Alle Texte stehen in Sprachdateien, eigene Sprachen lassen sich einfach dazupacken (siehe [Eigene Sprache](#eigene-sprache))
-- **Profile**: bei der Einrichtung wählen – **Einzelgrow** (nur du, keine Wächter), **Wächtergrow** (ein Admin, bis zu 3 Wächter) oder **Megagrow** (bis zu 10 Admins, beliebig viele Wächter); später änderbar
-- **Aufgeräumtes Menü**: oben die Kamera-Wahl und die Klappmenüs **🌱 Grow** (Übersicht, Tagebuch, Klima, Grows), **📷 Kamera** (Livebild, Bild, Speicherkarte, Firmware, Tauschen) und **⚙ System** (alles, was für alle Kameras gilt: Kameras, Warnungen, Zugang, Aussehen, Wartung). Die Einstellungen einer Kamera haben zwei Reiter: **🌱 Grow** und **📷 Kamera**
-- **🔍 Suche** oben in jeder Seite (**Strg+K** oder **/**): findet jede Einstellung, Kameras, Pflanzen, Grows, Tagebucheinträge, Hilfe und FAQ und springt direkt zum Feld
-- **📜 Änderungsprotokoll**: jede Änderung an den Einstellungen mit wer, wann, von wo und was (alt → neu) – nur für Admins
-- **Mehrere Konten**: **Admins** dürfen alles, **Wächter** sehen nur Bilder und die Infos zu Kameras, Pflanzen und Grows. Neue Konten bekommen einen Einmal-Code (24 Std., nur einmal gültig) und legen ihre Zugangsdaten selbst fest (siehe [Konten](#konten-admins-und-wächter))
-- **Geschützt**: Anmeldung mit Benutzernamen und sicherem Passwort (8–256 Zeichen mit Buchstaben, Zahlen und Sonderzeichen), Weboberfläche über HTTPS, Sperre nach Fehlversuchen. Die Verbindung zur Kamera ist ebenfalls verschlüsselt und mit Kamera-Passwort gesichert (siehe [Sicherheit](#sicherheit))
-- **Kamera per USB einbinden**: Planty spielt die Firmware selbst auf (auch vom Raspberry Pi) und gibt jeder Kamera eigene Schlüssel und ein eigenes Passwort, das niemand zu sehen bekommt;
-- **Alle Bildregler** je Kamera (Belichtung, Nachtmodus, Helligkeit, Kontrast, Farbe, Weißabgleich …), passend zum Sensor, mit Testfoto; Anzeige, welche Kamera angeschlossen ist; **Livebild** zum Ausrichten der Kamera direkt in Planty
-- Keine Cloud, kein Konto bei irgendwem, alles bleibt auf deinem Rechner
+Planty healthcare überwacht deine Pflanzen und sagt dir, wie es ihnen geht – ob Zelt im Keller, Gewächshaus, Balkon voller Tomaten oder die Grow-Räume eines Vereins.
 
-## Hardware-Voraussetzungen
+- **📷 Kameras** messen von oben die Blattfläche und zeigen das **Wachstum pro Tag in %**. Sie warnen bei gelben Blättern, ausgefallenem Licht oder Rauch und machen nebenbei einen Zeitraffer.
+- **🌡 Sensoren und Werte**: Temperatur, Luftfeuchte, VPD mit Richtwerten je Phase, Substrat. Heute kommen die Werte von Hand, vom Hygrometer im Kamerabild oder vom Sensor an der Kamera; **eigene Sensor-ESP32s** (Temperatur, Luftfeuchte, Bodenfeuchte …) sind in Arbeit. Damit ist Planty dann **auch ganz ohne Kamera** nutzbar – Tagebuch, Klima und Kalender gehen jetzt schon ohne.
+- **👥 Für Teams**: Admins und Wächter mit Profilbild und Aufgabe, dazu ein **Kalender** mit Aufträgen, Zusagen und Erinnerungen per **Telegram**.
 
-| Teil | Hinweise |
-|---|---|
-| **ESP32-Kameramodul** mit WLAN | Getestet mit einem **ESP32-S3 CAM (N16R8, 16 MB Flash, 8 MB PSRAM) mit OV3660-Sensor**. Andere ESP32-CAM-Boards (z. B. AI-Thinker ESP32-CAM mit OV2640) sollten auch gehen. Für hohe Auflösungen wird PSRAM gebraucht. |
-| **Firmware** | Die Planty-Firmware aus diesem Repository (verschlüsselt, mit Kamera-Passwort). Das Beispiel *CameraWebServer* von Espressif geht zur Not auch, dann aber unverschlüsselt. Siehe unten. |
-| **USB-Netzteil** für die Kamera | 5 V, mindestens 1 A empfohlen. Ein kurzes, dickes Kabel nehmen: Bei dünnen oder langen Kabeln kann die Spannung bei Fotos und WLAN-Spitzen einbrechen, dann hängt sich das ESP32 auf. |
-| **Halterung** | Die Kamera muss **fest und gerade über der Pflanze** hängen. Verrutscht sie, springen die Messwerte. |
-| **Rechner** im selben WLAN/Netzwerk | Auf ihm läuft Planty. Linux (getestet mit Linux Mint 22) oder Windows 10/11 (Installer, siehe [Windows](#windows)). Ein Raspberry Pi geht auch, siehe [Raspberry Pi](#raspberry-pi). |
-| *Empfohlen:* gleichmäßiges Licht | Eine Pflanzenlampe liefert viel ruhigere Messwerte als wechselndes Tageslicht. |
+Alles läuft auf deinem eigenen Rechner oder Raspberry Pi. Keine Cloud, kein Konto bei irgendwem, keine Daten, die das Haus verlassen.
 
-### Software
+## Ein Blick hinein
 
-- Python 3.8 oder neuer
-- openssl (unter Linux fast immer schon da; für HTTPS und die Kamera-Zertifikate)
-- esptool, zum Einbinden der Kameras per USB: `sudo apt install esptool` (Windows: im Installer enthalten)
-- Pillow: `sudo apt install python3-pil` (Windows: im Installer enthalten)
-- Sonst nichts: kein OpenCV, kein numpy, kein Web-Framework.
+| | |
+|:---:|:---:|
+| <img src="marke/demo/alle.jpg" alt="Alle Kameras" width="420"><br>**Alle Grows auf einen Blick** | <img src="marke/demo/klima.jpg" alt="Klima und VPD" width="420"><br>**Klima & VPD mit Richtwerten** |
+| <img src="marke/demo/kalender.jpg" alt="Kalender" width="420"><br>**Kalender mit Aufträgen und Erinnerungen** | <img src="marke/demo/tagebuch.jpg" alt="Tagebuch" width="420"><br>**Tagebuch mit Fotos** |
+| <img src="marke/demo/telegram.jpg" alt="Konten" width="420"><br>**Team: Admins und Wächter** | <img src="marke/demo/handy.jpg" alt="Auf dem Handy" width="200"><br>**Auch auf dem Handy** |
 
-### Kamera einrichten
+*Bilder mit Beispieldaten. Vor der ersten Anmeldung zeigt Planty sie auch selbst unter „Demo ansehen“.*
 
-**Die Kamera wird in Planty eingebunden – per USB, mit einem Klick.** Planty bringt die fertige Firmware ([`firmware/PlantyCam`](firmware/PlantyCam)) mit und spielt sie selbst auf. Arduino, Programmieren oder Kommandozeile sind nicht nötig, das geht auch auf dem Raspberry Pi.
+## Was Planty kann
 
-0. Einmalig unten auf der Seite unter **📶 WLAN der Kameras** WLAN-Name und Passwort eintragen. **📡 Netze suchen** listet die WLANs, die der Rechner sieht. Ein Tipp übernimmt den Namen, reine 5-GHz-Netze sind ausgegraut, weil die Kamera nur 2,4 GHz kann. Mit **👁 Schlüssel beim Tippen anzeigen** lassen sich lange Schlüssel prüfen. Das Passwort wird nur verschlüsselt gespeichert und nie wieder angezeigt; ändern und löschen geht nur mit deinem Planty-Passwort.
-1. Die Kamera mit einem **Datenkabel** (reine Ladekabel gehen nicht) an den Rechner stecken, auf dem Planty läuft.
-2. In Planty **🏠 Alle Kameras → 🔌 Kamera per USB einbinden**. Die Seite zeigt angesteckte Geräte, die eine ESP32-Kamera sein können.
-3. **🔍 Prüfen**: Planty liest Chip, Speicher und MAC-Adresse aus – geschrieben wird dabei nichts.
-4. Auswählen, ob es eine **neue Kamera** ist oder eine bestehende **ersetzt/erneuert** wird, Netzwerkname (`planty-cam1`, `planty-cam2` …) angeben, Löschen bestätigen, dein Planty-Passwort eingeben und **⚡ Löschen und einbinden**.
-5. Nach 1–2 Minuten steht da „Fertig“ und welcher Sensor sich gemeldet hat. Kamera abziehen, ans Netzteil hängen, mit **📹 Livebild** ausrichten.
+**📈 Wachstum messen**
+- Foto alle 30 Minuten, Blattfläche je Pflanze (bis zu 16 pro Kamera), Wachstum pro Tag, Durchschnitt und Gesamt
+- Diagramme, Overlay zum Prüfen der Erkennung, ein Tagesfoto in voller Auflösung für den Zeitraffer
+- Kamera höher hängen ohne Sprung in der Kurve; nach Updates der Erkennung misst Planty von selbst neu
 
-**Sicherheit beim Einbinden:**
+**🌡 Klima, Sensoren und Pflanzenprofile**
+- Temperatur, Luftfeuchte und **VPD** mit Richtwerten je Phase und für Tag und Nacht, Kälte- und Hitzewarnung
+- Pflanzenprofile für Cannabis, Tomate, Basilikum und Orchidee – eigene anlegen, importieren, exportieren
+- Hygrometer im Kamerabild automatisch ablesen, Substrat feucht oder trocken, Gelbtafel-Tracker für Schädlinge
 
-- **Für jede Kamera neue Geheimnisse:** Planty erzeugt beim Einbinden einen eigenen Schlüssel, ein Zertifikat und ein zufälliges Kamera-Passwort. Der Schlüssel existiert danach **nur in der Kamera**, die Kamera kennt vom Passwort **nur den Hash**, Planty speichert das Passwort verschlüsselt und kennt den Fingerabdruck der Kamera von Anfang an. Kein Mensch sieht oder tippt das Passwort, und in der Firmware-Datei selbst steht nichts Geheimes.
-- **Nichts passiert von selbst:** Angesteckte USB-Geräte werden nur angezeigt. Gelöscht und bespielt wird nur das Gerät, das geprüft und ausdrücklich bestätigt wurde – und nur, wenn am Anschluss noch dieselbe MAC-Adresse steckt. Dafür muss man angemeldet sein **und** das Planty-Passwort noch einmal eingeben – ein offen gelassenes Gerät reicht nicht. Falsche Eingaben zählen als Fehlversuch (gleiche Sperre wie bei der Anmeldung).
-- **Verloren oder geklaut?** Einfach neu einbinden: Die alte Kamera bzw. ihr Passwort ist danach wertlos.
+**🔔 Warnungen – auf dem Desktop und per Telegram**
+- Kamera weg, Licht aus oder Lampe ausgefallen, gelbe Blätter, Sprünge, Speicher knapp
+- 🔥 Rauch- und Flammenverdacht als Zusatz (kein Ersatz für einen Rauchmelder!)
+- Jede Person bekommt nur, was sie betrifft
 
-Unter Linux und auf dem Raspberry Pi einmalig nötig: `sudo apt install esptool` und den Benutzer in die Gruppe `dialout` aufnehmen (`sudo usermod -aG dialout $USER`, neu anmelden). Unter Windows ist esptool im Installer enthalten.
+**👥 Team und Organisation**
+- Profile **Einzelgrow**, **Wächtergrow** und **Megagrow**: Admins dürfen alles, Wächter schauen zu
+- **📅 Kalender**: Aufträge vergeben und bestätigen lassen, offene Einträge zum Eintragen, Erinnerung 15, 30 oder 60 Minuten vorher – bestätigen geht auch direkt in Telegram
+- Profilbild und Aufgabe für jede Person, Änderungsprotokoll für Admins
 
-Die Firmware kann:
+**🌱 Grows und Tagebuch**
+- **Mehrere Grows gleichzeitig**: je Raum, Zelt oder Beet eigene Einstellungen, eigenes Tagebuch, eigenes Archiv – auch ohne Kamera
+- Tagebuch mit Fotos, Suche und Notizen für den nächsten Grow
+- Abgeschlossene Grows als ZIP herunterladen, fortsetzen oder löschen
 
-- **verschlüsselt**: Die Kamera spricht nur HTTPS mit ihrem eigenen Zertifikat. Planty lehnt jedes andere Gerät unter der Adresse ab
-- **Kamera-Passwort**: Ohne das Passwort liefert die Kamera weder Fotos noch Einstellungen. Es gibt **keine eigene Webseite und keinen Livestream** auf der Kamera – Livebild und alle Bildregler gibt es in Planty
-- fester Name im Netzwerk, z. B. `https://planty-cam1.local`
-- **Selbstheilung**: Ein Wachhund startet die Kamera neu, wenn sie hängt, und nach 60 s ohne WLAN startet sie ebenfalls neu (statt hängen zu bleiben, bis man sie absteckt)
-- **Neustart-Diagnose**: `/status` meldet zusätzlich Laufzeit und Grund des letzten Neustarts. Planty schreibt jeden Neustart ins Protokoll, z. B. „Grund: Spannungseinbruch“ (Netzteil oder Kabel zu schwach)
-- die LEDs lassen sich abschalten
+**🧩 Einfach zu bedienen**
+- Einrichtungsassistent, Suche über alle Einstellungen (Strg+K), ein **?** an jeder Einstellung, FAQ und Schritt-für-Schritt-Anleitungen in der App
+- Übersicht frei anordnen, helles und dunkles Design, eigener Hintergrund, Deutsch und Englisch
+- Läuft im Browser – am PC, auf dem Tablet und auf dem Handy im WLAN
 
-Passende Kameras: ESP32-S3 mit 16 MB Flash und 8 MB PSRAM (z. B. „ESP32-S3 CAM“ N16R8, Pinbelegung wie ESP32-S3-EYE, Sensor OV3660/OV2640/OV5640). **Für Entwickler:** Die fertige Firmware in `firmware/bin/` entsteht mit `python3 firmware/kamera.py bauen` (braucht `arduino-cli` mit dem Boardpaket esp32 4.0.0). Name, WLAN, Zertifikat, Schlüssel und Passwort-Hash stehen nicht in der Firmware, sondern in einer eigenen Flash-Partition („planty“), die Planty beim Einbinden schreibt (Aufbau in `konfig.cpp`).
+**🔒 Sicher und privat**
+- HTTPS, Passwörter nur als Hash, Sperre nach Fehlversuchen, aus dem Internet unerreichbar
+- Kameras werden per USB eingebunden: eigener Schlüssel, eigenes Zertifikat und ein Passwort, das niemand sieht
+- Updates nur auf Knopfdruck und nur, wenn geprüft ist, dass sie wirklich aus diesem Repository stammen
 
-Die Firmware basiert auf dem Beispiel von Espressif und steht unter der **Apache License 2.0** ([`firmware/LICENSE-APACHE-2.0.txt`](firmware/LICENSE-APACHE-2.0.txt)), nicht unter der Lizenz des restlichen Planty. Die Änderungen stehen oben in `PlantyCam.ino` und `app_httpd.cpp`.
+👉 Jede Funktion im Detail: **[Handbuch](docs/HANDBUCH.md)**
 
-**Alte Firmware oder Espressif-Beispiel:** Kameras mit Adresse `http://…` funktionieren weiter, aber unverschlüsselt und ohne Passwort – die Einstellungen zeigen dann eine Warnung. Zum Umstellen die Kamera per USB neu einbinden (als „ersetzt“ für ihren Platz).
+## Schnellstart
 
-## Installation
+**Windows 10/11:** Unter [Releases](https://github.com/artetremo-cell/planty-healthcare/releases) `Planty-healthcare-Setup-<Version>.exe` herunterladen und starten – alles Nötige ist dabei. Meldet Windows „Der Computer wurde durch Windows geschützt“: *Weitere Informationen → Trotzdem ausführen* (der Installer ist nicht kostenpflichtig signiert).
+
+**Linux:**
 
 ```bash
+sudo apt install git python3-pil esptool
 git clone https://github.com/artetremo-cell/planty-healthcare.git
 cd planty-healthcare
-./install.sh               # Desktop-Verknüpfung + Menüeintrag
-./install.sh --autostart   # optional: zusätzlich nach jeder Anmeldung im Hintergrund laufen
+./install.sh --autostart      # Desktop-Verknüpfung, startet nach jeder Anmeldung
 ```
 
-Doppelklick auf **Planty healthcare** auf dem Schreibtisch: Planty startet (falls es noch nicht läuft) und öffnet **https://localhost:8090** im Browser.
+**Raspberry Pi:** genauso, dazu ein paar Tipps für den Dauerbetrieb – siehe [Handbuch → Raspberry Pi](docs/HANDBUCH.md#raspberry-pi).
 
-Ohne Installer: `python3 planty.py`, dann https://localhost:8090 öffnen.
+Danach **https://localhost:8090** öffnen. Der Browser warnt einmal vor dem selbst ausgestellten Zertifikat (*Erweitert → Risiko akzeptieren*), verschlüsselt ist die Verbindung trotzdem. Dann führt der Assistent durch alles Weitere.
 
-Beim ersten Aufruf warnt der Browser, die Verbindung sei nicht sicher. Das liegt daran, dass Planty sein Zertifikat selbst ausstellt (es gibt im Heimnetz keine Stelle, die es beglaubigen könnte). Einmal **Erweitert → Risiko akzeptieren und fortfahren** (Firefox) bzw. **Erweitert → Weiter zu localhost** (Chrome), danach ist Ruhe. Verschlüsselt ist die Verbindung trotzdem. Danach legst du **Benutzername und Passwort** fest (siehe [Sicherheit](#sicherheit)).
+## Was du brauchst
 
-> Planty misst nur, solange es läuft. Ohne `--autostart` läuft es ab dem Doppelklick bis zum Abmelden oder Neustart.
-
-### Windows
-
-**Am einfachsten: der Installer.** Unter [Releases](https://github.com/artetremo-cell/planty-healthcare/releases) `Planty-healthcare-Setup-<Version>.exe` herunterladen (derzeit eine **Beta**) und starten (Windows 10/11, 64 Bit). Python, Pillow, esptool und alles andere sind dabei – sonst muss nichts installiert werden.
-
-- Windows meldet evtl. **„Der Computer wurde durch Windows geschützt“**: Der Installer ist nicht kostenpflichtig signiert (das kostet jedes Jahr Geld). **Weitere Informationen → Trotzdem ausführen.**
-- Der Installer fragt nach der **Sprache** (Deutsch/Englisch) und dem **Ordner**. Ohne Admin-Rechte installiert er nur für dich (`%LOCALAPPDATA%\Programs\Planty healthcare`), mit Admin-Rechten geht auch „für alle Benutzer“ (`Programme`).
-- Optionen: **Verknüpfung auf dem Desktop** und **bei der Anmeldung automatisch starten** (empfohlen – Planty fotografiert nur, solange es läuft). Im Startmenü: *Planty healthcare*, *Planty beenden*, *Planty-Datenordner*, *Zugang zurücksetzen* und *Deinstallieren*.
-- Deine **Daten** (Einstellungen, Zugang, Messwerte, Fotos, Grows) liegen in `%LOCALAPPDATA%\Planty healthcare`, getrennt vom Programm: Updates lassen sie in Ruhe. Beim Deinstallieren wirst du gefragt, ob sie mit weg sollen (Standard: behalten). Die Tagesfotos landen im Ordner *Bilder* (auch wenn der in OneDrive liegt).
-- **Update:** in Planty unter *⚙ System → 🛠 Wartung & Update* (sucht nur auf Knopfdruck, prüft die Datei, startet danach neu) – oder den neueren Installer selbst starten. Ein laufendes Planty wird beendet und danach neu gestartet.
-- **Zugriff im WLAN** (⚙ System → 👥 Zugang & Konten → 📶 Zugriff im WLAN): Beim Einschalten fragt Windows einmal, ob *Python* im Netzwerk kommunizieren darf – *private Netzwerke* erlauben.
-- Desktop-Benachrichtigungen erscheinen im Windows-Infobereich. Die Kamera-Adresse `https://planty-cam1.local` funktioniert unter Windows 10/11. Wenn nicht, die IP-Adresse der Kamera eintragen (steht in der Fritzbox bzw. im Router).
-- Passwort vergessen: Startmenü → *Planty – Zugang zurücksetzen*.
-
-**Ohne Installer (aus dem Quellcode):** Python 3.11+ von [python.org](https://www.python.org/downloads/) installieren (**„Add python.exe to PATH“** anhaken), dann `py -m pip install pillow cryptography esptool` und im Planty-Ordner `py planty.py --oeffnen`. Die Daten liegen dann neben `planty.py`. Installer selbst bauen: `powershell -ExecutionPolicy Bypass -File windows\bauen.ps1 -Version 1.0.0` (braucht Inno Setup 6, wird bei Bedarf automatisch installiert).
-
-### Raspberry Pi
-
-Planty braucht nur Python und Pillow und läuft gut auf einem Raspberry Pi – z. B. als stiller Dauerläufer neben dem Zelt.
-
-**Welcher Pi?** Pi 4 oder Pi 5 sind ideal, ein Pi 3B+ oder Zero 2 W reicht auch. 512 MB Arbeitsspeicher genügen (Planty braucht um die 60–70 MB). Das Auswerten eines Fotos dauert auf einem schnellen PC etwa 0,2 s, auf einem Pi 4 also grob 1–1,5 s und auf einem Pi 3B+ / Zero 2 W 2–4 s (geschätzt) – bei einem Foto alle 30 Minuten kein Problem. „Alle Fotos neu messen“ dauert entsprechend länger: bei einem Grow von 3 Monaten (rund 4300 Fotos) auf einem Pi 4 etwa 1–2 Stunden. Das läuft im Hintergrund, Fotos und Weboberfläche gehen dabei weiter. Den allerersten Pi und den ersten Pi Zero empfehlen wir nicht, die sind zu langsam.
-
-**Betriebssystem:** Raspberry Pi OS (mit oder ohne Desktop), „Bookworm“ (Python 3.11) oder „Trixie“ (Python 3.13) – Python ist schon dabei. Für HTTPS braucht Planty `openssl`, das ist vorinstalliert.
-
-**1. Installieren** (im Terminal bzw. per SSH):
-
-```bash
-sudo apt update
-sudo apt install -y git python3-pil esptool
-sudo usermod -aG dialout $USER     # Kameras per USB einbinden; danach neu anmelden
-git clone https://github.com/artetremo-cell/planty-healthcare.git
-cd planty-healthcare
-```
-
-**2. Vom PC oder Handy aus erreichbar machen.** Normalerweise ist die Weboberfläche nur auf dem Rechner selbst erreichbar. Bei einer **Neuinstallation** vor dem ersten Start:
-
-```bash
-echo '{"web_adresse": "0.0.0.0", "kameras": []}' > config.json
-```
-
-Läuft Planty schon, geht das einfacher auf der Webseite unter **⚙ System → 👥 Zugang & Konten → 📶 Zugriff im WLAN** (oder in `config.json` `"web_adresse"` auf `"0.0.0.0"` setzen und Planty neu starten). Die Seite gibt es dann unter **https://raspberrypi.local:8090** (bzw. `https://<Name-des-Pi>.local:8090` oder `https://<IP-Adresse>:8090`), mit Anmeldung. Trotzdem nur im eigenen Heimnetz verwenden und im Router **keinen** Port freigeben. Telegram funktioniert trotzdem, das läuft nur nach außen.
-
-**3. Automatisch starten.**
-
-```bash
-./install.sh --autostart
-sudo loginctl enable-linger $USER
-```
-
-Der erste Befehl richtet Planty als Hintergrunddienst ein. Der zweite sorgt dafür, dass er **gleich beim Hochfahren** startet, auch wenn sich niemand anmeldet (wichtig, wenn der Pi ohne Bildschirm läuft). Nützliche Befehle:
-
-```bash
-systemctl --user status planty-healthcare      # läuft es?
-journalctl --user -u planty-healthcare -f      # Protokoll live ansehen (Strg+C beendet)
-systemctl --user restart planty-healthcare     # neu starten
-```
-
-**4. Aktualisieren:** im Browser unter *⚙ System → 🛠 Wartung & Update* (nur auf Knopfdruck, holt die geprüfte Version von GitHub und startet neu) – oder von Hand:
-
-```bash
-cd ~/planty-healthcare && git pull && systemctl --user restart planty-healthcare
-```
-
-**Tipps für den Dauerbetrieb**
-
-- **Netzteil:** Das offizielle Netzteil (oder ein gleich starkes) verwenden. Zu schwache Netzteile sind die häufigste Ursache für Abstürze und kaputte SD-Karten.
-- **SD-Karte:** Eine Markenkarte (A1/A2) nehmen, besser noch eine USB-SSD. Planty legt seine Dateien so ab, dass ein Stromausfall sie nicht beschädigt. Sollte doch einmal eine Zustandsdatei kaputt sein, legt Planty sie als `….kaputt` beiseite und macht weiter.
-- **Speicherplatz:** Ein Messbild hat etwa 100 KB, das sind rund 4–5 MB pro Tag und Kamera (bei Fotos alle 30 Min.), also etwa 400 MB für einen Grow von 3 Monaten, dazu ein Tagesfoto pro Tag. Die [Speicherwarnung](#speicherplatz) sagt rechtzeitig Bescheid. Unter **Einstellungen → 📷 Kamera → Aufbewahrung** kannst du alte Messbilder automatisch oder per Knopf löschen.
-- **Ohne Desktop** gibt es keine Desktop-Benachrichtigungen: Für Warnungen aufs Handy [Telegram](#warnungen-aufs-handy-telegram) einrichten.
-- Die Tagesfotos landen ohne Desktop in `~/Pictures/Planty healthcare/<Name der Kamera>` (in den Einstellungen änderbar).
-- Die Kamera-Adresse `https://planty-cam1.local` funktioniert auf Raspberry Pi OS ohne Weiteres.
-- **Uhrzeit:** Ein Pi hat keine Uhr mit Batterie. Nach dem Einschalten wartet Planty mit dem ersten Foto, bis die Uhrzeit aus dem Internet gestellt ist (höchstens 10 Minuten), damit kein Foto eine falsche Zeit bekommt. Die Weboberfläche ist sofort erreichbar.
-
-## Bedienung
-
-### Erster Start
-
-**Zuerst der eigene Zugang:** Mit Benutzer `admin` und Passwort `admin` anmelden – das gilt nur einmal, nur 60 Minuten nach dem Start und nur, bis du sofort danach das erste **Admin-Konto** mit eigenem Benutzernamen und Passwort anlegst. Dabei wählst du das **Profil**: *Einzelgrow* (nur ein Konto, keine Wächter), *Wächtergrow* (ein Admin und bis zu 3 Wächter) oder *Megagrow* (bis zu 10 Admins und beliebig viele Wächter). Änderbar unter **Einstellungen → Profil & Konten**; auf ein kleineres Profil geht es erst, wenn überzählige Konten gelöscht sind. Bestehende Installationen bekommen beim Update automatisch das kleinste passende Profil. Vorher geht nichts anderes, auch kein WLAN und keine Kamera. Also gleich nach dem Start erledigen, damit dir niemand im Netz zuvorkommt.
-
-Danach öffnet sich der **Einrichtungsassistent**. Er geht alle Einstellungen einmal durch:
-
-1. **Kamera**: Name (z. B. „Zelt links“) und Adresse
-2. **Grow und Pflanzen**: wie viele Pflanzen die Kamera sieht (1–16) und wie sie heißen
-3. **Licht**: wann das Licht angeht und wie viele Stunden es an ist (24/0 bis 6/18)
-4. **Fotos**: Abstand, Uhrzeit und Ordner der Tagesfotos
-5. **Aufbewahrung**: nach wie vielen Tagen Arbeitsfotos und Tagesfotos gelöscht werden (0 = nie)
-6. **Warnungen**: was gemeldet werden soll
-7. **Erkennung**: die Standardwerte passen meistens
-
-Danach kommt ein frisches Foto: **Kamera ausrichten**, auf **Neues Foto** drücken und die **Mitte jeder Pflanze anklicken** (bei einer Pflanze freiwillig). **Fertig – Messung starten** macht das erste Foto, ab dann misst Planty von allein.
-
-Dann das rechte Bild auf der Übersicht prüfen: Jede Pflanze sollte in ihrer Farbe eingefärbt sein, sonst nichts.
-- Zu wenig erkannt → in den Einstellungen *Grün-Schwelle* senken, z. B. 0.04
-- Erde oder Topf erkannt → erhöhen, z. B. 0.08
-- Eine Pflanze „nicht gefunden“ → **Einstellungen → 🌱 Grow → Pflanzen neu markieren**
-
-Ab dem zweiten Tag gibt es eine Wachstumszahl.
-
-### Mehrere Pflanzen pro Kamera
-
-Sieht eine Kamera mehrere Pflanzen, gehört zu jeder Pflanze die grüne Fläche unter ihrer Markierung (oder die nächstgelegene). Die Übersicht zeigt oben alle Pflanzen zusammen und darunter jede einzeln, mit eigener Farbe, Kurve und Status.
-
-Wachsen zwei Pflanzen so weit zusammen, dass sich ihre Blätter im Bild berühren, kann Planty nicht mehr sagen, welches Blatt zu welcher Pflanze gehört. Ab dann zählt für diese Pflanzen nur noch ihre **gemeinsame Blattfläche (Gesamtmasse)**. Die Gesamtkurve oben läuft ganz normal weiter, nur die Einzelkurven enden. Planty meldet das einmal. Trennen sich die Pflanzen wieder (z. B. weil du sie auseinanderrückst), gibt es automatisch wieder Einzelwerte.
-
-### Mehrere Kameras
-
-Die Startseite zeigt alle Kameras. Neue Kameras kommen über **🔌 Kamera per USB einbinden** dazu (siehe [Kamera einrichten](#kamera-einrichten)), jede mit eigenem Namen (`planty-cam2`, `planty-cam3` …). Jede Kamera hat eigene Einstellungen, Grows, ein eigenes Protokoll und einen eigenen Tagesfoto-Ordner. Die Daten von `kamera-2` liegen in `daten/kameras/kamera-2/`.
-
-### Kamera umhängen
-
-Wächst die Pflanze, muss die Kamera irgendwann höher. Danach wirkt die Pflanze im Bild kleiner, und die Kurve würde einbrechen. So vermeidest du das:
-
-1. **Bevor du die Kamera anfasst**, auf der Übersicht **📷 Kamera umhängen** und dann **Umhängen starten** drücken. Planty macht 3 Fotos von der alten Position und pausiert die automatische Aufnahme.
-2. Kamera umhängen und ausrichten (mit **📹 Livebild** auf der Seite prüfen). Solange steht oben auf jeder Seite ein Hinweis.
-3. Im Hinweis auf **Fertig** drücken, auf dem frischen Foto die Pflanzen neu markieren und **Fertig – Kamera umgehängt** drücken. Optional eine Notiz eintragen, z. B. „20 cm höher“, und den Messbereich zurücksetzen. Planty macht 3 Fotos von der neuen Position und vergleicht sie mit den 3 Fotos von vorher (jeweils der Median). Das Verhältnis ist der Maßstab. Alle späteren Werte werden damit multipliziert und bleiben so mit Kamera-Position 1 vergleichbar. Die automatische Aufnahme läuft weiter.
-
-Doch nicht umgehängt? **Abbrechen – nicht umgehängt** setzt die Aufnahme einfach fort. Wer „Fertig“ vergisst: Nach 2 Stunden schließt Planty das Umhängen automatisch ab (wurde die Kamera nicht bewegt, ergibt sich einfach ein Maßstab von etwa ×1,0).
-
-Der Grow läuft dabei weiter. Die Rohwerte in `messungen.csv` werden nie verändert. Der CSV-Download enthält zwei zusätzliche Spalten, `kamera_position` und `flaeche_umgerechnet`. Ist beim Umhängen das Licht aus, misst Planty mit den nächsten hellen Fotos ein. Du kannst die Kamera beliebig oft umhängen. Die Seite listet alle Positionen mit ihrem Maßstab auf.
-
-### Kamera tauschen
-
-Ist eine Kamera kaputt (oder soll eine bessere her), auf der Übersicht **🔁 Kamera tauschen** drücken. Planty pausiert die Aufnahme und öffnet **Kamera per USB einbinden** mit dieser Kamera als Ziel. Die neue Kamera übernimmt den Platz der alten. Danach wie beim Umhängen: aufhängen, ausrichten, **Fertig**, Pflanzen markieren. Planty misst den Maßstab der neuen Kamera ein, und die Kurve läuft ohne Sprung weiter. Bis die neue Kamera eingebunden ist, wartet Planty ohne Zeitlimit. Lieferte die alte Kamera zuletzt nur noch unbrauchbare Fotos (0 % Blattfläche), bleibt der bisherige Maßstab.
-
-### Kameras zuordnen und löschen
-
-Jede Kamera lässt sich jederzeit einem anderen Platz geben: **⚙ System → Kameras → 🔀 Zuordnen/Löschen** (oder in den Kamera-Einstellungen unter **Tauschen**). Ein *Platz* ist ein Grow bzw. eine Freecam mit allen Daten, die *Kamera* ist das Gerät. Mögliche Ziele:
-
-- **ein anderer Platz**: Beide tauschen ihre Kameras, nichts geht verloren. Läuft dort ein Grow, pausiert die Aufnahme wie beim Kamera-Tausch, bis die neue Kamera ausgerichtet ist (spätestens nach 2 Stunden geht es automatisch weiter).
-- **ein neuer Grow** oder **eine neue Freecam**: Planty legt einen neuen Platz an. Der bisherige Platz behält seine Daten, hat aber keine Kamera mehr. Über **Kamera hierher holen** bekommt er wieder eine.
-
-Typischer Fall: Eine neue Kamera wurde per USB eingebunden und hängt in keinem Grow. Auf ihrer Übersicht **Kamera einem bestehenden Grow zuordnen** wählen, den Grow auswählen und „Platz danach löschen“ anhaken. Dann übernimmt der Grow die neue Kamera, und die alte verschwindet aus Planty.
-
-**Mehrere Kameras an einer Pflanze**: Wächst eine Pflanze aus dem Bild, kommt eine weitere Kamera dazu. Ziel **zusätzlich an <Grow>** macht sie zur *Zusatzkamera*. Das ist eine Freecam, deren Fotos auch in der Übersicht des Grows erscheinen. Sie fotografiert im Takt des Grows und nicht, während dort das Licht aus ist. Gemessen und gewarnt wird weiter über die Hauptkamera. **Zur Hauptkamera machen** tauscht die beiden Kameras, danach wird wie beim Kamera-Tausch neu ausgerichtet. In den Freecam-Einstellungen lässt sich die Zugehörigkeit jederzeit ändern.
-
-**Platz löschen** entfernt einen Platz mit seiner Kamera. Dafür ist das Planty-Passwort nötig, bei einem laufenden Grow zusätzlich eine Bestätigung. Alle Daten (Grows, Messungen, Tagebuch) wandern vorher nach `sicherungen/geloeschte-kamera-<Name>-<Zeit>`. Tagesfotos im Archivordner bleiben, wo sie sind.
-
-### Freecam
-
-Eine Kamera ohne Grow: nur **Livebild** und auf Wunsch **Fotos nach Zeitplan** (jede Minute bis einmal am Tag), z. B. als Überwachungskamera. Wählbar beim Einbinden per USB („Wofür wird die neue Kamera genutzt?“) oder auf der Seite „Neuer Grow“ einer Kamera ohne laufenden Grow. Die Fotos (volle Auflösung) landen im eingestellten Ordner, je Tag ein Unterordner (`JJJJ-MM-TT/HH-MM-SS.jpg`). Gelöscht wird nur, wenn du „Fotos löschen nach … Tagen“ einstellst. Antwortet die Kamera nicht, warnt Planty wie bei jeder Kamera. Zurück zur Pflanzenkamera geht es in den Einstellungen.
-
-### Logo und Hintergrund
-
-**Eigenes Logo:** Oben links auf jeder Seite sitzt ein runder Rahmen – standardmäßig mit dem Planty-Logo. Unter **⚙ System → 🖼 Aussehen** kannst du ein eigenes Bild hineinsetzen (Foto deiner Pflanze, Vereinslogo …; wird rund zugeschnitten, auf 512 Pixel verkleinert und ohne Metadaten gespeichert), zum Planty-Logo zurückkehren oder den Rahmen ganz ausschalten. Das eigene Bild ist nur nach dem Anmelden zu sehen.
-
-**Hintergrund:** Unter **⚙ System → 🖼 Aussehen**: das Planty-Muster (Standard), ein eigenes Bild (füllend, gekachelt oder einmal in der Mitte, z. B. ein Logo) oder kein Hintergrund, dazu die Stärke. Hochgeladene Bilder dürfen höchstens 15 MB groß sein. Planty verkleinert sie auf höchstens 2560 Pixel und speichert sie ohne Ortsdaten und andere Metadaten. Das eigene Bild ist nur nach dem Anmelden zu sehen.
-
-### Grow abschließen und neuen Grow beginnen
-
-Unter **Einstellungen → 🌱 Grow → Grow abschließen** kannst du dem fertigen Grow einen Namen geben (vorbelegt mit dem Namen aus der Einrichtung). Der Zeitraum wird automatisch angehängt, z. B. `Sämling Nr. 1 – 2026-12-03 bis 2027-02-15`. Das
-
-- verschiebt die Messwerte, Arbeitsfotos und Einstellungen des Grows nach `daten/kameras/<id>/grows/<Name>/`,
-- verschiebt die Tagesfotos in deinem Tagesfoto-Ordner in einen Unterordner `<Name>/`,
-- hält die Kamera an, bis du den **neuen Grow eingerichtet** hast. Der Assistent fragt dann nur noch Pflanzen und Lichtplan ab, die übrigen Einstellungen der Kamera bleiben.
-
-Gelöscht wird nichts. Frühere Grows stehen unter **📦 Grows** (siehe [Grows herunterladen und löschen](#grows-herunterladen-und-löschen)).
-
-### Aus Versehen abgeschlossen?
-
-Unter **📦 Grows** neben dem Grow auf **Fortsetzen** drücken. Planty holt Messwerte, Arbeitsfotos, Tagesfotos, Warnungen, Pflanzen und Lichtplan zurück und misst weiter. Was seit dem Abschluss gemessen wurde, wird angehängt. Gibt es für einen Tag zwei Tagesfotos, bleibt das näher an der Tagesfoto-Uhrzeit, das andere heißt danach `JJJJ-MM-TT (ersetzt).jpg`.
-
-### Grows herunterladen und löschen
-
-Unter **📦 Grows** (oben im Menü jeder Kamera) stehen alle Grows dieser Kamera: der laufende und die abgeschlossenen, mit Name, Zeitraum, Anzahl Tage und Messungen und dem Platz, den sie belegen. Sortieren lässt sich die Liste nach neuesten oder ältesten zuerst, nach Name oder nach Größe (die Wahl merkt sich der Browser).
-
-- **⬇ ZIP** lädt einen Grow komplett herunter: Messwerte (roh als `messungen.csv` und mit Kamera-Umrechnung als `messwerte_umgerechnet.csv`), Messbilder (`fotos/`), Tagesfotos (`tagesfotos/`), Tagebuch mit Fotos, Warnungen und Einstellungen (`grow.json`). Das ZIP wird beim Herunterladen gepackt, es braucht also keinen zusätzlichen Platz auf der Platte (auch auf dem Raspberry Pi kein Problem). Bei vielen Fotos dauert es eine Weile.
-- **Alles herunterladen** packt alle Grows der Kamera in ein ZIP, jeden in einen eigenen Ordner.
-- **CSV** lädt nur die Messwerte.
-- **Fortsetzen** holt einen abgeschlossenen Grow zurück (siehe oben).
-- **🗑 Löschen** entfernt einen abgeschlossenen Grow **endgültig**: Messwerte, Messbilder, Tagebuch und seine Tagesfotos. Vorher kommt eine Warnung, denn weg ist weg. Am besten vorher als ZIP herunterladen. Den laufenden Grow kann man hier nicht löschen.
-
-**Herunterladen auf Handy oder Laptop über das WLAN:** Unter **⚙ System → 👥 Zugang & Konten → 📶 Zugriff im WLAN** den Haken setzen und speichern. Planty startet kurz neu und ist dann im ganzen Heimnetz erreichbar, z. B. unter `https://<Rechnername>.local:8090` oder `https://<IP-Adresse>:8090` (beides steht auf der Seite). Hinein kommt nur, wer Benutzername und Passwort kennt. Trotzdem nur im eigenen Heimnetz verwenden und im Router keinen Port freigeben. Auf dem Handy kommt beim ersten Aufruf dieselbe Zertifikatswarnung wie oben. Wer das nicht dauerhaft will, schaltet den Zugriff nach dem Herunterladen wieder aus. Läuft auf dem Rechner eine Firewall (z. B. `ufw`), muss Port 8090 im Heimnetz erlaubt sein.
-
-### Warnungen aufs Handy (Telegram)
-
-Planty kann jede Warnung über einen eigenen Telegram-Bot aufs Handy schicken, mit dem Foto, um das es geht (z. B. „12 % der Pflanzen sind gelb – schau bitte mal nach dem Rechten“). Dazu kommen Meldungen, wenn die Kamera nicht erreichbar ist und wenn sie wieder da ist. Das läuft **nur nach außen**: Planty schickt die Nachricht an Telegram, Telegram stellt sie zu. Planty bleibt von außen unerreichbar, im Router muss nichts geöffnet werden.
-
-**Den Bot richtet ein Admin einmal ein:**
-
-1. In Telegram **@BotFather** öffnen, `/newbot` schicken, Namen und Benutzernamen (endet auf „bot“) wählen. BotFather antwortet mit einem **Token**.
-2. In Planty unter **⚙ System → ⚠ Warnungen → Telegram** den Token eintragen und speichern.
-
-**Wer bekommt was** legt ein Admin unter **👤 Konto → Konten** fest: bei jedem Konto 📱 aufklappen.
-
-- **🌱 Pflanzen:** Blätter werden gelb, Blattfläche springt, Pflanzen zusammengewachsen, Licht aus, Lichtkontrolle am Morgen – für alle, die sich um die Pflanzen kümmern.
-- **🔧 Technik:** Kamera nicht erreichbar/wieder da, fremdes Kamera-Zertifikat, Maßstab nach dem Umhängen unsicher, Speicherplatz, viele falsche Anmeldungen, Zugang eingerichtet – für alle, die sich um die Technik kümmern.
-- Darunter lässt sich jede Nachricht einzeln wählen, dazu die **Kameras**, von denen Nachrichten kommen (Speicher und Anmeldungen betreffen keine Kamera).
-- Ohne Auswahl bekommen Admins alles und Wächter die Pflanzen-Nachrichten.
-
-**Jede Person verbindet ihr eigenes Telegram:** auf der eigenen Konto-Seite (oben rechts auf den Namen) **Telegram verbinden** – oder der Admin erzeugt in der Kontenliste einen **Verbinden-Link** und schickt ihn der Person. Link auf dem Handy öffnen, im Bot auf **Start** tippen, fertig (Planty erkennt das nach wenigen Sekunden). Der Link gilt 7 Tage und verbindet genau dieses Konto.
-
-**Testnachricht senden** (Einstellungen) geht an dein eigenes, verbundenes Telegram, mit dem letzten Foto der Kamera.
-
-Token und Chats stehen nur verschlüsselt in `config.json`. Ist das Internet kurz weg, versucht Planty es noch dreimal (über etwa 12 Minuten). Wer vor Dezember 2026 schon einen Chat eingerichtet hatte: Er gehört jetzt zum ersten Admin-Konto und bekommt weiter alles.
-
-### Speicherplatz
-
-Unter **⚙ System → ⚠ Warnungen → Speicherplatz** siehst du, wie viel Platz auf den Laufwerken frei ist, auf die Planty schreibt (Datenordner und Ordner der Tagesfotos). Planty prüft das alle 5 Minuten und warnt oben auf jeder Seite, als Desktop-Benachrichtigung und – falls eingerichtet und das Internet da ist – per Telegram:
-
-- **Speicher knapp**: weniger frei als eingestellt (Standard 2 GB), abschaltbar.
-- **Speicher voll**: weniger als 200 MB frei – dann können bald keine Fotos mehr gespeichert werden. Eigene Warnung, ebenfalls abschaltbar.
-
-Jede Stufe meldet sich einmal. Die Warnung verschwindet von selbst, sobald wieder genug Platz ist. Die Einstellung gilt für alle Kameras.
-
-Platz schaffen geht unter **Einstellungen → 📷 Kamera → Aufbewahrung**: Dort stehen Anzahl und Größe der Messbilder des laufenden Grows, mit drei Knöpfen: **alle außer den letzten 24 Std.**, **alle außer den letzten 7 Tagen** oder **alle** löschen. Die Messwerte bleiben erhalten. Tagesfotos, Tagebuch und abgeschlossene Grows werden nicht angefasst. Gelöschte Messbilder lassen sich aber nicht mehr ansehen oder neu messen.
-
-### Eigene Sprache
-
-Alle Texte der Oberfläche, der Warnungen und der Telegram-Nachrichten stehen in `sprachen/<code>.json` (`de.json`, `en.json`). So kommt eine neue Sprache dazu:
-
-1. `sprachen/en.json` kopieren, z. B. nach `sprachen/fr.json`.
-2. `_name` auf den Namen der Sprache setzen (z. B. `"Français"`) und die Texte übersetzen. Platzhalter wie `{n}` oder `{bot}` bleiben genau so stehen. Manche Texte enthalten HTML (`<b>`, `<a …>`), das bleibt ebenfalls.
-3. Prüfen: `python3 planty.py --sprachen-pruefen` zeigt je Sprache, welche Texte fehlen und wo Platzhalter nicht passen.
-4. Die Webseite neu laden: Die Sprache erscheint in der Auswahl oben rechts (Änderungen an den Dateien gelten sofort, ein Neustart ist nicht nötig).
-
-Fehlt in einem Paket ein Text, nimmt Planty den englischen, dann den deutschen. Das Protokoll (`planty.log`) bleibt deutsch, es dient der Fehlersuche. Über ein neues Sprachpaket als Pull Request freuen wir uns. Sprachdateien enthalten HTML, also nur Pakete aus vertrauenswürdiger Quelle verwenden.
-
-### Bild und Belichtung
-
-Unter **Einstellungen → 📷 Kamera → Bild & Belichtung** gibt es alle Regler der früheren Kamera-Webseite – **je Kamera eigene**, dauerhaft gespeichert und vor jedem Foto an die Kamera geschickt (auch nach einem Neustart der Kamera):
-
-- **Belichtung:** automatisch mit Korrektur (dunkler/heller), Nachtmodus und Höchstverstärkung, oder manuell mit fester Belichtungszeit und Verstärkung – feste Werte machen die Messungen unter einer Pflanzenlampe besonders gleichmäßig
-- **Bild:** Helligkeit, Kontrast, Farbsättigung, Schärfe, Rauschunterdrückung, JPEG-Qualität, Auflösung der Fotos
-- **Farbe:** automatischer Weißabgleich, Weißabgleich-Modus (hilft unter lila LED-Licht), Effekte (nur in der Anzeige: Planty legt sie als Filter über Fotos und Livebild, das Foto selbst und die Messung bleiben unverändert)
-- **Für Fortgeschrittene:** Spiegeln, Drehen, Linsen- und Gamma-Korrektur, Pixelfehler-Korrektur, DCW
-
-Oben steht, welche Kamera angeschlossen ist (Name, Sensor, Chip, WLAN-Stärke, Firmware). Regler und Bereiche passen sich dem Sensor an (OV2640, OV3660, OV5640). **📷 Testfoto mit diesen Werten** zeigt das Ergebnis vor dem Speichern, **↺ Alle auf Standard** stellt die Startwerte der Kamera wieder her.
-
-### Schärfe & Fokus
-
-*📷 Kamera → 🔍 Livebild & Schärfe* (nur Admins):
-
-- **Live-Messung:** Planty holt laufend Bilder und misst die Kantenschärfe im gelben Rahmen (um die markierten Pflanzen, sonst die Bildmitte). Großer Wert, Balken bis zum besten bisher gemessenen Wert und Trend (↑ schärfer / ↓ unschärfer) – damit lässt sich eine **feste Linse von Hand** genau einstellen. Schritt-für-Schritt-Anleitung in der **❓ FAQ**.
-- **Autofokus** (nur Kameras mit Fokusmotor, z. B. **OV5640 AF**, Kamera-Firmware **planty-6** oder neuer – ältere Kameras per USB neu einbinden): Planty fährt die Linse in Schritten durch, misst jeweils die Schärfe und nimmt die beste Stelle (Kontrast-Autofokus, ca. 30 s). Modi: **Automatisch** (einmal am Tag bei Licht neu scharfstellen), **Fest** (Position per Regler, bewegt die Linse sofort) oder **Aus**. Die Position wird vor jedem Foto gesetzt. Die Firmware stellt den Linsenmotor direkt über die Register des Sensors (ohne die Autofokus-Firmware des Herstellers). *Neu und erst mit simulierter Kamera getestet.*
-
-### Kamera-Firmware aktualisieren
-
-Planty bringt die passende Kamera-Firmware mit, also auch bei jedem Planty-Update. Hat eine Kamera eine ältere Version, erscheint auf ihrer Übersicht ein Hinweis. Unter **Einstellungen → 📷 Kamera → 🔄 Firmware** spielst du die neue Version **per WLAN** auf (ab Kamera-Firmware planty-7, mit Planty-Passwort). Die Kamera prüft die Prüfsumme, startet neu und meldet sich mit der neuen Version zurück. Name, WLAN, Schlüssel und Fotos im Kameraspeicher bleiben erhalten. Ältere Kameras einmal per USB neu einbinden. Bringt ein Planty-Update neue Kamera-Firmware mit (für Kameras und daran angeschlossene Sensoren), steht das auf der Update-Seite samt der betroffenen Kameras. *Auf zwei echten Kameras getestet (planty-7 → planty-8).*
-
-### Fotospeicher in der Kamera
-
-Kamera-Firmware **planty-7** oder neuer (ältere Kameras per USB neu einbinden). Ist Planty nicht erreichbar (PC aus, WLAN weg …), fotografiert die Kamera selbst weiter und lässt die Dunkelzeiten aus. Sie beginnt damit, wenn sich Planty ein Foto-Intervall plus 15 Minuten lang nicht gemeldet hat. Planty schickt ihr alle 5 Minuten den aktuellen Plan (Uhrzeit, Intervall, Auflösung, Lichtzeiten); das ist zugleich das Lebenszeichen.
-- **Mit microSD-Karte:** gleicher Takt wie Planty. Optional **„auf der SD-Karte behalten“**: Die Fotos bleiben dann auf der Karte, Planty holt jedes trotzdem nur einmal ab.
-- **Ohne Karte (Notfallmodus):** interner Speicher (8 MB), höchstens 1 Foto pro Stunde. Ab 80 % Belegung ersetzt jedes neue Foto das älteste, der Speicher läuft also nie über.
-- Ist Planty wieder da, holt es die Fotos ab, wertet sie wie eigene aus (ohne nachträgliche Warnungen), sortiert sie an der richtigen Stelle der Messreihe ein und löscht sie dann auf der Kamera.
-- **Uhrzeit:** Jedes Foto trägt die Neustart-Nummer und Laufzeit der Kamera im EXIF-Kopf. Nach einem Neustart rechnet Planty die echte Aufnahmezeit daraus zurück und berichtigt sie im Foto, bei „behalten“ auch auf der Karte. Geschätzte Zeiten stehen im Protokoll.
-- **Kamera fotografiert immer selbst** (nur mit SD-Karte): Planty macht dann keine eigenen Fotos mehr, die Kamera fotografiert im eingestellten Takt auf die Karte, und Planty holt alle paar Minuten bzw. gleich nach dem Start ab. Planty muss also nicht dauernd laufen, beim nächsten Start wird alles nachgeholt. Belichtung und Bildregler gibt Planty bei jedem Abgleich an die Kamera; der Autofokus läuft in diesem Modus nicht. Ohne Karte fotografiert Planty automatisch wieder selbst.
-- Knöpfe unter **Einstellungen → 📷 Kamera → 💾 Speicherkarte**: ein/aus, behalten, „Jetzt abholen“, „Alle Fotos auf der Kamera löschen“.
-- SD-Steckplatz: diymore/Freenove ESP32-S3 CAM (1-Bit-Modus, GPIO 39/38/40). *Auf zwei echten Kameras erkannt (microSD 4 GB).*
-
-### Update & Sicherung
-
-*⚙ System → 🛠 Wartung & Update* (nur Admins):
-
-- **Nach Updates suchen** fragt GitHub nach der neuesten Version – nur wenn du klickst. Planty sucht und installiert nie von selbst.
-- **Echtheit:** Planty fragt über die feste Nummer des Original-Repositorys (ein Nachbau oder ein umgeleiteter Name hätte eine andere), nur per HTTPS mit geprüftem Zertifikat und nur bei GitHub-Adressen. Der Windows-Installer muss genau die SHA-256-Prüfsumme haben, die GitHub für ihn nennt, und vom Projekt hochgeladen sein. Bei einem `git clone` (Linux, Raspberry Pi) muss der geholte Stand genau der Commit sein, den GitHub für die Version meldet; es wird nur vorgespult – eigene Änderungen werden nie überschrieben.
-- **Installieren** braucht dein Planty-Passwort. Windows: der Installer läuft mit kleinem Fortschrittsfenster und startet Planty danach neu. Linux/Pi: Planty startet nach dem Update neu.
-- **Sicherung:** vor einem Update sinnvoll. Als ZIP herunterladen (ohne oder mit Messbildern) oder per Häkchen vor dem Update automatisch anlegen lassen (`<Datenordner>/sicherungen/`, wird nie automatisch gelöscht). Sie enthält Einstellungen, Konten, Kameras, WLAN, Messwerte, Tagebuch, Grows – auch verschlüsselte Passwörter samt Schlüssel, also gut aufbewahren. Zurückholen: Planty beenden, `config.json` und `daten/` aus dem ZIP in den Datenordner kopieren, starten.
-
-### Hilfe
-
-An fast jedem Abschnitt steht ein kleines **?** (die Hilfe zur gerade offenen Seite steht im Menü oben rechts). Es öffnet ein Fenster mit der Hilfe zum Thema – was es tut, wann man es braucht, worauf man achten sollte. Unten im Fenster führt **📖 Alle Hilfethemen** zum Verzeichnis. Die Texte stehen in den Sprachdateien (`hilfe.*`).
-
-### Konten: Admins und Wächter
-
-Oben rechts auf deinen Namen (👤) klicken → Seite **Konto**. Dort änderst du deinen eigenen Zugang, und als Admin verwaltest du unter **👥 Konten** alle Konten:
-
-- **Admin** darf alles. **Wächter** sieht nur alle Kameras, Livebild, Fotos, Messwerte, Tagebuch und frühere Grows. Einstellungen sind für Wächter nicht einmal sichtbar, Knöpfe zum Ändern und Downloads fehlen, und Planty lehnt solche Anfragen auch direkt ab.
-- **Profil:** wie viele Konten es geben darf (siehe [Erster Start](#erster-start)). Im *Einzelgrow* gibt es keine Kontenverwaltung.
-- **Wächter melden sich jedes Mal an:** kein „angemeldet bleiben“, nach 30 Minuten ohne Aktivität abgemeldet. Admins dürfen bis zu 7 Tage angemeldet bleiben.
-- **📜 Änderungsprotokoll** (Einstellungen): jede Änderung an den Einstellungen mit Zeit, Konto, IP-Adresse und alt → neu. Passwörter, Token und Kontonamen erscheinen nur als „•••“. Nur Admins sehen es.
-- **Neues Konto:** eintragen, für wen es ist, Rolle wählen, mit deinem Passwort bestätigen. Planty zeigt einen **Einmal-Code** (`XXXX-XXXX-XXXX-XXXX`), der 24 Stunden und nur einmal gilt. Die Person gibt ihn auf der Anmeldeseite unter **Einmal-Code bekommen?** ein und legt sofort Benutzernamen und Passwort fest.
-- **Passwort vergessen:** beim Konto **Neuer Einmal-Code**. **Rolle ändern** und **Löschen** gehen dort auch; Löschen meldet das Konto sofort überall ab.
-- **Umstellung:** Wer von einer älteren Version kommt, wird einmal abgemeldet; der bisherige Zugang wird zum ersten Admin-Konto und muss beim nächsten Anmelden ein neues Passwort nach den neuen Regeln festlegen.
-
-### Sicherheit
-
-- **Erstanmeldung `admin`/`admin`:** gilt nur, solange noch kein eigener Zugang eingerichtet ist (neue Installation oder nach dem Zurücksetzen), nur 60 Minuten nach dem Start bzw. Zurücksetzen, und erlaubt nichts außer dem Festlegen eigener Zugangsdaten. Solange jemand einrichtet, nimmt Planty `admin`/`admin` von keinem anderen Gerät an; danach ist es weg. `admin` als neues Passwort wird abgelehnt. Kommt dir jemand zuvor (admin/admin geht nicht mehr, obwohl du nichts eingerichtet hast): am Rechner zurücksetzen – das geht nur dort, nicht übers Netz.
-- **Anmeldung:** Jedes Konto meldet sich mit eigenem Benutzernamen und Passwort an. Passwörter müssen 8 bis 256 Zeichen lang sein und Buchstaben, Zahlen und Sonderzeichen enthalten, aber nicht den Benutzernamen. Ändern unter **👤 Konto → 🔐 Mein Zugang** (dafür das aktuelle Passwort eingeben; deine anderen Geräte werden dabei abgemeldet).
-- **Angemeldet bleiben** (nur Admins; Wächter melden sich immer neu an und werden nach 30 Min. Leerlauf abgemeldet): Ohne Haken endet die Anmeldung, wenn der Browser geschlossen wird (spätestens nach 12 Std. ohne Benutzung). Mit Haken bleibt man angemeldet, aber **höchstens 7 Tage**, danach muss man sich in jedem Fall neu anmelden. Oben rechts **Abmelden**, unter 👤 Konto **Meine anderen Geräte abmelden**.
-- **Fehlversuche:** Nach 5 falschen Anmeldungen wartet Planty 30 s, danach immer länger (bis 15 Min.). Nach 10 Fehlversuchen kommt eine Benachrichtigung (Desktop und Telegram). Jeder Fehlversuch steht mit IP-Adresse im Protokoll. Nur eine richtige Admin-Anmeldung setzt den Zähler zurück (eine Wächter-Anmeldung nicht – sonst ließe sich die Sperre damit umgehen); sonst verfallen Fehlversuche nach 24 Std. ohne neuen.
-- **Passwort vergessen:** Ein Admin gibt dir einen neuen Einmal-Code. Für Admins am Rechner, auf dem Planty läuft: `python3 planty.py --zugang-zuruecksetzen` – mit Benutzernamen bekommt dieses Konto ein neues Passwort (gibt es den Namen nicht: neues Admin-Konto), Enter entfernt alle Admin-Konten und schaltet die Erstanmeldung `admin`/`admin` ein. Wächter-Konten bleiben, alle Geräte werden abgemeldet.
-- **HTTPS:** Die Weboberfläche ist verschlüsselt (TLS 1.2/1.3, nur ECDHE mit AES-GCM oder ChaCha20; Zertifikat in `daten/tls/`, beim ersten Start erzeugt). Wer `http://` aufruft, wird umgeleitet.
-- **Kamera:** Mit der Planty-Firmware ist auch die Verbindung zur Kamera verschlüsselt und durch das Kamera-Passwort geschützt. Meldet sich unter der Kamera-Adresse ein Gerät mit anderem Zertifikat, macht Planty keine Fotos mehr und warnt. Beim Einbinden per USB trägt Planty den neuen Fingerabdruck selbst ein. Nur wenn die Kamera außerhalb von Planty neu bespielt wurde: in den Einstellungen bei der Kamera **Neuem Zertifikat vertrauen** drücken.
-- **Verbindung zur Kamera:** TLS 1.2 mit ECDHE (Forward Secrecy) und AES-256-GCM, Zertifikat per Fingerabdruck fest gemerkt, Kamera-Passwort mit 256 Bit Zufall. Wer im WLAN mithört, sieht nur verschlüsselte Daten; ein Gerät, das sich als Kamera ausgibt, wird abgelehnt. Antworten über 16 MB und Bilder über 60 Megapixel nimmt Planty nicht an (kein Speicher-Überlauf durch ein fremdes Gerät).
-- **Grenzen, ehrlich gesagt:** Wer eine Kamera **in die Hand bekommt**, kann ihren Speicher über USB auslesen – darin stehen das WLAN-Passwort und der Schlüssel dieser einen Kamera (nicht das Kamera-Passwort, nur sein Hash). Deshalb: Kameras in ein **eigenes Gäste- oder IoT-WLAN** stecken und eine verlorene Kamera durch Neueinbinden ersetzen (die alte wird damit wertlos). Und: Wer Zugriff auf das Benutzerkonto des Rechners hat, auf dem Planty läuft, kommt auch an `daten/geheim.key` – den Rechner also selbst gut schützen.
-- **Planty beenden / neu starten:** **⚙ System → 🛠 Wartung & Update → ⏹ Beenden & Neustart** hält Planty an oder startet es neu, nur mit deinem Planty-Passwort. Laufende Fotos werden noch abgewartet. Als Autostart-Dienst (Linux/Pi) bleibt Planty danach aus, bis du `systemctl --user start planty-healthcare` eingibst oder den Rechner neu startest. Unter Windows startest du es wieder über das Startmenü.
-- **Werksreset:** **⚙ System → 🛠 Wartung & Update → 🧨 Werksreset** löscht alle Daten (Einstellungen, Zugang, WLAN, Messwerte, Fotos, Grows, Protokolle, Schlüssel, Zertifikate; auf Wunsch die Tagesfotos – dort nur Planty-eigene Dateien) und startet neu mit der Erstanmeldung. Nur Sprache und Erreichbarkeit im WLAN bleiben. Geht **nur am Gerät selbst** (Browser auf dem Rechner mit Planty), nur als Admin und nur mit deinem Benutzernamen und Passwort. Raspberry Pi ohne Bildschirm: Planty beenden, `python3 planty.py --werksreset`.
-- **Browser-Schutz:** Planty lässt sich nicht in fremde Seiten einbetten (Clickjacking), lädt Skripte und schickt Formulare nur an sich selbst (Content-Security-Policy), weist Anfragen fremder Webseiten (Origin/Sec-Fetch-Site) und fremder Namen (DNS-Rebinding) ab und verrät keine Versionsnummern. Ein Gerät darf höchstens 48 Verbindungen gleichzeitig offen halten, alle zusammen 300; die Anmeldesperre zählt bei IPv6 je Netz (/64), damit wechselnde Adressen sie nicht umgehen.
-- **Nichts im Klartext:** Passwörter sind nur als Hash (scrypt) gespeichert, Benutzernamen verschlüsselt, Einmal-Codes nur als Hash. Kamera-Passwörter, das gemerkte WLAN-Passwort und der Telegram-Token samt Chats stehen verschlüsselt in `config.json`, der Schlüssel getrennt in `daten/geheim.key` (beide nur für deinen Benutzer lesbar). Im Protokoll stehen keine Benutzernamen, und in Grow-Downloads (ZIP) keine Kamera-Passwörter.
-
-### Hygrometer im Bild ablesen
-
-Liegt ein Thermo-/Hygrometer mit Ziffernanzeige (LCD, 7-Segment) im Kamerabild, liest Planty es bei jedem Foto ab: **🌡 Klima → 📟 Anzeige im Bild ablesen → Einrichten**. Dort je ein Rechteck nur um die Ziffern der Temperatur und der Luftfeuchte ziehen (ohne % und °C), **Ablesen testen** – Planty zeigt, was es erkennt, und findet die Drehung (0/90/180/270°) selbst; ergeben mehrere Drehungen gültige Zahlen (z. B. 52 und auf dem Kopf 25), fragt Planty nach. Dann „Bei jedem Foto ablesen“ anhaken und speichern.
-
-- Abgelesen wird nur bei Licht, höchstens alle 25 Minuten, Quelle „Anzeige (Kamera)“. Unmögliche Werte werden verworfen, große Sprünge (über 8 °C oder 25 %) erst übernommen, wenn das nächste Foto sie bestätigt. Ist die Anzeige nicht mehr lesbar (verdeckt, verschoben, Kamera umgehängt), sagt es die Klima-Seite.
-- Gut lesbar: Display zur Kamera, keine Spiegelung, Ziffern mindestens etwa 30 Pixel hoch. Sehr kleine Nachkommastellen mancher Geräte sind im Kamerabild meist nicht lesbar – dann wird ganzzahlig abgelesen.
-- Alles mit Pillow, ohne zusätzliche Programme – läuft auch unter Windows und auf dem Raspberry Pi.
-
-### Ausreißer: erst nachmessen, dann glauben
-
-Springt die Blattfläche plötzlich (ab der eingestellten Sprung-Grenze, sonst ab 25 %) oder fällt ein automatischer Klimawert (Sensor an der Kamera, abgelesene Anzeige) aus dem Rahmen (mehr als 5 °C oder 15 % rLF), glaubt Planty dem Wert nicht sofort. 10 Minuten später macht es ein Kontrollfoto bzw. eine Kontrollmessung und vergleicht vorher, verdächtig und nachher:
-
-- **Kontrolle sieht aus wie vorher**: Der Wert war ein Ausreißer, zum Beispiel eine Hand im Bild, ein Blatt vor der Linse oder ein Lesefehler. Planty vermerkt ihn mit Zeitstempel in der Karte **🧐 Ausreißer** auf der Übersicht und im Protokoll. In Tageswerte, Diagramme und Warnungen geht er nicht ein. Ein Foto lässt sich trotzdem jederzeit wieder werten.
-- **Kontrolle bestätigt den Sprung**: Der Wert ist echt. Erst jetzt kommen Sprung-, Kälte- oder Hitzewarnung, damit nicht jeder Ausreißer einen Telegram-Alarm auslöst.
-
-### Kamera-Verbund (Notfall ohne Planty)
-
-Unter **⚙ System → Kameras → 🔗 Kamera-Verbund** wählst du eine Kamera mit SD-Karte als **Server-Kamera**. Meldet sich Planty länger nicht (PC aus, Planty beendet …), fotografieren die Kameras wie bisher selbst weiter. Im Verbund schicken sie ihre Fotos aber über WLAN an die Server-Kamera und holen sich dort auch die Uhrzeit, falls sie ohne Planty neu gestartet sind. Die Verbindung ist verschlüsselt (HTTPS), und beide Seiten weisen sich mit einem eigenen Verbund-Schlüssel aus, den Planty erzeugt (HMAC mit Einmal-Zahl je Foto, der Schlüssel selbst geht nie über die Leitung). Ein falscher „Server“ bekommt so keine Fotos untergeschoben, kann keine Uhrzeit vorgeben und keinen Empfang vortäuschen. Im Zweifel behält die Kamera das Foto. *Auf zwei echten Kameras getestet.* Ist die Server-Kamera nicht erreichbar, speichert jede Kamera selbst (Notfallmodus wie ohne Verbund). Läuft Planty wieder, holt es alles bei der Server-Kamera ab und ordnet jedes Foto der Kamera zu, die es gemacht hat. Voraussetzung ist die Kamera-Firmware **planty-8** (Update per WLAN unter Kamera → Firmware).
-
-Warum WLAN und nicht Bluetooth: Fotos sind 200 KB bis 1 MB groß, dafür ist Bluetooth zu langsam. Tiefschlaf gibt es nicht, weil die Kameras am Netzteil hängen und jederzeit erreichbar sein müssen.
-
-### Gelbtafel-Tracker (Schädlinge zählen)
-
-Eine Freecam kann ein **Tracker** sein: In ihren Einstellungen (📹 Freecam) den Haken bei **Gelbtafel-Tracker** setzen und die Kamera auf eine Gelbtafel richten. Planty findet die Tafel im Bild von selbst, zählt die Tiere darauf und ordnet sie grob nach Größe ein: winzig (Thripse?), klein (Trauermücken, Blattläuse?), mittel, groß und hell (Weiße Fliege?). Gedruckte Gitterlinien und der Tafelrand werden ignoriert. Das ist eine grobe Zählung ohne KI, Arten sind nur Anhaltspunkte.
-
-- Ca. **10 Fotos am Tag** (einstellbar). Fotos ohne neue Tiere werden wieder gelöscht, sobald das nächste kommt. Das erste Foto des Tages und das neueste bleiben immer.
-- **Befall** (ab 3 neuen Tieren seit dem letzten „gesehen“, einstellbar): Hinweis in der App, **nicht per Telegram**. Ab dann macht Planty alle 30 Minuten ein Foto, bis du **Gesehen, kümmere mich** (ab dann zählen nur neue Tiere) oder **Ignorieren** (24 Std. keine neue Warnung) drückst.
-- Neue oder gereinigte Tafel (deutlich weniger Tiere): Planty zählt von da an neu.
-- **Pflanzenkameras** zählen eine Gelbtafel im Bild nebenbei mit und geben bei deutlich mehr Tieren einen Hinweis in der App. Sonst ändern sie nichts (abschaltbar unter Erkennung).
-- **Speicher:** Freecams und Tracker haben jetzt auch den Reiter 💾 Kameraspeicher. Im **Notfall** (Planty nicht erreichbar) fotografiert die Kamera selbst weiter, und Planty holt die Fotos später ab. Mit **immer selbst auf SD** fotografiert die Kamera immer selbst.
-- **KI später:** Ist die Umgebungsvariable `PLANTY_KI_URL` gesetzt, schickt Planty jedes Tracker-Foto dorthin (`POST`, `image/jpeg`) und übernimmt die Antwort `{"tiere": [{"x": 0–1, "y": 0–1, "art": "…", "mm": 2.5, "sicher": 0.9}]}` statt der eigenen Zählung. Ist die Adresse nicht erreichbar, zählt Planty wieder selbst.
-
-### Substrat feucht oder trocken
-
-Unter **🌱 Grow → 🟫 Substrat** markierst du im Foto ein Stück freie Erde. Ab dann misst Planty bei jedem hellen Foto, wie dunkel die Oberfläche ist. Nasse Erde ist dunkler, und als Bezug dienen die hellsten Stellen im Bild (Perlite, Topfrand, Etiketten), damit Lampe und Belichtung nicht stören. Zum Einordnen misst du ein: direkt nach dem Gießen **ist gerade feucht** drücken, kurz vor dem nächsten Gießen **ist gerade trocken**. Mehrmals drücken macht es genauer. Danach zeigt die Übersicht eine Kachel **feucht / mittel / trocken** mit Prozentwert, und die Substrat-Seite zeigt den Verlauf der letzten 3 Tage. Auf Wunsch kommt ein Hinweis in der App (nicht per Telegram), wenn die Oberfläche trocken wird. Das gilt nur für die oberste Schicht, tiefer kann die Erde noch feucht sein.
-
-### Kamera aus Versehen bewegt?
-
-Wird die Kamera angestoßen, stimmt der Maßstab nicht mehr. Ohne Gegenmaßnahme springt dann die Blattfläche und es kommen Fehlalarme. Planty vergleicht darum jedes helle Foto mit dem Foto davor. Dabei zählen nur die Kanten im Hintergrund wie Topfrand, Zeltwand, Hygrometer oder eine Marke auf der Erde. Alles Grüne wird ausgeblendet, weil die Pflanze ja wächst. Langsame Änderungen über den Tag fallen so nicht auf, plötzliche Sprünge schon.
-
-Sieht ein Foto plötzlich anders aus, macht Planty nach 10 Minuten ein Kontrollfoto. Bis dahin gibt es keinen Sprung-Alarm.
-
-- **Kontrollfoto passt wieder**: Es war nur kurz etwas im Bild, Planty macht nichts.
-- **Kontrollfoto bleibt verändert**: Die Kamera wurde verschoben, näher oder weiter weg gehängt, oder im Zelt wurde etwas umgestellt. Planty beginnt dann automatisch eine neue Kamera-Position wie beim Umhängen und misst den Maßstab neu ein. Die Markierungen der Pflanzen verschiebt Planty mit, und die Kurve läuft ohne Sprung weiter. Dazu kommt ein Hinweis **Kamera bewegt?** in der App, aber nicht per Telegram.
-
-Am zuverlässigsten klappt das, wenn neben der Pflanze etwas Festes im Bild ist. Im Zweifel hilft eine kleine bunte Marke (ein Stück Plastik), die auf der Erde liegt. Abschalten lässt sich die Prüfung unter **Einstellungen → Grow → Messung**.
-
-### Rauch und Flammen
-
-> [!CAUTION]
-> **Kein Ersatz für einen Rauchmelder.** Ein echter Rauchmelder (gern vernetzt) im oder am Zelt bleibt Pflicht – die Kamera ist nur ein Zusatz.
-
-**⚙ System → ⚠ Warnungen → 🔥 Rauch & Flammen** einschalten. Dann holt Planty alle 2 Minuten ein kleines Bild in der Livebild-Auflösung (ohne die Auflösung umzuschalten) und vergleicht es mit den letzten unauffälligen Bildern:
-
-- **Flammen:** neue, sehr helle, rot-orange-gelbe Flecken, die vorher nicht da waren – auch bei ausgeschaltetem Licht. Sehr kleine Flammen (unter etwa 15×25 Pixel im Livebild) übersieht die Prüfung.
-- **Rauch:** das Bild wird plötzlich dunstig – Kanten und Farben verschwinden bei ähnlicher Helligkeit. Im Dunkeln nicht erkennbar.
-- **Gegen Fehlalarme:** jeder Verdacht wird nach 4 Sekunden mit einem zweiten Bild geprüft, Rauch zusätzlich bei der nächsten Prüfung. Licht an/aus, heller werdendes Licht, eine Hand im Bild oder ein unscharfes Bild lösen keinen Alarm aus. Bei anhaltendem Verdacht höchstens alle 30 Minuten eine neue Meldung.
-- **Meldung:** oben auf der Seite, als Desktop-Benachrichtigung (auch wenn diese sonst aus ist) und per Telegram mit Foto an **alle** verbundenen Konten – unabhängig davon, welche Nachrichten sie sonst bekommen. Das Foto bleibt in `daten/kameras/<id>/brand/`.
-- **Aus heißt aus:** Ist die Prüfung ausgeschaltet (oder die Kamera wird gerade umgehängt), holt Planty dafür keine Bilder.
-
-### Klima-Sensor (vorbereitet)
-
-Werte von Hand trägst du unter **🌡 Klima** ein. Liefert eine Kamera später selbst Temperatur und Luftfeuchte (z. B. ein SHT31 oder BME280 am ESP32), muss die Firmware sie nur in `/status` mitschicken:
-
-```json
-{"temperatur": 24.5, "luftfeuchte": 58.0}
-```
-
-(auch `temperature`/`humidity` werden erkannt). Planty übernimmt die Werte dann bei jedem Foto für den ganzen Grow – höchstens alle 30 Minuten, mit Quelle „Sensor (Kamera)“ – und prüft sie auf Plausibilität (−20…60 °C, 1…100 %).
-
-### Einstellungen
-
-Alle Einstellungen gibt es auf der Webseite. Sie werden in `config.json` gespeichert (entsteht beim ersten Start, gehört nicht zum Repository). Sie gelten je Kamera, außer `web_adresse`, `web_port`, `sprache`, `telegram`, `speicher`, `zugang` und `profil`.
-
-| Einstellung | Standard | Bedeutung |
-|---|---|---|
-| `name` | `Kamera 1` | Name der Kamera bzw. des Platzes |
-| `phase` | leer | Cannabis: `wachstum`, `fruehe_bluete`, `bluete`, `endbluete` (Richtwerte für Klima) |
-| `klima_vergleich` | `true` | Klimawerte mit den Richtwerten der Phase vergleichen (nachts mit den Nachtwerten) |
-| `klima_warnen` | `true` | Kälte-/Hitzewarnung nach den Grenzen des Pflanzenprofils |
-| `blatt_abweichung` | `2.0` | VPD: Blatt so viel °C kühler als die Luft |
-| `anzeige_an`, `anzeige_temp`, `anzeige_rlf`, `anzeige_drehung`, `anzeige_fuer` | aus | Hygrometer-Anzeige im Bild ablesen: an/aus, Rechtecke (Anteil des Bildes), Drehung, für wen |
-| `brand_an` | `false` | Rauch- und Flammenverdacht alle 2 Minuten prüfen |
-| `fokus_modus` | `"aus"` | Kameras mit Fokusmotor: `"aus"`, `"auto"` (täglich scharfstellen) oder `"manuell"` |
-| `fokus_wert` | `400` | Linsenposition 0–1023 (bei `auto` von Planty gesetzt) |
-| `kamera_url` | `https://planty-cam1.local` | Adresse der Kamera (`http://` nur für alte Firmware, unverschlüsselt) |
-| `kamera_passwort` | leer | Kamera-Passwort (trägt Planty beim Einbinden per USB ein, verschlüsselt) |
-| `kamera_zertifikat` | leer | Fingerabdruck des Kamera-Zertifikats, beim ersten Kontakt gemerkt |
-| `belichtung` | `auto` | `auto` oder `manuell` |
-| `helligkeit_korrektur` | `0` | Bei Automatik: dunkler (−) bis heller (+), Bereich je nach Sensor |
-| `belichtungszeit`, `verstaerkung` | `300`, `0` | Bei manueller Belichtung (Bereich je nach Sensor) |
-| `bild_…` | Startwerte der Kamera | Bildregler: `bild_helligkeit`, `bild_kontrast`, `bild_saettigung`, `bild_schaerfe`, `bild_entrauschen`, `bild_qualitaet`, `bild_nachtmodus`, `bild_verstaerkung_max`, `bild_weissabgleich`, `bild_wb_verstaerkung`, `bild_wb_modus`, `bild_effekt`, `bild_spiegeln`, `bild_kopfueber`, `bild_linse`, `bild_gamma`, `bild_bpc`, `bild_wpc`, `bild_dcw` |
-| `pflanzen` | eine | Namen der 1–16 Pflanzen dieses Grows, je Pflanze `art` (leer = `Cannabis`), `typ` (`photo`, `auto` oder leer – nur bei Cannabis), `sorte` (Freitext), `herkunft`: `samen`, `steckling` oder leer, und `keimung` (Saatdatum `JJJJ-MM-TT`, nur bei Samen) (Anzahl nur mit neuem Grow änderbar) |
-| `grow_name` | leer | Name des laufenden Grows (wird beim Abschließen zum Ordnernamen) |
-| `intervall_minuten` | `30` | Minuten zwischen zwei Fotos |
-| `archiv_ordner` | `<Bilder>/Planty healthcare/<Name>` | Ordner für die Tagesfotos (je Kamera ein eigener) |
-| `archiv_uhrzeit` | `12:00` | Das Foto, das dieser Uhrzeit am nächsten liegt, wird behalten |
-| `standort` | `innen` | `innen`, `gewaechshaus` oder `aussen` (draußen: Klimavergleich beim Umstellen aus) |
-| `licht_art` | `kunstlicht` | `kunstlicht`, `tageslicht` (kein Lichtplan, keine Lichtwarnungen) oder `beides` (Lichtplan freiwillig) |
-| `lampe` | leer | Verwendete Lampe, Freitext (nur zur Info) |
-| `ort` | leer | Name des Orts zu den Koordinaten (nur Anzeige; die Ortssuche fragt einmalig bei OpenStreetMap) |
-| `koordinaten` | leer | Nur bei Tageslicht: `Breite, Länge` (z. B. `52.5, 13.4`) – Fotos nur zwischen Sonnenauf- und -untergang, lokal berechnet |
-| `licht_an`, `licht_stunden` | – | Lichtplan: Licht an um HH:MM, so viele Stunden an (6–24, 24 = Dauerlicht). `licht_aus` wird daraus berechnet |
-| `licht_ueberwachen` | `true` | Lichtkontrolle 10 Min. nach dem Einschalten, Warnung bei Licht aus in der Lichtphase |
-| `gelb_warnung_prozent` | `10` | Warnung, wenn so viel % der Blattfläche gelb sind (Median der letzten 3 Fotos; 0 = keine) |
-| `sprung_warnung_prozent` | `25` | Warnung, wenn die Blattfläche gegenüber den Fotos der letzten 3 Std. so stark springt (0 = keine) |
-| `kamera_warnung_minuten` | `60` | Warnung, wenn die Kamera so viele Minuten nicht antwortet |
-| `benachrichtigen` | `true` | Warnungen auch als Desktop-Benachrichtigung (Linux) |
-| `arbeitsfotos_tage` | `0` | Arbeitsfotos nach so vielen Tagen löschen (1–90, 0 = nie) |
-| `tagesfotos_tage` | `0` | Tagesfotos nach so vielen Tagen löschen (1–90, 0 = nie) |
-| `gruen_schwelle` | `0.06` | Grün-Schwelle (Excess-Green-Index) |
-| `min_helligkeit` | `40` | Dunklere Fotos (0–255) gelten als „Licht aus“ und werden nicht gemessen |
-| `roi` | `[0, 0, 1, 1]` | Messbereich x1, y1, x2, y2 als Anteil des Bildes |
-| `nur_groesste_pflanze` | `true` | Eine Pflanze ohne Markierung: nur die größte zusammenhängende grüne Fläche messen |
-| `gelb_ausblenden` | `true` | Gelbes (Gelbtafeln, Etiketten) nicht mitzählen: Grün muss Rot um 10 % übertreffen. Stark vergilbte Blätter zählen dann auch weniger |
-| `datumsformat` | `iso` | Datumsformat im Ordnernamen eines abgeschlossenen Grows: `iso` = 2026-12-03, `de` = 03.12.2026 |
-| `foto_aufloesung` | `15` | *framesize* der Kamera für die Fotos. 15 = UXGA 1600×1200 beim aktuellen esp32-camera-Treiber; ältere Treiber zählen anders. Nur in `config.json` |
-| `web_adresse` | `127.0.0.1` | `0.0.0.0` macht die Seite für andere Geräte im Netzwerk erreichbar (mit Anmeldung). Schalter unter ⚙ System → Zugriff im WLAN |
-| `web_port` | `8090` | Port der Webseite. Nur in `config.json` |
-| `sprache` | nach Systemsprache | `de`, `en` oder ein eigenes Sprachpaket (Auswahl oben rechts auf der Seite) |
-| `telegram` | aus | Bot-Token, Bot-Name und an/aus für Warnungen aufs Handy (für alle Kameras); die Chats und wer was bekommt stehen bei den Konten |
-| `konten` | – | Konten (Rolle, verschlüsselter Benutzername, Passwort-Hash). Verwalten auf der Seite 👤 Konto oder mit `--zugang-zuruecksetzen` |
-| `speicher` | an, 2 GB, an | Speicherwarnung für alle Kameras: `warnen` (knapp), `grenze_gb`, `voll_warnen` (unter 200 MB) |
-
-### Dateien
-
-Die Pfade gelten ab dem Planty-Ordner. Mit dem Windows-Installer liegen `config.json` und `daten/` stattdessen in `%LOCALAPPDATA%\Planty healthcare` (Startmenü → *Planty-Datenordner*).
-
-| Pfad | Inhalt |
+| | |
 |---|---|
-| `daten/kameras/<id>/messungen.csv` | Eine Zeile pro Foto: Zeit, Datei, Blattfläche aller Pflanzen in %, Helligkeit, gemessen ja/nein, Gelbanteil in %, Blattfläche je Pflanze (`pflanze1_prozent` …, leer = zusammengewachsen) und welche Pflanzen zusammengewachsen sind (`verbunden`, z. B. `1+2`) |
-| `daten/kameras/<id>/fotos/` | Arbeitsfotos (800×600) zum Messen und Neu-Messen |
-| `daten/kameras/<id>/erreichbar.json`, `kamera_laufzeit.json` | Erreichbarkeit der Kamera und zuletzt gesehene Laufzeit (für Warnung und Neustart-Erkennung) |
-| `daten/kameras/<id>/ausgeschlossen.json` | Fotos, die nicht gewertet werden |
-| `daten/kameras/<id>/kamera.json` | Markierungen der Pflanzen und Zeitpunkte, an denen die Kamera umgehängt wurde (mit Notiz und neuen Markierungen) |
-| `daten/kameras/<id>/grows/<Name>/` | Abgeschlossene Grows: deren `messungen.csv`, `fotos/`, `kamera.json`, `warnungen.json`, Tagebuch und Einstellungen (`grow.json`) |
-| `daten/kameras/<id>/tagebuch.json`, `tagebuch/` | Tagebuch des laufenden Grows und die Fotos dazu (abgeschlossene Grows: in deren Ordner) |
-| `daten/kameras/<id>/warnungen.json` | Alle Warnungen, offene und gesehene |
-| `daten/kameras/<id>/planty.log` | Dauerhaftes Protokoll: jedes Foto mit Blattfläche, übersprungene dunkle Fotos, Fehler, geänderte Einstellungen |
-| `daten/kameras/<id>/klima.json` | Temperatur, Luftfeuchte (von Hand oder Sensor) des laufenden Grows; wandert beim Abschließen mit ins Archiv |
-| `daten/aenderungen.jsonl` | Änderungsprotokoll der Einstellungen (ab 3 MB nach `aenderungen.1.jsonl`) |
-| `daten/kameras/<id>/anzeige.json` | Letztes Ablesen der Hygrometer-Anzeige (für die Statuszeile) |
-| `daten/kameras/<id>/brand/` | Fotos von Rauch-/Flammenverdacht (werden nie automatisch gelöscht) |
-| `daten/sitzungen.json` | Angemeldete Geräte (nur Hashes der Anmelde-Tokens) |
-| `daten/tls/` | Zertifikat und Schlüssel für HTTPS |
-| `firmware/bin/` | Fertige Kamera-Firmware (ohne Geheimnisse), die Planty beim Einbinden aufspielt |
-| `daten/geheim.key` | Schlüssel, mit dem Kamera-Passwörter und Telegram-Token in `config.json` verschlüsselt sind |
-| `sicherungen/` | Sicherungen vor Updates (ZIP, nur wenn beim Update angehakt; werden nie automatisch gelöscht) |
-| `update/` | vom Update-Knopf heruntergeladener Windows-Installer (wird beim nächsten Start entfernt) |
-| `daten/kameras/<id>/kamera_info.json` | Was für eine Kamera zuletzt geantwortet hat (Name, Sensor, Chip, WLAN, Firmware) |
-| `daten/kameras/<id>/fokus.json` | Letzter Autofokus (Zeit, Linsenposition, Schärfe) |
-| `daten/speicher.json` | Letzte Stufe der Speicherwarnung (ok, knapp, voll) |
-| `daten/kameras/<id>/status.json` | Welches Tagesfoto für welchen Tag archiviert wurde |
-| `daten/kameras/<id>/pause.json` | Gibt es nur, solange die Kamera umgehängt, getauscht oder eingerichtet wird (Aufnahme pausiert) |
-| `daten/hintergrund/` | Eigenes Hintergrundbild (falls in den Einstellungen gewählt) |
-| `….kaputt` | Beschädigte Zustandsdatei, die Planty beiseitegelegt hat (z. B. nach einem Stromausfall). Kann gelöscht werden |
-| `sprachen/<code>.json` | Sprachpakete (alle Texte der Oberfläche, Warnungen und Telegram) |
-| dein Ordner für die Tagesfotos | `JJJJ-MM-TT.jpg`, ein Foto pro Tag in voller Auflösung |
+| **Einen Rechner, der durchläuft** | Linux, Windows 10/11 oder ein Raspberry Pi (ab Pi 3B+ oder Zero 2 W). Python 3.8+ und Pillow – sonst nichts. |
+| **Optional: Kamera** | ESP32-S3-Kameramodul mit PSRAM (z. B. „ESP32-S3 CAM N16R8“ mit OV3660 oder OV5640), ein USB-Netzteil und eine feste Halterung über den Pflanzen. Planty spielt die Firmware selbst auf – ohne Arduino und ohne Programmieren. |
+| **Optional: Sensoren** | Für die kommenden Sensor-ESP32s z. B. SHT31/SHT4x, BME280, DS18B20 oder kapazitive Bodenfeuchte-Sensoren. Wie man sie anschließt, erklären die **📘 Anleitungen** in der App. |
+| **Optional: Telegram** | Für Warnungen und Erinnerungen aufs Handy über einen eigenen Bot. |
 
-## So wird gemessen
+## Hilfe
 
-1. Jedes Pixel wird mit dem **Excess-Green-Index** `(2G − R − B) / (R + G + B)` geprüft. Liegt der Wert über der Schwelle, zählt es als Pflanze. Dieser Farbindex ist eine Standardmethode in der Pflanzenvermessung und recht unempfindlich gegen Helligkeitsschwankungen.
-2. Benachbarte grüne Pixel werden zu Flächen zusammengefasst. Zu jeder markierten Pflanze gehört die Fläche unter ihrer Markierung (oder die nächstgelegene). Andere Flächen (Nachbarpflanzen, Störpixel) zählen nicht. Ohne Markierung bei einer Pflanze: die größte Fläche. Liegen zwei Markierungen auf derselben Fläche, sind die Pflanzen zusammengewachsen.
-3. Die Blattfläche ist der Anteil der Pflanzenpixel am Bild (bzw. am Messbereich).
-4. Pro Tag zählt der **Median** aller Fotos bei eingeschaltetem Licht. Einzelne schlechte Fotos und Blattbewegungen im Tagesverlauf fallen so kaum ins Gewicht.
-5. **Wachstum pro Tag** = Median heute ÷ Median am Vortag − 1. Fehlen Tage, wird die durchschnittliche Tagesrate über die Lücke angezeigt. Für den laufenden Tag wird der bisherige Tag mit dem Vortag bis zur gleichen Uhrzeit verglichen.
-
-Die Blattfläche von oben hängt gut mit der Pflanzenmasse zusammen, besonders bei jungen Pflanzen. Zu beachten:
-
-- Wächst die Pflanze auf die Kamera zu, wirkt sie etwas größer, als sie ist. Die Zahlen zeigen den Trend, nicht die exakte Masse.
-- Ist die Pflanze breiter als das Bild, steigt der Wert nicht mehr. Dann die Kamera höher hängen und **📷 Kamera umhängen** nutzen.
-- Blätter, die sich überdecken, zählen nur einmal.
-- Leichte Bewegung durch einen Ventilator stört kaum: In einem Test mit 15 Fotos im Abstand von 1,5 s bewegten sich die Blattränder sichtbar, die gemessene Fläche schwankte aber nur um 0,1 % (Standardabweichung). Größer ist der Effekt, wenn Blätter sich im Tagesverlauf heben und senken. Deshalb zählt der Median aller Fotos eines Tages, und für den laufenden Tag wird mit dem Vortag bis zur gleichen Uhrzeit verglichen.
-- Nach Änderungen an Messbereich oder Schwelle **Alle Fotos neu messen** drücken, sonst passen alte und neue Werte nicht zusammen.
-
-## Programmaufbau
-
-`planty.py` ist nur noch die Startdatei. Das Programm steckt in zwei Ordnern (Übersicht: [`bausteine/README.md`](bausteine/README.md)):
-
-- **`planty_kern/`**: eigenständiges Python-Paket mit der reinen Bildauswertung (Blattfläche, Gelbanteil, Tracker, Bewegung, Schärfe, Hygrometer ablesen, Substrat, Rauch/Flammen, VPD, Sonnenzeiten). Ohne Webserver, Dateien oder Einstellungen, nur Pillow. Es soll später auch in einer Android-App laufen. Test: `python3 tests/kern_test.py`
-- **`bausteine/`**: der Rest des Programms, je Thema eine Datei (Kamera, Messungen, Telegram, Konten, Klima, Webserver …). `planty.py` lädt sie in einen gemeinsamen Namensraum, als stünde alles in einer Datei.
+- In Planty: das **?** an jeder Einstellung, dazu **❓ FAQ** und **📘 Anleitungen** im Menü oben rechts
+- Das **[Handbuch](docs/HANDBUCH.md)** mit allen Details
+- Fehler gefunden? **🐞 Fehler melden** beim Protokoll füllt einen Bericht vor (ohne persönliche Daten) – oder direkt ein [Issue](https://github.com/artetremo-cell/planty-healthcare/issues) anlegen
 
 ## Über das Projekt
 
@@ -612,9 +106,11 @@ Planty healthcare ist zusammen mit **Claude** (KI-Assistent von Anthropic) in [C
 
 Unten rechts auf jeder Seite sind wir beide zu sehen – *vibecoding is cool*. Der Schriftzug ist in der Schrift [Caveat](https://github.com/googlefonts/caveat) gesetzt (SIL Open Font License), das Muster im Hintergrund hat Claude gezeichnet.
 
+Für Entwickler: Aufbau des Programms im [Handbuch → Programmaufbau](docs/HANDBUCH.md#programmaufbau), Tests mit `python3 tests/systemtest.py`, Demo-Bilder mit `python3 werkzeuge/demo_bilder.py`.
+
 ## Lizenz
 
-**[PolyForm Noncommercial 1.0.0](LICENSE.md)** (außer der Firmware in `firmware/`, siehe oben): Nutzen, Ändern und Weitergeben ist für **nicht-kommerzielle** Zwecke frei. Bei der Weitergabe den Lizenztext (oder dessen URL) und die Zeile `Required Notice` beilegen.
+**[PolyForm Noncommercial 1.0.0](LICENSE.md)** (außer der Kamera-Firmware in `firmware/`, die unter der [Apache License 2.0](firmware/LICENSE-APACHE-2.0.txt) steht): Nutzen, Ändern und Weitergeben ist für **nicht-kommerzielle** Zwecke frei. Bei der Weitergabe den Lizenztext (oder dessen URL) und die Zeile `Required Notice` beilegen.
 
 **Kommerzielle Nutzung** braucht eine eigene Lizenz. Kontakt: **artetremo@gmail.com**
 

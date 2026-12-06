@@ -1,623 +1,119 @@
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="marke/planty-logo-quer-hell.svg"><img src="marke/planty-logo-quer.svg" alt="Planty healthcare" width="420"></picture></p>
 
-# Planty healthcare
+<p align="center"><b>Keep an eye on your plants – with cameras, sensors and your team.<br>Local, no cloud, no subscription.</b></p>
 
-**[🇩🇪 Deutsche Version](README.de.md)**
+<p align="center"><a href="README.de.md">🇩🇪 Deutsch</a> · <a href="docs/MANUAL.md">📖 Manual</a> · <a href="https://github.com/artetremo-cell/planty-healthcare/releases">⬇ Download</a> · <a href="https://github.com/artetremo-cell/planty-healthcare/issues">🐞 Report a problem</a></p>
 
 > [!WARNING]
-> **Beta – work in progress.** Planty healthcare is a hobby project under active development. It works for me every day, but it is **not finished software**: expect bugs, changes from one version to the next and the occasional rough edge – also in the Windows installer and the camera firmware. Please don't rely on it for anything important, keep backups of photos you care about, and [report problems](https://github.com/artetremo-cell/planty-healthcare/issues) – that helps a lot.
+> **Beta – work in progress.** Planty healthcare is a hobby project under active development. It works for me every day, but it is **not finished software**: expect bugs and changes from one version to the next. Please don't rely on it for anything important, keep backups of photos you care about, and [report problems](https://github.com/artetremo-cell/planty-healthcare/issues) – that helps a lot.
 
-Measures how fast your plant grows, using a cheap **ESP32 camera module**.
-Planty takes a top-down photo every 30 minutes, measures the visible leaf area and shows the **growth per day in %** in a small web page. One photo per day is kept in a folder of your choice, which gives you a time-lapse of your plant over weeks.
+<p align="center"><img src="marke/demo/uebersicht.jpg" alt="Overview of a grow: growth, leaf area, VPD and charts" width="860"></p>
 
-> The user interface is available in English and German (switch at the top of every page).
+> The screenshots show the German interface; Planty is fully available in English too (switch at the top of every page).
 
-## Features
+## What is Planty?
 
-- **Setup wizard** on first start and for every new grow: step by step through camera, plants, light schedule, photos, retention, warnings and detection. Finally click the plants in the picture and measuring starts. Everything is written to the log as a **start record**
-- **Up to 4 plants per camera**: each plant is marked with a click in the picture and measured on its own while it stands apart. Once plants grow together, Planty measures only their **combined leaf area (total mass)** and tells you once. If they separate again, individual values come back automatically
-- **Location and origin**: per camera indoor, greenhouse or outdoor, artificial light, daylight or both (e.g. greenhouse) and the lamp used, per plant species (empty = Cannabis, then also photoperiod or autoflower), strain (e.g. “AK-48 Auto (Zamnesia)”) and seed or cutting – shown on the overview. For seeds you can enter the planting date: the grow then counts from that day, and the days until the first camera photo show up as germination. With daylight there is no light schedule and no light warnings (it is simply dark outside at night), dark photos are just not measured. With a place (e.g. “Manchester”, looked up once at OpenStreetMap, or latitude, longitude directly) Planty calculates sunrise and sunset itself – no internet needed – and takes no photos at night at all
-- **🌡 Climate & VPD**: enter temperature and humidity by hand – for the whole grow or single plants. Planty calculates the **VPD** (leaf vapour pressure deficit, leaf 2 °C cooler than the air by default) and shows the last 14 days. For cannabis you can choose the **phase** (vegetative, early flower, flower, late flower); Planty then compares every value with common guide values (✓ / ↓ / ↑, can be switched off). Prepared for a sensor on the camera – or reads a hygrometer in the camera picture itself (see [Reading a hygrometer in the picture](#reading-a-hygrometer-in-the-picture))
-- **💧 VPD at a glance**: the overview shows the current VPD as a large tile – coloured with “within/below/above the guide value”, plus temperature, humidity and time (note if the value is older than 6 h)
-- **📚 Plant profiles**: a plant's phases with guide values for VPD, temperature and humidity – cannabis, tomato (variety “Harzfeuer”), basil and orchid (Phalaenopsis) built in – editable, “Reset” restores the shipped values; create your own in the editor or import/export them as `.json` (e.g. tomato, basil, orchid). Per phase optional **🌙 night values** (used while the lamp is off according to the light schedule, with daylight and a location after sunset) and recommended **💡 light hours** (hint when the light schedule or day length doesn't fit), per profile a **❄ cold and 🔥 heat limit** with a warning (desktop, Telegram). Planty picks the profile automatically from the plant species: when setting up a grow, the “species” field suggests your profiles, shows under each plant which profile matches (otherwise “Create profile”), and profile and starting phase can be chosen right there. **Outdoors** the guide value comparison starts switched off (nothing can be controlled there), the cold/heat warning applies everywhere; indoors and in a **greenhouse** values are compared
-- **🔍 Sharpness & focus**: live sharpness measurement for focusing the lens by hand and **autofocus** for cameras with a focus motor (OV5640 AF, firmware planty-6 or newer) – see [Sharpness & focus](#sharpness--focus)
-- **❓ FAQ** in the menu: what is an ESP32, which camera for what, focusing guide, autofocus
-- **Diary** per grow: thoughts, observations, care and problems with date, affected plants and photos (upload from your phone or attach the camera's current photo). Searchable, filterable by type, sorted by grow day. Notes pinned with 📌 show up again for the next grow; when the grow is finished, the diary moves into the archive
-- **Several cameras**: an overview of all cameras, and for each its own settings, measurements, grows, log and daily photo folder
-- Automatic photos at a fixed interval (default every 30 min, at :00 and :30)
-- Leaf area detection (green pixels) with a live preview of what is measured
-- Growth per day in %, average growth per day, total growth since the start
-- Charts: leaf area over time and growth per day
-- One daily photo (closest to a time you choose, default 12:00) in full resolution, saved to your own folder as `YYYY-MM-DD.jpg`
-- Photos taken with the light off are detected and skipped
-- Warning at the top of the page if the camera does not answer for a while (default 60 min); Planty retries every 5 minutes and continues by itself
-- **Warnings** at the top of the page, in the log, as a desktop notification and **on your phone via Telegram** with the current photo (each can be switched off):
-  - Leaf area jumps by more than 25 % from one photo to the next (hand, label or sticky trap in the picture, camera moved)
-  - Calibration after moving the camera looks wrong (photos don't match or unusual scale)
-  - More than 10 % of the plant is yellow (hint of deficiency or stress; marked orange in the overlay)
-  - Light is off although the schedule says it should be on (two dark photos in a row)
-  - Plants have grown together (once, for information)
-  - Storage is running low (adjustable limit) or is full
-  - **🔥 Smoke or flame suspicion** (can be switched off, off by default) – see [Smoke and flames](#smoke-and-flames)
-- **Light schedule** from 24/0 (always on) to 6/18: no photos while the light is off, and a light check 10 minutes after it switches on: is the light on, and is it as bright and evenly spread as the day before (e.g. one of several lamps failed)?
-- Ignores neighbouring plants and stray spots (only what belongs to a marked plant is measured), optional measuring area
-- **Photo retention**: delete working photos and daily photos separately after 1–90 days, 0 = never (default). Plus buttons to delete measurement photos right away: all, all except the last 24 h, or all except the last 7 days. Measurements are always kept
-- **Storage warning**: when storage is running low (adjustable limit) and when it is full, both can be switched off
-- **Robust for 24/7 use**: files are written so that a power cut doesn't damage them, and after unexpected errors Planty carries on by itself
-- Re-measure all stored photos after changing settings
-- **Dieses Foto nicht werten** (don't count this photo): e.g. if a hand is in the picture or the camera is not pointing at the plant. The photo and its raw value are kept, it is just left out of the curve and growth figures (and can be counted again)
-- Measurements as CSV (download link on the page) and a permanent log file
-- **⬆ Update & backup** (settings): new version straight from GitHub – only at the push of a button, never automatically. Planty checks it is the real repository (fixed GitHub number, HTTPS to GitHub only, checksum or commit as listed by GitHub). Download a backup ZIP first or let Planty make one automatically
-- **🐞 Report a bug** button (next to the log): Planty fills in system, version and cameras and adds the log with personal details (IP/MAC addresses, computer and user names …) replaced by placeholders. You choose where it goes: the prefilled GitHub bug form or the #bug-reports forum on the Planty Discord. Planty itself sends nothing
-- **Kamera umhängen** (move camera) button: when you hang the camera higher as the plant grows, Planty re-calibrates and the growth curve continues without a jump. Every move is noted in the log and marked 📷 in the chart
-- **Download and delete grows**: list of all grows (sortable), each grow or everything at once as ZIP – also to your phone or laptop over Wi-Fi if you like – and delete old grows permanently
-- **Grow abschließen** (finish grow) button: saves the current grow completely in its own folders (nothing is deleted), then you set up the next grow
-- **Replace a camera**: if a camera breaks, a new one takes its place via USB – the grow continues without a jump
-- **Freecam**: a camera without a grow – just live view and scheduled photos (every minute up to once a day), e.g. as a surveillance camera
-- Light, dark or automatic theme (follows the system setting), chosen in the page header; background with finely drawn leaves and flowers or your own picture (club logo, cat photo …)
-- **Choice of language** (German, English) in the page header – also used for warnings and Telegram. All texts live in language files, so adding your own language is easy (see [Your own language](#your-own-language))
-- **Profiles**: chosen during setup – **single grow** (just you, no watchers), **watcher grow** (one admin, up to 3 watchers) or **mega grow** (up to 10 admins, any number of watchers); can be changed later
-- **Tidy menu**: at the top the camera picker and the drop-down menus **🌱 Grow** (overview, diary, climate, grows), **📷 Camera** (live view, image, memory card, firmware, replace) and **⚙ System** (everything that applies to all cameras: cameras, warnings, access, appearance, maintenance). A camera's settings have two tabs: **🌱 Grow** and **📷 Camera**
-- **🔍 Search** at the top of every page (**Ctrl+K** or **/**): finds every setting, cameras, plants, grows, diary entries, help and FAQ and jumps straight to the field
-- **📜 Change log**: every change to the settings with who, when, from where and what (old → new) – admins only
-- **Several accounts**: **admins** can do everything, **watchers** only see pictures and the info about cameras, plants and grows. New accounts get a one-time code (24 h, valid once) and set their own login (see [Accounts](#accounts-admins-and-watchers))
-- **Protected**: login with username and a secure password (8–256 characters with letters, numbers and special characters), web interface over HTTPS, lockout after failed attempts. The connection to the camera is encrypted too and secured with a camera password (see [Security](#security))
-- **Connect cameras via USB**: Planty flashes the firmware itself (from a Raspberry Pi too) and gives every camera its own keys and its own password that nobody ever sees;
-- **All image sliders** per camera (exposure, night mode, brightness, contrast, colour, white balance …), matching the sensor, with a test photo; shows which camera is connected; **live view** for aligning the camera right inside Planty
-- No cloud, no account with anyone, everything stays on your computer
+Planty healthcare watches over your plants and tells you how they are doing – whether it's a tent in the basement, a greenhouse, a balcony full of tomatoes or the grow rooms of a club.
 
-## Hardware requirements
+- **📷 Cameras** measure the leaf area from above and show the **growth per day in %**. They warn about yellow leaves, failed lights or smoke, and make a time-lapse on the side.
+- **🌡 Sensors and readings**: temperature, humidity, VPD with target values per phase, substrate. Today the values come from manual entry, from a hygrometer in the camera picture or from a sensor on the camera; **dedicated sensor ESP32s** (temperature, humidity, soil moisture …) are in the works. Then Planty is usable **entirely without a camera** – diary, climate and calendar already work without one.
+- **👥 For teams**: admins and watchers with profile picture and role, plus a **calendar** with tasks, confirmations and reminders via **Telegram**.
 
-| Part | Notes |
-|---|---|
-| **ESP32 camera module** with Wi-Fi | Tested with an **ESP32-S3 CAM (N16R8, 16 MB flash, 8 MB PSRAM) with OV3660 sensor**. Other ESP32-CAM boards (e.g. AI-Thinker ESP32-CAM with OV2640) should work too. PSRAM is needed for high resolutions. |
-| **Firmware** | The Planty firmware from this repository (encrypted, with camera password). Espressif's *CameraWebServer* example works in a pinch, but unencrypted. See below. |
-| **USB power supply** for the camera | 5 V, at least 1 A recommended. Use a short, thick cable: thin or long cables can let the voltage drop during photos and Wi-Fi peaks, and the ESP32 then hangs. |
-| **Holder** | The camera must be mounted **fixed, straight above the plant**. If it moves, the measurement jumps. |
-| **Computer** in the same Wi-Fi/LAN | Runs Planty. Linux (tested on Linux Mint 22) or Windows 10/11 (installer, see [Windows](#windows)). A Raspberry Pi works too, see [Raspberry Pi](#raspberry-pi). |
-| *Recommended:* constant light | A grow light gives far steadier measurements than changing daylight. |
+Everything runs on your own computer or Raspberry Pi. No cloud, no account with anyone, no data leaving the house.
 
-### Software
+## A look inside
 
-- Python 3.8 or newer
-- openssl (almost always already there on Linux; for HTTPS and the camera certificates)
-- esptool, to connect cameras via USB: `sudo apt install esptool` (Windows: included in the installer)
-- Pillow: `sudo apt install python3-pil` (Windows: included in the installer)
-- Nothing else: no OpenCV, no numpy, no web framework.
+| | |
+|:---:|:---:|
+| <img src="marke/demo/alle.jpg" alt="All cameras" width="420"><br>**All grows at a glance** | <img src="marke/demo/klima.jpg" alt="Climate and VPD" width="420"><br>**Climate & VPD with target values** |
+| <img src="marke/demo/kalender.jpg" alt="Calendar" width="420"><br>**Calendar with tasks and reminders** | <img src="marke/demo/tagebuch.jpg" alt="Diary" width="420"><br>**Diary with photos** |
+| <img src="marke/demo/telegram.jpg" alt="Accounts" width="420"><br>**Team: admins and watchers** | <img src="marke/demo/handy.jpg" alt="On the phone" width="200"><br>**On your phone too** |
 
-### Setting up the camera
+*Pictures with sample data. Before the first login, Planty shows them itself under “View demo”.*
 
-**The camera is connected in Planty – via USB, with one click.** Planty ships the ready-made firmware ([`firmware/PlantyCam`](firmware/PlantyCam)) and flashes it itself. No Arduino, programming or command line needed, and it works on a Raspberry Pi too.
+## What Planty can do
 
-0. Once, at the bottom of the page under **📶 Cameras' Wi-Fi**, enter Wi-Fi name and password. **📡 Find networks** lists the networks the computer sees. A tap fills in the name; 5 GHz-only networks are greyed out because the camera only supports 2.4 GHz. **👁 Show key while typing** helps with long keys. The password is only stored encrypted and never shown again; changing and deleting requires your Planty password.
-1. Plug the camera into the computer running Planty with a **data cable** (pure charging cables don't work).
-2. In Planty, **🏠 All cameras → 🔌 Connect camera via USB**. The page lists plugged-in devices that can be an ESP32 camera.
-3. **🔍 Check**: Planty reads chip, memory and MAC address – nothing is written.
-4. Choose whether it is a **new camera** or **replaces/renews** an existing one, enter the network name (`planty-cam1`, `planty-cam2` …), confirm erasing, enter your Planty password and **⚡ Erase and connect**.
-5. After 1–2 minutes it says “Done” and which sensor answered. Unplug the camera, connect it to its power supply and align it with **📹 Live view**.
+**📈 Measuring growth**
+- A photo every 30 minutes, leaf area per plant (up to 16 per camera), growth per day, average and total
+- Charts, an overlay to check the detection, one full-resolution daily photo for the time-lapse
+- Hang the camera higher without a jump in the curve; after detection updates Planty re-measures by itself
 
-**Security when connecting:**
+**🌡 Climate, sensors and plant profiles**
+- Temperature, humidity and **VPD** with target values per phase and for day and night, cold and heat warnings
+- Plant profiles for cannabis, tomato, basil and orchid – create your own, import, export
+- Read a hygrometer in the camera picture automatically, substrate moist or dry, sticky trap tracker for pests
 
-- **New secrets for every camera:** Planty creates its own key, a certificate and a random camera password. Afterwards the key exists **only in the camera**, the camera only knows the password's **hash**, Planty stores the password encrypted and knows the camera's fingerprint from the start. No human sees or types the password, and the firmware file itself contains nothing secret.
-- **Nothing happens on its own:** plugged-in USB devices are only listed. Only the device that was checked and explicitly confirmed is erased and flashed – and only if the same MAC address is still on the port. This requires being logged in **and** entering the Planty password again – a device left logged in is not enough. Wrong entries count as failed attempts (same lockout as the login).
-- **Lost or stolen?** Just connect a camera again: the old camera and its password are worthless afterwards.
+**🔔 Warnings – on the desktop and via Telegram**
+- Camera gone, light off or lamp failed, yellow leaves, jumps, storage running low
+- 🔥 Smoke and flame suspicion as an extra (no replacement for a smoke detector!)
+- Everyone only gets what concerns them
 
-Needed once on Linux and the Raspberry Pi: `sudo apt install esptool` and add the user to the `dialout` group (`sudo usermod -aG dialout $USER`, log in again). On Windows, esptool is included in the installer.
+**👥 Team and organisation**
+- Profiles **single grow**, **watcher grow** and **mega grow**: admins can do everything, watchers look on
+- **📅 Calendar**: assign tasks and have them confirmed, open entries to sign up for, reminders 15, 30 or 60 minutes before – confirming works right inside Telegram too
+- Profile picture and role for everyone, change log for admins
 
-The firmware offers:
+**🌱 Grows and diary**
+- **Several grows at once**: own settings, diary and archive per room, tent or bed – even without a camera
+- Diary with photos, search and notes for the next grow
+- Download finished grows as ZIP, continue or delete them
 
-- **encryption**: the camera only speaks HTTPS with its own certificate. Planty refuses any other device at that address
-- **camera password**: without the password the camera delivers neither photos nor settings. There is **no web page and no live stream on the camera** – live view and all image sliders are in Planty
-- fixed network name, e.g. `https://planty-cam1.local`
-- **self-healing**: a watchdog restarts the camera if it hangs, and it restarts after 60 s without Wi-Fi (instead of hanging until you unplug it)
-- **restart diagnosis**: `/status` also reports uptime and the reason of the last restart. Planty writes every restart to its log, e.g. "Grund: Spannungseinbruch" (brownout = power supply or cable too weak)
-- the LEDs can be switched off
+**🧩 Easy to use**
+- Setup wizard, search across all settings (Ctrl+K), a **?** at every setting, FAQ and step-by-step tutorials in the app
+- Arrange the overview freely, light and dark design, your own background, English and German
+- Runs in the browser – on the PC, on a tablet and on your phone in the Wi-Fi
 
-Suitable cameras: ESP32-S3 with 16 MB flash and 8 MB PSRAM (e.g. “ESP32-S3 CAM” N16R8, pinout like ESP32-S3-EYE, sensor OV3660/OV2640/OV5640). **For developers:** the ready-made firmware in `firmware/bin/` is created with `python3 firmware/kamera.py bauen` (needs `arduino-cli` with the esp32 board package 4.0.0). Name, Wi-Fi, certificate, key and password hash are not in the firmware but in a separate flash partition (“planty”) that Planty writes when connecting (layout in `konfig.cpp`).
+**🔒 Secure and private**
+- HTTPS, passwords only as hashes, lockout after failed attempts, unreachable from the internet
+- Cameras are connected via USB: own key, own certificate and a password nobody ever sees
+- Updates only at the push of a button and only once verified that they really come from this repository
 
-The firmware is based on Espressif's example and is licensed under the **Apache License 2.0** ([`firmware/LICENSE-APACHE-2.0.txt`](firmware/LICENSE-APACHE-2.0.txt)), not under the license of the rest of Planty. The changes are listed at the top of `PlantyCam.ino` and `app_httpd.cpp`.
+👉 Every feature in detail: **[Manual](docs/MANUAL.md)**
 
-**Old firmware or Espressif's example:** cameras with an `http://…` address keep working, but unencrypted and without a password – the settings then show a warning. To switch, connect the camera again via USB (as “replaces” for its spot).
+## Quick start
 
-## Installation
+**Windows 10/11:** download `Planty-healthcare-Setup-<version>.exe` from [Releases](https://github.com/artetremo-cell/planty-healthcare/releases) and run it – everything needed is included. If Windows says “Windows protected your PC”: *More info → Run anyway* (the installer isn't signed with a paid certificate).
+
+**Linux:**
 
 ```bash
+sudo apt install git python3-pil esptool
 git clone https://github.com/artetremo-cell/planty-healthcare.git
 cd planty-healthcare
-./install.sh               # desktop shortcut + menu entry
-./install.sh --autostart   # optional: also run in the background after every login
+./install.sh --autostart      # desktop shortcut, starts after every login
 ```
 
-Double-click **Planty healthcare** on the desktop. Planty starts (if not already running) and opens **https://localhost:8090** in your browser.
+**Raspberry Pi:** the same, plus a few tips for running it around the clock – see [Manual → Raspberry Pi](docs/MANUAL.md#raspberry-pi).
 
-Without the installer: `python3 planty.py`, then open https://localhost:8090.
+Then open **https://localhost:8090**. The browser warns once about the self-signed certificate (*Advanced → Accept the risk*); the connection is encrypted all the same. The wizard takes you through the rest.
 
-On the first visit the browser warns that the connection is not secure. That's because Planty issues its own certificate (in a home network there is nobody who could vouch for it). Once **Advanced → Accept the risk and continue** (Firefox) or **Advanced → Proceed to localhost** (Chrome), and that's it. The connection is encrypted all the same. Then you choose a **username and password** (see [Security](#security)).
+## What you need
 
-> Planty only measures while it is running. Without `--autostart` it runs from the double-click until you log out or restart.
-
-### Windows
-
-**Easiest: the installer.** Download `Planty-healthcare-Setup-<version>.exe` from [Releases](https://github.com/artetremo-cell/planty-healthcare/releases) (currently a **beta**) and run it (Windows 10/11, 64-bit). Python, Pillow, esptool and everything else are included – nothing else to install.
-
-- Windows may show **"Windows protected your PC"**: the installer is not commercially signed (that costs money every year). Click **More info → Run anyway**.
-- The installer asks for the **language** (German/English) and the **folder**. Without admin rights it installs for you only (`%LOCALAPPDATA%\Programs\Planty healthcare`); with admin rights you can choose "for all users" (`Program Files`).
-- Options: **desktop shortcut** and **start automatically at sign-in** (recommended – Planty only takes photos while it is running). The Start menu gets *Planty healthcare*, *Stop Planty*, *Planty data folder*, *reset login* and *uninstall*.
-- Your **data** (settings, login, measurements, photos, grows) lives in `%LOCALAPPDATA%\Planty healthcare`, separate from the program: updates keep it. On uninstall you are asked whether to delete it (default: keep). Daily photos go to your *Pictures* folder (also if it is in OneDrive).
-- **Update:** in Planty under *⚙ System → 🛠 Maintenance & update* (checks only when you click, verifies the file, restarts afterwards) – or run the newer installer yourself. A running Planty is stopped and started again.
-- **Wi-Fi access** (⚙ System → 👥 Access & accounts → 📶 Wi-Fi access): when you switch it on, Windows asks once whether *Python* may communicate on networks – allow *private networks*.
-- Desktop notifications appear in the Windows notification area. The camera address `https://planty-cam1.local` works on Windows 10/11; if not, enter the camera's IP address (see your router).
-- Forgot your password: Start menu → *Planty – reset login*.
-
-**Without installer (from source):** install Python 3.11+ from [python.org](https://www.python.org/downloads/) (tick **"Add python.exe to PATH"**), then `py -m pip install pillow cryptography esptool` and in the Planty folder `py planty.py --oeffnen`. Data then lives next to `planty.py`. Build the installer yourself: `powershell -ExecutionPolicy Bypass -File windows\bauen.ps1 -Version 1.0.0` (needs Inno Setup 6, installed automatically if missing).
-
-### Raspberry Pi
-
-Planty only needs Python and Pillow and runs well on a Raspberry Pi – e.g. as a quiet always-on box next to the tent.
-
-**Which Pi?** A Pi 4 or Pi 5 is ideal, a Pi 3B+ or Zero 2 W is enough too. 512 MB of RAM is enough (Planty uses about 60–70 MB). Analysing one photo takes about 0.2 s on a fast PC, so roughly 1–1.5 s on a Pi 4 and 2–4 s on a Pi 3B+ / Zero 2 W (estimated) – no problem with one photo every 30 minutes. "Re-measure all photos" takes correspondingly longer: for a 3-month grow (about 4,300 photos) about 1–2 hours on a Pi 4 – it runs in the background, photos and the web interface keep working. We don't recommend the very first Pi or the first Pi Zero, they are too slow.
-
-**Operating system:** Raspberry Pi OS (with or without desktop), "Bookworm" (Python 3.11) or "Trixie" (Python 3.13) – Python is already included. HTTPS needs `openssl`, which is preinstalled.
-
-**1. Install** (in a terminal or via SSH):
-
-```bash
-sudo apt update
-sudo apt install -y git python3-pil esptool
-sudo usermod -aG dialout $USER     # connect cameras via USB; log in again afterwards
-git clone https://github.com/artetremo-cell/planty-healthcare.git
-cd planty-healthcare
-```
-
-**2. Make it reachable from your PC or phone.** By default the web page can only be opened on the computer Planty runs on. For a **fresh install**, before the first start:
-
-```bash
-echo '{"web_adresse": "0.0.0.0", "kameras": []}' > config.json
-```
-
-If Planty is already running, it's easier in the web page under **⚙ System → 👥 Access & accounts → 📶 Wi-Fi access** (or set `"web_adresse"` to `"0.0.0.0"` in `config.json` and restart Planty). The page is then at **https://raspberrypi.local:8090** (or `https://<name-of-the-pi>.local:8090` or `https://<ip-address>:8090`), with login. Still, only use it in your home network and do **not** forward a port in your router. Telegram still works, it only sends outwards.
-
-**3. Start automatically.**
-
-```bash
-./install.sh --autostart
-sudo loginctl enable-linger $USER
-```
-
-The first command sets Planty up as a background service. The second one makes it start **right at boot**, even if nobody logs in (important when the Pi runs without a screen). Useful commands:
-
-```bash
-systemctl --user status planty-healthcare      # is it running?
-journalctl --user -u planty-healthcare -f      # watch the log live (Ctrl+C to stop)
-systemctl --user restart planty-healthcare     # restart
-```
-
-**4. Update:** in the browser under *⚙ System → 🛠 Maintenance & update* (only at the push of a button, fetches the verified version from GitHub and restarts) – or by hand:
-
-```bash
-cd ~/planty-healthcare && git pull && systemctl --user restart planty-healthcare
-```
-
-**Tips for running it 24/7**
-
-- **Power supply:** Use the official power supply (or an equally strong one). Weak power supplies are the most common cause of crashes and broken SD cards.
-- **SD card:** Use a brand-name card (A1/A2), or better a USB SSD. Planty writes its files in a way that a power cut doesn't damage them. Should a state file ever be broken anyway, Planty puts it aside as `….kaputt` and carries on.
-- **Storage:** One measurement photo is about 100 KB, that's roughly 4–5 MB per day and camera (with a photo every 30 min), so about 400 MB for a 3-month grow, plus one daily photo per day. The [storage warning](#storage-space) tells you in time. Under **Settings → 📷 Camera → Keeping photos** you can delete old measurement photos automatically or with a button.
-- **Without a desktop** there are no desktop notifications: set up [Telegram](#warnings-on-your-phone-telegram) for warnings on your phone.
-- Without a desktop the daily photos go to `~/Pictures/Planty healthcare/<camera name>` (can be changed in the settings).
-- The camera address `https://planty-cam1.local` works out of the box on Raspberry Pi OS.
-- **Clock:** a Pi has no battery-backed clock. After switching on, Planty waits for the time to be set from the internet before the first photo (at most 10 minutes) so photos don't get a wrong time. The web interface is available right away.
-
-## Usage
-
-### First start
-
-**First your own login:** log in with user `admin` and password `admin` – this works only once, only for 60 minutes after the start and only until you immediately create the first **admin account** with your own username and password. Nothing else works before that, no Wi-Fi and no camera. So do it right after the start, so nobody on the network beats you to it. You also choose the **profile**: *single grow* (one account, no watchers), *watcher grow* (one admin and up to 3 watchers) or *mega grow* (up to 10 admins and any number of watchers). Change it under **Settings → Profile & accounts**; switching to a smaller profile only works once the extra accounts are deleted. Existing installations get the smallest fitting profile automatically on update.
-
-Then the **setup wizard** opens and goes through all settings once:
-
-1. **Camera**: name (e.g. "Tent left") and address
-2. **Grow and plants**: how many plants the camera sees (1–16) and their names
-3. **Light**: when the light switches on and for how many hours (24/0 to 6/18)
-4. **Photos**: interval, time and folder of the daily photos
-5. **Retention**: after how many days working photos and daily photos are deleted (0 = never)
-6. **Warnings**: what should be reported
-7. **Detection**: the defaults usually fit
-
-Then you get a fresh photo: **align the camera**, press **Neues Foto** (new photo) and **click the centre of each plant** (optional with one plant). **Fertig – Messung starten** takes the first photo; from then on Planty measures by itself.
-
-Check the right picture on the overview: every plant should be coloured in its colour, nothing else.
-- Too little detected → lower the *Grün-Schwelle* (green threshold) in the settings, e.g. 0.04
-- Soil or pot detected → raise it, e.g. 0.08
-- A plant "nicht gefunden" (not found) → **Settings → 🌱 Grow → Mark plants again**
-
-The growth figure becomes meaningful from the second day on.
-
-### Several plants per camera
-
-If a camera sees several plants, each plant owns the green area under its mark (or the nearest one). The overview shows all plants together at the top and each plant below, with its own colour, curve and status.
-
-Once two plants have grown so far that their leaves touch in the picture, Planty can no longer tell which leaf belongs to which plant. From then on only their **combined leaf area (total mass)** counts. The total curve at the top continues normally; only the individual curves end. Planty reports this once. If the plants separate again (e.g. because you move them apart), individual values come back automatically.
-
-### Several cameras
-
-The start page shows all cameras. New cameras are added via **🔌 Connect camera via USB** (see [Setting up the camera](#setting-up-the-camera)), each with its own name (`planty-cam2`, `planty-cam3` …). Every camera has its own settings, grows, log and daily photo folder. Data of `kamera-2` lives in `daten/kameras/kamera-2/`.
-
-### Moving the camera
-
-As the plant grows, the camera has to go higher at some point. After that the plant looks smaller in the picture, and the curve would drop. To avoid this:
-
-1. **Before touching the camera**, press **📷 Kamera umhängen** on the overview page and then **Umhängen starten**. Planty takes 3 photos from the old position and pauses the automatic photos.
-2. Move and align the camera (check it with **📹 Live view** on the page). While the camera is being moved, a notice is shown at the top of every page.
-3. Press **Fertig** in that notice, mark the plants again on the fresh photo and press **Fertig – Kamera umgehängt**. You can add a note, e.g. "20 cm higher", and reset the measuring area. Planty takes 3 photos from the new position and compares them with the 3 photos from before (median each). The ratio is the scale factor. All later values are multiplied by it, so they stay comparable with camera position 1. Automatic photos continue.
-
-Changed your mind? **Abbrechen – nicht umgehängt** simply resumes. If you forget to press "Fertig", Planty finishes the move automatically after 2 hours (if the camera was not moved, the scale factor is simply about ×1.0).
-
-The grow keeps running. The raw values in `messungen.csv` are never changed. The CSV download contains two extra columns, `kamera_position` and `flaeche_umgerechnet`. If the light is off when you move the camera, Planty calibrates with the next photos taken with the light on. You can move the camera as often as you like. The page lists all positions with their scale factor.
-
-### Replacing a camera
-
-If a camera breaks (or you want a better one), press **🔁 Kamera tauschen** on the overview page. Planty pauses the automatic photos and opens **Connect camera via USB** with this camera as the target. The new camera takes the place of the old one. Then continue as when moving the camera: mount, align, **Fertig**, mark the plants. Planty calibrates the scale of the new camera and the curve continues without a jump. Until the new camera is connected, Planty waits without a time limit. If the old camera only delivered unusable photos at the end (0 % leaf area), the previous scale is kept.
-
-### Assigning and deleting cameras
-
-Any camera can be given to another place at any time: **⚙ System → Cameras → 🔀 Assign/delete** (or in the camera settings under **Swap**). A *place* is a grow or Freecam with all its data; the *camera* is the device. Possible targets:
-
-- **another place**: both swap their cameras, nothing is lost. If a grow is running there, recording pauses as with a camera swap until the new camera is aligned (it continues automatically after 2 hours at the latest).
-- **a new grow** or **a new Freecam**: Planty creates a new place. The old place keeps its data but has no camera anymore. **Bring a camera here** gives it one again.
-
-Typical case: a new camera was connected via USB and isn't part of any grow. On its overview choose **Assign camera to an existing grow**, pick the grow and tick "delete the place afterwards". The grow then takes over the new camera and the old one disappears from Planty.
-
-**Several cameras for one plant**: when a plant grows out of the frame, add another camera. The target **additionally at <grow>** makes it an *extra camera*: a Freecam whose photos also appear on the grow's overview. It takes photos at the grow's interval and not while the grow's light is off. Measuring and warnings stay with the main camera. **Make main camera** swaps the two cameras, which are then re-aligned like after a camera swap. The assignment can be changed at any time in the Freecam settings.
-
-**Delete place** removes a place and its camera. It needs the Planty password, and for a running grow an extra confirmation. All data (grows, measurements, diary) is first moved to `sicherungen/geloeschte-kamera-<name>-<time>`. Daily photos in the archive folder stay where they are.
-
-### Freecam
-
-A camera without a grow: just the **live view** and, if you like, **scheduled photos** (every minute up to once a day), e.g. as a surveillance camera. Choose it when connecting a camera via USB ("What is the new camera used for?") or on the "New grow" page of a camera without a running grow. The photos (full resolution) are stored in the chosen folder, one subfolder per day (`YYYY-MM-DD/HH-MM-SS.jpg`). They are only deleted if you set "Delete photos after … days". If the camera stops responding, Planty warns you like for any camera. Switching back to a plant camera is in the settings.
-
-### Logo and background
-
-**Own logo:** at the top left of every page there is a round frame – with the Planty logo by default. Under **⚙ System → 🖼 Appearance** you can put your own picture in it (a photo of your plant, a club logo …; cropped round, shrunk to 512 pixels and stored without metadata), go back to the Planty logo or switch the frame off completely. Your own picture is only visible after logging in.
-
-**Background:** Under **⚙ System → 🖼 Appearance**: the Planty pattern (default), your own picture (fill, tiled or once in the middle, e.g. a logo) or no background, plus the strength. Uploaded pictures may be at most 15 MB. Planty shrinks them to at most 2560 pixels and stores them without location data or other metadata. Your own picture is only visible after logging in.
-
-### Finishing a grow and starting a new one
-
-Under **Settings → 🌱 Grow → Finish grow** you can give the finished grow a name (pre-filled with the name from the setup). The date range is added automatically, e.g. `Seedling 1 – 2026-12-03 bis 2027-02-15`. This
-
-- moves the measurements, working photos and settings of the grow to `daten/kameras/<id>/grows/<name>/`,
-- moves the daily photos in your daily photo folder into a subfolder `<name>/`,
-- stops the camera until you have **set up the new grow**. The wizard then only asks for plants and light schedule; the other camera settings stay.
-
-Nothing is deleted. Earlier grows are listed under **📦 Grows** (see [Downloading and deleting grows](#downloading-and-deleting-grows)).
-
-### Finished a grow by accident?
-
-Under **📦 Grows**, press **Fortsetzen** (resume) next to the grow. Planty moves its measurements, working photos, daily photos, warnings, plants and light schedule back and keeps measuring. Measurements taken since the grow was finished are appended. If there are two daily photos for one day, the one closer to the daily photo time stays; the other is renamed `YYYY-MM-DD (ersetzt).jpg`.
-
-### Downloading and deleting grows
-
-**📦 Grows** (in each camera's menu) lists all grows of this camera: the running one and the finished ones, with name, time span, number of days and measurements, and the space they take up. The list can be sorted newest or oldest first, by name or by size (your browser remembers the choice).
-
-- **⬇ ZIP** downloads a grow completely: measurements (raw as `messungen.csv` and with the camera conversion as `messwerte_umgerechnet.csv`), measurement photos (`fotos/`), daily photos (`tagesfotos/`), diary with photos, warnings and settings (`grow.json`). The ZIP is packed while it downloads, so it needs no extra disk space (no problem on a Raspberry Pi either). With many photos it takes a while.
-- **Download everything** packs all grows of the camera into one ZIP, each in its own folder.
-- **CSV** downloads the measurements only.
-- **Fortsetzen** (resume) brings a finished grow back (see above).
-- **🗑 Delete** removes a finished grow **permanently**: measurements, measurement photos, diary and its daily photos. You get a warning first, because gone is gone. Best download it as ZIP before. The running grow can't be deleted here.
-
-**Downloading to your phone or laptop over Wi-Fi:** tick the box under **⚙ System → 👥 Access & accounts → 📶 Wi-Fi access** and save. Planty restarts briefly and is then reachable in your whole home network, e.g. at `https://<computer-name>.local:8090` or `https://<ip-address>:8090` (both are shown on the page). Only someone who knows the username and password gets in. Still, only use it in your home network and don't forward a port in your router. On the phone you get the same certificate warning as above on the first visit. If you don't want this permanently, switch it off again after downloading. If the computer runs a firewall (e.g. `ufw`), port 8090 must be allowed in the home network.
-
-### Warnings on your phone (Telegram)
-
-Planty can send every warning to your phone through your own Telegram bot, together with the photo it is about (e.g. "12 % of the plants are yellow – please take a look"). It also reports when the camera stops responding and when it is back. This works **outbound only**: Planty sends the message to Telegram, Telegram delivers it. Planty stays unreachable from outside, nothing needs to be opened in your router.
-
-**An admin sets up the bot once:**
-
-1. In Telegram, open **@BotFather**, send `/newbot`, choose a name and a username (ending in "bot"). BotFather replies with a **token**.
-2. In Planty, enter the token under **⚙ System → ⚠ Warnings → Telegram** and save.
-
-**Who gets what** is decided by an admin under **👤 Account → Accounts**: expand 📱 at each account.
-
-- **🌱 Plants:** leaves turning yellow, leaf area jumps, plants grown together, light off, morning light check – for everyone caring for the plants.
-- **🔧 Technical:** camera unreachable/back, unknown camera certificate, scale uncertain after moving the camera, storage, many failed logins, access set up – for everyone looking after the tech.
-- Each message can also be chosen individually, plus the **cameras** messages come from (storage and logins don't concern a camera).
-- Without a selection, admins get everything and guards get the plant messages.
-
-**Each person connects their own Telegram:** on their own account page (click the name, top right) **Connect Telegram** – or the admin creates a **connect link** in the account list and sends it to the person. Open the link on the phone, tap **Start** in the bot, done (Planty notices within a few seconds). The link is valid for 7 days and connects exactly this account.
-
-**Send test message** (settings) goes to your own connected Telegram, with the camera's latest photo.
-
-Token and chats are stored only encrypted in `config.json`. If the internet is briefly down, Planty retries three more times (over about 12 minutes). If you set up a chat before December 2026: it now belongs to the first admin account and still gets everything.
-
-### Storage space
-
-Under **⚙ System → ⚠ Warnings → Storage space** you can see how much space is free on the drives Planty writes to (data folder and daily photo folders). Planty checks this every 5 minutes and warns at the top of every page, as a desktop notification and – if set up and the internet is available – via Telegram:
-
-- **Storage low**: less free than set (default 2 GB), can be switched off.
-- **Storage full**: less than 200 MB free – soon no more photos can be saved. A separate warning, can also be switched off.
-
-Each level warns once. The warning goes away by itself as soon as there is enough space again. The setting applies to all cameras.
-
-To make room, go to **Settings → 📷 Camera → Keeping photos**: it shows the number and size of the measurement photos of the running grow, with three buttons: delete **all except the last 24 h**, **all except the last 7 days**, or **all**. The measurements are kept. Daily photos, diary and finished grows are not touched. Deleted measurement photos can no longer be viewed or re-measured, though.
-
-### Your own language
-
-All texts of the web page, the warnings and the Telegram messages are in `sprachen/<code>.json` (`de.json`, `en.json`). To add a language:
-
-1. Copy `sprachen/en.json`, e.g. to `sprachen/fr.json`.
-2. Set `_name` to the name of the language (e.g. `"Français"`) and translate the texts. Placeholders like `{n}` or `{bot}` stay exactly as they are. Some texts contain HTML (`<b>`, `<a …>`), keep that too.
-3. Check: `python3 planty.py --sprachen-pruefen` shows for each language which texts are missing and where placeholders do not match.
-4. Reload the web page: the language appears in the selector in the header (changes to the files apply immediately, no restart needed).
-
-If a text is missing in a pack, Planty uses the English one, then the German one. The log (`planty.log`) stays German, it is meant for troubleshooting. New language packs are welcome as pull requests. Language files contain HTML, so only use packs from a trusted source.
-
-### Image and exposure
-
-Under **Settings → 📷 Camera → Image & exposure** you find all the sliders of the camera's former web page – **separate for each camera**, saved permanently and sent to the camera before every photo (even after the camera restarts):
-
-- **Exposure:** automatic with correction (darker/brighter), night mode and maximum gain, or manual with fixed exposure time and gain – fixed values make measurements under a grow light especially consistent
-- **Image:** brightness, contrast, saturation, sharpness, noise reduction, JPEG quality, photo resolution
-- **Colour:** automatic white balance, white balance mode (helps under purple LED light), effects (display only: Planty lays them as a filter over photos and the live image; the photo itself and the measurement stay unchanged)
-- **Advanced:** mirror, flip, lens and gamma correction, pixel defect correction, DCW
-
-At the top it shows which camera is connected (name, sensor, chip, Wi-Fi strength, firmware). Sliders and ranges adapt to the sensor (OV2640, OV3660, OV5640). **📷 Test photo with these values** shows the result before saving, **↺ All to default** restores the camera's start values.
-
-### Sharpness & focus
-
-*📷 Camera → 🔍 Live view & focus* (admins only):
-
-- **Live measurement:** Planty keeps fetching pictures and measures the edge sharpness inside the yellow frame (around the marked plants, otherwise the centre). Big value, a bar up to the best value measured so far and a trend (↑ sharper / ↓ blurrier) – so you can adjust a **fixed lens by hand** precisely. Step-by-step guide in the **❓ FAQ**.
-- **Autofocus** (only cameras with a focus motor, e.g. **OV5640 AF**, camera firmware **planty-6** or newer – connect older cameras again via USB): Planty moves the lens step by step, measures the sharpness each time and takes the best position (contrast autofocus, about 30 s). Modes: **Automatic** (refocus once a day while the light is on), **Fixed** (position via slider, moves the lens right away) or **Off**. The position is set before every photo. The firmware drives the lens motor directly via the sensor's registers (without the manufacturer's autofocus firmware). *New and so far only tested with a simulated camera.*
-
-### Updating the camera firmware
-
-Planty ships the matching camera firmware, including with every Planty update. If a camera runs an older version, its overview shows a notice. Under **Settings → 📷 Camera → 🔄 Firmware** you install the new version **over Wi-Fi** (camera firmware planty-7 or newer, Planty password required). The camera verifies the checksum, restarts and reports back with the new version. Name, Wi-Fi, keys and photos in the camera storage are kept. Connect older cameras via USB once. If a Planty update brings new camera firmware (for cameras and sensors attached to them), the update page says so and lists the affected cameras. *Tested on two real cameras (planty-7 → planty-8).*
-
-### Camera photo storage
-
-Camera firmware **planty-7** or newer (re-flash older cameras via USB). If Planty can't be reached (PC off, Wi-Fi down …), the camera keeps taking photos by itself and skips the dark hours. It starts once Planty has been silent for one photo interval plus 15 minutes. Every 5 minutes Planty sends it the current plan (time, interval, resolution, light times), which doubles as a heartbeat.
-- **With a microSD card:** same rate as Planty. Optionally **"keep on the SD card"**: photos stay on the card, and Planty still fetches each one only once.
-- **Without a card (emergency mode):** internal storage (8 MB), at most 1 photo per hour. From 80 % usage each new photo replaces the oldest, so the storage never overflows.
-- When Planty is back, it fetches the photos, analyses them like its own (without belated warnings), inserts them at the right spot in the measurement series and then deletes them on the camera.
-- **Time:** Each photo carries the camera's restart number and uptime in its EXIF header. After a restart, Planty works out the real capture time from these and corrects it in the photo (with "keep", on the card too). Estimated times are noted in the log.
-- **Camera always takes the photos itself** (SD card only): Planty then takes no photos of its own; the camera shoots to the card at the set rate and Planty fetches them every few minutes or right after it starts. So Planty doesn't need to run all the time – everything is caught up at the next start. Planty passes exposure and image settings to the camera at every sync; autofocus doesn't run in this mode. Without a card Planty automatically takes the photos itself again.
-- Controls under **Settings → 📷 Camera → 💾 Memory card**: on/off, keep, "Fetch now", "Delete all photos on the camera".
-- SD slot: diymore/Freenove ESP32-S3 CAM (1-bit mode, GPIO 39/38/40). *Detected on two real cameras (microSD 4 GB).*
-
-### Update & backup
-
-*⚙ System → 🛠 Maintenance & update* (admins only):
-
-- **Check for updates** asks GitHub for the newest version – only when you click. Planty never checks or installs anything by itself.
-- **Authenticity:** Planty asks via the fixed number of the original repository (a copy or a redirected name would have a different one), only via HTTPS with a verified certificate and only at GitHub addresses. The Windows installer must have exactly the SHA-256 checksum GitHub lists for it and must have been uploaded by the project. With a `git clone` (Linux, Raspberry Pi) the fetched version must be exactly the commit GitHub lists for the release; it only fast-forwards – own changes are never overwritten.
-- **Installing** needs your Planty password. Windows: the installer runs with a small progress window and restarts Planty afterwards. Linux/Pi: Planty restarts after the update.
-- **Backup:** a good idea before updating. Download it as a ZIP (with or without working photos) or tick the box to have one made automatically before the update (`<data folder>/sicherungen/`, never deleted automatically). It contains settings, accounts, cameras, Wi-Fi, measurements, diary, grows – including encrypted passwords with their key, so keep it safe. Restore: stop Planty, copy `config.json` and `daten/` from the ZIP into the data folder, start it.
-
-### Help
-
-At almost every section there is a small **?** (help for the current page is in the menu at the top right). It opens a window with help on the topic – what it does, when you need it, what to watch out for. **📖 All help topics** at the bottom of the window leads to the index. The texts live in the language files (`hilfe.*`).
-
-### Accounts: admins and watchers
-
-Click your name (👤) at the top right → **Account** page. There you change your own login, and as an admin you manage all accounts under **👥 Accounts**:
-
-- **Profile:** how many accounts there may be (see [First start](#first-start)). A *single grow* has no account management.
-- **Watchers log in every time:** no “stay logged in”, logged out after 30 minutes without activity. Admins may stay logged in for up to 7 days.
-- **📜 Change log** (settings): every change to the settings with time, account, IP address and old → new. Passwords, tokens and account names only appear as “•••”. Only admins see it.
-- **Admin** can do everything. **Watcher** only sees all cameras, live view, photos, measurements, diary and earlier grows. Watchers can't even see the settings, buttons that change things and downloads are missing, and Planty also refuses such requests directly.
-- **New account:** enter who it is for, choose the role, confirm with your password. Planty shows a **one-time code** (`XXXX-XXXX-XXXX-XXXX`) valid for 24 hours and only once. The person enters it on the login page under **Got a one-time code?** and sets their username and password right away.
-- **Forgotten password:** **New one-time code** for that account. **Change role** and **Delete** are there too; deleting logs the account out everywhere at once.
-- **Upgrade:** coming from an older version you are logged out once; the previous login becomes the first admin account and has to set a new password following the new rules at the next login.
-
-### Security
-
-- **First login `admin`/`admin`:** only works as long as no own login is set up (new installation or after a reset), only for 60 minutes after the start or reset, and allows nothing but setting your own login. While someone is setting up, Planty does not accept `admin`/`admin` from any other device; afterwards it is gone. `admin` as the new password is refused. If someone beats you to it (admin/admin no longer works although you set nothing up): reset on the computer – that only works there, not over the network.
-- **Login:** every account logs in with its own username and password. Passwords must be 8 to 256 characters long and contain letters, numbers and special characters, but not the username. Change them under **👤 Account → 🔐 My login** (enter the current password; your other devices are logged out).
-- **Stay logged in** (admins only; watchers always log in again and are logged out after 30 min idle): without the box the login ends when the browser is closed (at the latest after 12 hours of no use). With the box you stay logged in, but **at most 7 days**, then you have to log in again in any case. **Log out** at the top right, **Log out my other devices** under 👤 Account.
-- **Failed attempts:** after 5 wrong logins Planty waits 30 s, then longer and longer (up to 15 min). After 10 failed attempts you get a notification (desktop and Telegram). Every failed attempt is logged with its IP address. Only a correct admin login resets the counter (a watcher login does not – otherwise it could be used to get around the lockout); otherwise failed attempts expire after 24 h without a new one.
-- **Forgot the password:** an admin gives you a new one-time code. For admins on the computer running Planty: `python3 planty.py --zugang-zuruecksetzen` – with a username that account gets a new password (if the name doesn't exist: new admin account), Enter removes all admin accounts and enables the first login `admin`/`admin`. Watcher accounts stay, all devices are logged out.
-- **HTTPS:** the web interface is encrypted (TLS 1.2/1.3, only ECDHE with AES-GCM or ChaCha20; certificate in `daten/tls/`, created on first start). Anyone opening `http://` is redirected.
-- **Camera:** with the Planty firmware the connection to the camera is encrypted too and protected by the camera password. If a device with a different certificate answers at the camera address, Planty stops taking photos and warns. When connecting via USB, Planty records the new fingerprint itself. Only if the camera was flashed outside Planty: press **Trust new certificate** at the camera in the settings.
-- **Connection to the camera:** TLS 1.2 with ECDHE (forward secrecy) and AES-256-GCM, certificate pinned by fingerprint, camera password with 256 bits of randomness. Anyone listening on the Wi-Fi only sees encrypted data; a device posing as the camera is refused. Planty does not accept answers over 16 MB or pictures over 60 megapixels (no memory overflow from a foreign device).
-- **Limits, honestly:** anyone who gets **hold of a camera** can read its memory via USB – it contains the Wi-Fi password and the key of that one camera (not the camera password, only its hash). So: put the cameras into their **own guest or IoT Wi-Fi** and replace a lost camera by connecting a new one (the old one becomes worthless). And: anyone with access to the user account of the computer running Planty can also get `daten/geheim.key` – so protect that computer well.
-- **Stop / restart Planty:** **⚙ System → 🛠 Maintenance & update → ⏹ Stop & restart** stops or restarts Planty, only with your Planty password. Photos in progress are finished first. As an autostart service (Linux/Pi) Planty then stays off until you run `systemctl --user start planty-healthcare` or restart the computer. On Windows, start it again from the Start menu.
-- **Factory reset:** **⚙ System → 🛠 Maintenance & update → 🧨 Factory reset** deletes all data (settings, login, Wi-Fi, measurements, photos, grows, logs, keys, certificates; optionally the daily photos – there only Planty's own files) and restarts with the first login. Only the language and Wi-Fi reachability are kept. Works **only on the device itself** (browser on the computer running Planty), only as an admin and only with your username and password. Raspberry Pi without a screen: stop Planty, `python3 planty.py --werksreset`.
-- **Browser protection:** Planty cannot be embedded in other sites (clickjacking), loads scripts and sends forms only to itself (Content-Security-Policy), rejects requests from other websites (Origin/Sec-Fetch-Site) and foreign names (DNS rebinding) and reveals no version numbers. One device may keep at most 48 connections open at once, all together 300; the login lockout counts per IPv6 network (/64), so changing addresses cannot bypass it.
-- **Nothing in plain text:** passwords are stored only as hashes (scrypt), usernames encrypted, one-time codes only as hashes. Camera passwords, the remembered Wi-Fi password and the Telegram token and chats are encrypted in `config.json`, the key is kept separately in `daten/geheim.key` (both readable only by your user). The log contains no usernames, and grow downloads (ZIP) contain no camera passwords.
-
-### Reading a hygrometer in the picture
-
-If a thermo-/hygrometer with a digital display (LCD, 7-segment) is in the camera picture, Planty reads it with every photo: **🌡 Climate → 📟 Read display in the picture → Set up**. Drag one rectangle around just the digits of the temperature and one around the humidity (without % and °C), **Test reading** – Planty shows what it recognises and finds the rotation (0/90/180/270°) itself; if several rotations give valid numbers (e.g. 52 and upside down 25), Planty asks. Then tick “Read with every photo” and save.
-
-- Reading happens only with light on, at most every 25 minutes, source “display (camera)”. Impossible values are dropped, big jumps (more than 8 °C or 25 %) are only taken once the next photo confirms them. If the display is no longer readable (covered, moved, camera rehung), the Climate page says so.
-- Readable: display facing the camera, no reflections, digits at least about 30 pixels high. Very small decimal digits of some devices are usually not readable in the camera picture – then whole numbers are read.
-- Everything with Pillow, no extra programs – works on Windows and on the Raspberry Pi too.
-
-### Outliers: re-check first, then believe
-
-If the leaf area suddenly jumps (from the configured jump limit, otherwise from 25 %) or an automatic climate value (sensor on the camera, read display) is out of line (more than 5 °C or 15 % RH), Planty doesn't believe it right away. 10 minutes later it takes a check photo or measurement and compares before, suspicious and after:
-
-- **The check looks like before**: the value was an outlier, for example a hand in the picture, a leaf in front of the lens or a misreading. Planty notes it with a timestamp in the **🧐 Outliers** card on the overview and in the log. It doesn't go into daily values, charts or warnings. A photo can still be counted again at any time.
-- **The check confirms the jump**: the value is real. Only then do jump, cold or heat warnings go out, so that not every outlier triggers a Telegram alarm.
-
-### Camera network (emergency without Planty)
-
-Under **⚙ System → Cameras → 🔗 Camera network** you choose a camera with an SD card as the **server camera**. If Planty does not respond for a while (PC off, Planty stopped …), the cameras keep taking photos themselves as before. In the network, however, they send their photos over Wi-Fi to the server camera and also get the time from it if they restarted without Planty. The connection is encrypted (HTTPS), and both sides identify themselves with a separate network key generated by Planty (HMAC with a one-time number per photo; the key itself never goes over the wire). A fake “server” therefore cannot be slipped any photos, cannot set the time and cannot fake a receipt. When in doubt, the camera keeps the photo. *Tested on two real cameras.* If the server camera cannot be reached, each camera stores the photos itself (emergency mode as without the network). When Planty runs again, it fetches everything from the server camera and assigns each photo to the camera that took it. Requires camera firmware **planty-8** (update over Wi-Fi under Camera → Firmware).
-
-Why Wi-Fi and not Bluetooth: photos are 200 KB to 1 MB, which is too slow for Bluetooth. There is no deep sleep because the cameras are powered by a power supply and must be reachable at all times.
-
-### Sticky trap tracker (counting pests)
-
-A freecam can be a **tracker**: in its settings (📹 Freecam) tick **Sticky trap tracker** and point the camera at a yellow sticky trap. Planty finds the trap in the picture by itself, counts the insects on it and roughly sorts them by size: tiny (thrips?), small (fungus gnats, aphids?), medium, large and light (whitefly?). Printed grid lines and the trap edge are ignored. This is a rough count without AI; the types are only hints.
-
-- About **10 photos per day** (adjustable). Photos without new insects are deleted again as soon as the next one comes. The first photo of the day and the newest one always stay.
-- **Infestation** (3 or more new insects since the last “seen”, adjustable): a notice in the app, **not via Telegram**. From then on Planty takes a photo every 30 minutes until you press **Seen, I'll take care of it** (from then on only new insects count) or **Ignore** (no new warning for 24 h).
-- New or cleaned trap (clearly fewer insects): Planty starts counting from there.
-- **Plant cameras** count a sticky trap in the picture on the side and give a notice in the app when there are clearly more insects. Otherwise they change nothing (can be switched off under Detection).
-- **Storage:** freecams and trackers now also have the 💾 camera storage tab. In an **emergency** (Planty not reachable) the camera keeps taking photos itself, and Planty fetches them later. With **always on SD** the camera always takes the photos itself.
-- **AI later:** if the environment variable `PLANTY_KI_URL` is set, Planty sends every tracker photo there (`POST`, `image/jpeg`) and uses the answer `{"tiere": [{"x": 0–1, "y": 0–1, "art": "…", "mm": 2.5, "sicher": 0.9}]}` instead of its own count. If the address cannot be reached, Planty counts by itself again.
-
-### Substrate moist or dry
-
-Under **🌱 Grow → 🟫 Substrate** you mark a patch of bare soil in the photo. From then on Planty measures how dark the surface is in every bright photo. Wet soil is darker, and the brightest spots in the picture (perlite, pot rim, labels) serve as reference, so lamp and exposure don't interfere. To classify, you calibrate: right after watering press **is moist now**, shortly before the next watering press **is dry now**. Pressing several times makes it more accurate. After that the overview shows a **moist / medium / dry** tile with a percentage, and the substrate page shows the last 3 days. Optionally you get a notice in the app (not via Telegram) when the surface gets dry. This only covers the top layer; deeper down the soil may still be moist.
-
-### Camera moved by accident?
-
-If the camera gets bumped, the scale no longer fits. Without a countermeasure the leaf area jumps and false alarms follow. Planty therefore compares every bright photo with the photo before. Only edges in the background count, such as the pot rim, tent wall, hygrometer or a marker on the soil. Everything green is masked out, because the plant is growing. Slow changes over the day don't stand out this way, sudden jumps do.
-
-If a photo suddenly looks different, Planty takes a check photo 10 minutes later. Until then there is no jump alarm.
-
-- **The check photo fits again**: something was only briefly in the picture, and Planty does nothing.
-- **The check photo stays changed**: the camera was shifted, hung closer or further away, or something in the tent was rearranged. Planty then automatically starts a new camera position as when moving the camera, and recalibrates the scale. It shifts the plant markers along, and the curve continues without a jump. You also get a **Camera moved?** notice in the app, but not via Telegram.
-
-It works most reliably when something fixed is in the picture next to the plant. If in doubt, a small coloured marker (a piece of plastic) lying on the soil helps. The check can be switched off under **Settings → Grow → Measurement**.
-
-### Smoke and flames
-
-> [!CAUTION]
-> **Not a replacement for a smoke alarm.** A real smoke alarm (ideally connected) in or at the tent is a must – the camera is only an extra.
-
-Switch on **⚙ System → ⚠ Warnings → 🔥 Smoke & flames**. Planty then takes a small picture every 2 minutes at live-view resolution (without switching resolution) and compares it with the last unremarkable pictures:
-
-- **Flames:** new, very bright, red-orange-yellow spots that weren't there before – also with the light off. Very small flames (below about 15×25 pixels in the live view) are missed.
-- **Smoke:** the picture suddenly gets hazy – edges and colours vanish at similar brightness. Not detectable in the dark.
-- **Against false alarms:** every suspicion is checked with a second picture after 4 seconds, smoke also at the next check. Light on/off, brighter light, a hand in the picture or a blurred picture don't raise an alarm. With a lasting suspicion at most one new message every 30 minutes.
-- **Message:** at the top of the page, as a desktop notification (even if those are otherwise off) and via Telegram with photo to **all** linked accounts – no matter which messages they get otherwise. The photo stays in `daten/kameras/<id>/brand/`.
-- **Off means off:** while the check is switched off (or the camera is being rehung), Planty takes no pictures for it.
-
-### Climate sensor (prepared)
-
-You enter values by hand under **🌡 Climate**. If a camera later reports temperature and humidity itself (e.g. an SHT31 or BME280 on the ESP32), the firmware only has to include them in `/status`:
-
-```json
-{"temperatur": 24.5, "luftfeuchte": 58.0}
-```
-
-(`temperature`/`humidity` are recognised too). Planty then takes the values with every photo for the whole grow – at most every 30 minutes, with source “sensor (camera)” – and checks them for plausibility (−20…60 °C, 1…100 %).
-
-### Settings
-
-All settings are in the web page and are stored in `config.json` (created on first start, not part of the repository). They apply per camera, except `web_adresse`, `web_port`, `sprache`, `telegram`, `speicher`, `zugang` and `profil`.
-
-| Setting | Default | Meaning |
-|---|---|---|
-| `name` | `Kamera 1` | Name of the camera or place |
-| `phase` | empty | Cannabis: `wachstum`, `fruehe_bluete`, `bluete`, `endbluete` (guide values for climate) |
-| `klima_vergleich` | `true` | Compare climate values with the phase's guide values (night values at night) |
-| `klima_warnen` | `true` | Cold/heat warning from the plant profile's limits |
-| `blatt_abweichung` | `2.0` | VPD: leaf this many °C cooler than the air |
-| `anzeige_an`, `anzeige_temp`, `anzeige_rlf`, `anzeige_drehung`, `anzeige_fuer` | off | Read hygrometer display in the picture: on/off, rectangles (share of the picture), rotation, for whom |
-| `brand_an` | `false` | Check for smoke and flames every 2 minutes |
-| `fokus_modus` | `"aus"` | Cameras with a focus motor: `"aus"` (off), `"auto"` (focus daily) or `"manuell"` (fixed) |
-| `fokus_wert` | `400` | Lens position 0–1023 (set by Planty in `auto`) |
-| `kamera_url` | `https://planty-cam1.local` | Address of the camera (`http://` only for old firmware, unencrypted) |
-| `kamera_passwort` | empty | Camera password (filled in by Planty when connecting via USB, encrypted) |
-| `kamera_zertifikat` | empty | Fingerprint of the camera certificate, remembered on first contact |
-| `belichtung` | `auto` | `auto` or `manuell` (manual) |
-| `helligkeit_korrektur` | `0` | Automatic: darker (−) to brighter (+), range depends on the sensor |
-| `belichtungszeit`, `verstaerkung` | `300`, `0` | Manual exposure (range depends on the sensor) |
-| `bild_…` | camera start values | Image sliders: `bild_helligkeit`, `bild_kontrast`, `bild_saettigung`, `bild_schaerfe`, `bild_entrauschen`, `bild_qualitaet`, `bild_nachtmodus`, `bild_verstaerkung_max`, `bild_weissabgleich`, `bild_wb_verstaerkung`, `bild_wb_modus`, `bild_effekt`, `bild_spiegeln`, `bild_kopfueber`, `bild_linse`, `bild_gamma`, `bild_bpc`, `bild_wpc`, `bild_dcw` |
-| `pflanzen` | one | Names of the 1–16 plants of this grow, per plant `art` (species, empty = `Cannabis`), `typ` (`photo`, `auto` or empty – cannabis only), `sorte` (strain, free text), `keimung` (seed planting date `YYYY-MM-DD`, seeds only) and `herkunft`: `samen` (seed), `steckling` (cutting) or empty (the number can only change with a new grow) |
-| `grow_name` | empty | Name of the current grow (becomes the folder name when finished) |
-| `intervall_minuten` | `30` | Minutes between photos |
-| `archiv_ordner` | `<Pictures>/Planty healthcare/<name>` | Folder for the daily photos (one per camera) |
-| `archiv_uhrzeit` | `12:00` | The photo closest to this time is kept |
-| `standort` | `innen` | `innen` (indoor), `gewaechshaus` (greenhouse) or `aussen` (outdoor – switching to it turns the climate comparison off) |
-| `licht_art` | `kunstlicht` | `kunstlicht` (artificial), `tageslicht` (daylight: no light schedule, no light warnings) or `beides` (both: light schedule optional) |
-| `lampe` | empty | Lamp used, free text (for information only) |
-| `ort` | empty | Name of the place for the coordinates (display only; the place search asks OpenStreetMap once) |
-| `koordinaten` | empty | Daylight only: `latitude, longitude` (e.g. `51.5, -0.1`) – photos only between sunrise and sunset, calculated locally |
-| `licht_an`, `licht_stunden` | – | Light schedule: light on at HH:MM for this many hours (6–24, 24 = always on). `licht_aus` is calculated |
-| `licht_ueberwachen` | `true` | Light check 10 min after switching on, warning if the light is off during the light phase |
-| `gelb_warnung_prozent` | `10` | Warn if this % of the leaf area is yellow (median of the last 3 photos; 0 = never) |
-| `sprung_warnung_prozent` | `25` | Warn if the leaf area jumps this much against the photos of the last 3 h (0 = never) |
-| `kamera_warnung_minuten` | `60` | Show a warning when the camera has not answered for this many minutes |
-| `benachrichtigen` | `true` | Warnings also as desktop notifications (Linux) |
-| `arbeitsfotos_tage` | `0` | Delete working photos after this many days (1–90, 0 = never) |
-| `tagesfotos_tage` | `0` | Delete daily photos after this many days (1–90, 0 = never) |
-| `gruen_schwelle` | `0.06` | Green threshold (Excess Green index) |
-| `min_helligkeit` | `40` | Darker photos (0–255) count as "light off" and are not measured |
-| `roi` | `[0, 0, 1, 1]` | Measuring area x1, y1, x2, y2 as fractions of the image |
-| `nur_groesste_pflanze` | `true` | One plant without a mark: only measure the largest connected green area |
-| `gelb_ausblenden` | `true` | Don't count yellow things (sticky traps, labels): green must exceed red by 10 %. Very yellowed leaves then count less, too |
-| `datumsformat` | `iso` | Date format in the folder name of a finished grow: `iso` = 2026-12-03, `de` = 03.12.2026 |
-| `foto_aufloesung` | `15` | Camera *framesize* used for photos. 15 = UXGA 1600×1200 with the current esp32-camera driver; older drivers number differently. Only in `config.json` |
-| `web_adresse` | `127.0.0.1` | `0.0.0.0` makes the page reachable from other devices in your network (with login). Switch under ⚙ System → Access & accounts → Wi-Fi access |
-| `web_port` | `8090` | Port of the web page. Only in `config.json` |
-| `sprache` | system language | `de`, `en` or your own language pack (selector in the page header) |
-| `telegram` | off | Bot token, bot name and on/off for warnings on your phone (all cameras); chats and who gets what are stored with the accounts |
-| `konten` | – | Accounts (role, encrypted username, password hash). Manage on the 👤 Account page or with `--zugang-zuruecksetzen` |
-| `speicher` | on, 2 GB, on | Storage warning for all cameras: `warnen` (low), `grenze_gb`, `voll_warnen` (below 200 MB) |
-
-### Files
-
-Paths are relative to the Planty folder. With the Windows installer, `config.json` and `daten/` live in `%LOCALAPPDATA%\Planty healthcare` instead (Start menu → *Planty data folder*).
-
-| Path | Content |
+| | |
 |---|---|
-| `daten/kameras/<id>/messungen.csv` | One line per photo: time, file, leaf area of all plants in %, brightness, measured yes/no, yellow share in %, leaf area per plant (`pflanze1_prozent` …, empty = grown together) and which plants have grown together (`verbunden`, e.g. `1+2`) |
-| `daten/kameras/<id>/fotos/` | Working photos (800×600) used for measuring and re-measuring |
-| `daten/kameras/<id>/erreichbar.json`, `kamera_laufzeit.json` | Camera availability and last seen uptime (for the warning and restart detection) |
-| `daten/kameras/<id>/ausgeschlossen.json` | Photos that are not counted |
-| `daten/kameras/<id>/kamera.json` | Plant marks and times the camera was moved (with notes and new marks) |
-| `daten/kameras/<id>/grows/<name>/` | Finished grows: their `messungen.csv`, `fotos/`, `kamera.json`, `warnungen.json`, diary and settings (`grow.json`) |
-| `daten/kameras/<id>/tagebuch.json`, `tagebuch/` | Diary of the running grow and its photos (finished grows: in their folder) |
-| `daten/kameras/<id>/warnungen.json` | All warnings, open and dismissed |
-| `daten/kameras/<id>/planty.log` | Permanent log: every photo with leaf area, skipped dark photos, errors, settings changes |
-| `daten/kameras/<id>/klima.json` | Temperature and humidity (by hand or sensor) of the running grow; moves into the archive when the grow is finished |
-| `daten/aenderungen.jsonl` | Change log of the settings (from 3 MB on rotated to `aenderungen.1.jsonl`) |
-| `daten/kameras/<id>/anzeige.json` | Last reading of the hygrometer display (for the status line) |
-| `daten/kameras/<id>/brand/` | Photos of smoke/flame suspicions (never deleted automatically) |
-| `daten/sitzungen.json` | Logged-in devices (only hashes of the login tokens) |
-| `daten/tls/` | Certificate and key for HTTPS |
-| `firmware/bin/` | Ready-made camera firmware (without secrets) that Planty flashes when connecting a camera |
-| `daten/geheim.key` | Key used to encrypt camera passwords and the Telegram token in `config.json` |
-| `sicherungen/` | backups made before updates (ZIP, only if ticked when updating; never deleted automatically) |
-| `update/` | Windows installer downloaded by the update button (removed at the next start) |
-| `daten/kameras/<id>/kamera_info.json` | Which camera answered last (name, sensor, chip, Wi-Fi, firmware) |
-| `daten/kameras/<id>/fokus.json` | Last autofocus (time, lens position, sharpness) |
-| `daten/speicher.json` | Last level of the storage warning (ok, low, full) |
-| `daten/kameras/<id>/status.json` | Which daily photo was archived for which day |
-| `daten/kameras/<id>/pause.json` | Exists only while the camera is being moved, swapped or set up (recording paused) |
-| `daten/hintergrund/` | Your own background image (if chosen in the settings) |
-| `….kaputt` | A broken state file Planty put aside (e.g. after a power cut). Can be deleted |
-| `sprachen/<code>.json` | Language packs (all texts of the web page, warnings and Telegram) |
-| your daily photo folder | `YYYY-MM-DD.jpg`, one full-resolution photo per day |
+| **A computer that stays on** | Linux, Windows 10/11 or a Raspberry Pi (Pi 3B+ or Zero 2 W and up). Python 3.8+ and Pillow – nothing else. |
+| **Optional: camera** | ESP32-S3 camera module with PSRAM (e.g. “ESP32-S3 CAM N16R8” with OV3660 or OV5640), a USB power supply and a fixed mount above the plants. Planty flashes the firmware itself – no Arduino, no programming. |
+| **Optional: sensors** | For the upcoming sensor ESP32s, e.g. SHT31/SHT4x, BME280, DS18B20 or capacitive soil moisture sensors. The **📘 Tutorials** in the app explain how to connect them. |
+| **Optional: Telegram** | For warnings and reminders on your phone via your own bot. |
 
-## How the measurement works
+## Help
 
-1. Every pixel is checked with the **Excess Green index** `(2G − R − B) / (R + G + B)`. Above the threshold it counts as plant. This colour index is a standard method in plant phenotyping and is fairly robust against changes in brightness.
-2. Neighbouring green pixels are joined into areas. Each marked plant owns the area under its mark (or the nearest one); other areas (neighbouring plants, stray pixels) don't count. One plant without a mark: the largest area. If two marks lie on the same area, those plants have grown together.
-3. The leaf area is the share of plant pixels in the image (or in the measuring area).
-4. Per day the **median** of all photos taken with the light on is used, so single bad photos and leaf movement during the day do not matter much.
-5. **Growth per day** = median today ÷ median of the previous day − 1. If days are missing, the average daily rate over the gap is shown. For the current day, today so far is compared with the previous day up to the same time of day.
-
-The top-view leaf area correlates well with plant biomass, especially for young plants. Keep in mind:
-
-- When the plant grows towards the camera, it looks a bit larger than it is. The figures show the trend, not exact biomass.
-- Once the plant is wider than the picture, the value stops rising. Move the camera up and press **📷 Kamera umhängen**.
-- Leaves that cover each other are only counted once.
-- Slight movement from a fan hardly matters: in a test with 15 photos 1.5 s apart, the leaf edges visibly moved, but the measured area varied by only 0.1 % (standard deviation). Leaves rising and drooping over the day have a bigger effect. That is why the median of all photos of a day is used, and the current day is compared with the previous day up to the same time.
-- After changing the measuring area or threshold, press **Alle Fotos neu messen** (re-measure all photos), otherwise old and new values do not match.
-
-## Program structure
-
-`planty.py` is only the start file. The program lives in two folders (overview, in German: [`bausteine/README.md`](bausteine/README.md)):
-
-- **`planty_kern/`**: standalone Python package with the pure image analysis (leaf area, yellow share, tracker, movement, sharpness, hygrometer reading, substrate, smoke/flames, VPD, sun times). No web server, files or settings, only Pillow. It is meant to run in an Android app later too. Test: `python3 tests/kern_test.py`
-- **`bausteine/`** ("building blocks"): the rest of the program, one file per topic (camera, measurements, Telegram, accounts, climate, web server …). `planty.py` loads them into one shared namespace, as if everything were still one file.
+- In Planty: the **?** at every setting, plus **❓ FAQ** and **📘 Tutorials** in the menu at the top right
+- The **[Manual](docs/MANUAL.md)** with all the details
+- Found a bug? **🐞 Report a bug** at the log pre-fills a report (without personal data) – or open an [issue](https://github.com/artetremo-cell/planty-healthcare/issues) directly
 
 ## About
 
 Planty healthcare was built together with **Claude** (Anthropic's AI assistant) in [Claude Code](https://claude.com/claude-code). I described what I needed, Claude researched existing approaches, wrote the program and tested it with my camera, and I tried it out and gave feedback.
 
-In the bottom right corner of every page you can see the two of us – *vibecoding is cool*. The lettering is set in the [Caveat](https://github.com/googlefonts/caveat) font (SIL Open Font License); the background pattern was drawn by Claude.
+At the bottom right of every page you can see the two of us – *vibecoding is cool*. The lettering is set in the [Caveat](https://github.com/googlefonts/caveat) font (SIL Open Font License); Claude drew the pattern in the background.
+
+For developers: program structure in [Manual → Program structure](docs/MANUAL.md#program-structure), tests with `python3 tests/systemtest.py`, demo pictures with `python3 werkzeuge/demo_bilder.py`.
 
 ## License
 
-**[PolyForm Noncommercial 1.0.0](LICENSE.md)** (except the firmware in `firmware/`, see above): free to use, modify and share for any **non-commercial** purpose. When you pass it on, include the license text (or its URL) and the `Required Notice` line.
+**[PolyForm Noncommercial 1.0.0](LICENSE.md)** (except the camera firmware in `firmware/`, which is under the [Apache License 2.0](firmware/LICENSE-APACHE-2.0.txt)): use, modification and distribution are free for **non-commercial** purposes. When passing it on, include the license text (or its URL) and the `Required Notice` line.
 
-**Commercial use** needs a separate license. Contact: **artetremo@gmail.com**
+**Commercial use** requires a separate license. Contact: **artetremo@gmail.com**
 
 © 2026 yingasamo

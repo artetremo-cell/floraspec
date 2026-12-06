@@ -439,6 +439,17 @@ Springt die Blattfläche plötzlich (ab der eingestellten Sprung-Grenze, sonst a
 - **Kontrolle sieht aus wie vorher**: Der Wert war ein Ausreißer, zum Beispiel eine Hand im Bild, ein Blatt vor der Linse oder ein Lesefehler. Planty vermerkt ihn mit Zeitstempel in der Karte **🧐 Ausreißer** auf der Übersicht und im Protokoll. In Tageswerte, Diagramme und Warnungen geht er nicht ein. Ein Foto lässt sich trotzdem jederzeit wieder werten.
 - **Kontrolle bestätigt den Sprung**: Der Wert ist echt. Erst jetzt kommen Sprung-, Kälte- oder Hitzewarnung, damit nicht jeder Ausreißer einen Telegram-Alarm auslöst.
 
+### Gelbtafel-Tracker (Schädlinge zählen)
+
+Eine Freecam kann ein **Tracker** sein: In ihren Einstellungen (📹 Freecam) den Haken bei **Gelbtafel-Tracker** setzen und die Kamera auf eine Gelbtafel richten. Planty findet die Tafel im Bild von selbst, zählt die Tiere darauf und ordnet sie grob nach Größe ein: winzig (Thripse?), klein (Trauermücken, Blattläuse?), mittel, groß und hell (Weiße Fliege?). Gedruckte Gitterlinien und der Tafelrand werden ignoriert. Das ist eine grobe Zählung ohne KI, Arten sind nur Anhaltspunkte.
+
+- Ca. **10 Fotos am Tag** (einstellbar). Fotos ohne neue Tiere werden wieder gelöscht, sobald das nächste kommt. Das erste Foto des Tages und das neueste bleiben immer.
+- **Befall** (ab 3 neuen Tieren seit dem letzten „gesehen“, einstellbar): Hinweis in der App, **nicht per Telegram**. Ab dann macht Planty alle 30 Minuten ein Foto, bis du **Gesehen, kümmere mich** (ab dann zählen nur neue Tiere) oder **Ignorieren** (24 Std. keine neue Warnung) drückst.
+- Neue oder gereinigte Tafel (deutlich weniger Tiere): Planty zählt von da an neu.
+- **Pflanzenkameras** zählen eine Gelbtafel im Bild nebenbei mit und geben bei deutlich mehr Tieren einen Hinweis in der App. Sonst ändern sie nichts (abschaltbar unter Erkennung).
+- **Speicher:** Freecams und Tracker haben jetzt auch den Reiter 💾 Kameraspeicher. Im **Notfall** (Planty nicht erreichbar) fotografiert die Kamera selbst weiter, und Planty holt die Fotos später ab. Mit **immer selbst auf SD** fotografiert die Kamera immer selbst.
+- **KI später:** Ist die Umgebungsvariable `PLANTY_KI_URL` gesetzt, schickt Planty jedes Tracker-Foto dorthin (`POST`, `image/jpeg`) und übernimmt die Antwort `{"tiere": [{"x": 0–1, "y": 0–1, "art": "…", "mm": 2.5, "sicher": 0.9}]}` statt der eigenen Zählung. Ist die Adresse nicht erreichbar, zählt Planty wieder selbst.
+
 ### Substrat feucht oder trocken
 
 Unter **🌱 Grow → 🟫 Substrat** markierst du im Foto ein Stück freie Erde. Ab dann misst Planty bei jedem hellen Foto, wie dunkel die Oberfläche ist. Nasse Erde ist dunkler, und als Bezug dienen die hellsten Stellen im Bild (Perlite, Topfrand, Etiketten), damit Lampe und Belichtung nicht stören. Zum Einordnen misst du ein: direkt nach dem Gießen **ist gerade feucht** drücken, kurz vor dem nächsten Gießen **ist gerade trocken**. Mehrmals drücken macht es genauer. Danach zeigt die Übersicht eine Kachel **feucht / mittel / trocken** mit Prozentwert, und die Substrat-Seite zeigt den Verlauf der letzten 3 Tage. Auf Wunsch kommt ein Hinweis in der App (nicht per Telegram), wenn die Oberfläche trocken wird. Das gilt nur für die oberste Schicht, tiefer kann die Erde noch feucht sein.

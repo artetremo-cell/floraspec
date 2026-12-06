@@ -155,7 +155,12 @@ STANDARD = {
     "substrat_rechteck": [],        # Bereich x1,y1,x2,y2 (Anteil des Bildes) mit freier Erde für „feucht/trocken“
     "substrat_nass": [],            # Messwerte, bei denen der Nutzer „ist gerade feucht“ gesagt hat
     "substrat_trocken": [],         # … „ist gerade trocken“
-    "substrat_warnen": False,       # Hinweis in der App, wenn die Oberfläche trocken wird (nicht per Telegram)
+    "substrat_warnen": False,
+    "tracker": False,               # Freecam als Tracker: Gelbtafel fotografieren und Schädlinge zählen
+    "tracker_fotos_tag": 10,        # so viele Fotos am Tag (bei Befall alle 30 Min.)
+    "tracker_schwelle": 3,          # so viele neue Tiere seit „gesehen“ gelten als Befall
+    "tracker_laenge_mm": 250,       # lange Seite der Gelbtafel (für die grobe Größe der Tiere)
+    "schaedlinge_pruefen": True,    # Pflanzenkameras: Gelbtafel im Bild mitzählen (nur Hinweis in der App)       # Hinweis in der App, wenn die Oberfläche trocken wird (nicht per Telegram)
 }
 FREI_INTERVALLE = (0, 1, 2, 5, 10, 15, 30, 60, 120, 180, 240, 360, 480, 720, 1440)
 FREI_DATEI = re.compile(r"\d{2}-\d{2}-\d{2}(?: \(\d+\))?\.jpg")     # von der Freecam gemachte Fotos
@@ -419,6 +424,7 @@ def sprachen_pruefen():
     benutzt |= {f"kachel.{k}{x}" for k in KACHEL_IDS for x in ("", "_text")}
     benutzt |= {f"nav.system_{b}" for b in SYSTEM_BEREICHE}
     benutzt |= {f"substrat.stufe_{st}" for _, st in SUBSTRAT_STUFEN}
+    benutzt |= {f"tracker.art_{a}" for a in TRACKER_ARTEN}
     benutzt |= {f"pp.wert_{k}" for k in PROFIL_GRENZEN}
     benutzt |= {f"klima.phase_{p}" for p in PHASEN} | {f"klima.quelle_{q}" for q in KLIMA_QUELLEN}
     benutzt |= {f"klima.stufe_{x}" for x in ("ok", "niedrig", "hoch")}
@@ -1765,6 +1771,10 @@ def auswerten(cfg, zeit, daten, nachtrag=False):
             substrat_auswerten(cfg, zeit, bild)
         except Exception as e:
             melde(f"Substrat auswerten fehlgeschlagen: {e!r}")
+        try:
+            schaedlinge_nebenbei(cfg, zeit, bild)
+        except Exception as e:
+            melde(f"Gelbtafel zählen fehlgeschlagen: {e!r}")
     if gemessen:
         einzeln = ""
         if len(cfg["pflanzen"]) > 1:
@@ -3884,6 +3894,11 @@ def frei_foto():
             erreichbarkeit_merken(False, str(e))
             raise
     erreichbarkeit_merken(True)
+    return frei_ablegen(cfg, zeit, daten)
+
+
+def frei_ablegen(cfg, zeit, daten):
+    """Foto in den Freecam-Ordner (Tag/HH-MM-SS.jpg); als Tracker gleich die Gelbtafel zählen."""
     ordner = frei_ordner(cfg) / zeit.strftime("%Y-%m-%d")
     ordner.mkdir(parents=True, exist_ok=True)
     ziel = freier_name(ordner / zeit.strftime("%H-%M-%S.jpg"))
@@ -3891,7 +3906,24 @@ def frei_foto():
     tmp.write_bytes(daten)
     ersetzen(tmp, ziel)
     frei_aufraeumen(cfg)
+    if tracker_an(cfg):
+        try:
+            tracker_auswerten(cfg, zeit, ziel)
+        except Exception as e:
+            melde(f"Tracker: Auswerten fehlgeschlagen: {e!r}")
     return ziel
+
+
+def frei_zeiten(cfg):
+    """Aufnahmezeiten (Unix) der Freecam-Fotos der letzten 3 Tage – um Doppelte aus dem Kameraspeicher zu erkennen."""
+    erg = []
+    for tag in frei_tage(cfg)[:3]:
+        for name in frei_fotos(cfg, tag):
+            try:
+                erg.append(datetime.fromisoformat(f"{tag}T{name[:8].replace('-', ':')}").timestamp())
+            except ValueError:
+                pass
+    return erg
 
 
 def frei_aufraeumen(cfg):
@@ -3921,7 +3953,7 @@ def frei_warten_und_fotografieren():
     Werden die Einstellungen geändert, kommt es ohne Foto zurück und plant neu."""
     cfg = lade_config()
     P().nur_planen = False
-    iv = int(cfg.get("frei_intervall") or 0) * 60
+    iv = tracker_intervall(cfg) * 60
     if not iv:
         P().jetzt_foto.wait(30)
         P().jetzt_foto.clear()
@@ -3939,10 +3971,321 @@ def frei_warten_und_fotografieren():
     haupt = zusatz_haupt(lade_config())
     if haupt and mit_kamera(haupt, lambda: im_dunkeln(lade_config(), datetime.now())):
         return                              # Zusatzkamera: im Dunkeln des Grows keine Fotos (wie die Hauptkamera)
+    if kamera_immer(lade_config()):         # die Kamera fotografiert selbst auf die SD-Karte – kurz danach abholen
+        threading.Timer(90, P().puffer_wecken.set).start()
+        return
     try:
         frei_foto()
     except Exception as e:
         melde(f"Fehler beim Foto: {e}")
+
+
+# ---------------------------------------------------------------- Tracker: Gelbtafeln – Schädlinge zählen (grob, ohne KI)
+# Gelbtafeln fangen Trauermücken, Weiße Fliegen, Thripse, Blattläuse … Planty sucht die Tafel (große, kräftig gelbe,
+# rechteckige Fläche), zählt darauf dunkle und helle Punkte und ordnet sie grob nach Größe ein. Gedruckte Gitterlinien
+# und der Tafelrand fallen raus (zu lang/dünn bzw. am Rand). Eine echte Bestimmung kann später ein KI-Modell liefern:
+# Ist PLANTY_KI_URL gesetzt, schickt Planty das Foto dorthin (POST image/jpeg) und nimmt dessen Antwort
+# {"tiere": [{"x": 0–1, "y": 0–1, "art": "…", "mm": Zahl, "sicher": 0–1}, …]} statt der eigenen Zählung.
+TRACKER_ALARM_MIN = 30                  # bei Befall alle 30 Min. ein Foto – bis „gesehen“ oder „ignorieren“
+TRACKER_BREITE = 900                    # Tafel für die Zählung auf diese Breite bringen
+TRACKER_MAX = 3000                      # so viele Zählungen merken
+TRACKER_KLASSEN = ((1.6, "winzig"), (3.2, "klein"), (6.5, "mittel"), (1e9, "gross"))
+TRACKER_ARTEN = ("winzig", "klein", "mittel", "gross", "hell")
+
+
+def gelb_maske(bild):
+    """255 = kräftiges Gelb (Farbton etwa 40–70°, satt und hell), sonst 0."""
+    h, s, v = bild.convert("HSV").split()
+    return ImageChops.multiply(ImageChops.multiply(h.point(lambda x: 255 if 27 <= x <= 50 else 0),
+                                                   s.point(lambda x: 255 if x >= 100 else 0)),
+                               v.point(lambda x: 255 if x >= 100 else 0))
+
+
+def flaechen(daten, w, h, mindest=1):
+    """Zusammenhängende Punkte (4er-Nachbarschaft) einer Maske (bytes, ≠0 = gesetzt).
+    Gibt [(Anzahl, x1, y1, x2, y2, Summe x, Summe y)] zurück."""
+    gesehen = bytearray(w * h)
+    erg = []
+    for start in range(w * h):
+        if not daten[start] or gesehen[start]:
+            continue
+        gesehen[start] = 1
+        stapel = [start]
+        n = sx = sy = 0
+        x1, y1, x2, y2 = w, h, 0, 0
+        while stapel:
+            i = stapel.pop()
+            y, x = divmod(i, w)
+            n += 1
+            sx += x
+            sy += y
+            x1, x2, y1, y2 = min(x1, x), max(x2, x), min(y1, y), max(y2, y)
+            for j in (i - 1 if x else -1, i + 1 if x < w - 1 else -1, i - w if y else -1, i + w if y < h - 1 else -1):
+                if j >= 0 and daten[j] and not gesehen[j]:
+                    gesehen[j] = 1
+                    stapel.append(j)
+        if n >= mindest:
+            erg.append((n, x1, y1, x2, y2, sx, sy))
+    return erg
+
+
+def gelbtafel_finden(bild, mindest_anteil=0.02):
+    """Bereich (x1, y1, x2, y2 als Anteil des Bildes) der größten Gelbtafel im Bild – oder None."""
+    klein = bild.convert("RGB").resize((120, 90), Image.BOX)
+    m = gelb_maske(klein).filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.MinFilter(3))
+    teile = flaechen(m.tobytes(), 120, 90)
+    if not teile:
+        return None
+    n, x1, y1, x2, y2, _, _ = max(teile)
+    kasten = (x2 - x1 + 1) * (y2 - y1 + 1)
+    if n < mindest_anteil * 120 * 90 or n < 0.6 * kasten or min(x2 - x1, y2 - y1) < 3:
+        return None                     # zu klein oder nicht rechteckig (z. B. gelbe Blätter)
+    return (round((x1 + 1) / 120, 4), round((y1 + 1) / 90, 4), round(x2 / 120, 4), round(y2 / 90, 4))
+
+
+def tiere_zaehlen(bild, box, laenge_mm=250):
+    """Punkte auf der Gelbtafel: [{"x", "y" (Anteil des ganzen Bildes), "mm", "art"}] – oder None (keine Tafel zu sehen).
+    laenge_mm: lange Seite der Tafel (für die Größe der Tiere)."""
+    w, h = bild.size
+    x1, y1, x2, y2 = box
+    px = (int(x1 * w), int(y1 * h), max(int(x1 * w) + 2, int(x2 * w)), max(int(y1 * h) + 2, int(y2 * h)))
+    tafel = bild.convert("RGB").crop(px)
+    if tafel.width > TRACKER_BREITE:
+        tafel = tafel.resize((TRACKER_BREITE, max(2, round(tafel.height * TRACKER_BREITE / tafel.width))), Image.BOX)
+    tw, th = tafel.size
+    gelb = gelb_maske(tafel).tobytes()
+    hell = tafel.convert("L").tobytes()
+    sat = tafel.convert("HSV").getchannel("S").tobytes()
+    werte = sorted(hell[i] for i in range(0, tw * th, 7) if gelb[i])
+    if len(werte) < 0.3 * tw * th / 7:
+        return None                     # kaum Gelb: Tafel verdeckt, dunkel oder nicht im Bild
+    gelb_hell = werte[len(werte) // 2]
+    dunkel = bytes(1 if (not g and v < 0.6 * gelb_hell) else 0 for g, v in zip(gelb, hell))
+    weiss = bytes(1 if (not g and s < 70 and v > 0.92 * gelb_hell) else 0 for g, v, s in zip(gelb, hell, sat))
+    mm_px = laenge_mm / max(tw, th)     # die lange Seite der Tafel füllt die Breite/Höhe des Ausschnitts
+    tiere = []
+    for maske, hellart in ((dunkel, False), (weiss, True)):
+        for n, a, b, c, d, sx, sy in flaechen(maske, tw, th, 3):
+            bw, bh = c - a + 1, d - b + 1
+            lang, kurz = max(bw, bh), min(bw, bh)
+            if a == 0 or b == 0 or c == tw - 1 or d == th - 1:
+                continue                # am Rand: Tafelrand, Halter, Klammer
+            if lang > 0.06 * max(tw, th) or (lang >= 6 * kurz and lang > 12):
+                continue                # Gitterlinie, Schrift, Kabel
+            mm = round(lang * mm_px, 1)
+            art = "hell" if hellart else next(k for grenze, k in TRACKER_KLASSEN if mm < grenze)
+            tiere.append({"x": round((px[0] + (sx / n) * (px[2] - px[0]) / tw) / w, 4),
+                          "y": round((px[1] + (sy / n) * (px[3] - px[1]) / th) / h, 4), "mm": mm, "art": art})
+    return tiere
+
+
+def tracker_an(cfg):
+    return cfg.get("modus") == "frei" and bool(cfg.get("tracker"))
+
+
+def tracker_stand():
+    return json_lesen(P().ordner / "tracker.json", {"liste": [], "basis": None, "alarm": None, "ruhe_bis": ""})
+
+
+def tracker_intervall(cfg):
+    """Minuten zwischen zwei Fotos: Tracker ca. N am Tag (bei Befall alle 30 Min.), sonst wie eingestellt."""
+    if not tracker_an(cfg):
+        return int(cfg.get("frei_intervall") or 0)
+    if tracker_stand().get("alarm"):
+        return TRACKER_ALARM_MIN
+    return max(30, 1440 // max(1, int(cfg.get("tracker_fotos_tag") or 10)))
+
+
+def schaedlinge_ki(daten):
+    """Schnittstelle für ein späteres KI-Modell (siehe oben). None = nicht eingerichtet oder Fehler (dann grob zählen)."""
+    url = os.environ.get("PLANTY_KI_URL", "").strip()
+    if not url or not daten:
+        return None
+    try:
+        anfrage = urllib.request.Request(url, data=daten, headers={"Content-Type": "image/jpeg"}, method="POST")
+        with urllib.request.urlopen(anfrage, timeout=60) as r:
+            antwort = json.loads(r.read(2_000_000))
+        tiere = []
+        for t in antwort.get("tiere", [])[:2000]:
+            x, y = float(t["x"]), float(t["y"])
+            if 0 <= x <= 1 and 0 <= y <= 1:
+                tiere.append({"x": round(x, 4), "y": round(y, 4), "mm": round(float(t.get("mm") or 0), 1),
+                              "art": str(t.get("art") or "?")[:40], "sicher": round(float(t.get("sicher") or 0), 2)})
+        return tiere
+    except Exception as e:
+        melde(f"KI-Erkennung ({url}) nicht erreichbar oder falsche Antwort – zähle grob selbst: {e!r}"[:300])
+        return None
+
+
+def tracker_zaehlen(cfg, bild, daten=None):
+    """(Tiere, Tafelbereich, Quelle "ki"/"grob") – Tiere None: keine Gelbtafel zu sehen."""
+    box = gelbtafel_finden(bild, 0.01)
+    ki = schaedlinge_ki(daten)
+    if ki is not None:
+        return ki, box, "ki"
+    if not box:
+        return None, None, ""
+    return tiere_zaehlen(bild, box, int(cfg.get("tracker_laenge_mm") or 250)), box, "grob"
+
+
+def tiere_text(tiere):
+    """„3 × klein (Trauermücke?), 1 × hell (Weiße Fliege?)“"""
+    zahl = {}
+    for t in tiere:
+        zahl[t["art"]] = zahl.get(t["art"], 0) + 1
+    return ", ".join(f"{n} × " + (T(f"tracker.art_{a}") if a in TRACKER_ARTEN else a)
+                     for a, n in sorted(zahl.items(), key=lambda x: -x[1])) or "–"
+
+
+def tracker_auswerten(cfg, zeit, pfad):
+    """Gelbtafel auf einem neuen Foto zählen. Unauffällige Fotos (keine neuen Tiere) werden gelöscht, sobald das
+    nächste kommt – das neueste und das erste des Tages bleiben. Viele neue Tiere seit „gesehen“: Warnung (nur App)
+    und alle 30 Min. ein Foto, bis man „gesehen, kümmere mich“ oder „ignorieren“ drückt."""
+    daten = pfad.read_bytes()
+    with Image.open(io.BytesIO(daten)) as b:
+        bild = b.convert("RGB")
+    tiere, box, quelle = tracker_zaehlen(cfg, bild, daten)
+    warnung = None
+    with P().sperre:
+        s = tracker_stand()
+        liste = s.get("liste") or []
+        e = {"zeit": zeit.replace(microsecond=0).isoformat(), "datei": f"{pfad.parent.name}/{pfad.name}"}
+        liste.append(e)
+        liste.sort(key=lambda x: x["zeit"])
+        neuestes = liste[-1] is e
+        vorher = next((x for x in reversed(liste[:liste.index(e)]) if x.get("n") is not None), None)
+        if tiere is None:
+            e.update(n=None, auffaellig=True)
+            if not vorher or liste[liste.index(e) - 1].get("n") is not None:
+                melde("Tracker: keine Gelbtafel im Bild gefunden (verdeckt, zu dunkel oder verrutscht?)")
+        else:
+            n = len(tiere)
+            e.update(n=n, tiere=tiere[:500], box=box, quelle=quelle)
+            basis = s.get("basis")
+            if neuestes and (basis is None or n < basis - 2):
+                if basis is not None:
+                    melde(f"Tracker: {n} statt {basis} Tiere – neue oder gereinigte Gelbtafel? Zähle ab jetzt neu.")
+                basis = s["basis"] = n
+            if neuestes and s.get("alarm"):
+                s["alarm"]["n"] = n
+            elif neuestes and basis is not None and n - basis >= int(cfg.get("tracker_schwelle") or 3) \
+                    and (s.get("ruhe_bis") or "") < e["zeit"]:
+                s["alarm"] = {"seit": e["zeit"], "basis": basis, "n": n}
+                warnung = {"neu": n - basis, "n": n, "arten": tiere_text(tiere)}
+            e["auffaellig"] = bool(s.get("alarm")) or vorher is None or n > vorher["n"] or vorher["zeit"][:10] != e["zeit"][:10]
+            if neuestes and vorher and not vorher.get("auffaellig") and vorher.get("datei"):
+                alt = frei_ordner(cfg) / vorher["datei"]
+                if FREI_DATEI.fullmatch(alt.name) and TAG_ORDNER.fullmatch(alt.parent.name):
+                    alt.unlink(missing_ok=True)
+                vorher["datei"] = ""
+                vorher.pop("tiere", None)
+        s["liste"] = liste[-TRACKER_MAX:]
+        json_schreiben(P().ordner / "tracker.json", s)
+    if warnung:
+        warnen("schaedlinge", "warn.schaedlinge", warnung, foto_pfad=pfad)
+        P().jetzt_foto.set()                # neu planen: ab jetzt alle 30 Min.
+    return tiere
+
+
+def tracker_post(form):
+    aktion = (form.get("aktion") or [""])[0]
+    if aktion not in ("gesehen", "ignorieren"):
+        raise ValueError(T("http.nicht_gefunden"))
+    with P().sperre:
+        s = tracker_stand()
+        n = next((x["n"] for x in reversed(s.get("liste") or []) if x.get("n") is not None), s.get("basis"))
+        s.update(basis=n, alarm=None)
+        if aktion == "ignorieren":
+            s["ruhe_bis"] = (datetime.now() + timedelta(hours=24)).replace(microsecond=0).isoformat()
+        json_schreiben(P().ordner / "tracker.json", s)
+    warnungen_erledigen(lambda w: w["art"] == "schaedlinge",
+                        "Tracker: gesehen" if aktion == "gesehen" else "Tracker: ignoriert")
+    melde("Tracker: Befall gesehen – zähle ab jetzt neue Tiere" if aktion == "gesehen"
+          else "Tracker: Befall ignoriert – 24 Std. keine neue Warnung")
+    P().jetzt_foto.set()                    # wieder normaler Plan
+    return T("tracker.gesehen_ok") if aktion == "gesehen" else T("tracker.ignoriert_ok")
+
+
+def tracker_karte(cfg):
+    e = html.escape
+    s = tracker_stand()
+    liste = s.get("liste") or []
+    letzte = next((x for x in reversed(liste) if x.get("n") is not None), None)
+    plan = (T("tracker.plan_alarm", n=TRACKER_ALARM_MIN) if s.get("alarm")
+            else T("tracker.plan", n=int(cfg.get("tracker_fotos_tag") or 10)))
+    if liste and liste[-1].get("n") is None:
+        stand = f'<p class="minus"><b>{T("tracker.keine_tafel")}</b></p>'
+    elif not letzte:
+        stand = f'<p>{T("tracker.noch_nichts")}</p>'
+    else:
+        stand = (f'<p><b>{T("tracker.stand", n=letzte["n"], neu=max(0, letzte["n"] - (s.get("basis") or 0)))}</b></p>'
+                 f'<p class="klein">{e(tiere_text(letzte.get("tiere") or []))} · {e(datum_zeit_kurz(letzte["zeit"]))}'
+                 f'{" · KI" if letzte.get("quelle") == "ki" else ""}</p>')
+    alarm = ""
+    if s.get("alarm"):
+        a = s["alarm"]
+        alarm = (f'<div style="border:2px solid var(--gefahr);border-radius:10px;padding:10px 12px;margin:8px 0">'
+                 f'<p style="margin:0 0 8px"><b>🚨 {T("tracker.alarm", neu=a["n"] - a["basis"], seit=e(datum_zeit_kurz(a["seit"])))}</b></p>'
+                 f'<form method="post" action="/tracker" style="display:flex;gap:8px;flex-wrap:wrap;margin:0">'
+                 f'<button name="aktion" value="gesehen">👀 {T("tracker.gesehen")}</button>'
+                 f'<button name="aktion" value="ignorieren" class="zweit">🙈 {T("tracker.ignorieren")}</button></form></div>')
+    elif (s.get("ruhe_bis") or "") > datetime.now().isoformat():
+        alarm = f'<p class="klein">🙈 {T("tracker.ruhe", bis=e(datum_zeit_kurz(s["ruhe_bis"])))}</p>'
+    bild = ""
+    mit_foto = next((x for x in reversed(liste) if x.get("datei") and (frei_ordner(cfg) / x["datei"]).is_file()), None)
+    if mit_foto:
+        marken = "".join(
+            f'<rect x="{t["x"] * 1000 - 9:.0f}" y="{t["y"] * 1000 - 12:.0f}" width="18" height="24" fill="none" '
+            f'stroke="{"#1e88e5" if t["art"] == "hell" else "#e53935"}" stroke-width="2" vector-effect="non-scaling-stroke"/>'
+            for t in mit_foto.get("tiere") or [])
+        url = f'/freifoto?f={urllib.parse.quote(mit_foto["datei"])}'
+        bild = (f'<div style="position:relative;max-width:100%"><a href="{url}" target="_blank">'
+                f'<img class="foto" src="{url}" alt="" style="display:block"></a>'
+                f'<svg viewBox="0 0 1000 1000" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none">'
+                f'{marken}</svg></div><p class="klein">{T("tracker.markiert")}</p>')
+    grenze = (datetime.now() - timedelta(days=7)).isoformat()
+    punkte = [x for x in liste if x.get("n") is not None and x["zeit"] >= grenze]
+    verlauf = ""
+    if len(punkte) >= 2:
+        t0 = datetime.fromisoformat(punkte[0]["zeit"]).timestamp()
+        t1 = max(t0 + 1, datetime.fromisoformat(punkte[-1]["zeit"]).timestamp())
+        hoch = max(1, max(x["n"] for x in punkte))
+        pts = " ".join(f'{(datetime.fromisoformat(x["zeit"]).timestamp() - t0) / (t1 - t0) * 600:.1f},'
+                       f'{150 - x["n"] / hoch * 140:.1f}' for x in punkte)
+        verlauf = (f'<svg viewBox="0 0 600 160" style="width:100%;height:auto;background:var(--bg);border-radius:8px">'
+                   f'<polyline fill="none" stroke="var(--akzent)" stroke-width="2" points="{pts}"/>'
+                   f'<text x="4" y="14" font-size="11" fill="currentColor">{hoch}</text>'
+                   f'<text x="4" y="156" font-size="11" fill="currentColor">0 · {T("tracker.verlauf")}</text></svg>')
+    return (f'<div class="karte"><h3 style="margin-top:0">🪰 {T("tracker.titel")}</h3><p class="klein">{e(plan)}</p>'
+            f'{alarm}{stand}{bild}{verlauf}<form method="post" action="/jetzt" style="margin-top:10px">'
+            f'<button class="zweit">📸 {T("tracker.jetzt")}</button></form></div>')
+
+
+# Nebenbei auf Pflanzenkameras: Ist eine Gelbtafel im Bild, wird sie mitgezählt. Die Kamera macht dabei nichts anders
+# (kein 30-Min.-Takt) – es gibt nur einen Hinweis in der App, wenn deutlich mehr Tiere drauf sind.
+def schaedlinge_nebenbei(cfg, zeit, bild):
+    if not cfg.get("schaedlinge_pruefen", True):
+        return
+    box = gelbtafel_finden(bild, 0.015)
+    if not box:
+        return
+    tiere = tiere_zaehlen(bild, box, int(cfg.get("tracker_laenge_mm") or 250))
+    if tiere is None:
+        return
+    n = len(tiere)
+    warnung = None
+    with P().sperre:
+        s = json_lesen(P().ordner / "schaedlinge.json", {})
+        basis = s.get("basis")
+        if basis is None or n < basis - 2:
+            basis = n
+        if n - basis >= int(cfg.get("tracker_schwelle") or 3):
+            warnung = {"neu": n - basis, "n": n, "arten": tiere_text(tiere)}
+            basis = n                       # nächster Hinweis erst bei weiteren neuen Tieren
+        json_schreiben(P().ordner / "schaedlinge.json", {"basis": basis, "n": n, "zeit": zeit.replace(microsecond=0).isoformat(),
+                                                         "arten": tiere_text(tiere)})
+    if warnung:
+        warnen("schaedlinge", "warn.schaedlinge_pflanze", warnung)
 
 
 def frei_felder(c):
@@ -3960,7 +4303,16 @@ def frei_felder(c):
             f'<label>{T("form.kamera_warnung")}</label><input type="number" name="kamera_warnung_minuten" '
             f'value="{e(str(c["kamera_warnung_minuten"]))}" required min="10" max="1440">'
             f'<label><input type="checkbox" name="benachrichtigen" {"checked" if an else ""}> {T("form.desktop")}</label>'
-            + zusatz_auswahl(c) + f'</fieldset>')
+            + zusatz_auswahl(c) + f'</fieldset>'
+            f'<fieldset><legend>🪰 {T("tracker.titel")}</legend>'
+            f'<label><input type="checkbox" name="tracker"{" checked" if c.get("tracker") else ""}> {T("tracker.feld_an")}</label>'
+            f'<div class="klein">{T("tracker.feld_hilfe")}</div>'
+            f'<label>{T("tracker.feld_fotos")}</label><input type="number" name="tracker_fotos_tag" '
+            f'value="{e(str(c.get("tracker_fotos_tag", 10)))}" required min="2" max="48">'
+            f'<label>{T("tracker.feld_schwelle")}</label><input type="number" name="tracker_schwelle" '
+            f'value="{e(str(c.get("tracker_schwelle", 3)))}" required min="1" max="500">'
+            f'<label>{T("tracker.feld_laenge")}</label><input type="number" name="tracker_laenge_mm" '
+            f'value="{e(str(c.get("tracker_laenge_mm", 250)))}" required min="30" max="2000"></fieldset>')
 
 
 def zusatz_auswahl(c):
@@ -3984,7 +4336,10 @@ def frei_lesen(form, c, kamera_id):
     if neu["frei_intervall"] not in FREI_INTERVALLE:
         raise ValueError(T("fehler.frei_intervall"))
     for k, lo, hi, titel in (("frei_tage", 0, 365, T("frei.feld_tage")),
-                             ("kamera_warnung_minuten", 10, 1440, T("feld.kamera_warnung"))):
+                             ("kamera_warnung_minuten", 10, 1440, T("feld.kamera_warnung")),
+                             ("tracker_fotos_tag", 2, 48, T("tracker.feld_fotos")),
+                             ("tracker_schwelle", 1, 500, T("tracker.feld_schwelle")),
+                             ("tracker_laenge_mm", 30, 2000, T("tracker.feld_laenge"))):
         try:
             v = int(wert(k))
         except ValueError:
@@ -3994,6 +4349,7 @@ def frei_lesen(form, c, kamera_id):
         neu[k] = v
     neu["archiv_ordner"] = archiv_ordner_lesen(wert("archiv_ordner"), c["name"], kamera_id)
     neu["benachrichtigen"] = "benachrichtigen" in form
+    neu["tracker"] = "tracker" in form
     z = wert("zusatz_zu")
     if z and (z == kamera_id or z not in KAMERAS or kamera_modus(KAMERAS[z]) != "pflanzen"):
         raise ValueError(T("usb.ziel_fehlt"))
@@ -4017,8 +4373,8 @@ def modus_setzen(modus):
     P().jetzt_foto.set()
 
 
-def seite_frei(tag=""):
-    """Übersicht der Freecam: Livebild, letztes Foto, Fotos eines Tages."""
+def seite_frei(tag="", meldung="", fehler=False):
+    """Übersicht der Freecam: Livebild, letztes Foto, Fotos eines Tages (als Tracker: dazu die Gelbtafel)."""
     cfg = lade_config()
     e = html.escape
     tage = frei_tage(cfg)
@@ -4054,6 +4410,10 @@ def seite_frei(tag=""):
                    + (" " + T("frei.nur_neueste", n=len(zeigen)) if len(fotos) > len(zeigen) else "")
                    + f'<br>{T("frei.ordner", pfad=e(str(frei_ordner(cfg))))}</p>'
                    f'<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px">{bilder}</div>')
+    if tracker_an(cfg):
+        held += tracker_karte(cfg)
+    if meldung:
+        held = f'<div class="karte"><p class="{"minus" if fehler else "plus"}" style="margin:0"><b>{e(meldung)}</b></p></div>' + held
     return seite(T("seite.uebersicht"), held + netz_status() + f'<div class="karte"><h3 style="margin-top:0">🖼 {T("frei.fotos")}</h3>{galerie}</div>'
                  + f"""<div class="karte"><h3 style="margin-top:0">{T("start.protokoll")}{hilfe_knopf("protokoll")}</h3>
 <pre>{e(chr(10).join(reversed(P().log)))}</pre></div>""", nachladen=True, aktiv="start")
@@ -4070,6 +4430,13 @@ def frei_karte(kam):
         bild = (f'<img class="foto" src="{kam.basis}/freifoto?f={urllib.parse.quote(tage[0] + "/" + letzte[-1])}&amp;klein=1">'
                 if letzte else "")
         hinweis = T("alle.ausfall") if kamera_ausfall() else ""
+        if tracker_an(cfg):
+            s = tracker_stand()
+            letzte = next((x for x in reversed(s.get("liste") or []) if x.get("n") is not None), None)
+            if s.get("alarm"):
+                hinweis = (hinweis + " " if hinweis else "") + "🚨 " + T("tracker.alarm_kurz", neu=s["alarm"]["n"] - s["alarm"]["basis"])
+            elif letzte:
+                bild += f'<p class="klein">🪰 {T("tracker.kurz", n=letzte["n"])}</p>'
         return f"""<a href="{kam.basis}/" style="text-decoration:none;color:inherit">
 <div class="karte kamkarte"><div class="oben">📹 {e(cfg["name"])}</div>
 <h3 style="margin:2px 0 10px">{T("frei.titel")}</h3>{bild}
@@ -9286,7 +9653,9 @@ lichtInfo()</script>""")
                       + haken("nur_groesste_pflanze", T("form.nur_groesste"), c["nur_groesste_pflanze"])
                       + haken("gelb_ausblenden", T("form.gelb_ausblenden"), c["gelb_ausblenden"])
                       + haken("bewegung_pruefen", T("form.bewegung_pruefen"), c.get("bewegung_pruefen", True))
-                      + f'<div class="klein">{T("form.bewegung_hilfe")}</div>'))
+                      + f'<div class="klein">{T("form.bewegung_hilfe")}</div>'
+                      + haken("schaedlinge_pruefen", T("form.schaedlinge_pruefen"), c.get("schaedlinge_pruefen", True))
+                      + f'<div class="klein">{T("form.schaedlinge_hilfe")}</div>'))
     themen = {T("form.kamera"): "kamera", T("form.pflanzen"): "pflanzen", T("form.licht"): "licht",
               T("form.fotos"): "fotos", T("form.belichtung"): "bild", T("form.aufbewahrung"): "aufbewahrung",
               T("form.warnungen"): "warnungen", T("form.erkennung"): "erkennung"}
@@ -9446,6 +9815,7 @@ def formular_lesen(form, c, abschnitte, anzahl_waehlbar=False, kamera_id=None):
         neu["nur_groesste_pflanze"] = "nur_groesste_pflanze" in form
         neu["gelb_ausblenden"] = "gelb_ausblenden" in form
         neu["bewegung_pruefen"] = "bewegung_pruefen" in form
+        neu["schaedlinge_pruefen"] = "schaedlinge_pruefen" in form
     return neu
 
 
@@ -9480,6 +9850,7 @@ def form_werte(c, form):
         c["nur_groesste_pflanze"] = "nur_groesste_pflanze" in form
         c["gelb_ausblenden"] = "gelb_ausblenden" in form
         c["bewegung_pruefen"] = "bewegung_pruefen" in form
+        c["schaedlinge_pruefen"] = "schaedlinge_pruefen" in form
     if "belichtung" in form:
         for k, _, art, _, _ in BILD:
             if art == "schalter":
@@ -10001,7 +10372,7 @@ def update_karte():
 REITER_GROW = (("pflanzen", "🌱"), ("licht", "💡"), ("erkennung", "🔬"), ("abschluss", "📦"))
 REITER_KAMERA = (("kamera", "📡"), ("tauschen", "🔁"), ("fotos", "📸"), ("aufbewahrung", "🗂"), ("bild", "🎨"),
                  ("puffer", "💾"), ("firmware", "🔄"))
-REITER_FREI = (("frei", "📹"), ("kamera", "📡"), ("bild", "🎨"), ("firmware", "🔄"), ("modus", "🌱"))
+REITER_FREI = (("frei", "📹"), ("kamera", "📡"), ("bild", "🎨"), ("puffer", "💾"), ("firmware", "🔄"), ("modus", "🌱"))
 SYSTEM_BEREICHE = ("kameras", "warnungen", "zugang", "aussehen", "wartung")
 SYSTEM_POSTS = ("/telegram", "/netzwerk", "/hintergrund", "/logo", "/speicher")   # gehen auch ohne /k/<id>/
 SYSTEM_THEMEN = {"kameras": (("kameraliste", "📷"), ("usb", "🔌"), ("kamera_wlan", "📡")),
@@ -10123,7 +10494,8 @@ def seite_einstellungen(meldung="", form=None, puffer=("", False), kfw=("", Fals
     kamera = thema("kamera", formular_karte(c, "kamera"))
     bild = thema("bild", formular_karte(c, "belichtung"))
     if c.get("modus") == "frei":
-        inhalt = (thema("frei", f'<div class="karte formular-karte">{zum_formular(frei_felder(c))}</div>') + kamera + bild + firmware
+        inhalt = (thema("frei", f'<div class="karte formular-karte">{zum_formular(frei_felder(c))}</div>') + kamera + bild
+                  + thema("puffer", puffer_karte(*puffer)) + firmware
                   + thema("modus", f"""<div class="karte"><h3 style="margin-top:0">🌱 {T("frei.zurueck_titel")}</h3><p>{T("frei.zurueck_text")}</p>
 <form method="post" action="/modus" onsubmit="return confirm({e(json.dumps(T("frei.zurueck_frage")))})">
 <input type="hidden" name="modus" value="pflanzen"><button>🌱 {T("frei.zurueck_knopf")}</button></form></div>"""))
@@ -11222,7 +11594,10 @@ def puffer_zustand_merken(**neu):
 
 
 def puffer_auswertbar(cfg):
-    """Fotos gehören gerade zu einem Grow: läuft, keine Pause (Umhängen), keine Freecam, keine Einrichtung."""
+    """Fotos gehören gerade zu einem Grow: läuft, keine Pause (Umhängen), keine Einrichtung.
+    Freecam/Tracker: wenn sie nach Plan fotografiert (die Fotos landen dann im Freecam-Ordner)."""
+    if cfg.get("modus") == "frei":
+        return bool(tracker_intervall(cfg))
     return bool(cfg["grow_laeuft"] and cfg.get("modus") != "frei" and not cfg.get("einrichtung") and not pause_info())
 
 
@@ -11233,6 +11608,9 @@ def puffer_soll_an(cfg):
 
 def puffer_dunkel(cfg):
     """(von, bis) in Minuten ab Mitternacht, in denen die Kamera nicht fotografieren soll; (-1, -1) = immer."""
+    if cfg.get("modus") == "frei":          # Freecam: rund um die Uhr; als Zusatzkamera wie ihr Grow
+        haupt = zusatz_haupt(cfg)
+        return mit_kamera(haupt, lambda: puffer_dunkel(lade_config())) if haupt else (-1, -1)
     s = sonnenzeiten(cfg)
     if s is not None:
         if s == "tag":
@@ -11254,7 +11632,7 @@ def kamera_immer(cfg):
 
 def puffer_plan(cfg, an=None):
     von, bis = puffer_dunkel(cfg)
-    iv = max(1, min(1440, int(cfg["intervall_minuten"])))
+    iv = max(1, min(1440, tracker_intervall(cfg) if cfg.get("modus") == "frei" else int(cfg["intervall_minuten"])))
     tz = int(datetime.now().astimezone().utcoffset().total_seconds())
     return {"zeit": int(time.time()), "tz": tz, "an": int(puffer_soll_an(cfg) if an is None else an), "iv": iv,
             "warten": min(2880, iv + PUFFER_WARTEN_MIN), "fs": int(cfg["foto_aufloesung"]), "dvon": von, "dbis": bis,
@@ -11322,7 +11700,8 @@ def puffer_abholen(cfg):
     if not puffer_auswertbar(cfg):          # Fotos bleiben auf der Kamera, bis sie wieder zu einem Grow passen
         return abgeholt, gewertet
     z = puffer_zustand()
-    vorher_zeiten = [datetime.fromisoformat(m["zeit"]).timestamp() for m in lese_messungen()]
+    frei = cfg.get("modus") == "frei"
+    vorher_zeiten = frei_zeiten(cfg) if frei else [datetime.fromisoformat(m["zeit"]).timestamp() for m in lese_messungen()]
     behalten = bool(cfg.get("puffer_behalten"))
     immer = kamera_immer(cfg)
     for _ in range(100_000):
@@ -11354,6 +11733,14 @@ def puffer_abholen(cfg):
             zeit = datetime.fromtimestamp(t)
             if kaputt:
                 melde(f"Foto {f['n']} aus dem Kameraspeicher ist beschädigt – übersprungen")
+            elif frei:
+                daten = puffer_exif_zeit(daten, t, q)
+                if any(abs(v - t) < PUFFER_DOPPELT_S for v in vorher_zeiten):
+                    melde(f"Foto {f['n']} ({zeit:%d.%m. %H:%M}) aus dem Kameraspeicher: gibt es schon")
+                else:
+                    frei_ablegen(lade_config(), zeit, daten)
+                    vorher_zeiten.append(t)
+                    gewertet += 1
             else:
                 daten = puffer_exif_zeit(daten, t, q)
                 doppelt = any(abs(v - t) < PUFFER_DOPPELT_S for v in vorher_zeiten)
@@ -11414,6 +11801,8 @@ def puffer_abgleich(cfg, an=None):
         abgeholt, gewertet = puffer_abholen(lade_config())
     if abgeholt:
         melde(f"{abgeholt} Fotos aus dem Kameraspeicher abgeholt, {gewertet} davon ausgewertet")
+        if lade_config().get("modus") == "frei":
+            return
         if immer:
             aufraeumen(lade_config())       # sonst macht das eine_runde() nach jedem eigenen Foto
         try:
@@ -12884,9 +13273,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
         cfg = lade_config()
         if cfg.get("modus") == "frei" and pfad not in (
-                "/einstellungen", "/modus", "/telegram", "/speicher", "/kamera_vertrauen",
+                "/einstellungen", "/modus", "/telegram", "/speicher", "/kamera_vertrauen", "/puffer", "/tracker", "/jetzt",
                 "/netzwerk", "/hintergrund", "/logo", "/fokus"):
             return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
+        if pfad == "/tracker":
+            try:
+                return self.senden(seite_frei("", tracker_post(form)))
+            except ValueError as e:
+                return self.senden(seite_frei("", str(e), True))
         if pfad == "/modus":
             try:
                 modus_setzen(wert("modus"))
@@ -12897,6 +13291,12 @@ class Handler(BaseHTTPRequestHandler):
             umhaengen_starten(tausch=True)
             return self.umleiten(f"/usb?kamera={urllib.parse.quote(P().id)}")
         if pfad == "/jetzt":
+            if cfg.get("modus") == "frei":          # Freecam/Tracker: ein Foto außer der Reihe (Tracker zählt gleich)
+                try:
+                    frei_foto()
+                except Exception as e:
+                    melde(f"Fehler beim Foto: {e}")
+                return self.weiter("/")
             if cfg["grow_laeuft"] and not pause_info():
                 try:
                     eine_runde()

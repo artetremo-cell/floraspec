@@ -441,6 +441,17 @@ If the leaf area suddenly jumps (from the configured jump limit, otherwise from 
 - **The check looks like before**: the value was an outlier, for example a hand in the picture, a leaf in front of the lens or a misreading. Planty notes it with a timestamp in the **🧐 Outliers** card on the overview and in the log. It doesn't go into daily values, charts or warnings. A photo can still be counted again at any time.
 - **The check confirms the jump**: the value is real. Only then do jump, cold or heat warnings go out, so that not every outlier triggers a Telegram alarm.
 
+### Sticky trap tracker (counting pests)
+
+A freecam can be a **tracker**: in its settings (📹 Freecam) tick **Sticky trap tracker** and point the camera at a yellow sticky trap. Planty finds the trap in the picture by itself, counts the insects on it and roughly sorts them by size: tiny (thrips?), small (fungus gnats, aphids?), medium, large and light (whitefly?). Printed grid lines and the trap edge are ignored. This is a rough count without AI; the types are only hints.
+
+- About **10 photos per day** (adjustable). Photos without new insects are deleted again as soon as the next one comes. The first photo of the day and the newest one always stay.
+- **Infestation** (3 or more new insects since the last “seen”, adjustable): a notice in the app, **not via Telegram**. From then on Planty takes a photo every 30 minutes until you press **Seen, I'll take care of it** (from then on only new insects count) or **Ignore** (no new warning for 24 h).
+- New or cleaned trap (clearly fewer insects): Planty starts counting from there.
+- **Plant cameras** count a sticky trap in the picture on the side and give a notice in the app when there are clearly more insects. Otherwise they change nothing (can be switched off under Detection).
+- **Storage:** freecams and trackers now also have the 💾 camera storage tab. In an **emergency** (Planty not reachable) the camera keeps taking photos itself, and Planty fetches them later. With **always on SD** the camera always takes the photos itself.
+- **AI later:** if the environment variable `PLANTY_KI_URL` is set, Planty sends every tracker photo there (`POST`, `image/jpeg`) and uses the answer `{"tiere": [{"x": 0–1, "y": 0–1, "art": "…", "mm": 2.5, "sicher": 0.9}]}` instead of its own count. If the address cannot be reached, Planty counts by itself again.
+
 ### Substrate moist or dry
 
 Under **🌱 Grow → 🟫 Substrate** you mark a patch of bare soil in the photo. From then on Planty measures how dark the surface is in every bright photo. Wet soil is darker, and the brightest spots in the picture (perlite, pot rim, labels) serve as reference, so lamp and exposure don't interfere. To classify, you calibrate: right after watering press **is moist now**, shortly before the next watering press **is dry now**. Pressing several times makes it more accurate. After that the overview shows a **moist / medium / dry** tile with a percentage, and the substrate page shows the last 3 days. Optionally you get a notice in the app (not via Telegram) when the surface gets dry. This only covers the top layer; deeper down the soil may still be moist.

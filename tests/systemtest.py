@@ -1105,6 +1105,51 @@ def main():
            and b.get("/k/kamera-4/")[0] == 404, "Platz gelöscht, Daten in der Sicherung (ohne Geheimnisse)")
         b.post("/kamera_loeschen", {"kamera": "kamera-2", "login_passwort": pw})
         ok(lade_kamera("kamera-2"), "Platz mit laufendem Grow nur mit Bestätigung löschbar")
+        # Tracker: Freecam fotografiert eine Gelbtafel und zählt Tiere; Befall → Warnung (nur App), 30-Min.-Takt
+        from PIL import ImageDraw as _D, Image as _I
+
+        def tafel(n_tiere):
+            t_ = _I.new("RGB", (1600, 1200), (90, 70, 50))
+            d_ = _D.Draw(t_)
+            d_.rectangle((300, 200, 1300, 800), fill=(235, 215, 25))
+            for i_ in range(n_tiere):
+                x_, y_ = 360 + (i_ % 12) * 75, 260 + (i_ // 12) * 70
+                d_.ellipse((x_ - 5, y_ - 3, x_ + 5, y_ + 3), fill=(25, 20, 20))
+            pu_ = io.BytesIO()
+            t_.save(pu_, "JPEG", quality=92)
+            return pu_.getvalue()
+        abschicken(b, "/k/kamera-3/einstellungen", "/einstellungen", {"zusatz_zu": "", "tracker": "on", "tracker_schwelle": "3"})
+        ok((lade_kamera("kamera-3") or {}).get("tracker") is True, "Freecam als Tracker eingestellt")
+        t = b.get("/k/kamera-3/einstellungen")[2].decode("utf-8", "replace")
+        ok('action="/k/kamera-3/puffer"' in t, "Freecam: Einstellungen zum Kameraspeicher (Notfall / immer SD)")
+        tr = lambda: json.loads((daten / "daten" / "kameras" / "kamera-3" / "tracker.json").read_text(encoding="utf-8"))
+        alt_bild = FAKE["bild"]
+        FAKE["bild"] = tafel(5)
+        b.post("/k/kamera-3/jetzt", {})
+        ok(tr()["liste"][-1].get("n") == 5 and tr()["basis"] == 5, f"Gelbtafel erkannt, 5 Tiere gezählt ({tr()['liste'][-1].get('n')})")
+        time.sleep(1.1)
+        b.post("/k/kamera-3/jetzt", {})
+        s_ = tr()
+        frei3 = Path(lade_kamera("kamera-3")["archiv_ordner"]).expanduser()
+        ok(s_["liste"][-1]["n"] == 5 and len(list(frei3.glob("*/*.jpg"))) == 2,
+           "unauffälliges Foto bleibt, solange es das neueste ist")
+        time.sleep(1.1)
+        FAKE["bild"] = tafel(11)
+        b.post("/k/kamera-3/jetzt", {})
+        s_ = tr()
+        ok(s_.get("alarm") and s_["alarm"]["n"] == 11 and len(list(frei3.glob("*/*.jpg"))) == 2,
+           "Befall erkannt, unauffälliges Foto davor gelöscht")
+        w_ = json.loads((daten / "daten" / "kameras" / "kamera-3" / "warnungen.json").read_text(encoding="utf-8"))
+        ok(any(x["art"] == "schaedlinge" and x["offen"] for x in w_["liste"]), "Befall-Warnung in der App")
+        t = b.get("/k/kamera-3/")[2].decode("utf-8", "replace")
+        ok('value="gesehen"' in t and "<rect" in t, "Tracker-Karte mit Knöpfen und markierten Tieren")
+        b.post("/k/kamera-3/tracker", {"aktion": "gesehen"})
+        s_ = tr()
+        w_ = json.loads((daten / "daten" / "kameras" / "kamera-3" / "warnungen.json").read_text(encoding="utf-8"))
+        ok(not s_.get("alarm") and s_["basis"] == 11 and not any(x["art"] == "schaedlinge" and x["offen"] for x in w_["liste"]),
+           "„gesehen“: Alarm aus, ab jetzt zählen nur neue Tiere")
+        FAKE["bild"] = alt_bild
+
         b.post("/kamera_loeschen", {"kamera": "kamera-3", "login_passwort": pw})
         ok(not lade_kamera("kamera-3") and "kamera-3" not in b.get("/system")[2].decode("utf-8", "replace"),
            "frische Kamera ohne Grow gelöscht")

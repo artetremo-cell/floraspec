@@ -11,7 +11,7 @@ GET_GLOBAL = {
     "/zertifikat": ALLE, "/planty-ca.crt": ALLE, "/login": ALLE, "/demo": ALLE, "/hilfe": ALLE,
     "/fehlerbericht": "system", "/aenderungen": "system", "/update": "system", "/update/status": "system",
     "/system": ("system", "kameras", "einstellungen"),
-    "/einrichten": "kameras", "/usb": "kameras", "/usb/geraete": "kameras", "/wlan/netze.json": "kameras",
+    "/einrichten": "kameras", "/usb": "kameras", "/usb/geraete": "kameras", "/usb/wlan_geraete": "kameras", "/wlan/netze.json": "kameras",
     "/kamera_verwalten": "kameras", "/geraete": ("kameras", "system"),
 }
 GET_GLOBAL_PRAEFIX = ("/profilbild/", "/logo/", "/hintergrund/", "/p/")
@@ -31,7 +31,7 @@ POST_SYSTEM = {"/telegram": "system", "/netzwerk": "system", "/hintergrund": "sy
                "/speicher": "system"}
 POST_GLOBAL = dict(POST_SYSTEM, **{
     "/abmelden": ALLE, "/sprache": "system", "/ort": "einstellungen", "/einrichten": "kameras",
-    "/usb/pruefen": "kameras", "/usb/einbinden": "kameras", "/usb/fertig": "kameras", "/wlan": "kameras",
+    "/usb/pruefen": "kameras", "/usb/einbinden": "kameras", "/usb/wlan_waehlen": "kameras", "/usb/wlan_einbinden": "kameras", "/usb/fertig": "kameras", "/wlan": "kameras",
     "/verbund": "kameras", "/kamera_zuordnen": "kameras", "/geraete/ina": "kameras", "/geraete/leeren": "kameras", "/kamera_loeschen": "kameras",
     "/update/suchen": "system", "/update/installieren": "system", "/sicherung.zip": "system",
     "/planty_dienst": "system", "/zertifikat/eintragen": "system", "/werksreset": CHEF,

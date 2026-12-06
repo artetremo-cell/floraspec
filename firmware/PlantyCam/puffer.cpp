@@ -114,6 +114,15 @@ static void planSpeichern() {
   prefs.putString("vkey", verbund.schluessel);
 }
 
+void pufferWerkReset() {
+  Preferences p;
+  if (!p.begin("puffer", false)) return;
+  static const char *schluessel[] = {"an", "beh", "immer", "iv", "warten", "fs", "dvon", "dbis", "tz",
+                                     "vrol", "vhost", "vfp", "vkey"};
+  for (const char *k : schluessel) p.remove(k);
+  p.end();
+}
+
 void pufferZeitSichern() {
   if (zeitQ == 'u') return;
   prefs.putUInt("lzeit", (uint32_t)time(nullptr));

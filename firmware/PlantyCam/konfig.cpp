@@ -63,3 +63,29 @@ bool konfigLaden() {
   konfig.ok = gut && hashDa && konfig.zertifikat && konfig.schluessel && konfig.ssid[0];
   return konfig.ok;
 }
+
+static const esp_partition_t *konfigPartition() {
+  return esp_partition_find_first(ESP_PARTITION_TYPE_DATA, (esp_partition_subtype_t)0x40, "planty");
+}
+
+bool konfigSchreiben(const uint8_t *eintraege, size_t n) {
+  const esp_partition_t *p = konfigPartition();
+  if (!p || n + 14 > p->size) return false;
+  uint8_t *b = (uint8_t *)malloc(n + 14);
+  if (!b) return false;
+  memcpy(b, "PLNT", 4);
+  b[4] = 1; b[5] = 0;
+  for (int i = 0; i < 4; i++) b[6 + i] = (n >> (8 * i)) & 0xFF;
+  memcpy(b + 10, eintraege, n);
+  uint32_t crc = crc32(b, n + 10) ^ 0xFFFFFFFF;
+  for (int i = 0; i < 4; i++) b[n + 10 + i] = (crc >> (8 * i)) & 0xFF;
+  bool ok = esp_partition_erase_range(p, 0, p->size) == ESP_OK && esp_partition_write(p, 0, b, n + 14) == ESP_OK;
+  memset(b, 0, n + 14);
+  free(b);
+  return ok;
+}
+
+bool konfigLoeschen() {
+  const esp_partition_t *p = konfigPartition();
+  return p && esp_partition_erase_range(p, 0, p->size) == ESP_OK;
+}

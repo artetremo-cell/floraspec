@@ -96,6 +96,23 @@ Alles im Detail: jede Funktion, Hardware, Installation, Bedienung und wie gemess
 
 Unter Linux und auf dem Raspberry Pi einmalig nötig: `sudo apt install esptool` und den Benutzer in die Gruppe `dialout` aufnehmen (`sudo usermod -aG dialout $USER`, neu anmelden). Unter Windows ist esptool im Installer enthalten.
 
+**BOOT-Taster an der Kamera (ab Firmware planty-10):**
+
+- **Kurz drücken** (unter 1,5 s) = **bestätigen**, z. B. „ja, diese Kamera in Planty einbinden“. Die LED blitzt kurz auf.
+- **Gedrückt halten**: ab 2 s blinkt die LED gelb, ab **7 s leuchtet sie rot** → jetzt loslassen = **Werkseinstellungen**. Gelöscht werden Name, WLAN, Zertifikat, Schlüssel, Passwort-Hash, Aufnahmeplan und Verbund. **Firmware, gespeicherte Fotos (SD-Karte oder intern) und die Fehlerliste bleiben.** Vor 7 s loslassen bricht ab.
+
+**Ohne USB: Kamera im WLAN einbinden (ab Firmware planty-10).** Eine Kamera ohne Einrichtung (neu oder nach den Werkseinstellungen) geht in den **Einrichtungsmodus** – die LED blinkt blau:
+
+1. **Ins WLAN bringen** – zwei Wege, beide laufen gleichzeitig:
+   - **WPS:** innerhalb von 2 Minuten die WPS-Taste am Router drücken (FRITZ!Box: WLAN → Sicherheit → WPS-Schnellverbindung, oder die WPS-/Connect-Taste am Gerät).
+   - **Bluetooth:** 15 Minuten lang mit dem Handy, z. B. mit der App **„ESP BLE Provisioning“** von Espressif (Android/iOS): Gerät **PROV_Planty_…** wählen, Benutzer `wifiprov`, Passwort `plantycam`, dann WLAN und WLAN-Passwort eingeben. Die Planty-App übernimmt das später selbst.
+   - Fenster abgelaufen (kurzes blaues Blinken alle 3 s)? Kurz BOOT drücken – es geht von vorn los.
+2. Ist die Kamera im WLAN, **leuchtet die LED blau**. Sie hat jetzt selbst einen Schlüssel und ein Zertifikat erzeugt – der Schlüssel verlässt sie nie.
+3. In Planty **🔌 Kamera einbinden** → Karte **📶 Neue Kamera im WLAN**: Die Kamera erscheint als `planty-neu-xxxx`. **Auswählen**, Platz und Netzwerkname angeben, Planty-Passwort eingeben, **Einbinden**.
+4. **Die LED blinkt grün: jetzt kurz BOOT drücken.** Erst dann übernimmt die Kamera Name und Passwort und startet als normale Planty-Kamera neu (3 Minuten Zeit, sonst passiert nichts).
+
+Sicherheit: Planty merkt sich beim Auswählen den Fingerabdruck des Kamera-Zertifikats und schickt nur Name, LED-Wunsch und den Hash eines neuen Zufallspassworts. Ohne den Tastendruck an der Kamera wird nichts übernommen – so kann niemand im WLAN unbemerkt eine fremde Kamera unterschieben oder eine neue Kamera „wegschnappen“. Wartet schon eine andere Anfrage, lehnt die Kamera jede weitere ab. Das Bluetooth-Passwort ist bewusst fest und öffentlich: Es verschlüsselt die Verbindung, ersetzt aber nicht den Tastendruck.
+
 Die Firmware kann:
 
 - **verschlüsselt**: Die Kamera spricht nur HTTPS mit ihrem eigenen Zertifikat. Planty lehnt jedes andere Gerät unter der Adresse ab

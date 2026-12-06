@@ -96,6 +96,23 @@ Everything in detail: every feature, hardware, installation, usage and how the m
 
 Needed once on Linux and the Raspberry Pi: `sudo apt install esptool` and add the user to the `dialout` group (`sudo usermod -aG dialout $USER`, log in again). On Windows, esptool is included in the installer.
 
+**BOOT button on the camera (firmware planty-10 or newer):**
+
+- **Short press** (under 1.5 s) = **confirm**, e.g. “yes, connect this camera to Planty”. The LED flashes briefly.
+- **Press and hold**: from 2 s the LED blinks yellow, from **7 s it lights red** → release now = **factory settings**. Name, Wi-Fi, certificate, key, password hash, photo schedule and camera network are erased. **Firmware, stored photos (SD card or internal) and the error list stay.** Releasing before 7 s cancels.
+
+**Without USB: connect a camera over Wi-Fi (firmware planty-10 or newer).** A camera without setup (new or after factory settings) enters **setup mode** – the LED blinks blue:
+
+1. **Get it onto Wi-Fi** – two ways, both run at the same time:
+   - **WPS:** press the WPS button on your router within 2 minutes (FRITZ!Box: Wi-Fi → Security → WPS quick connection, or the WPS/Connect button on the box).
+   - **Bluetooth:** for 15 minutes from your phone, e.g. with Espressif's **“ESP BLE Provisioning”** app (Android/iOS): pick device **PROV_Planty_…**, user `wifiprov`, password `plantycam`, then enter Wi-Fi name and password. The Planty app will do this itself later.
+   - Window expired (short blue blink every 3 s)? Press BOOT briefly – it starts over.
+2. Once on Wi-Fi the **LED stays blue**. The camera has created its own key and certificate – the key never leaves it.
+3. In Planty **🔌 Connect camera** → card **📶 New camera on Wi-Fi**: the camera shows up as `planty-neu-xxxx`. **Select** it, enter spot and network name, your Planty password, **Connect**.
+4. **The LED blinks green: now briefly press BOOT.** Only then does the camera take the name and password and restart as a normal Planty camera (3 minutes, otherwise nothing happens).
+
+Security: when you select the camera, Planty remembers the fingerprint of its certificate and only sends the name, the LED choice and the hash of a new random password. Without the button press on the camera nothing is applied – so nobody on your Wi-Fi can sneak in a foreign camera or “snatch” a new one unnoticed. While one request is waiting, the camera rejects any other. The Bluetooth password is fixed and public on purpose: it encrypts the connection but does not replace the button press.
+
 The firmware offers:
 
 - **encryption**: the camera only speaks HTTPS with its own certificate. Planty refuses any other device at that address

@@ -52,6 +52,7 @@ BAUSTEINE = (
     "zertifikat",
     "werksreset",
     "usb",
+    "kamera_wlan",
     "wlan",
     "aussehen",
     "demo",

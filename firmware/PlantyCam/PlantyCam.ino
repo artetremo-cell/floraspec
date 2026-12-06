@@ -15,6 +15,8 @@
 //     Ist er eingeschaltet, startet die Kamera auch ohne WLAN und startet bei WLAN-Ausfall erst nach
 //     WLAN_NEUSTART_PUFFER_MS neu (dazwischen nur neu verbinden) – sonst ginge die Uhrzeit verloren
 //   - planty-9: Diagnose (diagnose.cpp) – Temperatur, WLAN-Abbrüche, Speicher, letzte 20 Fehler für Planty
+//   - planty-10: BOOT-Taster + Einrichtungsmodus (einrichtung.cpp) – 7 s = Werkseinstellungen, kurz = bestätigen;
+//     ohne Konfiguration WLAN per WPS/Bluetooth, dann Einbinden übers WLAN mit Tastendruck als Bestätigung
 
 #include <Arduino.h>
 #include "esp_camera.h"
@@ -30,6 +32,7 @@
 #include "konfig.h"
 #include "puffer.h"
 #include "diagnose.h"
+#include "einrichtung.h"
 #include <ESPmDNS.h>
 #include "esp_system.h"
 
@@ -60,12 +63,11 @@ void setup() {
   letzterResetGrund = (int)esp_reset_reason();
   Serial.printf("Neustart-Grund: %d\n", letzterResetGrund);
   diagStart(letzterResetGrund);
+  tasterStart();                  // BOOT-Taster: kurz = bestätigen, 7 s = Werkseinstellungen
   if (!konfigLaden()) {
-    // Noch nicht über Planty eingebunden: nichts starten (kein WLAN, kein Server)
-    while (true) {
-      Serial.println("PlantyCam: keine Konfiguration – Kamera in Planty über „Kamera per USB einbinden“ einrichten.");
-      delay(5000);
-    }
+    // Noch nicht eingebunden (oder Werksreset): WLAN per WPS/Bluetooth holen, dann von Planty übers WLAN
+    // einbinden lassen – oder in Planty „Kamera per USB einbinden“. Kehrt nie zurück.
+    einrichtungLaufen();
   }
   if (konfig.ledsAus) ledsAus();
 

@@ -28,6 +28,7 @@
 //   - planty-7: Firmware-Update über WLAN (ota.cpp, POST /ota)
 //   - planty-8: Kamera-Verbund (puffer.cpp): Server-Kamera sammelt Notfall-Fotos der anderen, Uhrzeit-Abgleich
 //   - planty-9: Diagnose (diagnose.cpp): GET /diagnose – Temperatur, WLAN, Speicher, Fehlerliste, optional INA219
+//   - planty-10: POST /werkreset (einrichtung.cpp) – Werkseinstellungen wie 7 s BOOT-Taster
 
 #include "Arduino.h"
 #include "esp_https_server.h"
@@ -40,11 +41,12 @@
 #include "konfig.h"          // Name, Zertifikat, Schlüssel, Passwort-Hash – von Planty beim Einbinden geschrieben
 #include "puffer.h"
 #include "diagnose.h"
+#include "einrichtung.h"
 #include <sys/socket.h>
 #include <arpa/inet.h>
 void otaHandlerRegistrieren(httpd_handle_t server);   // ota.cpp
 
-#define PLANTY_FIRMWARE "planty-9"
+#define PLANTY_FIRMWARE "planty-10"
 const char *plantyFirmware = PLANTY_FIRMWARE;
 
 extern int letzterResetGrund;
@@ -213,6 +215,7 @@ void startCameraServer() {
     pufferHandlerRegistrieren(planty_httpd);
     otaHandlerRegistrieren(planty_httpd);
     diagHandlerRegistrieren(planty_httpd);
+    werkresetHandlerRegistrieren(planty_httpd);
   } else {
     diagFehler("server_start");
   }

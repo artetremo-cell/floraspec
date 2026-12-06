@@ -19,7 +19,8 @@ NEUSTART_UNGEWOLLT = (4, 5, 6, 7, 9, 14, 15)
 NEUSTART_TEXTE = (1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 14, 15)   # esp_reset_reason_t mit eigenem Text
 GERAET_AUFGABEN = ("grow", "frei", "tracker")
 FEHLER_CODES = ("neustart", "passwort_falsch", "foto_fehler", "speicher_fehlt", "speicher_voll", "speichern_fehler",
-                "verbund", "ota", "kamera_start", "wlan_start", "wlan_neustart", "server_start")
+                "verbund", "ota", "kamera_start", "wlan_start", "wlan_neustart", "server_start",
+                "werkreset", "werkreset_wlan", "einrichtung", "schluessel")
 WLAN_GRUENDE = (2, 3, 4, 8, 15, 200, 201, 202, 203, 204, 205)
 
 

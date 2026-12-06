@@ -555,6 +555,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self.senden(seite_usb(kamera_id=q.get("kamera", [""])[0], verwendung=q.get("verwendung", [None])[0]))
                 if u.path == "/usb/geraete":
                     return self.senden(usb_geraete_html())
+                if u.path == "/usb/wlan_geraete":
+                    return self.senden(kwlan_html())
                 if u.path == "/wlan/netze.json":
                     return self.senden(json.dumps(wlan_netze(), ensure_ascii=False), "application/json; charset=utf-8")
                 if u.path == "/kamera_verwalten":
@@ -832,6 +834,18 @@ class Handler(BaseHTTPRequestHandler):
             if roh_pfad == "/usb/einbinden":
                 try:
                     usb_einbinden(form, self.client_address[0])
+                    return self.weiter("/usb")
+                except ValueError as e:
+                    return self.senden(seite_usb(str(e), fehler=True))
+            if roh_pfad == "/usb/wlan_waehlen":
+                try:
+                    kwlan_waehlen(wert("ip"))
+                    return self.weiter("/usb")
+                except ValueError as e:
+                    return self.senden(seite_usb(str(e), fehler=True))
+            if roh_pfad == "/usb/wlan_einbinden":
+                try:
+                    kwlan_einbinden(form, self.client_address[0])
                     return self.weiter("/usb")
                 except ValueError as e:
                     return self.senden(seite_usb(str(e), fehler=True))

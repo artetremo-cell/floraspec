@@ -17,3 +17,4 @@ void pufferZeitSichern();                  // vor einem gewollten Neustart: Uhrz
 const char *pufferSpeicherArt();           // "sd", "intern" oder "keiner"
 void pufferHandlerRegistrieren(httpd_handle_t server);
 void verbundPlan(const char *query);           // Kamera-Verbund (planty-8): Rolle, Server, Schlüssel aus dem Plan
+void pufferWerkReset();                        // Werksreset: Plan und Verbund vergessen (Fotos + Zähler bleiben)

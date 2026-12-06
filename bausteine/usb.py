@@ -11,7 +11,7 @@ FIRMWARE_ORDNER = Path(os.environ.get("PLANTY_FIRMWARE_ORDNER")       # Umgebung
                        or Path(__file__).resolve().parent / "firmware" / "bin" / "esp32s3-cam")
 USB_HERSTELLER = {"303a": "Espressif", "10c4": "Silicon Labs CP210x", "1a86": "WCH CH340/CH9102", "0403": "FTDI"}
 FLASH = {"laeuft": False, "schritt": "", "prozent": 0, "log": [], "ergebnis": None, "fehler": "", "geprueft": None,
-         "verwendung": "pflanzen"}     # Vorwahl „Verwendung“ (/usb?verwendung=tracker: „Neue Trackercam“)
+         "verwendung": "pflanzen", "art": "usb", "wlan_gewaehlt": None}   # art: „usb“ oder „wlan“ (kamera_wlan.py)     # Vorwahl „Verwendung“ (/usb?verwendung=tracker: „Neue Trackercam“)
 USB_VERWENDUNGEN = ("pflanzen", "frei", "tracker")
 flash_sperre = threading.Lock()
 ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
@@ -187,6 +187,67 @@ def freier_kameraname(ausser_id=None):
     return f"planty-cam{n}"
 
 
+def kamera_eintragen_und_warten(schritt, ziel, name, platz, modus, passwort, fp, url, meldung):
+    """Gemeinsamer Schluss von „per USB“ und „im WLAN“ einbinden: in Planty eintragen (neue Kamera oder ziel
+    erneuern), auf die Kamera warten, Ergebnis in FLASH."""
+    schritt(T("usb.schritt_planty"), 90)
+    if ziel == "neu":
+        with config_sperre:
+            roh = lade_gesamt()
+            vorhanden = {e["id"] for e in roh["kameras"]}
+            n = 1
+            while f"kamera-{n}" in vorhanden or (KAMERA_ORDNER / f"kamera-{n}").exists():
+                n += 1
+            kid = f"kamera-{n}"
+            roh["kameras"].append({"id": kid, "name": platz or name, "kamera_url": url, "kamera_passwort": passwort,
+                                   "kamera_zertifikat": fp, "grow_laeuft": False,
+                                   "modus": "frei" if modus == "tracker" else modus, "tracker": modus == "tracker"})
+            speichere_gesamt(roh)
+        kamera_starten(kid)
+    else:
+        kid = ziel
+        with config_sperre:
+            roh = lade_gesamt()
+            for e in roh["kameras"]:
+                if e["id"] == kid:
+                    e.update(kamera_url=url, kamera_passwort=passwort, kamera_zertifikat=fp)
+            speichere_gesamt(roh)
+    token = _aktuell.set(KAMERAS[kid])
+    tausch = False
+    try:
+        melde(meldung)
+        zustand("zertifikat_fremd", "")
+        pause = pause_info()
+        if pause and pause.get("tausch"):     # Kamera-Tausch: ab jetzt läuft die Frist fürs Ausrichten
+            pause["eingebunden"] = datetime.now().replace(microsecond=0).isoformat()
+            json_schreiben(P().pause, pause)
+            tausch = True
+        P().jetzt_foto.set()                  # Aufnahme neu planen (Freecam: gleich mit der neuen Kamera)
+    finally:
+        _aktuell.reset(token)
+    schritt(T("usb.schritt_warten"), 93)
+    status, ende = None, time.time() + 120
+    while time.time() < ende:
+        try:
+            status = kamera_status_direkt(url, passwort, fp)
+            break
+        except Exception:
+            time.sleep(3)
+    passwort = None
+    if status:
+        token = _aktuell.set(KAMERAS[kid])
+        try:
+            kamera_info_merken(status)
+        finally:
+            _aktuell.reset(token)
+    with flash_sperre:
+        FLASH.update(ergebnis={"kamera": kid, "name": name, "online": bool(status), "sensor": (status or {}).get("sensor", ""),
+                               "rssi": (status or {}).get("rssi"), "neu": ziel == "neu",
+                               "tausch": tausch, "frei": kamera_modus(KAMERAS[kid]) == "frei",
+                               "tracker": modus == "tracker" and ziel == "neu"},
+                     schritt=T("usb.fertig") if status else T("usb.fertig_offline"), prozent=100)
+
+
 def flash_job(port, mac, ziel, name, platz, ssid, wlan_pw, leds_aus, modus="pflanzen"):
     """Läuft im Hintergrund: prüfen, Geheimnisse erzeugen, löschen, bespielen, in Planty eintragen, warten."""
     def schritt(text, prozent=None):
@@ -243,65 +304,10 @@ def flash_job(port, mac, ziel, name, platz, ssid, wlan_pw, leds_aus, modus="pfla
                     f.flush()
                     os.fsync(f.fileno())
         blob = None
-        schritt(T("usb.schritt_planty"), 90)
-        url = f"https://{name}.local"
-        if ziel == "neu":
-            with config_sperre:
-                roh = lade_gesamt()
-                vorhanden = {e["id"] for e in roh["kameras"]}
-                n = 1
-                while f"kamera-{n}" in vorhanden or (KAMERA_ORDNER / f"kamera-{n}").exists():
-                    n += 1
-                kid = f"kamera-{n}"
-                roh["kameras"].append({"id": kid, "name": platz or name, "kamera_url": url, "kamera_passwort": passwort,
-                                       "kamera_zertifikat": fp, "grow_laeuft": False,
-                                       "modus": "frei" if modus == "tracker" else modus, "tracker": modus == "tracker"})
-                speichere_gesamt(roh)
-            kamera_starten(kid)
-        else:
-            kid = ziel
-            with config_sperre:
-                roh = lade_gesamt()
-                for e in roh["kameras"]:
-                    if e["id"] == kid:
-                        e.update(kamera_url=url, kamera_passwort=passwort, kamera_zertifikat=fp)
-                speichere_gesamt(roh)
-        token = _aktuell.set(KAMERAS[kid])
-        tausch = False
-        try:
-            melde(f"Kamera per USB eingebunden: {name} (MAC {mac}, Firmware {fw.get('version')}, "
-                  f"Fingerabdruck {fingerabdruck_kurz(fp)})")
-            zustand("zertifikat_fremd", "")
-            pause = pause_info()
-            if pause and pause.get("tausch"):     # Kamera-Tausch: ab jetzt läuft die Frist fürs Ausrichten
-                pause["eingebunden"] = datetime.now().replace(microsecond=0).isoformat()
-                json_schreiben(P().pause, pause)
-                tausch = True
-            P().jetzt_foto.set()                  # Aufnahme neu planen (Freecam: gleich mit der neuen Kamera)
-        finally:
-            _aktuell.reset(token)
-        passwort_kopie, passwort = passwort, None
-        schritt(T("usb.schritt_warten"), 93)
-        status, ende = None, time.time() + 120
-        while time.time() < ende:
-            try:
-                status = kamera_status_direkt(url, passwort_kopie, fp)
-                break
-            except Exception:
-                time.sleep(3)
-        passwort_kopie = None
-        if status:
-            token = _aktuell.set(KAMERAS[kid])
-            try:
-                kamera_info_merken(status)
-            finally:
-                _aktuell.reset(token)
-        with flash_sperre:
-            FLASH.update(ergebnis={"kamera": kid, "name": name, "online": bool(status), "sensor": (status or {}).get("sensor", ""),
-                                   "rssi": (status or {}).get("rssi"), "neu": ziel == "neu",
-                                   "tausch": tausch, "frei": kamera_modus(KAMERAS[kid]) == "frei",
-                                   "tracker": modus == "tracker" and ziel == "neu"},
-                         schritt=T("usb.fertig") if status else T("usb.fertig_offline"), prozent=100)
+        kamera_eintragen_und_warten(schritt, ziel, name, platz, modus, passwort, fp, f"https://{name}.local",
+                                    f"Kamera per USB eingebunden: {name} (MAC {mac}, Firmware {fw.get('version')}, "
+                                    f"Fingerabdruck {fingerabdruck_kurz(fp)})")
+        passwort = None
     except Exception as e:
         melde(f"Kamera einbinden fehlgeschlagen: {e}")
         with flash_sperre:
@@ -315,6 +321,24 @@ def flash_job(port, mac, ziel, name, platz, ssid, wlan_pw, leds_aus, modus="pfla
 def lade_wlan():
     w = lade_gesamt().get("wlan")
     return w if isinstance(w, dict) else {}
+
+
+def einbinden_eingaben(form):
+    """Gemeinsame Eingaben von „per USB“ und „im WLAN“ einbinden prüfen → (ziel, name, platz, modus)."""
+    wert = lambda k: form.get(k, [""])[0]
+    ziel = wert("ziel")
+    ids = {e["id"] for e in lade_gesamt()["kameras"]}
+    if ziel != "neu" and ziel not in ids:
+        raise ValueError(T("usb.ziel_fehlt"))
+    name = wert("name").strip().lower()
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,30}", name):
+        raise ValueError(T("usb.name_ungueltig"))
+    for e in lade_gesamt()["kameras"]:
+        if e["id"] != ziel and urllib.parse.urlsplit(e.get("kamera_url", "")).hostname == f"{name}.local":
+            raise ValueError(T("usb.name_belegt", name=name))
+    platz = wert("platz").strip()[:60]
+    modus = wert("verwendung") if wert("verwendung") in USB_VERWENDUNGEN else "pflanzen"
+    return ziel, name, platz, modus
 
 
 def usb_einbinden(form, ip):
@@ -333,24 +357,13 @@ def usb_einbinden(form, ip):
     login_bestaetigen(ip, wert("login_passwort"))
     if not firmware_info().get("teile"):
         raise ValueError(T("usb.keine_firmware"))
-    ziel = wert("ziel")
-    ids = {e["id"] for e in lade_gesamt()["kameras"]}
-    if ziel != "neu" and ziel not in ids:
-        raise ValueError(T("usb.ziel_fehlt"))
-    name = wert("name").strip().lower()
-    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,30}", name):
-        raise ValueError(T("usb.name_ungueltig"))
-    for e in lade_gesamt()["kameras"]:
-        if e["id"] != ziel and urllib.parse.urlsplit(e.get("kamera_url", "")).hostname == f"{name}.local":
-            raise ValueError(T("usb.name_belegt", name=name))
-    platz = wert("platz").strip()[:60]
+    ziel, name, platz, modus = einbinden_eingaben(form)
     gespeichert = lade_wlan()
     ssid, wlan_pw = gespeichert.get("ssid", ""), gespeichert.get("passwort", "")
     if not ssid:
         raise ValueError(T("wlan.fehlt"))
     with flash_sperre:
-        FLASH.update(laeuft=True, schritt=T("usb.schritt_start"), prozent=0, log=[], ergebnis=None, fehler="")
-    modus = wert("verwendung") if wert("verwendung") in USB_VERWENDUNGEN else "pflanzen"
+        FLASH.update(laeuft=True, art="usb", schritt=T("usb.schritt_start"), prozent=0, log=[], ergebnis=None, fehler="")
     threading.Thread(target=flash_job, args=(g["port"], g["mac"], ziel, name, platz, ssid, wlan_pw,
                                              "leds_aus" in form, modus), daemon=True, name="flashen").start()
 
@@ -369,6 +382,45 @@ def usb_geraete_html():
                    f'🔍 {T("usb.pruefen")}</button></form>{rechte}</td></tr>')
     return (f'<table><tr><th>{T("usb.port")}</th><th>{T("usb.geraet")}</th><th>{T("usb.seriennr")}</th><th></th></tr>'
             f'{zeilen}</table>')
+
+
+def einbinden_formular(aktion, titel, kopfzeile, versteckt, kamera_id, verwendung, usb=True):
+    """Formular „Wofür ist die Kamera?“ – gemeinsam für „per USB“ und „im WLAN“ einbinden."""
+    e = html.escape
+    kams = lade_gesamt()["kameras"]
+    vorwahl = kamera_id if kamera_id in {k["id"] for k in kams} else "neu"
+    optionen = "".join(f'<option value="{e(k["id"])}"{" selected" if k["id"] == vorwahl else ""}>'
+                       f'{T("usb.ziel_ersetzt", name=e(k.get("name", k["id"])))}</option>' for k in kams)
+    optionen += f'<option value="neu"{" selected" if vorwahl == "neu" else ""}>{T("usb.ziel_neu")}</option>'
+    name = freier_kameraname(vorwahl if vorwahl != "neu" else None)
+    for k in kams:
+        h = urllib.parse.urlsplit(k.get("kamera_url", "")).hostname or ""
+        if k["id"] == vorwahl and re.fullmatch(r"planty-cam\d+\.local", h):
+            name = h[:-6]
+    if usb:
+        wlan = (f'<p>📶 {T("usb.wlan_nutzt", ssid=e(lade_wlan().get("ssid", "")))} <a href="#wlan">{T("usb.wlan_aendern")}</a></p>')
+        loeschen = f'<label style="margin-top:12px"><input type="checkbox" name="bestaetigt" required> <b>{T("usb.bestaetigen")}</b></label>'
+        knopf, sicherheit = f'<button class="gefahr">⚡ {T("usb.einbinden")}</button>', T("usb.sicherheit")
+    else:
+        wlan, loeschen = "", ""
+        knopf, sicherheit = f'<button>📶 {T("kwlan.einbinden")}</button>', T("kwlan.sicherheit")
+    return f"""<div class="karte"><h3 style="margin-top:0">{titel}</h3>
+{kopfzeile}
+<form method="post" action="{aktion}">{versteckt}
+<label>{T("usb.ziel")}</label><select name="ziel" onchange="document.getElementById('verwendung').style.display=this.value=='neu'?'':'none'">{optionen}</select>
+<div id="verwendung"{"" if vorwahl == "neu" else ' style="display:none"'}><label>{T("usb.verwendung")}</label>
+{"".join(f'<label><input type="radio" name="verwendung" value="{v}"{" checked" if v == verwendung else ""}> '
+         f'{T("usb.verwendung_" + v)}</label>' for v in USB_VERWENDUNGEN)}</div>
+<label>{T("usb.platz")}</label><input type="text" name="platz" maxlength="60" placeholder="{e(T("form.kamera_name_bsp"))}">
+<div class="klein">{T("usb.platz_hilfe")}</div>
+<label>{T("usb.name")}</label><input type="text" name="name" value="{e(name)}" required pattern="[a-z0-9][a-z0-9\\-]{{0,30}}">
+<div class="klein">{T("usb.name_hilfe")}</div>
+{wlan}
+<label><input type="checkbox" name="leds_aus" checked> {T("usb.leds_aus")}</label>
+{loeschen}
+<label>{T("usb.login_passwort")}</label><input type="password" name="login_passwort" autocomplete="current-password" required>
+<p>{knopf}</p></form>
+<p class="klein">{sicherheit}</p></div>"""
 
 
 def seite_usb(meldung="", fehler=False, kamera_id=None, wlan=("", False), verwendung=None):
@@ -406,14 +458,15 @@ def seite_usb(meldung="", fehler=False, kamera_id=None, wlan=("", False), verwen
             else:
                 ziel_, knopf = "/einstellungen", T("usb.weiter_einstellungen")
             weiter = f'<a href="/k/{e(r["kamera"])}{ziel_}"><button type="button">{knopf}</button></a>'
-            text = (T("usb.ergebnis_online", name=e(r["name"]), sensor=e(r["sensor"] or "?")) if r["online"]
-                    else T("usb.ergebnis_offline", name=e(r["name"])))
+            vorsilbe = "usb" if zustand_["art"] == "usb" else "kwlan"
+            text = (T(vorsilbe + ".ergebnis_online", name=e(r["name"]), sensor=e(r["sensor"] or "?")) if r["online"]
+                    else T(vorsilbe + ".ergebnis_offline", name=e(r["name"])))
             ende = f'<p>✅ {text}</p><form method="post" action="/usb/fertig" style="margin:0"><p>{weiter} <button type="submit">{T("usb.weitere")}</button></p></form>'
         elif zustand_["fehler"]:
             ende = (f'<p class="minus">❌ {e(zustand_["fehler"])}</p><form method="post" action="/usb/fertig">'
                     f'<button>{T("usb.nochmal")}</button></form>')
         else:
-            ende = f'<p class="klein">{T("usb.nicht_abziehen")}</p>'
+            ende = f'<p class="klein">{T("usb.nicht_abziehen") if zustand_["art"] == "usb" else T("kwlan.hinweis_lauf")}</p>'
         log = e("\n".join(zustand_["log"][-12:]))
         lauf = (f'<div class="karte" id="lauf" data-laeuft="{1 if zustand_["laeuft"] else 0}"><h3 style="margin-top:0">{e(zustand_["schritt"])}</h3>'
                 f'<div style="background:var(--bg);border-radius:6px;height:14px;overflow:hidden"><div style="background:var(--akzent);'
@@ -426,41 +479,21 @@ def seite_usb(meldung="", fehler=False, kamera_id=None, wlan=("", False), verwen
         if not g["passt"]:
             form = f'<div class="karte"><p class="minus">⚠ {T("usb.passt_nicht", chip=e(g["chip"]), flash=e(g["flash"]))}</p></div>'
         else:
-            kams = lade_gesamt()["kameras"]
-            vorwahl = kamera_id if kamera_id in {k["id"] for k in kams} else "neu"
-            optionen = "".join(f'<option value="{e(k["id"])}"{" selected" if k["id"] == vorwahl else ""}>'
-                               f'{T("usb.ziel_ersetzt", name=e(k.get("name", k["id"])))}</option>' for k in kams)
-            optionen += f'<option value="neu"{" selected" if vorwahl == "neu" else ""}>{T("usb.ziel_neu")}</option>'
-            name = freier_kameraname(vorwahl if vorwahl != "neu" else None)
-            for k in kams:
-                h = urllib.parse.urlsplit(k.get("kamera_url", "")).hostname or ""
-                if k["id"] == vorwahl and re.fullmatch(r"planty-cam\d+\.local", h):
-                    name = h[:-6]
             w = lade_wlan()
+            kopfzeile = (f'<p>✅ <b>{e(g["chip"])}</b> · {e(g["flash"])} Flash{" · PSRAM " + e(g["psram"]) if g["psram"] else ""}'
+                         f' · MAC <code>{e(g["mac"])}</code> · <code>{e(g["port"])}</code></p>')
             if not w.get("ssid"):
                 form = (f'<div class="karte"><h3 style="margin-top:0">{T("usb.geprueft_titel")}</h3>'
                         f'<p>✅ <b>{e(g["chip"])}</b> · MAC <code>{e(g["mac"])}</code></p>'
                         f'<p class="minus">⚠ {T("wlan.fehlt")}</p></div>')
             else:
-                form = f"""<div class="karte"><h3 style="margin-top:0">{T("usb.geprueft_titel")}</h3>
-<p>✅ <b>{e(g["chip"])}</b> · {e(g["flash"])} Flash{" · PSRAM " + e(g["psram"]) if g["psram"] else ""} · MAC <code>{e(g["mac"])}</code> · <code>{e(g["port"])}</code></p>
-<form method="post" action="/usb/einbinden"><input type="hidden" name="port" value="{e(g["port"])}"><input type="hidden" name="mac" value="{e(g["mac"])}">
-<label>{T("usb.ziel")}</label><select name="ziel" onchange="document.getElementById('verwendung').style.display=this.value=='neu'?'':'none'">{optionen}</select>
-<div id="verwendung"{"" if vorwahl == "neu" else ' style="display:none"'}><label>{T("usb.verwendung")}</label>
-{"".join(f'<label><input type="radio" name="verwendung" value="{v}"{" checked" if v == zustand_["verwendung"] else ""}> '
-         f'{T("usb.verwendung_" + v)}</label>' for v in USB_VERWENDUNGEN)}</div>
-<label>{T("usb.platz")}</label><input type="text" name="platz" maxlength="60" placeholder="{e(T("form.kamera_name_bsp"))}">
-<div class="klein">{T("usb.platz_hilfe")}</div>
-<label>{T("usb.name")}</label><input type="text" name="name" value="{e(name)}" required pattern="[a-z0-9][a-z0-9\\-]{{0,30}}">
-<div class="klein">{T("usb.name_hilfe")}</div>
-<p>📶 {T("usb.wlan_nutzt", ssid=e(w.get("ssid", "")))} <a href="#wlan">{T("usb.wlan_aendern")}</a></p>
-<label><input type="checkbox" name="leds_aus" checked> {T("usb.leds_aus")}</label>
-<label style="margin-top:12px"><input type="checkbox" name="bestaetigt" required> <b>{T("usb.bestaetigen")}</b></label>
-<label>{T("usb.login_passwort")}</label><input type="password" name="login_passwort" autocomplete="current-password" required>
-<p><button class="gefahr">⚡ {T("usb.einbinden")}</button></p></form>
-<p class="klein">{T("usb.sicherheit")}</p></div>"""
+                form = einbinden_formular(
+                    "/usb/einbinden", T("usb.geprueft_titel"), kopfzeile,
+                    f'<input type="hidden" name="port" value="{e(g["port"])}"><input type="hidden" name="mac" value="{e(g["mac"])}">',
+                    kamera_id, zustand_["verwendung"], usb=True)
     liste = (f'<div class="karte"><h3 style="margin-top:0">{T("usb.geraete_titel")}</h3><div id="usb-liste">{usb_geraete_html()}</div>'
              f'<p class="klein">{T("usb.geraete_hilfe")}</p></div>'
              '<script>setInterval(function(){fetch("/usb/geraete").then(function(r){return r.text()}).then(function(t){'
              'var l=document.getElementById("usb-liste");if(l.innerHTML!==t)l.innerHTML=t})},3000)</script>')
-    return seite(T("seite.usb"), kopf + form + liste + wlan_karte(*wlan, zurueck="/usb"), hinweise=False)
+    return seite(T("seite.usb"), kopf + form + kwlan_formular_html(kamera_id) + liste + kwlan_karte()
+                 + wlan_karte(*wlan, zurueck="/usb"), hinweise=False)

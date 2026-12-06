@@ -11,6 +11,7 @@ ihn fort, lädt ein ZIP, startet Planty über die Einstellungen neu und beendet 
 Braucht nur Pillow (für das Testbild). Exit-Code 0 = alles in Ordnung.
 """
 import argparse
+import hashlib
 import html
 import http.client
 import http.cookiejar
@@ -387,6 +388,65 @@ def fake_kamera(port):
     return srv
 
 
+KW = {"anfrage": None, "bestaetigt": False, "druecken": True}
+
+
+def fake_einrichtung(port, zert, schl):
+    """Attrappe einer PlantyCam im Einrichtungsmodus (planty-10): /einrichtung, nach dem „Tastendruck“ /status."""
+    import hashlib
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def senden(self, code, daten, typ="application/json"):
+            if not isinstance(daten, bytes):
+                daten = json.dumps(daten).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", typ)
+            self.send_header("Content-Length", str(len(daten)))
+            self.end_headers()
+            self.wfile.write(daten)
+
+        def do_GET(self):
+            if self.path == "/einrichtung":
+                return self.senden(200, {"modus": "einrichtung", "mac": "aa:bb:cc:dd:ee:ff", "firmware": "planty-10",
+                                         "anfrage": int(bool(KW["anfrage"])), "bestaetigt": int(KW["bestaetigt"]), "rssi": -50})
+            if KW["bestaetigt"] and (self.path == "/status" or self.path.startswith("/capture")):
+                pw = self.headers.get("Authorization", "")[7:]
+                if hashlib.sha256(pw.encode()).digest() != KW["anfrage"][1]:
+                    return self.senden(401, {})
+                if self.path == "/status":
+                    return self.senden(200, {"name": KW["anfrage"][0], "sensor": "OV3660", "firmware": "planty-10",
+                                             "rssi": -50, "uptime_s": 5, "reset_grund": 3})
+                return self.senden(200, fake_bild(), "image/jpeg")
+            self.senden(404, {})
+
+        def do_POST(self):
+            if self.path != "/einrichtung":
+                return self.senden(404, {})
+            roh = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+            werte, i = {}, 0
+            while i + 3 <= len(roh):
+                t, n = roh[i], roh[i + 1] | roh[i + 2] << 8
+                werte[t] = roh[i + 3:i + 3 + n]
+                i += 3 + n
+            neu = (werte.get(1, b"").decode(), werte.get(6), werte.get(7))
+            if KW["anfrage"] and KW["anfrage"] != neu:
+                return self.senden(409, {"fehler": "besetzt"})
+            KW["anfrage"] = neu
+            if KW["druecken"]:
+                threading.Timer(2, lambda: KW.update(bestaetigt=True)).start()
+            self.senden(202, {"warte": "taster"})
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", port), H)
+    k = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    k.load_cert_chain(zert, schl)
+    srv.socket = k.wrap_socket(srv.socket, server_side=True)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
 # ------------------------------------------------------------------ Browser-Ersatz
 class Browser:
     def __init__(self, basis):
@@ -636,11 +696,12 @@ def main():
     ap.add_argument("--nur-start", action="store_true", help="nur starten, Login-Seite (Sprache) prüfen, beenden")
     args = ap.parse_args()
 
-    port, kamport, tgport = freier_port(), freier_port(), freier_port()
+    port, kamport, tgport, kwport = freier_port(), freier_port(), freier_port(), freier_port()
     fake_kamera(kamport)
     fake_telegram(tgport)
     umgebung = dict(os.environ, PYTHONIOENCODING="utf-8")
     umgebung["PLANTY_TELEGRAM_API"] = f"http://127.0.0.1:{tgport}/bot{{token}}/{{methode}}"
+    umgebung["PLANTY_TEST_KWLAN_URL"] = f"https://127.0.0.1:{kwport}"   # Kamera im WLAN einbinden → Attrappe
     umgebung["PLANTY_BRAND_SEKUNDEN"] = "2"            # Rauch-/Flammenprüfung im Test alle 2 s
     umgebung["PLANTY_NACHMESSEN_S"] = "4"              # Ausreißer: Kontrollfoto nach 4 s statt 10 Min.
     umgebung["PLANTY_PUFFER_DOPPELT_S"] = "1"          # Fotospeicher: Fotos dürfen dicht an Planty-Fotos liegen
@@ -1459,6 +1520,36 @@ def main():
            and b.get("/k/kamera-4/")[0] == 404, "Platz gelöscht, Daten in der Sicherung (ohne Geheimnisse)")
         b.post("/kamera_loeschen", {"kamera": "kamera-2", "login_passwort": pw})
         ok(lade_kamera("kamera-2"), "Platz mit laufendem Grow nur mit Bestätigung löschbar")
+        # Kamera im WLAN einbinden (Einrichtungsmodus ab planty-10) – Attrappe mit Plantys eigenem Zertifikat
+        tls_ = daten / "daten" / "tls"
+        fake_einrichtung(kwport, str(tls_ / "zertifikat.pem"), str(tls_ / "schluessel.pem"))
+        pem_ = (tls_ / "zertifikat.pem").read_text(encoding="utf-8")
+        fp_ = hashlib.sha256(ssl.PEM_cert_to_DER_cert(pem_[:pem_.index("-----END CERTIFICATE-----") + 25])).hexdigest()
+        ok(b.get("/usb/wlan_geraete")[0] == 200, "WLAN-Kameraliste (mDNS-Suche) lädt")
+        usb_ = lambda: b.get("/usb")[2].decode("utf-8", "replace")
+        einbinden_ = {"ziel": "neu", "verwendung": "frei", "platz": "WLAN-Test", "name": "planty-wlan1", "leds_aus": "on",
+                      "login_passwort": pw}
+        KW.update(anfrage=("fremd", b"x" * 32, b"\0"), druecken=False)       # eine fremde Anfrage wartet schon
+        b.post("/usb/wlan_waehlen", {"ip": f"127.0.0.1:{kwport}"})
+        t = usb_()
+        ok("aa:bb:cc:dd:ee:ff" in t and "/usb/wlan_einbinden" in t, "WLAN-Kamera ausgewählt, Formular da")
+        b.post("/usb/wlan_einbinden", einbinden_)
+        ok(warten(lambda: "/usb/fertig" in usb_(), 30)
+           and any(x in usb_() for x in ("wartet schon", "already waiting")), "WLAN-Einbinden: besetzte Kamera abgelehnt")
+        b.post("/usb/fertig", {})
+        KW.update(anfrage=None, druecken=True)
+        b.post("/usb/wlan_waehlen", {"ip": f"127.0.0.1:{kwport}"})
+        b.post("/usb/wlan_einbinden", einbinden_)
+        ok(warten(lambda: any(x in usb_() for x in ("meldet sich verschlüsselt", "reports in encrypted", "is connected and")), 60),
+           "WLAN-Einbinden: Tastendruck bestätigt, Kamera meldet sich")
+        neu_ = [k_ for k_ in json.loads((daten / "config.json").read_text(encoding="utf-8"))["kameras"]
+                if k_.get("kamera_url") == f"https://127.0.0.1:{kwport}"]
+        ok(len(neu_) == 1 and neu_[0].get("kamera_zertifikat") == fp_ and neu_[0].get("name") == "WLAN-Test"
+           and neu_[0].get("modus") == "frei" and len(neu_[0].get("kamera_passwort") or "") > 20,
+           "WLAN-Einbinden: Platz mit gemerktem Fingerabdruck und neuem Passwort angelegt")
+        b.post("/usb/fertig", {})
+        if neu_:
+            b.post("/kamera_loeschen", {"kamera": neu_[0]["id"], "login_passwort": pw})
         # Tracker: Freecam fotografiert eine Gelbtafel und zählt Tiere; Befall → Warnung (nur App), 30-Min.-Takt
         from PIL import ImageDraw as _D, Image as _I
 

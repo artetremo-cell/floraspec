@@ -77,6 +77,7 @@ Themen aufgeteilt:
 | `zertifikat.py` | Zertifikat eintragen: Seite /zertifikat, Download, Eintragen per Knopf/Startmenü | 120 |
 | `werksreset.py` | Werksreset | 99 |
 | `usb.py` | Kamera per USB einbinden (flashen mit esptool) | 457 |
+| `kamera_wlan.py` | Kamera im WLAN einbinden (Einrichtungsmodus ab planty-10: mDNS-Suche, Bestätigung per BOOT-Taster) | 250 |
 | `wlan.py` | WLAN der Kameras: Netze suchen, speichern | 155 |
 | `aussehen.py` | Aussehen: Hintergrund, eigenes Logo, Abzeichen | 220 |
 | `hilfe.py` | Hilfe (?-Knöpfe) und FAQ | 80 |

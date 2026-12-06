@@ -17,3 +17,6 @@ struct PlantyKonfig {
 
 extern PlantyKonfig konfig;
 bool konfigLaden();
+// Einträge (Typ | Länge | Daten, Aufbau siehe konfig.cpp) mit Kopf und Prüfsumme in die Partition „planty“ schreiben
+bool konfigSchreiben(const uint8_t *eintraege, size_t n);
+bool konfigLoeschen();

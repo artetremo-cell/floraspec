@@ -13,7 +13,7 @@ PUFFER_WARTEN_MIN = 15              # so lange über das Foto-Intervall hinaus, 
 PUFFER_DOPPELT_S = int(os.environ.get("FLORASPEC_PUFFER_DOPPELT_S") or 90)   # gibt es schon ein Foto so nah an dieser
 #                                                                           Zeit, wird das gespeicherte nicht gewertet
 PUFFER_EXIF_LAENGE = 186            # siehe firmware/FloraSpecCam/puffer_exif.h
-PUFFER_BESCHREIBUNG = (62, 64)      # Stelle und Länge der Beschreibung „floraspec b=… u=… t=… q=…“
+PUFFER_BESCHREIBUNG = (62, 64)      # Stelle und Länge der Beschreibung „planty b=… u=… t=… q=…“ (Kennzeichen bleibt)
 PUFFER_DATUM = (126, 166)           # DateTime und DateTimeOriginal (je 20 Bytes, Ortszeit)
 PUFFER_NAME = re.compile(r"F\d{8}\.jpg")
 

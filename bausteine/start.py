@@ -95,6 +95,9 @@ def main():
     if "--zugang-zuruecksetzen" in sys.argv:
         zugang_cli()
         return
+    if "--zertifikat-eintragen" in sys.argv:
+        zertifikat_cli()
+        return
     if "--werksreset" in sys.argv:
         werksreset_cli()
         return

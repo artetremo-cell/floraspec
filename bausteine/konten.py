@@ -99,6 +99,10 @@ def ist_admin():
     return bool(k) and k.get("rolle") == "admin"
 
 
+def darf(recht):
+    return ist_admin()
+
+
 def rolle_text(rolle):
     return {"admin": T("rolle.admin"), "waechter": T("rolle.waechter")}.get(rolle, rolle or "")
 
@@ -406,7 +410,8 @@ def seite_login(meldung="", weiter="/", benutzer="", code_meldung=""):
 <input type="text" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40"
  placeholder="XXXX-XXXX-XXXX-XXXX" style="font-family:ui-monospace,monospace;letter-spacing:1px" required>
 <p><button>{T("konten.code_knopf")}</button></p></form></details>
-<p class="klein">{T("zugang.vergessen")}</p>{demo}</div>""", oeffentlich=True)
+<p class="klein">{T("zugang.vergessen")}</p>
+<p class="klein">🔏 <a href="/zertifikat">{T("zert.login_link")}</a></p>{demo}</div>""", oeffentlich=True)
 
 
 def passwort_felder(neu=True):
@@ -468,7 +473,7 @@ def zugang_karte(meldung="", fehler=False):
     return f"""<div class="karte" id="zugang"><h3 style="margin-top:0">{T("zugang.titel")}{hilfe_knopf("zugang")}</h3>
 {meldung}<p>{T("konten.ich", name=e(konto_name(k)), rolle=e(rolle_text(k.get("rolle"))))}<br>
 <span class="klein">{T("zugang.eingerichtet", datum=e(datum_zeit_kurz(k.get("geaendert", ""))))}</span></p>
-<p class="klein">🔒 {tls}</p>
+<p class="klein">🔒 {tls}{f' · <a href="/zertifikat">🔏 {T("zert.zur_seite")}</a>' if TLS["an"] else ""}</p>
 <form method="post" action="/konto/zugang#zugang">
 <label>{T("zugang.passwort_aktuell")}</label><input type="password" name="aktuell" autocomplete="current-password" required>
 <label>{T("zugang.benutzer_neu")}</label><input type="text" name="benutzer" autocomplete="off" maxlength="60" placeholder="{e(T("zugang.benutzer_neu_leer"))}">

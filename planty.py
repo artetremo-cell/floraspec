@@ -48,6 +48,7 @@ BAUSTEINE = (
     "konten",
     "steckbrief",
     "tls",
+    "zertifikat",
     "werksreset",
     "usb",
     "wlan",

@@ -51,4 +51,5 @@ def netz_karte(meldung=""):
  onsubmit="return confirm({html.escape(json.dumps(T("netz.frage")))})">
 <label><input type="checkbox" name="wlan" {"checked" if an else ""}> {T("netz.schalter")}</label>
 <p class="klein">{T("netz.hilfe")}</p>
-<p><button>{T("knopf.speichern")}</button></p></form></div>"""
+<p><button>{T("knopf.speichern")}</button></p></form>
+<p><a href="/zertifikat"><button type="button">🔏 {T("zert.zur_seite")}</button></a></p></div>"""

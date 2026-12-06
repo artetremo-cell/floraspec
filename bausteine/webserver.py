@@ -144,6 +144,20 @@ class Handler(BaseHTTPRequestHandler):
         if u.path.startswith("/demo/") and u.path.endswith(".jpg"):
             demo_bild_senden(self, u.path[6:-4])
             return True
+        if u.path == "/planty-ca.crt":
+            ca = TLS_ORDNER / "ca.pem"
+            if not ca.exists():
+                self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
+                return True
+            self.senden(ca.read_bytes(), "application/x-x509-ca-cert",
+                        kopf=(("Content-Disposition", 'attachment; filename="planty-ca.crt"'),))
+            return True
+        if u.path == "/zertifikat":
+            erg = sitzung_pruefen(self.token())
+            angemeldet = bool(erg and not erg[1].get("nur_zugang"))
+            _konto.set(erg[0] if angemeldet else None)
+            self.senden(seite_zertifikat(angemeldet=angemeldet, lokal=am_geraet(self.client_address[0]) and darf("system")))
+            return True
         if u.path == "/hilfe":
             self.senden(json.dumps(hilfe_json(q.get("t", [""])[0]), ensure_ascii=False), "application/json; charset=utf-8")
             return True
@@ -744,6 +758,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.umleiten("/login", cookie_text(""))
         if roh_pfad.startswith("/konto/"):
             return self.konto_post(roh_pfad, form, dateien)
+        if roh_pfad == "/zertifikat/eintragen":
+            if not am_geraet(self.client_address[0]):
+                return self.senden(seite_zertifikat(T("zert.nur_hier"), True, True, False))
+            ok, text = zertifikat_eintragen_lokal()
+            return self.senden(seite_zertifikat(text, not ok, True, True))
         if roh_pfad.startswith("/kalender/"):
             return kalender_post(self, roh_pfad, form)
         pfad = self.kamera_waehlen()

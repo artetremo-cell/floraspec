@@ -59,6 +59,8 @@ de.AufgabeAutostart=Planty bei der Anmeldung automatisch starten (empfohlen – 
 de.Zusaetzlich=Zusätzlich:
 de.Beenden=Planty beenden
 de.Datenordner=Planty-Datenordner
+de.AufgabeZertifikat=Planty-Zertifikat eintragen (keine Browser-Warnung; Windows fragt einmal nach)
+de.Zertifikat=Planty – Zertifikat eintragen (keine Browser-Warnung)
 de.Zuruecksetzen=Planty – Zugang zurücksetzen (Passwort vergessen)
 de.Starten=Planty jetzt starten
 de.DatenLoeschen=Sollen auch alle Daten von Planty gelöscht werden?%n%nEinstellungen, Zugang, Messwerte, Messbilder, Grows und Tagebuch in:%n%1%n%nDie Tagesfotos im Bilder-Ordner bleiben in jedem Fall erhalten.%n%nNein = Daten behalten (z. B. für eine spätere Neuinstallation).
@@ -67,6 +69,8 @@ en.AufgabeAutostart=Start Planty automatically when you sign in (recommended –
 en.Zusaetzlich=Additional:
 en.Beenden=Stop Planty
 en.Datenordner=Planty data folder
+en.AufgabeZertifikat=Install Planty's certificate (no browser warning; Windows asks once)
+en.Zertifikat=Planty – install certificate (no browser warning)
 en.Zuruecksetzen=Planty – reset login (forgot password)
 en.Starten=Start Planty now
 en.DatenLoeschen=Also delete all Planty data?%n%nSettings, login, measurements, working photos, grows and diary in:%n%1%n%nThe daily photos in your Pictures folder are kept in any case.%n%nNo = keep the data (e.g. for a later reinstall).
@@ -74,6 +78,7 @@ en.DatenLoeschen=Also delete all Planty data?%n%nSettings, login, measurements, 
 [Tasks]
 Name: "desktop"; Description: "{cm:AufgabeDesktop}"; GroupDescription: "{cm:Zusaetzlich}"
 Name: "autostart"; Description: "{cm:AufgabeAutostart}"; GroupDescription: "{cm:Zusaetzlich}"
+Name: "zertifikat"; Description: "{cm:AufgabeZertifikat}"; GroupDescription: "{cm:Zusaetzlich}"
 
 [Dirs]
 Name: "{localappdata}\Planty healthcare"; Flags: uninsneveruninstall
@@ -91,6 +96,7 @@ Type: filesandordirs; Name: "{app}\planty_kern"
 [Icons]
 Name: "{group}\Planty healthcare"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\planty.py"" --oeffnen"; WorkingDir: "{app}"; IconFilename: "{app}\icon.ico"
 Name: "{group}\{cm:Beenden}"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\planty.py"" --beenden"; WorkingDir: "{app}"; IconFilename: "{app}\icon.ico"
+Name: "{group}\{cm:Zertifikat}"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\planty.py"" --zertifikat-eintragen"; WorkingDir: "{app}"; IconFilename: "{app}\icon.ico"
 Name: "{group}\{cm:Datenordner}"; Filename: "{localappdata}\Planty healthcare"
 Name: "{group}\{cm:Zuruecksetzen}"; Filename: "{cmd}"; Parameters: "/c """"{app}\python\python.exe"" ""{app}\planty.py"" --zugang-zuruecksetzen & pause"""; WorkingDir: "{app}"; IconFilename: "{app}\icon.ico"
 Name: "{group}\{cm:UninstallProgram,Planty healthcare}"; Filename: "{uninstallexe}"
@@ -98,6 +104,8 @@ Name: "{autodesktop}\Planty healthcare"; Filename: "{app}\python\pythonw.exe"; P
 Name: "{userstartup}\Planty healthcare"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\planty.py"""; WorkingDir: "{app}"; IconFilename: "{app}\icon.ico"; Tasks: autostart
 
 [Run]
+; Plantys Zertifizierungsstelle eintragen (Windows zeigt dazu selbst eine Sicherheitsabfrage) – nicht bei Updates aus Planty
+Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\planty.py"" --zertifikat-eintragen"; WorkingDir: "{app}"; Flags: waituntilterminated runasoriginaluser; Tasks: zertifikat; Check: not PlantyNeustart
 Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\planty.py"" --oeffnen"; WorkingDir: "{app}"; Description: "{cm:Starten}"; Flags: postinstall nowait skipifsilent
 ; Update aus Planty heraus (Knopf „Update“, /SILENT /PLANTYNEUSTART=1): danach Planty wieder starten
 Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\planty.py"""; WorkingDir: "{app}"; Flags: nowait runasoriginaluser; Check: PlantyNeustart

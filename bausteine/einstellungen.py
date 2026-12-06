@@ -108,7 +108,7 @@ def formular(c, abschnitte, anzahl_waehlbar=False, schritte=False, loeschen=Fals
         pp_texte = {"passt": T("form.art_profil", name="{name}"), "keins": T("form.art_kein_profil", art="{art}"),
                     "anlegen": T("form.profil_anlegen"), "auto": T("pp.automatisch", name="{name}"),
                     "auto_keins": T("pp.automatisch_keins"), "phase_keine": T("klima.phase_keine")}
-        js = lambda d: json.dumps(d, ensure_ascii=False).replace("</", "<\\/")
+        js = js_wert          # maskiert jedes „<“ (nicht nur „</“) – siehe oberflaeche.py
         profil_block += ("<script>const ppDaten=" + js(pp_daten) + ",ppTexte=" + js(pp_texte)
                    + ",ppStandard=" + js(ART_STANDARD) + ",ppPhase=" + js(c.get("phase", "")) + ",ppMax=" + str(MAX_PFLANZEN) + """;
 function ppFuer(art){const a=(art.trim()||ppStandard).toLowerCase();return ppDaten.find(p=>p.namen.includes(a))}

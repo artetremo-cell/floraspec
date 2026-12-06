@@ -2097,7 +2097,7 @@
   "geraet.strom_ina_hinweis": "Genau misst ein INA219 (unten).",
   "geraet.stromaufnahme": "Stromaufnahme",
   "kwlan.titel": "Neue Kamera im WLAN",
-  "kwlan.intro": "Kameras im Einrichtungsmodus (Firmware ab floraspec-10: neu oder nach 7 s auf dem BOOT-Taster) erscheinen hier, sobald sie im WLAN sind. Ins WLAN kommen sie per <b>WPS</b> (innerhalb von 2 Minuten die WPS-Taste am Router drücken) oder per <b>Bluetooth</b> mit dem Handy (App „ESP BLE Provisioning“ von Espressif, Gerät „PROV_FloraSpec_…“, Passwort <code>floraspeccam</code>). Die LED der Kamera blinkt blau, solange sie das WLAN sucht, und leuchtet blau, wenn sie wartet.",
+  "kwlan.intro": "Kameras im Einrichtungsmodus (Firmware ab floraspec-10: neu oder nach 7 s auf dem BOOT-Taster) erscheinen hier, sobald sie im WLAN sind. Ins WLAN kommen sie per <b>WPS</b> (innerhalb von 2 Minuten die WPS-Taste am Router drücken) oder per <b>Bluetooth</b> mit dem Handy (App „ESP BLE Provisioning“ von Espressif, Gerät „PROV_FloraSpec_…“, Passwort <code>floraspeccam</code>; Kameras mit Firmware bis planty-11: „PROV_Planty_…“, Passwort <code>plantycam</code>). Die LED der Kamera blinkt blau, solange sie das WLAN sucht, und leuchtet blau, wenn sie wartet.",
   "kwlan.keine": "Gerade keine Kamera im Einrichtungsmodus gefunden. Die Liste aktualisiert sich von selbst.",
   "kwlan.kamera": "Kamera",
   "kwlan.waehlen": "Auswählen",

@@ -105,7 +105,7 @@ Needed once on Linux and the Raspberry Pi: `sudo apt install esptool` and add th
 
 1. **Get it onto Wi-Fi** – two ways, both run at the same time:
    - **WPS:** press the WPS button on your router within 2 minutes (FRITZ!Box: Wi-Fi → Security → WPS quick connection, or the WPS/Connect button on the box).
-   - **Bluetooth:** for 15 minutes from your phone, e.g. with Espressif's **“ESP BLE Provisioning”** app (Android/iOS): pick device **PROV_FloraSpec_…**, user `wifiprov`, password `floraspeccam`, then enter Wi-Fi name and password. The FloraSpec app will do this itself later.
+   - **Bluetooth:** for 15 minutes from your phone, e.g. with Espressif's **“ESP BLE Provisioning”** app (Android/iOS): pick device **PROV_FloraSpec_…**, user `wifiprov`, password `floraspeccam` (cameras with firmware up to `planty-11`: **PROV_Planty_…**, password `plantycam`), then enter Wi-Fi name and password. The FloraSpec app will do this itself later.
    - Window expired (short blue blink every 3 s)? Press BOOT briefly – it starts over.
 2. Once on Wi-Fi the **LED stays blue**. The camera has created its own key and certificate – the key never leaves it.
 3. In FloraSpec **🔌 Connect camera** → card **📶 New camera on Wi-Fi**: the camera shows up as `floraspec-neu-xxxx`. **Select** it, enter spot and network name, your FloraSpec password, **Connect**.

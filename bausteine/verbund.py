@@ -367,8 +367,6 @@ def verbund_speichern(form):
         melde(f"Verbund: Mitglied {name} auf der Server-Kamera entfernt")
         return T("verbund.konto_ok")
     if aktion in ("warnung", "warnung_test"):
-        roh = lade_gesamt()
-        v = roh.get("verbund") or {}
         ntfy = wert("ntfy")
         if ntfy and not re.fullmatch(r"https://[A-Za-z0-9.-]+(:\d+)?/[A-Za-z0-9_-]{1,64}", ntfy):
             raise ValueError(T("verbund.ntfy_falsch"))
@@ -376,9 +374,12 @@ def verbund_speichern(form):
             still, sd = max(10, min(1440, int(wert("still") or 60))), max(50, min(99, int(wert("sd") or 90)))
         except ValueError:
             raise ValueError(T("verbund.zahl_falsch")) from None
-        v["warnung"] = {"an": bool(wert("an")), "telegram": bool(wert("telegram")), "ntfy": ntfy, "still": still, "sd": sd}
-        roh["verbund"] = v
-        speichere_gesamt(roh)
+        with config_sperre:                 # sonst kann ein gleichzeitiges Speichern diese Änderung überschreiben
+            roh = lade_gesamt()
+            v = roh.get("verbund") or {}
+            v["warnung"] = {"an": bool(wert("an")), "telegram": bool(wert("telegram")), "ntfy": ntfy, "still": still, "sd": sd}
+            roh["verbund"] = v
+            speichere_gesamt(roh)
         try:
             antwort = verbund_warnung_senden(test=aktion == "warnung_test")
         except (OSError, http.client.HTTPException, KameraFehler, KameraHttpFehler) as e:
@@ -402,14 +403,15 @@ def verbund_speichern(form):
         bereit, grund = verbund_server_bereit(KAMERAS[server])
         if not bereit:
             raise ValueError(T("verbund.nicht_bereit", grund=grund))
-    roh = lade_gesamt()
-    v = roh.get("verbund") or {}
-    v["server"] = server
-    v["selbst"] = bool(server and wert("selbst"))
-    if not v.get("schluessel"):
-        v["schluessel"] = secrets.token_hex(16)
-    roh["verbund"] = v
-    speichere_gesamt(roh)
+    with config_sperre:
+        roh = lade_gesamt()
+        v = roh.get("verbund") or {}
+        v["server"] = server
+        v["selbst"] = bool(server and wert("selbst"))
+        if not v.get("schluessel"):
+            v["schluessel"] = secrets.token_hex(16)
+        roh["verbund"] = v
+        speichere_gesamt(roh)
     melde((f"Kamera-Verbund: Server-Kamera „{kamera_name(KAMERAS[server])}“" + (", selbstständig" if v["selbst"] else ""))
           if server else "Kamera-Verbund aus")
     for k in KAMERAS.values():             # gleich den neuen Plan an alle Kameras

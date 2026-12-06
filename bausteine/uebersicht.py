@@ -547,7 +547,7 @@ def seite_alle(meldung=""):
     erste = next(iter(KAMERAS.values()), None)
     return seite(T("seite.alle"), f"""
 {netz_status(erste.basis + "/einstellungen" if erste else "")}
-<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:20px">{"".join(karten)}</div>
+<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:20px">{democam_karte()}{"".join(karten)}</div>
 <div class="karte"><h3 style="margin-top:0">{T("alle.hinzufuegen")}{hilfe_knopf("alle")}</h3>
 {f'<p><b>{html.escape(meldung)}</b></p>' if meldung else ""}
 <p>{T("alle.hinzufuegen_text")}</p>

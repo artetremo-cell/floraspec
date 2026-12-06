@@ -138,6 +138,12 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(daten)
             return True
+        if u.path == "/demo":
+            self.senden(seite_demo())
+            return True
+        if u.path.startswith("/demo/") and u.path.endswith(".jpg"):
+            demo_bild_senden(self, u.path[6:-4])
+            return True
         if u.path == "/hilfe":
             self.senden(json.dumps(hilfe_json(q.get("t", [""])[0]), ensure_ascii=False), "application/json; charset=utf-8")
             return True
@@ -470,7 +476,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.weiter("/") if pfad is not None else self.umleiten("/")
             if pfad is None:
                 if u.path == "/":
-                    return self.senden(seite_alle()) if KAMERAS or not ist_admin() else self.weiter("/einrichten")
+                    return self.senden(seite_alle())
                 if u.path == "/einrichten":
                     return self.senden(seite_einrichten())
                 if u.path == "/usb":

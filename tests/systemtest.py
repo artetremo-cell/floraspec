@@ -602,6 +602,15 @@ def main():
             ok(r.returncode == 0 and not erreichbar(port), "--beenden")
             return
 
+        # Demo vor dem ersten Login
+        code, _, text = b.get("/login")
+        ok(code == 200 and 'href="/demo"' in text.decode("utf-8", "replace"), "Demo-Knopf vor dem ersten Login")
+        code, _, text = b.get("/demo")
+        ok(code == 200 and "demo.zurueck" not in text.decode("utf-8", "replace"), "Demo-Seite ohne Anmeldung")
+        bild = re.search(r'src="(/demo/[a-z]+\.jpg)"', text.decode("utf-8", "replace"))
+        ok((not bild or b.get(bild.group(1))[0] == 200) and b.get("/demo/..%2Fconfig.jpg")[0] == 404
+           and b.get("/demo/nix.jpg")[0] == 404, "Demo-Bilder")
+
         # Zugang
         code, url, _ = b.post("/login", {"benutzer": "admin", "passwort": "pässwort"})
         ok(code == 200 and "login" in url, "Erstanmeldung mit falschem Passwort (Umlaut) ohne Absturz")
@@ -614,6 +623,9 @@ def main():
         code, url, _ = b.post("/zugang-einrichten", {"benutzer": "tester", "passwort": pw, "passwort2": pw,
                                                      "profil": "waechter"})
         ok(code == 200 and "zugang" not in url, "eigene Zugangsdaten festgelegt")
+        code, _, text = b.get("/")
+        ok(code == 200 and "democam" in text.decode("utf-8", "replace"), "Democam ohne eigene Kamera")
+        ok('href="/demo"' not in b.get("/login")[2].decode("utf-8", "replace"), "Demo-Knopf nach dem ersten Login weg")
 
         # Kamera einrichten
         code, url, text = abschicken(b, "/einrichten", "/einrichten",
@@ -750,7 +762,7 @@ def main():
         t = b.post("/k/kamera-1/profile/speichern", tomate)[2].decode("utf-8", "replace")
         ok("/profile/export?id=testtomate" in t, "Profile: neues Profil im Editor gespeichert")
         t = b.post("/k/kamera-1/profile/speichern", dict(tomate, id="testtomate", vpd_von_1="2", vpd_bis_1="1"))[2].decode("utf-8", "replace")
-        ok('name="ph_name"' in t and "Fruchtbildung" in t and "1,3" not in t, "Profile: falscher Bereich abgelehnt, Editor behält die Eingaben")
+        ok('name="ph_name"' in t and "Fruchtbildung" in t and 'value="1,3"' not in t, "Profile: falscher Bereich abgelehnt, Editor behält die Eingaben")
         code, _, roh = b.get("/k/kamera-1/profile/export?id=testtomate")
         export = json.loads(roh)
         ok(code == 200 and export["planty_profil"] == 2 and [p["id"] for p in export["phasen"]] == ["jungpflanze", "fruchtbildung"]

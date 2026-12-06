@@ -390,6 +390,9 @@ def seite_login(meldung="", weiter="/", benutzer="", code_meldung=""):
         else:
             meldung = f'<p class="minus"><b>{T("zugang.erst_abgelaufen", min=ERST_FENSTER_MIN)}</b></p>' + meldung
     code_meldung = f'<p class="minus"><b>{e(code_meldung)}</b></p>' if code_meldung else ""
+    # Vor dem ersten eigenen Login: Wer Planty gerade installiert hat, kann sich vorher ansehen, was es kann
+    demo = (f'<p style="border-top:1px solid var(--linie);padding-top:12px"><a href="/demo"><button type="button">'
+            f'✨ {T("demo.knopf")}</button></a><br><span class="klein">{T("demo.knopf_hilfe")}</span></p>' if not admin_da() else "")
     return seite(T("seite.login"), f"""<div class="karte" style="max-width:420px;margin:30px auto">
 <img class="login-logo hell" src="/marke/planty-logo-quer.svg" alt="Planty healthcare"><img class="login-logo dunkel" src="/marke/planty-logo-quer-hell.svg" alt="Planty healthcare">
 <h2 style="margin-top:0">🔐 {T("zugang.login_titel")}{hilfe_knopf("login")}</h2>{meldung}
@@ -403,7 +406,7 @@ def seite_login(meldung="", weiter="/", benutzer="", code_meldung=""):
 <input type="text" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40"
  placeholder="XXXX-XXXX-XXXX-XXXX" style="font-family:ui-monospace,monospace;letter-spacing:1px" required>
 <p><button>{T("konten.code_knopf")}</button></p></form></details>
-<p class="klein">{T("zugang.vergessen")}</p></div>""", oeffentlich=True)
+<p class="klein">{T("zugang.vergessen")}</p>{demo}</div>""", oeffentlich=True)
 
 
 def passwort_felder(neu=True):

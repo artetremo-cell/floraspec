@@ -98,6 +98,7 @@ def sprachen_pruefen():
     benutzt |= {f"profil.{p}{x}" for p in PROFILE for x in ("", "_text")} | {f"profil.grenzen_{p}" for p in PROFILE}
     benutzt |= {f"warnung.brand_{a}.{x}" for a in ("flamme", "rauch") for x in ("titel", "text")}
     benutzt |= {f"faq.{k}.{x}" for k in FAQ_THEMEN for x in ("frage", "antwort")}
+    benutzt |= {f"demo.{x}.{k}" for k in DEMO_BILDER for x in ("bild", "text")}
     benutzt |= {f"fokus.modus_{m}" for m in FOKUS_MODI}
     benutzt = {k for k in benutzt if not k.endswith((".", "_"))}
     fehlende_knoepfe = [k for k in HILFE_THEMEN if f'hilfe_knopf("{k}")' not in quelle]

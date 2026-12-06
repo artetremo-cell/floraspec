@@ -51,6 +51,7 @@ BAUSTEINE = (
     "usb",
     "wlan",
     "aussehen",
+    "demo",
     "hilfe",
     "oberflaeche",
     "suche",

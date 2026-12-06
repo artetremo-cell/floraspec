@@ -178,7 +178,7 @@ def thema_wahl():
 
 # Hilfe zur gerade offenen Seite (im Menü „Hilfe“), je hervorgehobenem Menüpunkt
 SEITEN_HILFE = {"start": "uebersicht", "tagebuch": "tagebuch", "klima": "klima", "grows": "grows", "alle": "alle",
-                "einstellungen": "einstellungen", "system": "einstellungen", "konto": "konten"}
+                "einstellungen": "einstellungen", "system": "einstellungen", "konto": "konten", "kalender": "kalender"}
 
 
 def menue_html(kam, aktiv, waechter):
@@ -186,9 +186,7 @@ def menue_html(kam, aktiv, waechter):
     Ohne gewählte Kamera (Alle Kameras, System, Konto …) führen Grow/Kamera zur zuletzt besuchten Kamera."""
     e = html.escape
     kams = list(KAMERAS.values())
-    knopf = {"uebersicht": hilfe_knopf("uebersicht"), "tagebuch": hilfe_knopf("tagebuch"), "klima": hilfe_knopf("klima"),
-             "grows": hilfe_knopf("grows"), "alle": hilfe_knopf("alle"), "einstellungen": hilfe_knopf("einstellungen"),
-             "konten": hilfe_knopf("konten")}
+    knopf = {t: hilfe_knopf(t) for t in set(SEITEN_HILFE.values())}
     basis = kam.basis if kam else (kams[0].basis if kams else "")
 
     def link(href, text, an=False, kamera=False):
@@ -206,11 +204,11 @@ def menue_html(kam, aktiv, waechter):
     # 1) Welche Kamera? – immer sichtbar, damit klar ist, wo man gerade ist
     liste = "".join(f'<a href="{k.basis}/"{" class=aktiv" if k is kam else ""}>'
                     f'{"📹" if kamera_modus(k) == "frei" else "📷"} {e(kamera_name(k))}</a>' for k in kams)
-    liste += ("<hr>" if kams else "") + link("/", T("nav.alle"), aktiv == "alle")
+    liste += ("<hr>" if kams else "") + link("/", T("nav.alle"), aktiv == "alle") + link("/kalender", T("nav.kalender"), aktiv == "kalender")
     if not waechter:
         liste += link("/usb", T("nav.neue_kamera")) if kams else link("/einrichten", T("nav.einrichten"))
     titel = (f'{"📹" if frei else "📷"} {e(lade_config()["name"])}' if kam else T("nav.alle"))
-    teile.append(klapp("kamera_wahl", titel, liste, an=not kam and aktiv == "alle"))
+    teile.append(klapp("kamera_wahl", titel, liste, an=not kam and aktiv in ("alle", "kalender")))
     if kams:
         # 2) Grow: alles rund um die Pflanzen dieser Kamera
         if frei:
@@ -318,7 +316,7 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
     elif hinweise and not oeffentlich:
         inhalt = speicher_hinweis() + inhalt
     menue = f'<div class="kopf-rechts">{thema_wahl()}</div>' if oeffentlich else menue_html(kam, aktiv, waechter)
-    if waechter and aktiv != "konto":
+    if waechter and aktiv not in ("konto", "kalender"):       # Kalender: Wächter bestätigen/tragen sich selbst ein
         inhalt = nur_ansehen(inhalt)
     rahmen = logo_rahmen_html(oeffentlich)
     # Planty-Zeichen im Titel, wenn der Rahmen es nicht schon zeigt (aus oder eigenes Bild)

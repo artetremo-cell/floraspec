@@ -100,6 +100,7 @@ def sprachen_pruefen():
     benutzt |= {f"faq.{k}.{x}" for k in FAQ_THEMEN for x in ("frage", "antwort")}
     benutzt |= {f"demo.{x}.{k}" for k in DEMO_BILDER for x in ("bild", "text")}
     benutzt |= {f"ub.{liste}.{k}" for liste, ids in UB_LISTEN.items() for k in ids}
+    benutzt |= {f"kal.wdh_{w or 'keine'}" for w in KALENDER_WIEDERHOLUNG} | {"kal.tg_abgelehnt", "kal.tg_ausgetragen"}
     benutzt |= {f"fokus.modus_{m}" for m in FOKUS_MODI}
     benutzt = {k for k in benutzt if not k.endswith((".", "_"))}
     fehlende_knoepfe = [k for k in HILFE_THEMEN if f'hilfe_knopf("{k}")' not in quelle]

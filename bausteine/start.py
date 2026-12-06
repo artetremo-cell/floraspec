@@ -124,6 +124,7 @@ def main():
         kamera_starten(e["id"])
     threading.Thread(target=speicher_waechter, daemon=True, name="speicher").start()
     threading.Thread(target=telegram_waechter, daemon=True, name="telegram").start()
+    threading.Thread(target=kalender_waechter, daemon=True, name="kalender").start()
     srv = PlantyServer((cfg["web_adresse"], cfg["web_port"]), Handler)
     PID_DATEI.write_text(str(os.getpid()), encoding="utf-8")
     tls_starten(srv)

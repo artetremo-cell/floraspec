@@ -471,6 +471,8 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError:
                     nr = 1
                 return self.senden(seite_aenderungen(nr))
+            if u.path == "/kalender":
+                return self.senden(seite_kalender(urllib.parse.parse_qs(u.query).get("monat", [""])[0]))
             if u.path == "/suche.json":
                 return self.senden(json.dumps(suchindex(), ensure_ascii=False), "application/json; charset=utf-8")
             if u.path == "/system":
@@ -709,7 +711,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.senden(T("http.ungueltig"), "text/plain; charset=utf-8", 400)
         laenge = int(laenge_text)
         eigenes = (roh_pfad == "/abmelden" or re.fullmatch(r"/k/[^/]+/abmelden", roh_pfad)
-                   or roh_pfad.startswith("/konto/"))
+                   or roh_pfad.startswith(("/konto/", "/kalender/")))   # Kalender: Admin-Teile prüft kalender_post
         if not oeffentlich and (not self.tor() or not (ist_admin() or eigenes)):   # erst anmelden, dann Daten annehmen
             if 0 < laenge <= 10_000:
                 self.rfile.read(laenge)             # kleine Formulare lesen, damit die Ablehnung sauber ankommt
@@ -740,6 +742,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.umleiten("/login", cookie_text(""))
         if roh_pfad.startswith("/konto/"):
             return self.konto_post(roh_pfad, form, dateien)
+        if roh_pfad.startswith("/kalender/"):
+            return kalender_post(self, roh_pfad, form)
         pfad = self.kamera_waehlen()
         if pfad is False:
             return self.senden(T("http.kamera_unbekannt"), "text/plain; charset=utf-8", 404)

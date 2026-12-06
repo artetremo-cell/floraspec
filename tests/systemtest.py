@@ -32,7 +32,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
-from datetime import datetime
+from datetime import datetime, timedelta
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -244,6 +244,44 @@ def fake_verbund(pfad, q):
     if pfad == "/verbund/loeschen":
         return json.dumps({"geloescht": int(FAKE["verbund"].pop(n, None) is not None)}).encode(), "application/json"
     return None
+
+
+TG = {"gesendet": [], "updates": [], "id": 0}
+
+
+def fake_telegram(port):
+    """Telegram-Bot-API zum Testen: merkt sich gesendete Nachrichten, liefert vorbereitete Updates."""
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_POST(self):
+            methode = self.path.rsplit("/", 1)[-1]
+            laenge = int(self.headers.get("Content-Length") or 0)
+            roh = self.rfile.read(laenge)
+            felder = {k: v[0] for k, v in urllib.parse.parse_qs(roh.decode("utf-8", "replace")).items()} \
+                if "urlencoded" in (self.headers.get("Content-Type") or "") else {}
+            if methode == "getMe":
+                erg = {"username": "testbot", "id": 42}
+            elif methode == "getUpdates":
+                erg, TG["updates"] = TG["updates"], []
+            else:
+                TG["gesendet"].append((methode, felder))
+                erg = {"message_id": len(TG["gesendet"])} if methode.startswith("send") else True
+            daten = json.dumps({"ok": True, "result": erg}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(daten)))
+            self.end_headers()
+            self.wfile.write(daten)
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", port), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+
+def tg_update(**teil):
+    TG["id"] += 1
+    TG["updates"].append(dict(teil, update_id=TG["id"]))
 
 
 def fake_kamera(port):
@@ -551,9 +589,11 @@ def main():
     ap.add_argument("--nur-start", action="store_true", help="nur starten, Login-Seite (Sprache) prüfen, beenden")
     args = ap.parse_args()
 
-    port, kamport = freier_port(), freier_port()
+    port, kamport, tgport = freier_port(), freier_port(), freier_port()
     fake_kamera(kamport)
+    fake_telegram(tgport)
     umgebung = dict(os.environ, PYTHONIOENCODING="utf-8")
+    umgebung["PLANTY_TELEGRAM_API"] = f"http://127.0.0.1:{tgport}/bot{{token}}/{{methode}}"
     umgebung["PLANTY_BRAND_SEKUNDEN"] = "2"            # Rauch-/Flammenprüfung im Test alle 2 s
     umgebung["PLANTY_NACHMESSEN_S"] = "4"              # Ausreißer: Kontrollfoto nach 4 s statt 10 Min.
     umgebung["PLANTY_PUFFER_DOPPELT_S"] = "1"          # Fotospeicher: Fotos dürfen dicht an Planty-Fotos liegen
@@ -919,6 +959,74 @@ def main():
         ok("class=\"karte\" id=\"steckbrief\"" in t and m and m.group(1) in t, "Steckbrief: kaputtes Bild abgelehnt, altes bleibt")
         b.post("/konto/steckbrief", {"aktion": "bild_weg"})
         ok(m and b.get(m.group(1))[0] == 404, "Steckbrief: Bild entfernt")
+
+        # Kalender: Aufträge, offene Einträge, Bestätigen per Telegram-Knopf, Erinnerungen
+        b.post("/telegram", {"token": "123456:" + "A" * 35, "an": "on"})
+
+        def tg_verbinden(br, chat):
+            br.post("/konto/telegram/link", {})
+            code = re.search(r"t\.me/testbot\?start=([A-Za-z0-9_-]+)", br.get("/konto")[2].decode("utf-8", "replace"))
+            tg_update(message={"text": f"/start {code.group(1) if code else ''}", "chat": {"id": chat, "first_name": "T"}})
+            return br.post("/konto/telegram/pruefen", {})[2].decode("utf-8", "replace")
+        tg_verbinden(b, 1001)
+        tg_verbinden(w, 2002)
+        konten_ids = {k.get("rolle"): k["id"] for k in json.loads((daten / "config.json").read_text(encoding="utf-8"))["konten"]
+                      if k.get("hash")}
+        wid = konten_ids["waechter"]
+        morgen = (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%d")
+        TG["gesendet"].clear()
+        t = b.post("/kalender/neu", {"titel": "Gießen <b>Zelt</b>", "datum": morgen, "uhrzeit": "16:00", "art": "auftrag",
+                                     "an": wid, "kamera": "kamera-1"})[2].decode("utf-8", "replace")
+        ok("Gießen &lt;b&gt;Zelt&lt;/b&gt;" in t and "kal-raster" in t, "Kalender: Auftrag angelegt (Titel maskiert)")
+        kal = lambda: json.loads((daten / "daten" / "kalender.json").read_text(encoding="utf-8"))
+        eintrag = kal()["eintraege"][-1]
+        warten(lambda: any(m == "sendMessage" and f.get("chat_id") == "2002" for m, f in TG["gesendet"]), 10)
+        nachricht = next((f for m, f in TG["gesendet"] if m == "sendMessage" and f.get("chat_id") == "2002"), {})
+        knoepfe = [k for r in json.loads(nachricht.get("reply_markup") or '{"inline_keyboard":[]}')["inline_keyboard"] for k in r]
+        daten_b = next((k["callback_data"] for k in knoepfe if k["callback_data"].split("|")[2] == "b"), "")
+        ok(daten_b and "&lt;b&gt;" in nachricht.get("text", "") and not any(f.get("chat_id") == "1001" for m, f in TG["gesendet"]),
+           "Kalender: Auftrag per Telegram mit Knöpfen nur an die beauftragte Person")
+        # gefälschte Knöpfe: falsche Prüfsumme, fremder Chat, Gruppe
+        teile = daten_b.split("|")
+        tg_update(callback_query={"id": "c1", "from": {"id": 2002}, "message": {"message_id": 5, "chat": {"id": 2002}},
+                                  "data": "|".join(teile[:2] + ["a", teile[3]])})
+        tg_update(callback_query={"id": "c2", "from": {"id": 1001}, "message": {"message_id": 6, "chat": {"id": 1001}}, "data": daten_b})
+        tg_update(callback_query={"id": "c3", "from": {"id": 3003}, "message": {"message_id": 7, "chat": {"id": 2002}}, "data": daten_b})
+        w.post("/konto/telegram/pruefen", {})
+        ok(kal()["eintraege"][-1]["an"][wid] == "offen", "Kalender: gefälschte/fremde Telegram-Knöpfe abgelehnt")
+        tg_update(callback_query={"id": "c4", "from": {"id": 2002}, "message": {"message_id": 5, "chat": {"id": 2002}}, "data": daten_b})
+        w.post("/konto/telegram/pruefen", {})
+        ok(kal()["eintraege"][-1]["an"][wid] == "bestaetigt"
+           and any(m == "editMessageText" and f.get("chat_id") == "2002" for m, f in TG["gesendet"]),
+           "Kalender: per Telegram-Knopf bestätigt, Nachricht aktualisiert")
+        tw = w.get("/kalender")[2].decode("utf-8", "replace")
+        ok('action="/kalender/erinnerung"' in tw and 'action="/kalender/neu"' not in tw and "✅" in tw,
+           "Kalender: Wächter sieht eigene Knöpfe, aber kein Anlegen")
+        ok(w.post("/kalender/neu", {"titel": "x", "datum": morgen, "uhrzeit": "10:00", "art": "offen"})[0] == 403
+           and w.post("/kalender/loeschen", {"id": eintrag["id"]})[0] == 403, "Kalender: Wächter darf nicht anlegen/löschen")
+        w.post("/kalender/antwort", {"id": eintrag["id"], "aktion": "ablehnen"})
+        ok(kal()["eintraege"][-1]["an"][wid] == "abgelehnt", "Kalender: auf der Seite abgelehnt")
+        warten(lambda: any(m == "sendMessage" and f.get("chat_id") == "1001" for m, f in TG["gesendet"]), 10)
+        ok(any(m == "sendMessage" and f.get("chat_id") == "1001" for m, f in TG["gesendet"]), "Kalender: Admin erfährt die Absage")
+        # Offener Eintrag in 10 Minuten, eintragen, Erinnerung 15 Min. → kommt sofort
+        bald = datetime.now() + timedelta(minutes=10)
+        b.post("/kalender/neu", {"titel": "Ernte", "datum": bald.strftime("%Y-%m-%d"), "uhrzeit": bald.strftime("%H:%M"),
+                                 "art": "offen", "plaetze": "1"})
+        ernte = kal()["eintraege"][-1]
+        w.post("/kalender/antwort", {"id": ernte["id"], "aktion": "eintragen"})
+        t = b.post("/kalender/antwort", {"id": ernte["id"], "aktion": "eintragen"})[2].decode("utf-8", "replace")
+        ok(kal()["eintraege"][-1]["dabei"] == [wid], "Kalender: offener Eintrag, Plätze begrenzt")
+        TG["gesendet"].clear()
+        w.post("/kalender/erinnerung", {"id": ernte["id"], "min": ["15", "99"]})
+        ok(kal()["eintraege"][-1]["erinnerung"] == {wid: [15]}, "Kalender: Erinnerung gewählt (nur 15/30/60)")
+        warten(lambda: any(f.get("chat_id") == "2002" and "15" in f.get("text", "") for m, f in TG["gesendet"]), 45)
+        ok(any(f.get("chat_id") == "2002" and "15" in f.get("text", "") for m, f in TG["gesendet"]), "Kalender: Erinnerung per Telegram")
+        n = len(TG["gesendet"])
+        ok("Ernte" in b.get("/k/kamera-1/")[2].decode("utf-8", "replace"), "Kalender: nächste Termine in der Übersicht")
+        b.post("/kalender/loeschen", {"id": ernte["id"]})
+        warten(lambda: len(TG["gesendet"]) > n, 10)
+        ok(all(e["id"] != ernte["id"] for e in kal()["eintraege"]) and len(TG["gesendet"]) > n,
+           "Kalender: gelöscht, Absage verschickt")
 
         # Übersicht anpassen (je Konto, auch Wächter)
         t = b.get("/k/kamera-1/")[2].decode("utf-8", "replace")

@@ -4,7 +4,7 @@
 
 # Planty schickt nur Nachrichten an Telegram (ausgehend, HTTPS). Von außen ist nichts erreichbar,
 # es muss kein Port geöffnet werden. Token und Chat-ID stehen in config.json (nicht im Repository).
-TELEGRAM_API = "https://api.telegram.org/bot{token}/{methode}"
+TELEGRAM_API = os.environ.get("PLANTY_TELEGRAM_API") or "https://api.telegram.org/bot{token}/{methode}"   # anders nur im Test
 TELEGRAM_TOKEN_MUSTER = re.compile(r"^\d{5,}:[A-Za-z0-9_-]{30,}$")
 
 
@@ -109,16 +109,23 @@ def telegram_abholen():
         t = konto_telegram(k)
         if t["link"] and t["link_bis"] > time.time():
             offen[t["link"]] = k
-    if not tg["token"] or not offen:
+    kalender = kalender_wartet()
+    if not tg["token"] or not (offen or kalender):
         return []
     with _tg_abholen["sperre"]:
-        felder = {"timeout": 0, "allowed_updates": json.dumps(["message"])}
+        felder = {"timeout": 0, "allowed_updates": json.dumps(["message", "callback_query"])}
         if _tg_abholen["offset"] is not None:
             felder["offset"] = _tg_abholen["offset"]
         updates = telegram_api(tg["token"], "getUpdates", felder) or []
         neu = []
         for u in updates:
             _tg_abholen["offset"] = max(_tg_abholen["offset"] or 0, int(u.get("update_id", 0)) + 1)
+            if isinstance(u.get("callback_query"), dict):        # Knopf im Kalender (Bestätigen, Eintragen …)
+                try:
+                    kalender_knopf(u["callback_query"], tg)
+                except Exception as e:
+                    melde(f"Telegram: Kalender-Knopf nicht verarbeitet ({e!r})")
+                continue
             m = u.get("message") or {}
             teile = (m.get("text") or "").strip().split(maxsplit=1)
             chat = m.get("chat") or {}
@@ -143,11 +150,12 @@ def telegram_abholen():
 
 
 def telegram_waechter():
-    """Läuft im Hintergrund: Solange ein Verbinden-Link offen ist, alle 15 Sekunden nachsehen."""
+    """Läuft im Hintergrund: Solange ein Verbinden-Link offen ist oder Kalender-Knöpfe gedrückt werden könnten,
+    alle 15 Sekunden nachsehen."""
     while True:
         warten = 300
         try:
-            if any(konto_telegram(k)["link_bis"] > time.time() for k in lade_konten()):
+            if any(konto_telegram(k)["link_bis"] > time.time() for k in lade_konten()) or kalender_wartet():
                 warten = 15
                 telegram_abholen()
             _tg_abholen["fehler"] = ""

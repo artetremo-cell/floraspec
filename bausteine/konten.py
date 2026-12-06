@@ -572,7 +572,7 @@ WAECHTER_SEITEN = {"/", "/foto", "/substrat", "/overlay", "/live.jpg", "/freifot
 def waechter_darf(pfad, roh_pfad):
     """Was ein Wächter abrufen darf: Bilder und Infos – keine Einstellungen, Einrichtung, Downloads."""
     if pfad is None:
-        return roh_pfad == "/" or roh_pfad.startswith(("/hintergrund/", "/logo/", "/profilbild/"))
+        return roh_pfad in ("/", "/kalender") or roh_pfad.startswith(("/hintergrund/", "/logo/", "/profilbild/"))
     return pfad in WAECHTER_SEITEN
 
 

@@ -112,7 +112,7 @@ Danach **https://localhost:8090** öffnen. Warnt der Browser vor dem Zertifikat:
 
 ## Über das Projekt
 
-> **Neuer Name:** FloraSpec hieß bis Dezember 2026 **Planty healthcare**. Planty ist nicht verschwunden – Planty ist jetzt unser Maskottchen 🌱. Bestehende Installationen und Kameras laufen nach dem Update einfach weiter.
+> **Neuer Name:** FloraSpec hieß bis Dezember 2026 **Planty healthcare**. Planty ist nicht verschwunden – Planty ist jetzt unser Maskottchen 🌱. Bestehende Installationen und Kameras laufen nach dem Update einfach weiter – dieses erste Update aber von Hand installieren ([so geht's](docs/HANDBUCH.md#update--sicherung)), der Update-Knopf von Planty-Versionen findet das umbenannte Projekt nicht.
 
 FloraSpec ist zusammen mit **Claude** (KI-Assistent von Anthropic) in [Claude Code](https://claude.com/claude-code) entstanden. Ich habe beschrieben, was ich brauche, Claude hat bestehende Ansätze recherchiert, das Programm geschrieben und mit meiner Kamera getestet, und ich habe es ausprobiert und Rückmeldung gegeben.
 

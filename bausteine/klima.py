@@ -396,7 +396,7 @@ def seite_klima(meldung="", fehler=False):
         + (f'<div class="klein">{T("klima.aussen_hinweis")}</div>' if c.get("standort") == "aussen" else "")
         + f'<label><input type="checkbox" name="klima_warnen"{" checked" if c.get("klima_warnen", True) else ""}> {T("klima.warnen")}</label>'
         f'<div class="klein">{e(klima_grenzen_text(profil))}</div>'
-        f'<script>const jeProfil={json.dumps(je_profil)},autoProfil={json.dumps(auto["id"] if auto else "")},'
+        f'<script>const jeProfil={js_wert(je_profil)},autoProfil={js_wert(auto["id"] if auto else "")},'
         f'keinePhase={json.dumps(T("klima.phase_keine"))};function profilPhasen(){{'
         f'const id=document.getElementById("profil-wahl").value||autoProfil,s=document.getElementById("phase-wahl"),l=jeProfil[id];'
         f'document.getElementById("phase-feld").hidden=!l;document.getElementById("kein-profil").hidden=!!l;'

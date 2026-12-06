@@ -405,7 +405,7 @@ def seite_geraete(holen="", meldung="", fehler=False, zeige=""):
     kopf = (f'<div class="karte reiter-kopf"><h2 style="margin:0 0 10px">🩺 {T("geraet.titel")}{hilfe_knopf("geraete")}</h2>'
             f'<p class="klein" style="margin-top:0">{T("geraet.text")}</p><div class="reiter-leiste">{knoepfe}</div></div>')
     skript = f"""<script>(function(){{
-var ids={json.dumps([r for r, _ in reiter])},start={json.dumps(zeige)};
+var ids={js_wert([r for r, _ in reiter])},start={js_wert(zeige)};
 function zeigen(){{var h=decodeURIComponent(location.hash.slice(1))||start;if(ids.indexOf(h)<0)h=ids[0];
 document.querySelectorAll("[data-reiter]").forEach(function(x){{x.classList.toggle("aktiv",x.dataset.reiter===h)}});
 document.querySelectorAll("[data-geraet]").forEach(function(x){{x.hidden=x.dataset.geraet!==h}})}}

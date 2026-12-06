@@ -990,6 +990,14 @@ def main():
         ok("id=testtomate-2" in t, "Profile: Import legt bei gleicher id eine Kopie an")
         t = b.post_datei("/k/kamera-1/profile/import", {}, "datei", "x.json", b"{kaputt")[2].decode("utf-8", "replace")
         ok('class="minus"' in t, "Profile: kaputte Datei abgelehnt")
+        # Ein Profil (auch importiert) mit „</script>“ im Namen darf auf der Klima-Seite kein Skript einschleusen
+        boese = {"floraspec_profil": 2, "id": "xss-test", "name": "XSS</script><script>xssa()</script>",
+                 "phasen": [{"id": "p1", "name": "P</script><script>xssb()</script>", "vpd": [0.5, 1], "temp": [20, 25], "rlf": [50, 60]}]}
+        b.post_datei("/k/kamera-1/profile/import", {}, "datei", "xss.json", json.dumps(boese).encode())
+        t = b.get("/k/kamera-1/klima")[2].decode("utf-8", "replace")
+        ok("xss-test" in t and "<script>xssa()" not in t and "<script>xssb()" not in t,
+           "Profile: Name mit </script> bricht auf der Klima-Seite nicht aus dem Skript aus (XSS)")
+        b.post("/k/kamera-1/profile/loeschen", {"id": "xss-test"})
         b.post("/k/kamera-1/klima/einstellung", {"profil": "testtomate", "phase": "fruchtbildung", "klima_vergleich": "on", "blatt_abweichung": "2"})
         t = b.get("/k/kamera-1/klima")[2].decode("utf-8", "replace")
         ok("🎯" in t and "Fruchtbildung" in t, "Profile: eigenes Profil unter Klima gewählt, Richtwerte der Phase")

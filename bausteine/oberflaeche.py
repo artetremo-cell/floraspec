@@ -2,6 +2,12 @@
 # Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
+def js_wert(wert):
+    """Wert als JavaScript-Literal für <script>…</script>: „<“ wird zu \\u003c – ein Name wie „</script><script>…“
+    (Pflanzenprofil, Kamera, Formularwert) kann so das Skript nicht beenden und kein eigenes einschleusen."""
+    return json.dumps(wert).replace("<", "\\u003c")
+
+
 def multipart_lesen(typ, daten):
     """multipart/form-data → ({name: [werte]}, [(dateiname, bytes)]) – für Fotos im Tagebuch."""
     from email import policy

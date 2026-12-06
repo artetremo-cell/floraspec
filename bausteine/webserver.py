@@ -827,6 +827,7 @@ class Handler(BaseHTTPRequestHandler):
                     with flash_sperre:
                         if FLASH["laeuft"]:
                             raise ValueError(T("usb.laeuft_schon"))
+                        FLASH.update(ergebnis=None, fehler="", log=[], schritt="", prozent=0)
                     usb_pruefen(wert("port"))
                     return self.weiter("/usb")
                 except (ValueError, RuntimeError) as e:

@@ -1536,9 +1536,9 @@ def main():
         b.post("/usb/wlan_einbinden", einbinden_)
         ok(warten(lambda: "/usb/fertig" in usb_(), 30)
            and any(x in usb_() for x in ("wartet schon", "already waiting")), "WLAN-Einbinden: besetzte Kamera abgelehnt")
-        b.post("/usb/fertig", {})
         KW.update(anfrage=None, druecken=True)
-        b.post("/usb/wlan_waehlen", {"ip": f"127.0.0.1:{kwport}"})
+        b.post("/usb/wlan_waehlen", {"ip": f"127.0.0.1:{kwport}"})   # ohne „fertig“: altes Ergebnis darf nicht stören
+        ok("/usb/wlan_einbinden" in usb_(), "WLAN-Kamera erneut ausgewählt: Formular statt altem Ergebnis")
         b.post("/usb/wlan_einbinden", einbinden_)
         ok(warten(lambda: any(x in usb_() for x in ("meldet sich verschlüsselt", "reports in encrypted", "is connected and")), 60),
            "WLAN-Einbinden: Tastendruck bestätigt, Kamera meldet sich")

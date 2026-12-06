@@ -177,6 +177,8 @@ def kwlan_waehlen(ip):
     with flash_sperre:
         if FLASH["laeuft"]:
             raise ValueError(T("usb.laeuft_schon"))
+        # altes Ergebnis/Fehler verwerfen – sonst zeigt /usb das statt des Formulars
+        FLASH.update(ergebnis=None, fehler="", log=[], schritt="", prozent=0)
         FLASH["wlan_gewaehlt"] = {"ip": ip, "fp": fp, "mac": info.get("mac", "?"), "firmware": info.get("firmware", "?"),
                                   "rssi": info.get("rssi"), "zeit": time.time()}
     melde(f"Kamera im Einrichtungsmodus ausgewählt: {ip} (MAC {info.get('mac')}, Fingerabdruck {fingerabdruck_kurz(fp)})")

@@ -144,6 +144,7 @@ def suchindex():
 
 SUCHE_JS = """<script>(function(){
 var feld=document.getElementById("suche"),box=document.getElementById("suche-liste");if(!feld)return;
+if(matchMedia("(pointer:coarse)").matches)feld.placeholder=feld.placeholder.replace(/\\s*\\([^)]*\\)\\s*$/,"");
 var hier=(location.pathname.match(/^\\/k\\/[^\\/]+/)||[""])[0],index=null,laden=null,auswahl=0,treffer=[],T=""" + "__SUCHE_TEXTE__" + """;
 function norm(s){return (s||"").toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").replace(/ß/g,"ss")}
 function holen(){if(!laden)laden=fetch("/suche.json").then(function(r){return r.json()}).then(function(d){

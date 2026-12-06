@@ -40,7 +40,7 @@ Themen aufgeteilt:
 | `bewegung.py` | Kamera bewegt? Kantenbild des Hintergrunds und Vergleich mit einem Referenzbild | 63 |
 | `sonne.py` | Sonnenauf- und -untergang (NOAA-Formel, offline) | 29 |
 | `klima.py` | Klima: Sättigungsdampfdruck, VPD, Einordnung gegenüber Richtwerten | 25 |
-| `tracker.py` | Tracker: Gelbtafel finden, Tiere darauf grob zählen und nach Größe einordnen (ohne KI) | 96 |
+| `tracker.py` | Tracker: Gelbtafel im markierten Bereich finden (darf pendeln), Tiere gegen den Ortshintergrund zählen und nach Größe einordnen (ohne KI) | 153 |
 | `anzeige.py` | Anzeige ablesen: 7-Segment-Ziffern eines Thermo-/Hygrometers im Foto | 193 |
 | `substrat.py` | Substrat: Kennzahl der Erdoberfläche (feucht/trocken) und Einordnung | 47 |
 | `brand.py` | Rauch- und Flammenverdacht: Merkmale eines Bildes und Vergleich mit früheren Bildern | 51 |
@@ -87,6 +87,7 @@ Themen aufgeteilt:
 | `klima.py` | Klima: Temperatur, Luftfeuchte, VPD, Richtwerte, Klima-Seite | 477 |
 | `anzeige.py` | Anzeige ablesen (App-Seite): Einrichten, Auswerten nach jedem Foto | 224 |
 | `substrat.py` | Substrat feucht/trocken (App-Seite) | 162 |
+| `tracker_einrichten.py` | Tracker einrichten: Gelbtafel, Hygrometer und Erde auf einem Foto markieren, Trackercam-Übersicht | 354 |
 | `einstellungen.py` | Einstellungen: Formular, Prüfen, Reiter Grow/Kamera, System-Seite, Änderungsprotokoll | 752 |
 | `einrichten.py` | Einrichten: neue Kamera, neuer Grow, Pflanzen markieren | 196 |
 | `fehlerbericht.py` | Fehlerbericht | 242 |

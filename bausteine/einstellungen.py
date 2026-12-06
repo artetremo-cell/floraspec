@@ -259,9 +259,7 @@ lichtInfo()</script>""")
                       + haken("nur_groesste_pflanze", T("form.nur_groesste"), c["nur_groesste_pflanze"])
                       + haken("gelb_ausblenden", T("form.gelb_ausblenden"), c["gelb_ausblenden"])
                       + haken("bewegung_pruefen", T("form.bewegung_pruefen"), c.get("bewegung_pruefen", True))
-                      + f'<div class="klein">{T("form.bewegung_hilfe")}</div>'
-                      + haken("schaedlinge_pruefen", T("form.schaedlinge_pruefen"), c.get("schaedlinge_pruefen", True))
-                      + f'<div class="klein">{T("form.schaedlinge_hilfe")}</div>'))
+                      + f'<div class="klein">{T("form.bewegung_hilfe")}</div>'))
     themen = {T("form.kamera"): "kamera", T("form.pflanzen"): "pflanzen", T("form.licht"): "licht",
               T("form.fotos"): "fotos", T("form.belichtung"): "bild", T("form.aufbewahrung"): "aufbewahrung",
               T("form.warnungen"): "warnungen", T("form.erkennung"): "erkennung"}
@@ -425,7 +423,6 @@ def formular_lesen(form, c, abschnitte, anzahl_waehlbar=False, kamera_id=None):
         neu["nur_groesste_pflanze"] = "nur_groesste_pflanze" in form
         neu["gelb_ausblenden"] = "gelb_ausblenden" in form
         neu["bewegung_pruefen"] = "bewegung_pruefen" in form
-        neu["schaedlinge_pruefen"] = "schaedlinge_pruefen" in form
     return neu
 
 
@@ -460,7 +457,6 @@ def form_werte(c, form):
         c["nur_groesste_pflanze"] = "nur_groesste_pflanze" in form
         c["gelb_ausblenden"] = "gelb_ausblenden" in form
         c["bewegung_pruefen"] = "bewegung_pruefen" in form
-        c["schaedlinge_pruefen"] = "schaedlinge_pruefen" in form
     if "belichtung" in form:
         for k, _, art, _, _ in BILD:
             if art == "schalter":
@@ -479,10 +475,10 @@ def update_karte():
 
 # Einstellungen je Kamera: zwei Reiter (Grow = die Pflanzen, Kamera = das Gerät); was für ganz Planty gilt, steht unter /system.
 # (Thema, Symbol) – das Thema ist zugleich der Anker in der Adresse (#licht) und die Suche springt dorthin.
-REITER_GROW = (("pflanzen", "🌱"), ("licht", "💡"), ("erkennung", "🔬"), ("abschluss", "📦"))
+REITER_GROW = (("pflanzen", "🌱"), ("licht", "💡"), ("erkennung", "🔬"), ("tracker", "🔎"), ("abschluss", "📦"))
 REITER_KAMERA = (("kamera", "📡"), ("tauschen", "🔁"), ("fotos", "📸"), ("aufbewahrung", "🗂"), ("bild", "🎨"),
                  ("puffer", "💾"), ("firmware", "🔄"))
-REITER_FREI = (("frei", "📹"), ("kamera", "📡"), ("bild", "🎨"), ("puffer", "💾"), ("firmware", "🔄"), ("modus", "🌱"))
+REITER_FREI = (("frei", "📹"), ("tracker", "🔎"), ("kamera", "📡"), ("bild", "🎨"), ("puffer", "💾"), ("firmware", "🔄"), ("modus", "🌱"))
 SYSTEM_BEREICHE = ("kameras", "warnungen", "zugang", "aussehen", "wartung")
 SYSTEM_POSTS = ("/telegram", "/netzwerk", "/hintergrund", "/logo", "/speicher")   # gehen auch ohne /k/<id>/
 SYSTEM_THEMEN = {"kameras": (("kameraliste", "📷"), ("usb", "🔌"), ("kamera_wlan", "📡"), ("verbund", "🔗")),
@@ -604,12 +600,13 @@ def seite_einstellungen(meldung="", form=None, puffer=("", False), kfw=("", Fals
     kamera = thema("kamera", formular_karte(c, "kamera"))
     bild = thema("bild", formular_karte(c, "belichtung"))
     if c.get("modus") == "frei":
-        inhalt = (thema("frei", f'<div class="karte formular-karte">{zum_formular(frei_felder(c))}</div>') + kamera + bild
+        inhalt = (thema("frei", f'<div class="karte formular-karte">{zum_formular(frei_felder(c))}</div>')
+                  + thema("tracker", tracker_einrichten_karte(c)) + kamera + bild
                   + thema("puffer", puffer_karte(*puffer)) + firmware
                   + thema("modus", f"""<div class="karte"><h3 style="margin-top:0">🌱 {T("frei.zurueck_titel")}</h3><p>{T("frei.zurueck_text")}</p>
 <form method="post" action="/modus" onsubmit="return confirm({e(json.dumps(T("frei.zurueck_frage")))})">
 <input type="hidden" name="modus" value="pflanzen"><button>🌱 {T("frei.zurueck_knopf")}</button></form></div>"""))
-        reiter = [("kamera", T("reiter.freecam"), REITER_FREI)]
+        reiter = [("kamera", T("tracker.trackercam") if tracker_an(c) else T("reiter.freecam"), REITER_FREI)]
     else:
         abschluss = ""
         if c["grow_laeuft"] or c["einrichtung"]:
@@ -632,6 +629,7 @@ def seite_einstellungen(meldung="", form=None, puffer=("", False), kfw=("", Fals
         inhalt = (thema("pflanzen", formular_karte(c, "pflanzen", markieren))
                   + thema("licht", formular_karte(c, "licht"))
                   + thema("erkennung", formular_karte(c, "erkennung", neu_messen))
+                  + thema("tracker", tracker_einrichten_karte(c))
                   + thema("abschluss", f'<div class="karte"><h3 style="margin-top:0">{T("abschluss.titel")}{hilfe_knopf("abschliessen")}</h3>'
                                        f'{abschluss or kein_grow}{tabelle}</div>')
                   + kamera + thema("tauschen", tauschen_karte(c))
@@ -662,16 +660,18 @@ def kameras_liste_karte():
         links = [f'<a href="{h}">{t}</a>' for h, t in (
             (f"{k.basis}/", T("nav.uebersicht")), (f"{k.basis}/einstellungen#kamera", T("nav.kamera_einstellungen")),
             (f"/kamera_verwalten?kamera={urllib.parse.quote(k.id)}", "🔀 " + T("zuordnen.kurz"))) if darf_recht(link_recht(h))]
-        stand = (e(T("zusatz.an", grow=kamera_name(zusatz_haupt(c)))) if zusatz_haupt(c) else T("kameras.freecam") if frei else
+        stand = (e(T("zusatz.an", grow=kamera_name(zusatz_haupt(c)))) if zusatz_haupt(c) else T("tracker.trackercam") if tracker_an(c)
+                 else T("kameras.freecam") if frei else
                  (e(c["grow_name"]) or T("kameras.grow_laeuft")) if c["grow_laeuft"] else T("kameras.kein_grow"))
-        zeilen.append(f'<tr><td><b>{"📹" if frei else "📷"} {e(c["name"])}</b><div class="klein">{e(c["kamera_url"] or T("zuordnen.keine_kamera_kurz"))}</div></td>'
+        zeilen.append(f'<tr><td><b>{"🪰" if tracker_an(c) else "📹" if frei else "📷"} {e(c["name"])}</b><div class="klein">{e(c["kamera_url"] or T("zuordnen.keine_kamera_kurz"))}</div></td>'
                       f'<td>{stand}</td><td class="klein">{e(info.get("firmware") or "–")}</td>'
                       f'<td style="white-space:nowrap">{" · ".join(links)}</td></tr>')
     tabelle = (f'<div style="overflow-x:auto"><table class="links"><tr><th>{T("kameras.name")}</th><th>{T("kameras.stand")}</th>'
                f'<th>{T("kameras.firmware")}</th><th></th></tr>{"".join(zeilen)}</table></div>' if zeilen
                else f'<p>{T("kameras.keine")}</p>')
     return (f'<div class="karte"><h3 style="margin-top:0">📷 {T("kameras.titel")}{hilfe_knopf("alle")}</h3>{tabelle}'
-            f'<p><a href="/usb"><button type="button">{T("nav.neue_kamera")}</button></a></p></div>')
+            f'<p style="display:flex;gap:8px;flex-wrap:wrap"><a href="/usb"><button type="button">{T("nav.neue_kamera")}</button></a>'
+            f'<a href="/usb?verwendung=tracker"><button type="button" class="zweit">🪰 {T("tracker.neue_trackercam")}</button></a></p></div>')
 
 
 def warnungen_karten(meldungen):

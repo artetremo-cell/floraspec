@@ -549,7 +549,8 @@ class Handler(BaseHTTPRequestHandler):
                 if u.path == "/einrichten":
                     return self.senden(seite_einrichten())
                 if u.path == "/usb":
-                    return self.senden(seite_usb(kamera_id=urllib.parse.parse_qs(u.query).get("kamera", [""])[0]))
+                    q = urllib.parse.parse_qs(u.query)
+                    return self.senden(seite_usb(kamera_id=q.get("kamera", [""])[0], verwendung=q.get("verwendung", [None])[0]))
                 if u.path == "/usb/geraete":
                     return self.senden(usb_geraete_html())
                 if u.path == "/wlan/netze.json":
@@ -599,7 +600,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.weiter("/")
                 return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
             frei = lade_config().get("modus") == "frei"
-            if frei and pfad in ("/umhaengen", "/einrichten", "/ausrichten", "/tagebuch", "/klima", "/anzeige", "/substrat", "/anzeige.jpg", "/grows", "/foto",
+            if frei and pfad in ("/umhaengen", "/einrichten", "/ausrichten", "/tagebuch", "/klima", "/grows", "/foto",
                                  "/overlay", "/grow.zip", "/alle_grows.zip", "/grow.csv", "/daten.csv"):
                 return self.weiter("/")
             if pfad == "/":
@@ -653,19 +654,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self.senden(json.dumps(zustand), "application/json; charset=utf-8")
             if pfad == "/substrat":
                 return self.senden(seite_substrat())
-            if pfad == "/anzeige":
+            if pfad == "/anzeige":                  # alte Adresse: Anzeige wird jetzt unter „Tracker einrichten“ markiert
+                return self.weiter("/tracker_einrichten")
+            if pfad == "/tracker_einrichten":
                 if "neu" in urllib.parse.parse_qs(u.query):
                     P().anzeige_bild = None
-                return self.senden(seite_anzeige())
-            if pfad == "/anzeige.jpg":
+                return self.senden(seite_tracker_einrichten())
+            if pfad == "/tracker.jpg":
                 try:
-                    daten = anzeige_foto("neu" in urllib.parse.parse_qs(u.query))
+                    daten = tracker_bild_jpeg("neu" in urllib.parse.parse_qs(u.query))
                 except Exception as e:
                     return self.senden(T("http.kamera_weg", fehler=e), "text/plain; charset=utf-8", 502)
-                puffer = io.BytesIO()
-                Image.open(io.BytesIO(daten)).convert("RGB").resize(ANALYSE_GROESSE, Image.LANCZOS).save(
-                    puffer, "JPEG", quality=85)
-                return self.senden(puffer.getvalue(), "image/jpeg")
+                return self.senden(daten, "image/jpeg")
             if pfad == "/tagebuch":
                 q = urllib.parse.parse_qs(u.query)
                 return self.senden(seite_tagebuch(q.get("grow", [""])[0],
@@ -973,6 +973,7 @@ class Handler(BaseHTTPRequestHandler):
         cfg = lade_config()
         if cfg.get("modus") == "frei" and pfad not in (
                 "/einstellungen", "/modus", "/telegram", "/speicher", "/kamera_vertrauen", "/puffer", "/tracker", "/jetzt",
+                "/tracker_einrichten", "/substrat",
                 "/netzwerk", "/hintergrund", "/logo", "/fokus"):
             return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
         if pfad == "/tracker":
@@ -985,7 +986,7 @@ class Handler(BaseHTTPRequestHandler):
                 modus_setzen(wert("modus"))
             except ValueError as e:
                 return self.senden(seite_einstellungen(str(e)))
-            return self.weiter("/" if wert("modus") == "frei" else "/einrichten")
+            return self.weiter({"frei": "/", "tracker": "/tracker_einrichten"}.get(wert("modus"), "/einrichten"))
         if pfad == "/tauschen":
             umhaengen_starten(tausch=True)
             return self.umleiten(f"/usb?kamera={urllib.parse.quote(P().id)}")
@@ -1052,17 +1053,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self.senden(seite_substrat(substrat_post(form)))
             except ValueError as e:
                 return self.senden(seite_substrat(str(e), True))
-        if pfad == "/anzeige":
-            aktion = wert("aktion") if wert("aktion") in ("testen", "speichern") else "testen"
+        if pfad == "/tracker_einrichten":
             try:
-                neu, erg = anzeige_speichern(form, aktion)
+                meldung, neu, erg = tracker_einrichten_post(form)
             except (KameraFehler, ValueError) as e:
-                return self.senden(seite_anzeige(str(e), True))     # Formular kann kaputt sein: gespeicherte Werte zeigen
+                return self.senden(seite_tracker_einrichten(str(e), True))   # Formular kann kaputt sein: gespeicherte Werte
             except Exception as e:
-                return self.senden(seite_anzeige(T("http.kamera_weg", fehler=e), True))
-            if aktion == "speichern":
-                return self.senden(seite_anzeige(T("anzeige.gespeichert"), False, None, erg))
-            return self.senden(seite_anzeige("", False, neu, erg))
+                return self.senden(seite_tracker_einrichten(T("http.kamera_weg", fehler=e), True))
+            return self.senden(seite_tracker_einrichten(meldung, False, neu, erg))
         if pfad == "/klima/loeschen":
             klima_loeschen(wert("id"))
             return self.weiter("/klima")

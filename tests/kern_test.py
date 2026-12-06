@@ -114,12 +114,14 @@ z.rectangle([200, 150, 999, 749], fill=(240, 220, 20))
 for i in range(12):
     x, y = 260 + i * 60, 300 + (i % 3) * 120
     z.ellipse([x, y, x + 8, y + 8], fill=(20, 20, 20))
-box = tracker.gelbtafel_finden(tafel)
-ok(box is not None, f"Gelbtafel gefunden {box}")
-if box:
-    tiere = tracker.tiere_zaehlen(tafel, box)
-    anzahl = len(tiere) if isinstance(tiere, list) else len(tiere.get("tiere", [])) if isinstance(tiere, dict) else 0
-    ok(8 <= anzahl <= 14, f"Tiere auf der Tafel gezählt: {anzahl} (soll 12)")
+erg = tracker.gelbtafel_zaehlen(tafel, (0.15, 0.15, 0.85, 0.85))
+ok(erg is not None and abs(erg["tafel"][0] - 200 / 1200) < 0.02, f"Gelbtafel im Bereich gefunden {erg and erg['tafel']}")
+anzahl = len(erg["tiere"]) if erg else 0
+ok(anzahl == 12, f"Tiere auf der Tafel gezählt: {anzahl} (soll 12)")
+ok(erg and all(t["art"] in ("winzig", "klein") for t in erg["tiere"]), "Größe aus der Tafellänge (8 px bei 800 px = 250 mm ≈ 2,5 mm)")
+leer = Image.new("RGB", (1200, 900), (90, 90, 90))
+ok(tracker.gelbtafel_zaehlen(leer) is None, "keine Gelbtafel → None")
+ok(tracker.gelbtafel_zaehlen(tafel, (0.0, 0.0, 0.1, 0.1)) is None, "Bereich ohne Tafel → None")
 
 # 10. Substrat und Brand liefern Zahlen
 m = substrat.substrat_merkmal(hintergrund, [0.0, 0.0, 1.0, 1.0])

@@ -7,7 +7,7 @@
 # der bisherige Platz bekommt dann dessen Kamera (Tausch) oder bleibt ohne Kamera, bis wieder eine zugeordnet wird.
 HARDWARE_FELDER = ("kamera_url", "kamera_passwort", "kamera_zertifikat")
 HARDWARE_DATEIEN = ("kamera_info.json", "kamera_laufzeit.json", "erreichbar.json", "puffer.json")
-ZUORDNEN_NEU = ("frei_neu", "grow_neu")
+ZUORDNEN_NEU = ("frei_neu", "grow_neu", "tracker_neu")
 verwalten_sperre = threading.Lock()
 
 
@@ -173,7 +173,7 @@ def kamera_zuordnen(quelle, ziel, name="", ip="", passwort=None, entfernen=False
                 roh = lade_gesamt()
                 kid = neue_kamera_id(roh)
                 eintrag = {"id": kid, "name": (name.strip()[:60] or f'{ca["name"]} 2'), "grow_laeuft": False,
-                           "modus": "pflanzen" if ziel == "grow_neu" else "frei"}
+                           "modus": "pflanzen" if ziel == "grow_neu" else "frei", "tracker": ziel == "tracker_neu"}
                 if ziel.startswith("zusatz:"):
                     eintrag.update(zusatz_zu=ziel[7:], frei_intervall=ch["intervall_minuten"]
                                    if ch["intervall_minuten"] in FREI_INTERVALLE else 30)
@@ -303,6 +303,8 @@ def seite_kamera_verwalten(kid, meldung="", fehler=False):
                      f'🌱 {T("zuordnen.grow_neu")}</label>'
                      f'<label style="display:block;margin:6px 0"><input type="radio" name="ziel" value="frei_neu" required> '
                      f'📹 {T("zuordnen.frei_neu")}</label>'
+                     f'<label style="display:block;margin:6px 0"><input type="radio" name="ziel" value="tracker_neu" required> '
+                     f'🪰 {T("zuordnen.tracker_neu")}</label>'
                      f'<label>{T("zuordnen.neuer_name")}</label><input type="text" name="name" maxlength="60" '
                      f'placeholder="{e(T("zuordnen.neuer_name_bsp"))}">')
         zuordnen = f"""<div class="karte"><h3 style="margin-top:0">🔀 {T("zuordnen.titel")}</h3>

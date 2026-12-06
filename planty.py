@@ -65,6 +65,7 @@ BAUSTEINE = (
     "klima",
     "anzeige",
     "substrat",
+    "tracker_einrichten",
     "einstellungen",
     "einrichten",
     "fehlerbericht",

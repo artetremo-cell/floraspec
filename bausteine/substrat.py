@@ -4,8 +4,14 @@
 
 # Nasse Erde ist dunkler als trockene, Perlite/Sand-Krümel bleiben hell. Gemessen wird darum im markierten Erdbereich
 # (ohne Grünes): Median der Helligkeit geteilt durch die hellsten 5 % – das gleicht Belichtung und Lampe aus.
+# Den Bereich markiert man unter „Tracker einrichten“ (bausteine/tracker_einrichten.py).
 # Beim Einmessen sagt man Planty „ist gerade feucht“ bzw. „ist gerade trocken“; dazwischen wird eingeordnet.
 SUBSTRAT_MAX = 3000
+
+
+def substrat_aktiv(c):
+    """Erde auswerten? Nur mit markiertem Bereich und eingeschaltet (ältere Einstellungen ohne substrat_an: markiert = an)."""
+    return bool(c.get("substrat_rechteck")) and bool(c.get("substrat_an", True))
 
 
 def lade_substrat():
@@ -13,6 +19,8 @@ def lade_substrat():
 
 
 def substrat_auswerten(cfg, zeit, bild):
+    if not substrat_aktiv(cfg):
+        return
     f = substrat_merkmal(bild, cfg.get("substrat_rechteck"))
     if f is None:
         return
@@ -33,10 +41,9 @@ def substrat_auswerten(cfg, zeit, bild):
 
 
 def substrat_kachel(c):
+    if not substrat_aktiv(c):
+        return ""                       # nicht eingerichtet: keine Kachel (einschalten unter „Tracker einrichten“)
     liste = lade_substrat()
-    if not c.get("substrat_rechteck"):
-        return (f'<a class="kachel" href="/substrat" style="text-decoration:none;color:inherit"><div class="titel">🟫 {T("substrat.titel")}</div>'
-                f'<div class="zahl">–</div><div class="klein">{T("substrat.einrichten")}</div></a>')
     x = liste[-1] if liste else None
     anteil, stufe = substrat_einordnen(c, x["f"] if x else None)
     if anteil is None:
@@ -76,9 +83,6 @@ def seite_substrat(meldung="", fehler=False):
     e = html.escape
     liste = lade_substrat()
     meldung = f'<p class="{"minus" if fehler else "plus"}"><b>{e(meldung)}</b></p>' if meldung else ""
-    m = [x for x in lese_messungen() if x.get("gemessen") == "1"]
-    foto = f'/foto?f={urllib.parse.quote(m[-1]["datei"])}' if m else ""
-    r = c.get("substrat_rechteck") or []
     aktuell = liste[-1] if liste else None
     anteil, stufe = substrat_einordnen(c, aktuell["f"] if aktuell else None)
     if aktuell is None:
@@ -88,32 +92,19 @@ def seite_substrat(meldung="", fehler=False):
     else:
         stand = T("substrat.wert", stufe=T("substrat.stufe_" + stufe), prozent=f"{anteil * 100:.0f}",
                   zeit=e(datum_zeit_kurz(aktuell["zeit"])))
+    einrichten = (f'<p><a href="/tracker_einrichten"><button type="button" class="zweit">🔎 {T("substrat.bereich_titel")}</button></a></p>'
+                  if darf("einstellungen") else "")
+    if not substrat_aktiv(c):
+        return seite(T("substrat.titel"), f'<div class="karte"><h3 style="margin-top:0">🟫 {T("substrat.titel")}</h3>{meldung}'
+                     f'<p>{T("substrat.aus_text")}</p>{einrichten}</div>', aktiv="substrat")
     n_nass, n_trocken = len(c.get("substrat_nass") or []), len(c.get("substrat_trocken") or [])
-    rahmen_js = """<script>(function(){var bild=document.getElementById("sub-bild"),rahmen=document.getElementById("sub-rahmen"),
-k=document.getElementById("sub-kasten"),feld=document.getElementById("substrat_rechteck"),start=null;if(!bild)return;
-function zeigen(){var v=feld.value.split(",").map(Number);if(v.length!=4||isNaN(v[0])){k.hidden=true;return}k.hidden=false;
-k.style.left=v[0]*100+"%";k.style.top=v[1]*100+"%";k.style.width=(v[2]-v[0])*100+"%";k.style.height=(v[3]-v[1])*100+"%"}
-function pos(ev){var r=bild.getBoundingClientRect();return[Math.min(1,Math.max(0,(ev.clientX-r.left)/r.width)),Math.min(1,Math.max(0,(ev.clientY-r.top)/r.height))]}
-rahmen.addEventListener("pointerdown",function(ev){ev.preventDefault();start=pos(ev);rahmen.setPointerCapture(ev.pointerId)});
-rahmen.addEventListener("pointermove",function(ev){if(!start)return;var p=pos(ev);feld.value=[Math.min(start[0],p[0]),Math.min(start[1],p[1]),
-Math.max(start[0],p[0]),Math.max(start[1],p[1])].map(function(x){return x.toFixed(4)}).join(",");zeigen()});
-rahmen.addEventListener("pointerup",function(){start=null});zeigen()})()</script>"""
-    bild_html = (f'<div id="sub-rahmen" style="position:relative;display:inline-block;max-width:100%;touch-action:none;cursor:crosshair;user-select:none">'
-                 f'<img id="sub-bild" src="{foto}" alt="" draggable="false" style="display:block;max-width:100%;height:auto">'
-                 f'<div id="sub-kasten" hidden style="position:absolute;border:3px solid #8a5a2b;pointer-events:none;box-sizing:border-box"></div></div>'
-                 if foto else f'<p>{T("substrat.kein_foto")}</p>')
-    oben = f"""<div class="karte"><h3 style="margin-top:0">🟫 {T("substrat.titel")}</h3>{meldung}
+    inhalt = f"""<div class="karte"><h3 style="margin-top:0">🟫 {T("substrat.titel")}</h3>{meldung}
 <p><b>{stand}</b></p>{substrat_diagramm(c, liste)}
 <form method="post" action="/substrat" style="margin-top:12px"><p>{T("substrat.einmessen_text")}</p>
 <p style="display:flex;gap:8px;flex-wrap:wrap"><button name="aktion" value="nass"{"" if aktuell else " disabled"}>💧 {T("substrat.ist_feucht")} ({n_nass})</button>
 <button name="aktion" value="trocken"{"" if aktuell else " disabled"}>☀ {T("substrat.ist_trocken")} ({n_trocken})</button>
-<button name="aktion" value="vergessen" class="gefahr" onclick="return confirm({e(json.dumps(T("substrat.vergessen_frage")))})">{T("substrat.vergessen")}</button></p></form></div>"""
-    bereich = f"""<div class="karte"><h3 style="margin-top:0">{T("substrat.bereich_titel")}</h3><p>{T("substrat.bereich_text")}</p>
-<form method="post" action="/substrat">{bild_html}
-<input type="hidden" id="substrat_rechteck" name="substrat_rechteck" value="{",".join(f"{v:g}" for v in r)}">
-<label><input type="checkbox" name="substrat_warnen"{" checked" if c.get("substrat_warnen") else ""}> {T("substrat.warnen")}</label>
-<p><button name="aktion" value="speichern">{T("knopf.speichern")}</button></p></form></div>{rahmen_js}"""
-    inhalt = (oben + bereich) if r else (bereich + oben)         # erst den Erdbereich markieren, dann einmessen
+<button name="aktion" value="vergessen" class="gefahr" onclick="return confirm({e(json.dumps(T("substrat.vergessen_frage")))})">{T("substrat.vergessen")}</button></p></form>
+{einrichten}</div>"""
     return seite(T("substrat.titel"), inhalt, aktiv="substrat")
 
 
@@ -135,28 +126,4 @@ def substrat_post(form):
         speichere_config(c)
         melde("Substrat: Einmessen zurückgesetzt")
         return T("substrat.vergessen_ok")
-    if aktion == "speichern":
-        text = wert("substrat_rechteck")
-        r = []
-        if text:
-            try:
-                r = [round(float(x), 4) for x in text.split(",")]
-            except ValueError:
-                r = []
-            if len(r) != 4 or not (0 <= r[0] < r[2] <= 1 and 0 <= r[1] < r[3] <= 1) or (r[2] - r[0]) * (r[3] - r[1]) < 0.002:
-                raise ValueError(T("substrat.bereich_ungueltig"))
-        if r != c.get("substrat_rechteck"):
-            c.update(substrat_nass=[], substrat_trocken=[])      # anderer Bereich: alte Einmessung passt nicht mehr
-            json_schreiben(P().ordner / "substrat.json", [])
-        c.update(substrat_rechteck=r, substrat_warnen="substrat_warnen" in form)
-        speichere_config(c)
-        if r:
-            m = [x for x in lese_messungen() if x.get("gemessen") == "1"]
-            if m:                                                 # gleich einen ersten Wert vom letzten Foto
-                try:
-                    with Image.open(P().fotos / m[-1]["datei"]) as b:
-                        substrat_auswerten(c, datetime.fromisoformat(m[-1]["zeit"]), b)
-                except OSError:
-                    pass
-        return T("substrat.gespeichert")
     raise ValueError(T("http.nicht_gefunden"))

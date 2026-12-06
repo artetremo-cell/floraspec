@@ -149,12 +149,15 @@ STANDARD = {
     "substrat_rechteck": [],        # Bereich x1,y1,x2,y2 (Anteil des Bildes) mit freier Erde für „feucht/trocken“
     "substrat_nass": [],            # Messwerte, bei denen der Nutzer „ist gerade feucht“ gesagt hat
     "substrat_trocken": [],         # … „ist gerade trocken“
-    "substrat_warnen": False,
-    "tracker": False,               # Freecam als Tracker: Gelbtafel fotografieren und Schädlinge zählen
+    "substrat_warnen": False,       # Hinweis in der App, wenn die Oberfläche trocken wird (nicht per Telegram)
+    "tracker": False,               # Freecam als Trackercam: Fotos nach Tracker-Plan (Gelbtafel, Hygrometer, Erde)
     "tracker_fotos_tag": 10,        # so viele Fotos am Tag (bei Befall alle 30 Min.)
     "tracker_schwelle": 3,          # so viele neue Tiere seit „gesehen“ gelten als Befall
     "tracker_laenge_mm": 250,       # lange Seite der Gelbtafel (für die grobe Größe der Tiere)
-    "schaedlinge_pruefen": True,    # Pflanzenkameras: Gelbtafel im Bild mitzählen (nur Hinweis in der App)       # Hinweis in der App, wenn die Oberfläche trocken wird (nicht per Telegram)
+    "tracker_breite_mm": 100,       # kurze Seite (Maßstab, wenn die Tafel oben/unten aus dem Bild ragt)
+    "gelbtafel_bereich": [],        # Bereich x1,y1,x2,y2, in dem die Gelbtafel hängt (Tracker einrichten)
+    # gelbtafel_an / substrat_an stehen absichtlich nicht hier: fehlen sie, gilt der Stand von vor „Tracker
+    # einrichten“ (alte Trackercams zählen weiter, markierte Erde bleibt an) – siehe gelbtafel_aktiv(), substrat_aktiv()
 }
 FREI_INTERVALLE = (0, 1, 2, 5, 10, 15, 30, 60, 120, 180, 240, 360, 480, 720, 1440)
 FREI_DATEI = re.compile(r"\d{2}-\d{2}-\d{2}(?: \(\d+\))?\.jpg")     # von der Freecam gemachte Fotos

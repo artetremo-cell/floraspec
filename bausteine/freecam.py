@@ -52,7 +52,7 @@ def frei_foto():
 
 
 def frei_ablegen(cfg, zeit, daten):
-    """Foto in den Freecam-Ordner (Tag/HH-MM-SS.jpg); als Tracker gleich die Gelbtafel zählen."""
+    """Foto in den Freecam-Ordner (Tag/HH-MM-SS.jpg); eingerichtete Tracker (Gelbtafel, Hygrometer, Erde) gleich auswerten."""
     ordner = frei_ordner(cfg) / zeit.strftime("%Y-%m-%d")
     ordner.mkdir(parents=True, exist_ok=True)
     ziel = freier_name(ordner / zeit.strftime("%H-%M-%S.jpg"))
@@ -60,11 +60,22 @@ def frei_ablegen(cfg, zeit, daten):
     tmp.write_bytes(daten)
     ersetzen(tmp, ziel)
     frei_aufraeumen(cfg)
-    if tracker_an(cfg):
+    if gelbtafel_aktiv(cfg):
         try:
             tracker_auswerten(cfg, zeit, ziel)
         except Exception as e:
             melde(f"Tracker: Auswerten fehlgeschlagen: {e!r}")
+    if cfg.get("anzeige_an"):
+        try:
+            anzeige_auswerten(cfg, zeit, daten)
+        except Exception as e:
+            melde(f"Anzeige ablesen fehlgeschlagen: {e!r}")
+    if substrat_aktiv(cfg):
+        try:
+            with Image.open(io.BytesIO(daten)) as b:
+                substrat_auswerten(cfg, zeit, b.convert("RGB"))
+        except Exception as e:
+            melde(f"Substrat auswerten fehlgeschlagen: {e!r}")
     return ziel
 
 
@@ -134,6 +145,11 @@ def frei_warten_und_fotografieren():
         melde(f"Fehler beim Foto: {e}")
 
 
+def frei_art_text(c):
+    """„🪰 Trackercam“ bzw. „📹 Freecam“."""
+    return f'🪰 {T("tracker.trackercam")}' if tracker_an(c) else f'📹 {T("frei.titel")}'
+
+
 def frei_felder(c):
     """Eigene Einstellungen der Freecam (Teil des Einstellungsformulars)."""
     e = html.escape
@@ -154,11 +170,7 @@ def frei_felder(c):
             f'<label><input type="checkbox" name="tracker"{" checked" if c.get("tracker") else ""}> {T("tracker.feld_an")}</label>'
             f'<div class="klein">{T("tracker.feld_hilfe")}</div>'
             f'<label>{T("tracker.feld_fotos")}</label><input type="number" name="tracker_fotos_tag" '
-            f'value="{e(str(c.get("tracker_fotos_tag", 10)))}" required min="2" max="48">'
-            f'<label>{T("tracker.feld_schwelle")}</label><input type="number" name="tracker_schwelle" '
-            f'value="{e(str(c.get("tracker_schwelle", 3)))}" required min="1" max="500">'
-            f'<label>{T("tracker.feld_laenge")}</label><input type="number" name="tracker_laenge_mm" '
-            f'value="{e(str(c.get("tracker_laenge_mm", 250)))}" required min="30" max="2000"></fieldset>')
+            f'value="{e(str(c.get("tracker_fotos_tag", 10)))}" required min="2" max="48"></fieldset>')
 
 
 def zusatz_auswahl(c):
@@ -183,9 +195,7 @@ def frei_lesen(form, c, kamera_id):
         raise ValueError(T("fehler.frei_intervall"))
     for k, lo, hi, titel in (("frei_tage", 0, 365, T("frei.feld_tage")),
                              ("kamera_warnung_minuten", 10, 1440, T("feld.kamera_warnung")),
-                             ("tracker_fotos_tag", 2, 48, T("tracker.feld_fotos")),
-                             ("tracker_schwelle", 1, 500, T("tracker.feld_schwelle")),
-                             ("tracker_laenge_mm", 30, 2000, T("tracker.feld_laenge"))):
+                             ("tracker_fotos_tag", 2, 48, T("tracker.feld_fotos"))):
         try:
             v = int(wert(k))
         except ValueError:
@@ -204,17 +214,24 @@ def frei_lesen(form, c, kamera_id):
 
 
 def modus_setzen(modus):
-    """Pflanzenkamera ↔ Freecam. Nur ohne laufenden Grow; Fotos und Daten bleiben, wo sie sind."""
+    """Pflanzenkamera ↔ Freecam ↔ Trackercam (Freecam mit Tracker-Plan). Nur ohne laufenden Grow; Fotos und Daten
+    bleiben, wo sie sind."""
     cfg = lade_config()
-    if modus not in ("frei", "pflanzen"):
+    if modus not in ("frei", "pflanzen", "tracker"):
         raise ValueError(T("http.nicht_gefunden"))
-    if modus == cfg.get("modus", "pflanzen"):
+    tracker = modus == "tracker"
+    if modus == "tracker":
+        modus = "frei"
+    if modus == cfg.get("modus", "pflanzen") and (modus == "pflanzen" or tracker == bool(cfg.get("tracker"))):
         return
     if cfg["grow_laeuft"] or pause_info():
         raise ValueError(T("frei.erst_abschliessen"))
     cfg.update(modus=modus, grow_laeuft=False, einrichtung="")
+    if modus == "frei":
+        cfg["tracker"] = tracker
     speichere_config(cfg)
-    melde("Kamera wird jetzt als Freecam genutzt (Livebild und Fotos nach Plan)" if modus == "frei"
+    melde("Kamera wird jetzt als Trackercam genutzt (Gelbtafel, Hygrometer, Erde)" if tracker else
+          "Kamera wird jetzt als Freecam genutzt (Livebild und Fotos nach Plan)" if modus == "frei"
           else "Kamera wird wieder als Pflanzenkamera genutzt – neuen Grow einrichten")
     P().jetzt_foto.set()
 
@@ -231,15 +248,23 @@ def seite_frei(tag="", meldung="", fehler=False):
         letzte = frei_fotos(cfg, tage[0])
         if letzte:
             neuestes = f"{tage[0]}/{letzte[-1]}"
-    infos = [T("frei.plan", plan=intervall_text(int(cfg.get("frei_intervall") or 0)))]
+    if tracker_an(cfg):
+        infos = [T("tracker.plan_alarm", n=TRACKER_ALARM_MIN) if tracker_stand().get("alarm")
+                 else T("tracker.plan", n=int(cfg.get("tracker_fotos_tag") or 10))]
+    else:
+        infos = [T("frei.plan", plan=intervall_text(int(cfg.get("frei_intervall") or 0)))]
+    if gelbtafel_aktiv(cfg) and tracker_stand().get("liste"):
+        neuestes_zeigen = False             # das neueste Foto zeigt die Gelbtafel-Karte schon (mit Markierungen)
+    else:
+        neuestes_zeigen = True
     if neuestes:
         infos.append(T("frei.letztes", zeit=f"{neuestes[:10]} {neuestes[11:19].replace('-', ':')}"))
-    held = f"""<div class="karte"><div class="klein">📹 {e(cfg["name"])} · {T("frei.titel")}</div>
+    held = f"""<div class="karte"><div class="klein">{frei_art_text(cfg)} · {e(cfg["name"])}</div>
 <h2 style="margin:4px 0 8px">{e(cfg["name"])}{hilfe_knopf("freecam")}</h2>
 <div class="infos">{"".join(f'<span class="info">{e(t)}</span>' for t in infos)}</div>
 {live_html()}
 {f'<p class="klein">{T("frei.neuestes")}</p><a href="/freifoto?f={urllib.parse.quote(neuestes)}" target="_blank">'
- f'<img class="foto" src="/freifoto?f={urllib.parse.quote(neuestes)}" alt=""></a>' if neuestes else ""}</div>"""
+ f'<img class="foto" src="/freifoto?f={urllib.parse.quote(neuestes)}" alt=""></a>' if neuestes and neuestes_zeigen else ""}</div>"""
     if not tage:
         galerie = f'<p>{T("frei.keine")}</p>'
     else:
@@ -256,8 +281,8 @@ def seite_frei(tag="", meldung="", fehler=False):
                    + (" " + T("frei.nur_neueste", n=len(zeigen)) if len(fotos) > len(zeigen) else "")
                    + f'<br>{T("frei.ordner", pfad=e(str(frei_ordner(cfg))))}</p>'
                    f'<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px">{bilder}</div>')
-    if tracker_an(cfg):
-        held += tracker_karte(cfg)
+    if tracker_an(cfg) or any(tracker_status(cfg).values()):
+        held += tracker_ueberblick(cfg)
     if meldung:
         held = f'<div class="karte"><p class="{"minus" if fehler else "plus"}" style="margin:0"><b>{e(meldung)}</b></p></div>' + held
     return seite(T("seite.uebersicht"), held + netz_status() + f'<div class="karte"><h3 style="margin-top:0">🖼 {T("frei.fotos")}</h3>{galerie}</div>'
@@ -282,10 +307,10 @@ def frei_karte(kam):
             if s.get("alarm"):
                 hinweis = (hinweis + " " if hinweis else "") + "🚨 " + T("tracker.alarm_kurz", neu=s["alarm"]["n"] - s["alarm"]["basis"])
             elif letzte:
-                bild += f'<p class="klein">🪰 {T("tracker.kurz", n=letzte["n"])}</p>'
+                bild += f'<p class="klein">🪰 {T("tracker.kurz", anzahl=tiere_anzahl(letzte["n"]))}</p>'
         return f"""<a href="{kam.basis}/" style="text-decoration:none;color:inherit">
-<div class="karte kamkarte"><div class="oben">📹 {e(cfg["name"])}</div>
-<h3 style="margin:2px 0 10px">{T("frei.titel")}</h3>{bild}
+<div class="karte kamkarte"><div class="oben">{"🪰" if tracker_an(cfg) else "📹"} {e(cfg["name"])}</div>
+<h3 style="margin:2px 0 10px">{T("tracker.trackercam") if tracker_an(cfg) else T("frei.titel")}</h3>{bild}
 {f'<p style="color:var(--minus)"><b>{e(hinweis)}</b></p>' if hinweis else ""}
 <p class="klein">{e(T("frei.plan", plan=intervall_text(int(cfg.get("frei_intervall") or 0))))}<br>{e(cfg["kamera_url"])}</p></div></a>"""
     finally:

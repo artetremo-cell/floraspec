@@ -104,6 +104,8 @@ def sprachen_pruefen():
     benutzt |= {f"ub.{liste}.{k}" for liste, ids in UB_LISTEN.items() for k in ids}
     benutzt |= {f"kal.wdh_{w or 'keine'}" for w in KALENDER_WIEDERHOLUNG} | {"kal.tg_abgelehnt", "kal.tg_ausgetragen"}
     benutzt |= {f"fokus.modus_{m}" for m in FOKUS_MODI}
+    benutzt |= {f"te.werkzeug_{w}" for w, _, _ in TRACKER_WERKZEUGE} | {f"te.{a}" for a, _ in TRACKER_ARTEN_EIN}
+    benutzt |= {f"usb.verwendung_{v}" for v in USB_VERWENDUNGEN}
     benutzt = {k for k in benutzt if not k.endswith((".", "_"))}
     fehlende_knoepfe = [k for k in HILFE_THEMEN if f'hilfe_knopf("{k}")' not in quelle]
     if fehlende_knoepfe:

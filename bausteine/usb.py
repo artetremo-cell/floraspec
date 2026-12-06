@@ -10,7 +10,9 @@
 FIRMWARE_ORDNER = Path(os.environ.get("PLANTY_FIRMWARE_ORDNER")       # Umgebungsvariable nur für Tests
                        or Path(__file__).resolve().parent / "firmware" / "bin" / "esp32s3-cam")
 USB_HERSTELLER = {"303a": "Espressif", "10c4": "Silicon Labs CP210x", "1a86": "WCH CH340/CH9102", "0403": "FTDI"}
-FLASH = {"laeuft": False, "schritt": "", "prozent": 0, "log": [], "ergebnis": None, "fehler": "", "geprueft": None}
+FLASH = {"laeuft": False, "schritt": "", "prozent": 0, "log": [], "ergebnis": None, "fehler": "", "geprueft": None,
+         "verwendung": "pflanzen"}     # Vorwahl „Verwendung“ (/usb?verwendung=tracker: „Neue Trackercam“)
+USB_VERWENDUNGEN = ("pflanzen", "frei", "tracker")
 flash_sperre = threading.Lock()
 ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
@@ -252,7 +254,8 @@ def flash_job(port, mac, ziel, name, platz, ssid, wlan_pw, leds_aus, modus="pfla
                     n += 1
                 kid = f"kamera-{n}"
                 roh["kameras"].append({"id": kid, "name": platz or name, "kamera_url": url, "kamera_passwort": passwort,
-                                       "kamera_zertifikat": fp, "grow_laeuft": False, "modus": modus})
+                                       "kamera_zertifikat": fp, "grow_laeuft": False,
+                                       "modus": "frei" if modus == "tracker" else modus, "tracker": modus == "tracker"})
                 speichere_gesamt(roh)
             kamera_starten(kid)
         else:
@@ -296,7 +299,8 @@ def flash_job(port, mac, ziel, name, platz, ssid, wlan_pw, leds_aus, modus="pfla
         with flash_sperre:
             FLASH.update(ergebnis={"kamera": kid, "name": name, "online": bool(status), "sensor": (status or {}).get("sensor", ""),
                                    "rssi": (status or {}).get("rssi"), "neu": ziel == "neu",
-                                   "tausch": tausch, "frei": kamera_modus(KAMERAS[kid]) == "frei"},
+                                   "tausch": tausch, "frei": kamera_modus(KAMERAS[kid]) == "frei",
+                                   "tracker": modus == "tracker" and ziel == "neu"},
                          schritt=T("usb.fertig") if status else T("usb.fertig_offline"), prozent=100)
     except Exception as e:
         melde(f"Kamera einbinden fehlgeschlagen: {e}")
@@ -346,7 +350,7 @@ def usb_einbinden(form, ip):
         raise ValueError(T("wlan.fehlt"))
     with flash_sperre:
         FLASH.update(laeuft=True, schritt=T("usb.schritt_start"), prozent=0, log=[], ergebnis=None, fehler="")
-    modus = "frei" if wert("verwendung") == "frei" else "pflanzen"
+    modus = wert("verwendung") if wert("verwendung") in USB_VERWENDUNGEN else "pflanzen"
     threading.Thread(target=flash_job, args=(g["port"], g["mac"], ziel, name, platz, ssid, wlan_pw,
                                              "leds_aus" in form, modus), daemon=True, name="flashen").start()
 
@@ -367,8 +371,11 @@ def usb_geraete_html():
             f'{zeilen}</table>')
 
 
-def seite_usb(meldung="", fehler=False, kamera_id=None, wlan=("", False)):
+def seite_usb(meldung="", fehler=False, kamera_id=None, wlan=("", False), verwendung=None):
     e = html.escape
+    if verwendung in USB_VERWENDUNGEN:
+        with flash_sperre:
+            FLASH["verwendung"] = verwendung
     fw = firmware_info()
     werkzeug = esptool_befehl()
     with flash_sperre:
@@ -388,7 +395,9 @@ def seite_usb(meldung="", fehler=False, kamera_id=None, wlan=("", False)):
     if zustand_["laeuft"] or zustand_["ergebnis"] or zustand_["fehler"]:
         if zustand_["ergebnis"]:
             r = zustand_["ergebnis"]
-            if r.get("frei"):
+            if r.get("tracker"):
+                ziel_, knopf = "/tracker_einrichten", T("usb.weiter_tracker")
+            elif r.get("frei"):
                 ziel_, knopf = "/", T("usb.weiter_frei")
             elif r.get("tausch"):
                 ziel_, knopf = "/", T("usb.weiter_tausch")
@@ -438,8 +447,8 @@ def seite_usb(meldung="", fehler=False, kamera_id=None, wlan=("", False)):
 <form method="post" action="/usb/einbinden"><input type="hidden" name="port" value="{e(g["port"])}"><input type="hidden" name="mac" value="{e(g["mac"])}">
 <label>{T("usb.ziel")}</label><select name="ziel" onchange="document.getElementById('verwendung').style.display=this.value=='neu'?'':'none'">{optionen}</select>
 <div id="verwendung"{"" if vorwahl == "neu" else ' style="display:none"'}><label>{T("usb.verwendung")}</label>
-<label><input type="radio" name="verwendung" value="pflanzen" checked> {T("usb.verwendung_pflanzen")}</label>
-<label><input type="radio" name="verwendung" value="frei"> {T("usb.verwendung_frei")}</label></div>
+{"".join(f'<label><input type="radio" name="verwendung" value="{v}"{" checked" if v == zustand_["verwendung"] else ""}> '
+         f'{T("usb.verwendung_" + v)}</label>' for v in USB_VERWENDUNGEN)}</div>
 <label>{T("usb.platz")}</label><input type="text" name="platz" maxlength="60" placeholder="{e(T("form.kamera_name_bsp"))}">
 <div class="klein">{T("usb.platz_hilfe")}</div>
 <label>{T("usb.name")}</label><input type="text" name="name" value="{e(name)}" required pattern="[a-z0-9][a-z0-9\\-]{{0,30}}">

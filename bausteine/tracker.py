@@ -13,7 +13,22 @@ TRACKER_ARTEN = ("winzig", "klein", "mittel", "gross", "hell")
 
 
 def tracker_an(cfg):
+    """Trackercam: Freecam, die nach Tracker-Plan fotografiert (Gelbtafel, Hygrometer, Erde – was markiert ist)."""
     return cfg.get("modus") == "frei" and bool(cfg.get("tracker"))
+
+
+def gelbtafel_aktiv(cfg):
+    """Gelbtafel zählen? Nur, wenn sie eingerichtet (markiert) und eingeschaltet ist. Trackercams von vor der
+    Einrichtungsseite (ohne gelbtafel_an) zählen weiter wie bisher auf dem ganzen Bild."""
+    if cfg.get("gelbtafel_an") is not None:
+        return bool(cfg["gelbtafel_an"])
+    return tracker_an(cfg)
+
+
+def gelbtafel_im_bild(cfg, bild):
+    """gelbtafel_zaehlen() mit den Einstellungen dieser Kamera (Bereich, Tafelgröße)."""
+    return gelbtafel_zaehlen(bild, cfg.get("gelbtafel_bereich") or None, int(cfg.get("tracker_laenge_mm") or 250),
+                             int(cfg.get("tracker_breite_mm") or 100))
 
 
 def tracker_stand():
@@ -52,13 +67,19 @@ def schaedlinge_ki(daten):
 
 def tracker_zaehlen(cfg, bild, daten=None):
     """(Tiere, Tafelbereich, Quelle "ki"/"grob") – Tiere None: keine Gelbtafel zu sehen."""
-    box = gelbtafel_finden(bild, 0.01)
+    erg = gelbtafel_im_bild(cfg, bild)
+    box = erg["tafel"] if erg else None
     ki = schaedlinge_ki(daten)
     if ki is not None:
         return ki, box, "ki"
-    if not box:
+    if not erg:
         return None, None, ""
-    return tiere_zaehlen(bild, box, int(cfg.get("tracker_laenge_mm") or 250)), box, "grob"
+    return erg["tiere"], box, "grob"
+
+
+def tiere_anzahl(n):
+    """„1 Tier“ / „5 Tiere“."""
+    return T("tracker.tiere_eins") if n == 1 else T("tracker.tiere", n=n)
 
 
 def tiere_text(tiere):
@@ -151,7 +172,7 @@ def tracker_karte(cfg):
     elif not letzte:
         stand = f'<p>{T("tracker.noch_nichts")}</p>'
     else:
-        stand = (f'<p><b>{T("tracker.stand", n=letzte["n"], neu=max(0, letzte["n"] - (s.get("basis") or 0)))}</b></p>'
+        stand = (f'<p><b>{T("tracker.stand", anzahl=tiere_anzahl(letzte["n"]), neu=max(0, letzte["n"] - (s.get("basis") or 0)))}</b></p>'
                  f'<p class="klein">{e(tiere_text(letzte.get("tiere") or []))} · {e(datum_zeit_kurz(letzte["zeit"]))}'
                  f'{" · KI" if letzte.get("quelle") == "ki" else ""}</p>')
     alarm = ""
@@ -194,17 +215,15 @@ def tracker_karte(cfg):
             f'<button class="zweit">📸 {T("tracker.jetzt")}</button></form></div>')
 
 
-# Nebenbei auf Pflanzenkameras: Ist eine Gelbtafel im Bild, wird sie mitgezählt. Die Kamera macht dabei nichts anders
+# Auf Pflanzenkameras: Ist eine Gelbtafel markiert und eingeschaltet, wird sie bei jedem Foto mitgezählt. Die Kamera macht dabei nichts anders
 # (kein 30-Min.-Takt) – es gibt nur einen Hinweis in der App, wenn deutlich mehr Tiere drauf sind.
 def schaedlinge_nebenbei(cfg, zeit, bild):
-    if not cfg.get("schaedlinge_pruefen", True):
+    if not gelbtafel_aktiv(cfg):
         return
-    box = gelbtafel_finden(bild, 0.015)
-    if not box:
+    erg = gelbtafel_im_bild(cfg, bild)
+    if not erg:
         return
-    tiere = tiere_zaehlen(bild, box, int(cfg.get("tracker_laenge_mm") or 250))
-    if tiere is None:
-        return
+    tiere = erg["tiere"]
     n = len(tiere)
     warnung = None
     with P().sperre:
@@ -216,6 +235,23 @@ def schaedlinge_nebenbei(cfg, zeit, bild):
             warnung = {"neu": n - basis, "n": n, "arten": tiere_text(tiere)}
             basis = n                       # nächster Hinweis erst bei weiteren neuen Tieren
         json_schreiben(P().ordner / "schaedlinge.json", {"basis": basis, "n": n, "zeit": zeit.replace(microsecond=0).isoformat(),
-                                                         "arten": tiere_text(tiere)})
+                                                         "arten": tiere_text(tiere), "tiere": tiere[:500]})
     if warnung:
         warnen("schaedlinge", "warn.schaedlinge_pflanze", warnung)
+
+
+def gelbtafel_kachel(cfg):
+    """Kachel in der Übersicht einer Growcam: Tiere auf der Gelbtafel (nur, wenn eingerichtet)."""
+    if not gelbtafel_aktiv(cfg):
+        return ""
+    s = json_lesen(P().ordner / "schaedlinge.json", {})
+    if s.get("n") is None:
+        zahl, unter = "–", T("tracker.noch_nichts")
+    else:
+        neu = max(0, s["n"] - (s.get("basis") or 0))
+        zahl = f'{s["n"]}'
+        unter = (T("te.kachel_neu", neu=neu) + " · " if neu else "") + html.escape(s.get("arten") or "–") \
+            + f' · {html.escape(datum_zeit_kurz(s["zeit"]))}'
+    ziel = "/tracker_einrichten" if darf("einstellungen") else "/"
+    return (f'<a class="kachel" href="{ziel}" style="text-decoration:none;color:inherit"><div class="titel">🪰 {T("te.gelbtafel")}</div>'
+            f'<div class="zahl">{zahl}</div><div class="klein">{unter}</div></a>')

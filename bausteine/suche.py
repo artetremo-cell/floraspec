@@ -102,12 +102,12 @@ def suchindex():
             c = lade_config()
             name = c["name"]
             frei = c.get("modus") == "frei"
-            neu(T("suche.g_kameras"), f'{"📹" if frei else "📷"} {name}', k.basis + "/", c["kamera_url"] if kameras_recht else "",
+            neu(T("suche.g_kameras"), f'{"🪰" if tracker_an(c) else "📹" if frei else "📷"} {name}', k.basis + "/", c["kamera_url"] if kameras_recht else "",
                 " ".join(p["name"] for p in c["pflanzen"]))
             seiten = [("nav.uebersicht", "/")] + ([] if frei else [("nav.tagebuch", "/tagebuch"), ("nav.klima", "/klima"), ("nav.grows", "/grows")])
             seiten += [("nav.profile", "/profile")]
             if einst:
-                seiten += [("nav.livebild", "/schaerfe")] + ([] if frei else [("anzeige.titel", "/anzeige")])
+                seiten += [("nav.livebild", "/schaerfe"), ("te.titel", "/tracker_einrichten")]
             for schluessel, pfad in seiten:
                 neu(T("suche.g_seiten"), T(schluessel), k.basis + pfad, name)
             if not frei:

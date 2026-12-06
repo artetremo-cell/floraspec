@@ -445,9 +445,15 @@ Planty verschlüsselt jede Verbindung. Für Adressen im Heimnetz (`localhost`, `
 - **Browser-Schutz:** Planty lässt sich nicht in fremde Seiten einbetten (Clickjacking), lädt Skripte und schickt Formulare nur an sich selbst (Content-Security-Policy), weist Anfragen fremder Webseiten (Origin/Sec-Fetch-Site) und fremder Namen (DNS-Rebinding) ab und verrät keine Versionsnummern. Ein Gerät darf höchstens 48 Verbindungen gleichzeitig offen halten, alle zusammen 300; die Anmeldesperre zählt bei IPv6 je Netz (/64), damit wechselnde Adressen sie nicht umgehen.
 - **Nichts im Klartext:** Passwörter sind nur als Hash (scrypt) gespeichert, Benutzernamen verschlüsselt, Einmal-Codes nur als Hash. Kamera-Passwörter, das gemerkte WLAN-Passwort und der Telegram-Token samt Chats stehen verschlüsselt in `config.json`, der Schlüssel getrennt in `daten/geheim.key` (beide nur für deinen Benutzer lesbar). Im Protokoll stehen keine Benutzernamen, und in Grow-Downloads (ZIP) keine Kamera-Passwörter.
 
+### Tracker einrichten (Gelbtafel, Hygrometer, Erde)
+
+Jede Kamera kann nebenbei drei Dinge beobachten: eine **🪰 Gelbtafel**, ein **📟 Hygrometer** und die **🟫 Erde**. Keiner dieser Tracker ist von sich aus an. Unter **📷 Kamera → 🔎 Tracker einrichten** (auch: Einstellungen → Kachel 🔎 Tracker) holt Planty ein frisches Foto. Oben wählst du, was du markierst, und ziehst im Foto einen Rahmen darum (Maus oder Finger). Markieren schaltet den Tracker ein; der Haken im Formular darunter schaltet ihn wieder aus, ohne den Rahmen zu verlieren. **Testen** zeigt, was Planty auf dem Foto erkennt (Tafel gestrichelt, gezählte Tiere rot/blau, abgelesene Werte, Erd-Kennzahl), **Speichern** übernimmt alles.
+
+**Trackercam:** Eine Kamera, die nur beobachten soll, bindest du direkt als Trackercam ein: beim Einbinden per USB (Verwendung „🪰 Trackercam“, auch über **⚙ System → Kameras → 🪰 Neue Trackercam**), beim Zuordnen einer Kamera („als neue Trackercam“) oder auf der Seite „Neuer Grow“ einer Kamera ohne Grow (**Als Trackercam nutzen**). Danach landest du gleich auf „Tracker einrichten“. Eine Trackercam fotografiert ca. 10-mal am Tag (bei Befall alle 30 Minuten) und zeigt auf ihrer Übersicht die Karten der eingeschalteten Tracker. Gehört sie als Zusatzkamera zu einem Grow, gehen die Hygrometer-Werte in dessen Klima.
+
 ### Hygrometer im Bild ablesen
 
-Liegt ein Thermo-/Hygrometer mit Ziffernanzeige (LCD, 7-Segment) im Kamerabild, liest Planty es bei jedem Foto ab: **🌡 Klima → 📟 Anzeige im Bild ablesen → Einrichten**. Dort je ein Rechteck nur um die Ziffern der Temperatur und der Luftfeuchte ziehen (ohne % und °C), **Ablesen testen** – Planty zeigt, was es erkennt, und findet die Drehung (0/90/180/270°) selbst; ergeben mehrere Drehungen gültige Zahlen (z. B. 52 und auf dem Kopf 25), fragt Planty nach. Dann „Bei jedem Foto ablesen“ anhaken und speichern.
+Liegt ein Thermo-/Hygrometer mit Ziffernanzeige (LCD, 7-Segment) im Kamerabild, liest Planty es bei jedem Foto ab. Unter **🔎 Tracker einrichten** je ein Rechteck nur um die Ziffern der Temperatur und der Luftfeuchte ziehen (ohne % und °C), **Testen** – Planty zeigt, was es erkennt, und findet die Drehung (0/90/180/270°) selbst; ergeben mehrere Drehungen gültige Zahlen (z. B. 52 und auf dem Kopf 25), fragt Planty nach. Dann speichern („Hygrometer ablesen“ ist durchs Markieren schon angehakt).
 
 - Abgelesen wird nur bei Licht, höchstens alle 25 Minuten, Quelle „Anzeige (Kamera)“. Unmögliche Werte werden verworfen, große Sprünge (über 8 °C oder 25 %) erst übernommen, wenn das nächste Foto sie bestätigt. Ist die Anzeige nicht mehr lesbar (verdeckt, verschoben, Kamera umgehängt), sagt es die Klima-Seite.
 - Gut lesbar: Display zur Kamera, keine Spiegelung, Ziffern mindestens etwa 30 Pixel hoch. Sehr kleine Nachkommastellen mancher Geräte sind im Kamerabild meist nicht lesbar – dann wird ganzzahlig abgelesen.
@@ -468,18 +474,18 @@ Warum WLAN und nicht Bluetooth: Fotos sind 200 KB bis 1 MB groß, dafür ist Blu
 
 ### Gelbtafel-Tracker (Schädlinge zählen)
 
-Eine Freecam kann ein **Tracker** sein: In ihren Einstellungen (📹 Freecam) den Haken bei **Gelbtafel-Tracker** setzen und die Kamera auf eine Gelbtafel richten. Planty findet die Tafel im Bild von selbst, zählt die Tiere darauf und ordnet sie grob nach Größe ein: winzig (Thripse?), klein (Trauermücken, Blattläuse?), mittel, groß und hell (Weiße Fliege?). Gedruckte Gitterlinien und der Tafelrand werden ignoriert. Das ist eine grobe Zählung ohne KI, Arten sind nur Anhaltspunkte.
+Unter **🔎 Tracker einrichten** einen Rahmen großzügig um die ganze Gelbtafel ziehen und die Maße der Tafel eintragen. Planty sucht die Tafel bei jedem Foto innerhalb dieses Rahmens neu – sie darf also im Luftzug der Lüftung pendeln – und vergleicht jeden Punkt mit seiner Umgebung, so dass Lichtflecken und eine leicht unscharfe Kamera kaum stören. Ragt die Tafel oben oder unten aus dem Bild, dient die kurze Seite als Maßstab. Planty zählt die Tiere darauf und ordnet sie grob nach Größe ein: winzig (Thripse?), klein (Trauermücken, Blattläuse?), mittel, groß und hell (Weiße Fliege?). Gedruckte Gitterlinien und der Tafelrand werden ignoriert. Das ist eine grobe Zählung ohne KI, Arten sind nur Anhaltspunkte.
 
 - Ca. **10 Fotos am Tag** (einstellbar). Fotos ohne neue Tiere werden wieder gelöscht, sobald das nächste kommt. Das erste Foto des Tages und das neueste bleiben immer.
 - **Befall** (ab 3 neuen Tieren seit dem letzten „gesehen“, einstellbar): Hinweis in der App, **nicht per Telegram**. Ab dann macht Planty alle 30 Minuten ein Foto, bis du **Gesehen, kümmere mich** (ab dann zählen nur neue Tiere) oder **Ignorieren** (24 Std. keine neue Warnung) drückst.
 - Neue oder gereinigte Tafel (deutlich weniger Tiere): Planty zählt von da an neu.
-- **Pflanzenkameras** zählen eine Gelbtafel im Bild nebenbei mit und geben bei deutlich mehr Tieren einen Hinweis in der App. Sonst ändern sie nichts (abschaltbar unter Erkennung).
+- Gilt für **Trackercams** (eigener Foto-Plan, siehe oben). **Growcams** zählen eine markierte Gelbtafel bei jedem Foto mit, zeigen die Zahl als Kachel in der Übersicht und geben bei deutlich mehr Tieren einen Hinweis in der App; ihr Foto-Plan ändert sich nicht.
 - **Speicher:** Freecams und Tracker haben jetzt auch den Reiter 💾 Kameraspeicher. Im **Notfall** (Planty nicht erreichbar) fotografiert die Kamera selbst weiter, und Planty holt die Fotos später ab. Mit **immer selbst auf SD** fotografiert die Kamera immer selbst.
 - **KI später:** Ist die Umgebungsvariable `PLANTY_KI_URL` gesetzt, schickt Planty jedes Tracker-Foto dorthin (`POST`, `image/jpeg`) und übernimmt die Antwort `{"tiere": [{"x": 0–1, "y": 0–1, "art": "…", "mm": 2.5, "sicher": 0.9}]}` statt der eigenen Zählung. Ist die Adresse nicht erreichbar, zählt Planty wieder selbst.
 
 ### Substrat feucht oder trocken
 
-Unter **🌱 Grow → 🟫 Substrat** markierst du im Foto ein Stück freie Erde. Ab dann misst Planty bei jedem hellen Foto, wie dunkel die Oberfläche ist. Nasse Erde ist dunkler, und als Bezug dienen die hellsten Stellen im Bild (Perlite, Topfrand, Etiketten), damit Lampe und Belichtung nicht stören. Zum Einordnen misst du ein: direkt nach dem Gießen **ist gerade feucht** drücken, kurz vor dem nächsten Gießen **ist gerade trocken**. Mehrmals drücken macht es genauer. Danach zeigt die Übersicht eine Kachel **feucht / mittel / trocken** mit Prozentwert, und die Substrat-Seite zeigt den Verlauf der letzten 3 Tage. Auf Wunsch kommt ein Hinweis in der App (nicht per Telegram), wenn die Oberfläche trocken wird. Das gilt nur für die oberste Schicht, tiefer kann die Erde noch feucht sein.
+Unter **🔎 Tracker einrichten** markierst du im Foto ein Stück freie Erde (Werkzeug 🟫 Erde). Eingemessen wird danach auf der Seite **🌱 Grow → 🟫 Substrat**, die erst erscheint, wenn die Bodenfeuchte eingeschaltet ist. Ab dann misst Planty bei jedem hellen Foto, wie dunkel die Oberfläche ist. Nasse Erde ist dunkler, und als Bezug dienen die hellsten Stellen im Bild (Perlite, Topfrand, Etiketten), damit Lampe und Belichtung nicht stören. Zum Einordnen misst du ein: direkt nach dem Gießen **ist gerade feucht** drücken, kurz vor dem nächsten Gießen **ist gerade trocken**. Mehrmals drücken macht es genauer. Danach zeigt die Übersicht eine Kachel **feucht / mittel / trocken** mit Prozentwert, und die Substrat-Seite zeigt den Verlauf der letzten 3 Tage. Auf Wunsch kommt ein Hinweis in der App (nicht per Telegram), wenn die Oberfläche trocken wird. Das gilt nur für die oberste Schicht, tiefer kann die Erde noch feucht sein.
 
 ### Kamera aus Versehen bewegt?
 
@@ -559,6 +565,10 @@ Alle Einstellungen gibt es auf der Webseite. Sie werden in `config.json` gespeic
 | `klima_warnen` | `true` | Kälte-/Hitzewarnung nach den Grenzen des Pflanzenprofils |
 | `blatt_abweichung` | `2.0` | VPD: Blatt so viel °C kühler als die Luft |
 | `anzeige_an`, `anzeige_temp`, `anzeige_rlf`, `anzeige_drehung`, `anzeige_fuer` | aus | Hygrometer-Anzeige im Bild ablesen: an/aus, Rechtecke (Anteil des Bildes), Drehung, für wen |
+| `gelbtafel_an`, `gelbtafel_bereich` | aus | Gelbtafel zählen: an/aus, Rahmen (Anteil des Bildes). Fehlt `gelbtafel_an`, zählen alte Trackercams auf dem ganzen Bild |
+| `tracker_laenge_mm`, `tracker_breite_mm`, `tracker_schwelle` | `250`, `100`, `3` | Maße der Gelbtafel, Befall ab so vielen neuen Tieren |
+| `substrat_an`, `substrat_rechteck` | aus | Bodenfeuchte: an/aus, Erdbereich |
+| `tracker`, `tracker_fotos_tag` | `false`, `10` | Freecam als Trackercam, Fotos pro Tag |
 | `brand_an` | `false` | Rauch- und Flammenverdacht alle 2 Minuten prüfen |
 | `fokus_modus` | `"aus"` | Kameras mit Fokusmotor: `"aus"`, `"auto"` (täglich scharfstellen) oder `"manuell"` |
 | `fokus_wert` | `400` | Linsenposition 0–1023 (bei `auto` von Planty gesetzt) |

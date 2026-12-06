@@ -10,6 +10,12 @@ def kamera_modus(kam):
         _aktuell.reset(token)
 
 
+def kamera_symbol(kam):
+    """📷 Growcam, 📹 Freecam, 🪰 Trackercam."""
+    c = mit_kamera(kam, lade_config)
+    return "🪰" if tracker_an(c) else "📹" if c.get("modus") == "frei" else "📷"
+
+
 def kamera_name(kam):
     """Name einer Kamera, auch wenn gerade eine andere (oder keine) gewählt ist."""
     token = _aktuell.set(kam)
@@ -390,7 +396,7 @@ def seite_start(tag=""):
     symbole = ["📈", "📅", "🏁", "🍃"]
     k_teile = {i: f'<div class="kachel"><div class="titel">{s} {a}</div><div class="zahl">{b}</div><div class="klein">{c}</div></div>'
                for i, s, (a, b, c) in zip(("wachstum", "schnitt", "gesamt", "flaeche"), symbole, kacheln)}
-    k_teile.update(vpd=vpd_kachel(cfg), substrat=substrat_kachel(cfg))
+    k_teile.update(vpd=vpd_kachel(cfg), substrat=substrat_kachel(cfg), gelbtafel=gelbtafel_kachel(cfg))
     tag, seit = grow_tag(cfg, messungen)
     infos_k = {}
     if tag:

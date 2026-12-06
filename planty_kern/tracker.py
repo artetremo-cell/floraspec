@@ -1,9 +1,9 @@
 # Planty healthcare – https://github.com/artetremo-cell/planty-healthcare (PolyForm Noncommercial 1.0.0)
-"""Tracker: Gelbtafel finden, Tiere darauf grob zählen und nach Größe einordnen (ohne KI).
+"""Tracker: Gelbtafel im markierten Bereich finden, Tiere darauf grob zählen und nach Größe einordnen (ohne KI).
 
 Teil von planty_kern: reine Auswertung ohne Webserver, Dateien oder Planty-Zustand –
 läuft genauso in Planty (PC/Pi) und später in der Android-App."""
-from PIL import Image, ImageChops, ImageFilter
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 
 TRACKER_BREITE = 900                    # Tafel für die Zählung auf diese Breite bringen
@@ -46,51 +46,108 @@ def flaechen(daten, w, h, mindest=1):
     return erg
 
 
-def gelbtafel_finden(bild, mindest_anteil=0.02):
-    """Bereich (x1, y1, x2, y2 als Anteil des Bildes) der größten Gelbtafel im Bild – oder None."""
-    klein = bild.convert("RGB").resize((120, 90), Image.BOX)
-    m = gelbtafel_maske(klein).filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.MinFilter(3))
-    teile = flaechen(m.tobytes(), 120, 90)
+def _ortswert(kanal, groesse=7):
+    """Ortshintergrund ohne kleine Flecken (Tiere): verkleinern, Max-Filter, weichzeichnen, wieder vergrößern."""
+    w, h = kanal.size
+    k = kanal.resize((max(4, w // 4), max(4, h // 4)), Image.BOX).filter(ImageFilter.MaxFilter(groesse))
+    return k.filter(ImageFilter.GaussianBlur(3)).resize((w, h), Image.BILINEAR)
+
+
+def _kleiner_als(a, b, faktor):
+    """Maske: 255, wo a < faktor · b."""
+    return ImageChops.subtract(b.point(lambda x: int(x * faktor)), a).point(lambda x: 255 if x > 0 else 0)
+
+
+def _tafel_flaeche(hsv, rand=0.015):
+    """(Maske der Tafel ohne ihren Rand in voller Größe, Kasten x1, y1, x2, y2 in Pixeln) – oder None.
+    Gearbeitet wird auf einem Viertel der Größe: Farbton der Tafel bestimmen (nur ähnliche Töne gehören dazu, keine
+    Blätter dahinter), größte Fläche nehmen, ihre Löcher (Tiere, Schrift) füllen und den Rand abziehen."""
+    w, h = hsv.size
+    kw, kh = max(8, w // 4), max(8, h // 4)
+    hh, s, v = hsv.resize((kw, kh), Image.BOX).split()
+    satt_hell = ImageChops.multiply(s.point(lambda x: 255 if x >= 55 else 0), v.point(lambda x: 255 if x >= 90 else 0))
+    grob = ImageChops.multiply(hh.point(lambda x: 255 if 12 <= x <= 55 else 0), satt_hell)    # gelb bis orange
+    toene = sorted(x for x, m in zip(hh.tobytes(), grob.tobytes()) if m)
+    if len(toene) < 0.05 * kw * kh:
+        return None
+    ton = toene[len(toene) // 2]
+    m = ImageChops.multiply(hh.point(lambda x: 255 if abs(x - ton) <= 7 else 0), satt_hell)
+    m = m.filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.MinFilter(3))
+    teile = flaechen(m.tobytes(), kw, kh)
     if not teile:
         return None
-    n, x1, y1, x2, y2, _, _ = max(teile)
-    kasten = (x2 - x1 + 1) * (y2 - y1 + 1)
-    if n < mindest_anteil * 120 * 90 or n < 0.6 * kasten or min(x2 - x1, y2 - y1) < 3:
-        return None                     # zu klein oder nicht rechteckig (z. B. gelbe Blätter)
-    return (round((x1 + 1) / 120, 4), round((y1 + 1) / 90, 4), round(x2 / 120, 4), round(y2 / 90, 4))
+    n, a, b, c, d, _, _ = max(teile)
+    if n < 0.03 * kw * kh or min(c - a, d - b) < 3:
+        return None
+    rahmen = Image.new("L", (kw + 2, kh + 2), 0)
+    rahmen.paste(m, (1, 1))
+    ImageDraw.floodfill(rahmen, (0, 0), 128)             # von außen erreichbar = keine Tafel
+    innen = rahmen.crop((1, 1, kw + 1, kh + 1)).point(lambda x: 0 if x == 128 else 255)
+    daten = m.tobytes()
+    start = next((x, y) for y in range(b, d + 1) for x in range(a, c + 1) if daten[y * kw + x])
+    ImageDraw.floodfill(innen, start, 200)              # nur die größte Fläche
+    innen = innen.point(lambda x: 255 if x == 200 else 0)
+    x1, y1, x2, y2 = innen.getbbox()
+    r = max(1, round(rand * max(kw, kh)))
+    innen = innen.filter(ImageFilter.MinFilter(2 * r + 1)).resize((w, h), Image.NEAREST)
+    return innen, (x1 * w / kw, y1 * h / kh, x2 * w / kw, y2 * h / kh)
 
 
-def tiere_zaehlen(bild, box, laenge_mm=250):
-    """Punkte auf der Gelbtafel: [{"x", "y" (Anteil des ganzen Bildes), "mm", "art"}] – oder None (keine Tafel zu sehen).
-    laenge_mm: lange Seite der Tafel (für die Größe der Tiere)."""
-    w, h = bild.size
-    x1, y1, x2, y2 = box
-    px = (int(x1 * w), int(y1 * h), max(int(x1 * w) + 2, int(x2 * w)), max(int(y1 * h) + 2, int(y2 * h)))
-    tafel = bild.convert("RGB").crop(px)
-    if tafel.width > TRACKER_BREITE:
-        tafel = tafel.resize((TRACKER_BREITE, max(2, round(tafel.height * TRACKER_BREITE / tafel.width))), Image.BOX)
-    tw, th = tafel.size
-    gelb = gelbtafel_maske(tafel).tobytes()
-    hell = tafel.convert("L").tobytes()
-    sat = tafel.convert("HSV").getchannel("S").tobytes()
-    werte = sorted(hell[i] for i in range(0, tw * th, 7) if gelb[i])
-    if len(werte) < 0.3 * tw * th / 7:
-        return None                     # kaum Gelb: Tafel verdeckt, dunkel oder nicht im Bild
-    gelb_hell = werte[len(werte) // 2]
-    dunkel = bytes(1 if (not g and v < 0.6 * gelb_hell) else 0 for g, v in zip(gelb, hell))
-    weiss = bytes(1 if (not g and s < 70 and v > 0.92 * gelb_hell) else 0 for g, v, s in zip(gelb, hell, sat))
-    mm_px = laenge_mm / max(tw, th)     # die lange Seite der Tafel füllt die Breite/Höhe des Ausschnitts
+def _mm_je_pixel(kasten, w, h, laenge_mm, breite_mm):
+    """Maßstab aus einer Seite der Tafel, die ganz im Bild ist. Ist eine Seite abgeschnitten (Tafel ragt aus dem Bild
+    oder dem markierten Bereich), sagt die andere, welche Seite man sieht: die kürzere ganze ist die Breite."""
+    x1, y1, x2, y2 = kasten
+    bw, bh = x2 - x1, y2 - y1
+    tol_x, tol_y = max(2, 0.02 * w), max(2, 0.02 * h)
+    quer_ganz = x1 > tol_x and x2 < w - tol_x
+    hoch_ganz = y1 > tol_y and y2 < h - tol_y
+    if quer_ganz and hoch_ganz:
+        return laenge_mm / max(bw, bh, 1)
+    if quer_ganz:
+        return (breite_mm if bh > bw else laenge_mm) / max(bw, 1)
+    if hoch_ganz:
+        return (breite_mm if bw > bh else laenge_mm) / max(bh, 1)
+    return laenge_mm / max(bw, bh, 1)                   # nur grob: Tafel ragt überall hinaus
+
+
+def gelbtafel_zaehlen(bild, bereich=None, laenge_mm=250, breite_mm=100, spielraum=0.08):
+    """Tiere auf der Gelbtafel im markierten Bereich (x1, y1, x2, y2 als Anteil des Bildes; None = ganzes Bild).
+    Der Bereich wird um den Spielraum vergrößert: Eine Tafel, die im Luftzug pendelt, bleibt so drin.
+    Ergebnis {"tiere": [{"x", "y" (Anteil des ganzen Bildes), "mm", "art"}], "tafel": (x1, y1, x2, y2)} – oder None,
+    wenn keine Tafel zu sehen ist (Licht aus, verdeckt, verrutscht).
+    Gezählt wird gegen den Ortshintergrund (nicht gegen eine feste Helligkeit): Lichtflecken, Schatten und eine
+    unscharfe Kamera stören so kaum. Dunkle Punkte = Trauermücken, Blattläuse, Thripse …; helle = Weiße Fliege."""
+    W, H = bild.size
+    x1, y1, x2, y2 = bereich or (0.0, 0.0, 1.0, 1.0)
+    dx, dy = (x2 - x1) * spielraum, (y2 - y1) * spielraum
+    px = (max(0, int((x1 - dx) * W)), max(0, int((y1 - dy) * H)),
+          min(W, max(int((x1 - dx) * W) + 8, int((x2 + dx) * W))), min(H, max(int((y1 - dy) * H) + 8, int((y2 + dy) * H))))
+    aus = bild.convert("RGB").crop(px)
+    f = min(1.0, TRACKER_BREITE / max(aus.size))
+    if f < 1:
+        aus = aus.resize((max(8, round(aus.width * f)), max(8, round(aus.height * f))), Image.BOX)
+    w, h = aus.size
+    hsv = aus.convert("HSV")
+    t = _tafel_flaeche(hsv)
+    if not t:
+        return None
+    innen, kasten = t
+    L, S = aus.convert("L"), hsv.getchannel("S")
+    ort_l = _ortswert(L)
+    dunkel = ImageChops.multiply(_kleiner_als(L, ort_l, 0.80), innen)
+    weiss = ImageChops.multiply(ImageChops.multiply(_kleiner_als(S, _ortswert(S), 0.5),
+                                                    ImageChops.invert(_kleiner_als(L, ort_l, 0.92))), innen)
+    mm_px = _mm_je_pixel(kasten, w, h, laenge_mm, breite_mm)
+    lang_px = max(kasten[2] - kasten[0], kasten[3] - kasten[1])
     tiere = []
     for maske, hellart in ((dunkel, False), (weiss, True)):
-        for n, a, b, c, d, sx, sy in flaechen(maske, tw, th, 3):
-            bw, bh = c - a + 1, d - b + 1
-            lang, kurz = max(bw, bh), min(bw, bh)
-            if a == 0 or b == 0 or c == tw - 1 or d == th - 1:
-                continue                # am Rand: Tafelrand, Halter, Klammer
-            if lang > 0.06 * max(tw, th) or (lang >= 6 * kurz and lang > 12):
-                continue                # Gitterlinie, Schrift, Kabel
+        for n, a, b, c, d, sx, sy in flaechen(maske.tobytes(), w, h, 3):
+            lang, kurz = max(c - a + 1, d - b + 1), min(c - a + 1, d - b + 1)
+            if lang > 0.06 * lang_px or (lang >= 6 * kurz and lang > 12):
+                continue                # Gitterlinie, Schrift, Kabel, Lichtfleck
             mm = round(lang * mm_px, 1)
             art = "hell" if hellart else next(k for grenze, k in TRACKER_KLASSEN if mm < grenze)
-            tiere.append({"x": round((px[0] + (sx / n) * (px[2] - px[0]) / tw) / w, 4),
-                          "y": round((px[1] + (sy / n) * (px[3] - px[1]) / th) / h, 4), "mm": mm, "art": art})
-    return tiere
+            tiere.append({"x": round((px[0] + sx / n / f) / W, 4), "y": round((px[1] + sy / n / f) / H, 4), "mm": mm, "art": art})
+    tafel = (round((px[0] + kasten[0] / f) / W, 4), round((px[1] + kasten[1] / f) / H, 4),
+             round((px[0] + kasten[2] / f) / W, 4), round((px[1] + kasten[3] / f) / H, 4))
+    return {"tiere": tiere, "tafel": tafel}

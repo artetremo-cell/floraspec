@@ -915,22 +915,40 @@ def main():
         ok("profile/speichern" not in w.get("/k/kamera-1/profile?bearbeiten=testtomate")[2].decode("utf-8", "replace"),
            "Profile: nicht für Wächter")
 
+        # Tracker einrichten: alle drei Tracker sind aus, bis man sie markiert
+        t = b.get("/k/kamera-1/einstellungen")[2].decode("utf-8", "replace")
+        ok('data-bereich="tracker"' in t and 'href="/k/kamera-1/tracker_einrichten"' in t, "Einstellungen: Kachel Tracker mit Link zur Einrichtung")
+        k1 = lade_kamera("kamera-1")
+        ok(not k1.get("gelbtafel_an") and not k1.get("anzeige_an") and not k1.get("substrat_rechteck"), "Tracker: von sich aus alle aus")
+        t = b.get("/k/kamera-1/")[2].decode("utf-8", "replace")
+        ok("🟫" not in t and "🪰" not in t, "Übersicht: keine Kacheln für nicht eingerichtete Tracker "
+           + repr([t[max(0, i - 80):i + 40] for i in (t.find("🟫"), t.find("🪰")) if i >= 0]))
+        code, url, _ = b.get("/k/kamera-1/anzeige")
+        ok(code == 200 and url.endswith("/tracker_einrichten"), "alte Adresse /anzeige führt zu „Tracker einrichten“")
+        t = b.get("/k/kamera-1/tracker_einrichten")[2].decode("utf-8", "replace")
+        ok('id="te-bild"' in t and 'name="gelbtafel_bereich"' in t and 'name="anzeige_temp"' in t and 'name="substrat_rechteck"' in t
+           and 'id="te-neu"' in t, "Tracker einrichten: Foto, Rahmen für Gelbtafel, Hygrometer und Erde, „Neues Foto“")
+        code, url, jpg = b.get("/k/kamera-1/tracker.jpg")
+        ok(code == 200 and jpg[:2] == b"\xff\xd8", "Tracker einrichten: Foto zum Markieren")
+        vorher = FAKE["abrufe"]
+        ok(b.get("/k/kamera-1/tracker.jpg?neu=1&t=1")[0] == 200 and FAKE["abrufe"] > vorher, "„Neues Foto“ holt ein frisches Bild")
+        code, _, t = abschicken(b, "/k/kamera-1/tracker_einrichten", "/tracker_einrichten", {"aktion": "speichern", "gelbtafel_an": "on"})
+        ok(not lade_kamera("kamera-1").get("gelbtafel_an") and ("nicht markiert" in t or "not marked" in t),
+           "Gelbtafel einschalten ohne Rahmen wird abgelehnt")
         # Anzeige im Bild ablesen (Hygrometer der Fake-Kamera, um 90° gedreht)
         felder = {"anzeige_temp": LCD_FELDER["temp"], "anzeige_rlf": LCD_FELDER["rlf"], "anzeige_drehung": ""}
-        t = b.post("/k/kamera-1/anzeige", dict(felder, aktion="testen"))[2].decode("utf-8", "replace")
+        code, _, t = abschicken(b, "/k/kamera-1/tracker_einrichten", "/tracker_einrichten", dict(felder, aktion="testen"))
         ok("26 °C" in t and "63 %" in t, "Anzeige ablesen: Test liest 26 °C und 63 %")
-        ok(b.get("/k/kamera-1/anzeige.jpg")[1].endswith("anzeige.jpg"), "Anzeige: Foto zum Markieren")
-        vorher = FAKE["abrufe"]
-        code = b.get("/k/kamera-1/anzeige.jpg?neu=1&t=1")[0]
-        ok(code == 200 and FAKE["abrufe"] > vorher and 'id="anz-neu"' in b.get("/k/kamera-1/anzeige")[2].decode("utf-8", "replace"),
-           "Anzeige: Knopf „Neues Foto“ holt ein frisches Bild")
-        b.post("/k/kamera-1/anzeige", dict(felder, aktion="speichern", anzeige_an="on"))
+        ok(not lade_kamera("kamera-1").get("anzeige_temp"), "Testen speichert nichts")
+        abschicken(b, "/k/kamera-1/tracker_einrichten", "/tracker_einrichten", dict(felder, aktion="speichern", anzeige_an="on"))
+        ok(lade_kamera("kamera-1").get("anzeige_an") is True and lade_kamera("kamera-1").get("anzeige_drehung") in (90, 270),
+           f"Hygrometer gespeichert (Drehung 90° erkannt: {lade_kamera('kamera-1').get('anzeige_drehung')}, an {lade_kamera('kamera-1').get('anzeige_an')})")
         b.post("/k/kamera-1/jetzt", {})
         t = b.get("/k/kamera-1/klima")[2].decode("utf-8", "replace")
         ok(("Anzeige (Kamera)" in t or "display (camera)" in t) and ("26,0 °C" in t or "26.0 °C" in t),
            "Anzeige: bei jedem Foto abgelesen und unter Klima eingetragen")
-        ok(w.get("/k/kamera-1/anzeige")[0] != 200 or "anzeige_temp" not in w.get("/k/kamera-1/anzeige")[2].decode("utf-8", "replace"),
-           "Anzeige: Einrichtung nicht für Wächter")
+        ok(w.get("/k/kamera-1/tracker_einrichten")[0] != 200 or "anzeige_temp" not in w.get("/k/kamera-1/tracker_einrichten")[2].decode("utf-8", "replace"),
+           "Tracker einrichten: nicht für Wächter")
 
         # Logo: Planty-Logo auf der Anmeldeseite und als Tab-Symbol, runder Rahmen oben links (eigenes Bild, aus)
         anon = Browser(f"https://127.0.0.1:{port}")
@@ -1285,13 +1303,18 @@ def main():
             if w["art"] == "kamera_bewegt" and w.get("offen"):
                 b.post("/k/kamera-1/warnung/ok", {"id": str(w["id"])})
 
-        # Substrat feucht/trocken: Bereich markieren, einmessen (Test: dunkle Erde = feucht, helle = trocken)
+        # Substrat feucht/trocken: Bereich unter „Tracker einrichten“ markieren, einmessen (dunkle Erde = feucht, helle = trocken)
         t = b.get("/k/kamera-1/substrat")[2].decode("utf-8", "replace")
-        ok('id="sub-bild"' in t and 'name="substrat_rechteck"' in t, "Seite Substrat mit Foto zum Markieren")
-        code, _, t = b.post("/k/kamera-1/substrat", {"aktion": "speichern", "substrat_rechteck": "0.05,0.05,0.3,0.3"})
+        ok("tracker_einrichten" in t and 'value="nass"' not in t, "Seite Substrat: nicht eingerichtet → Hinweis auf „Tracker einrichten“")
+        b.get("/k/kamera-1/tracker.jpg?neu=1&t=2")
+        code, _, t = abschicken(b, "/k/kamera-1/tracker_einrichten", "/tracker_einrichten",
+                                {"aktion": "speichern", "substrat_rechteck": "0.05,0.05,0.3,0.3", "substrat_an": "on"})
         sub = lambda: json.loads((daten / "daten" / "kameras" / "kamera-1" / "substrat.json").read_text(encoding="utf-8"))
-        ok(lade_kamera("kamera-1")["substrat_rechteck"] == [0.05, 0.05, 0.3, 0.3] and sub(), "Erdbereich gespeichert, erster Wert vom letzten Foto")
-        b.post("/k/kamera-1/substrat", {"aktion": "speichern", "substrat_rechteck": "0.9,0.9,0.91,0.91"})
+        ok(lade_kamera("kamera-1")["substrat_rechteck"] == [0.05, 0.05, 0.3, 0.3] and lade_kamera("kamera-1")["substrat_an"] is True and sub(),
+           "Erdbereich gespeichert, erster Wert vom Einrichtungsfoto")
+        ok(lade_kamera("kamera-1").get("anzeige_an") is True, "Hygrometer bleibt dabei eingerichtet")
+        abschicken(b, "/k/kamera-1/tracker_einrichten", "/tracker_einrichten",
+                   {"aktion": "speichern", "substrat_rechteck": "0.9,0.9,0.91,0.91", "substrat_an": "on"})
         ok(lade_kamera("kamera-1")["substrat_rechteck"] == [0.05, 0.05, 0.3, 0.3], "zu kleiner Erdbereich abgelehnt")
         b.post("/k/kamera-1/substrat", {"aktion": "nass"})
         k1 = lade_kamera("kamera-1")
@@ -1399,13 +1422,24 @@ def main():
             pu_ = io.BytesIO()
             t_.save(pu_, "JPEG", quality=92)
             return pu_.getvalue()
-        abschicken(b, "/k/kamera-3/einstellungen", "/einstellungen", {"zusatz_zu": "", "tracker": "on", "tracker_schwelle": "3"})
-        ok((lade_kamera("kamera-3") or {}).get("tracker") is True, "Freecam als Tracker eingestellt")
+        abschicken(b, "/k/kamera-3/einstellungen", "/einstellungen", {"zusatz_zu": "", "tracker": "on"})
+        ok((lade_kamera("kamera-3") or {}).get("tracker") is True, "Freecam als Trackercam eingestellt")
+        t = b.get("/k/kamera-3/")[2].decode("utf-8", "replace")
+        ok("Trackercam" in t or "Tracker camera" in t, "Trackercam heißt auch so")
         t = b.get("/k/kamera-3/einstellungen")[2].decode("utf-8", "replace")
         ok('action="/k/kamera-3/puffer"' in t, "Freecam: Einstellungen zum Kameraspeicher (Notfall / immer SD)")
         tr = lambda: json.loads((daten / "daten" / "kameras" / "kamera-3" / "tracker.json").read_text(encoding="utf-8"))
         alt_bild = FAKE["bild"]
         FAKE["bild"] = tafel(5)
+        t = b.get("/k/kamera-3/tracker_einrichten?neu=1")[2].decode("utf-8", "replace")
+        ok('name="gelbtafel_bereich"' in t, "Trackercam: Seite „Tracker einrichten“")
+        code, _, t = abschicken(b, "/k/kamera-3/tracker_einrichten", "/tracker_einrichten",
+                                {"aktion": "testen", "gelbtafel_bereich": "0.15,0.12,0.85,0.72", "tracker_schwelle": "3"})
+        ok(("5 Tiere" in t or "5 insects" in t) and "stroke-dasharray" in t, "Gelbtafel testen: 5 Tiere, Tafel markiert")
+        abschicken(b, "/k/kamera-3/tracker_einrichten", "/tracker_einrichten",
+                   {"aktion": "speichern", "gelbtafel_bereich": "0.15,0.12,0.85,0.72", "gelbtafel_an": "on", "tracker_schwelle": "3"})
+        ok(lade_kamera("kamera-3").get("gelbtafel_an") is True and lade_kamera("kamera-3")["gelbtafel_bereich"] == [0.15, 0.12, 0.85, 0.72],
+           "Gelbtafel eingerichtet")
         b.post("/k/kamera-3/jetzt", {})
         ok(tr()["liste"][-1].get("n") == 5 and tr()["basis"] == 5, f"Gelbtafel erkannt, 5 Tiere gezählt ({tr()['liste'][-1].get('n')})")
         time.sleep(1.1)

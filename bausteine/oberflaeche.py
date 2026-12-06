@@ -207,21 +207,23 @@ def menue_html(kam, aktiv):
     frei = kam is not None and lade_config().get("modus") == "frei"
     # 1) Welche Kamera? – immer sichtbar, damit klar ist, wo man gerade ist
     liste = "".join(f'<a href="{k.basis}/"{" class=aktiv" if k is kam else ""}>'
-                    f'{"📹" if kamera_modus(k) == "frei" else "📷"} {e(kamera_name(k))}</a>' for k in kams)
+                    f'{kamera_symbol(k)} {e(kamera_name(k))}</a>' for k in kams)
     liste += ("<hr>" if kams else "") + link("/", T("nav.alle"), aktiv == "alle") + link("/kalender", T("nav.kalender"), aktiv == "kalender")
     if darf("kameras"):
         liste += link("/usb", T("nav.neue_kamera")) if kams else link("/einrichten", T("nav.einrichten"))
-    titel = (f'{"📹" if frei else "📷"} {e(lade_config()["name"])}' if kam else T("nav.alle"))
+    titel = (f'{kamera_symbol(kam)} {e(lade_config()["name"])}' if kam else T("nav.alle"))
     teile.append(klapp("kamera_wahl", titel, liste, an=not kam and aktiv in ("alle", "kalender")))
     if kams:
         # 2) Grow: alles rund um die Pflanzen dieser Kamera
+        erde = kam is not None and substrat_aktiv(lade_config())   # Bodenfeuchte nur, wenn eingerichtet (Tracker einrichten)
         if frei:
-            teile.append(link("/", T("nav.uebersicht"), aktiv == "start", kamera=True))
+            teile.append(link("/", T("nav.uebersicht"), aktiv == "start", kamera=True)
+                         + (link("/substrat", T("nav.substrat"), aktiv == "substrat", kamera=True) if erde else ""))
         else:
             eintraege = (link("/", T("nav.uebersicht"), aktiv == "start", kamera=True)
                          + link("/tagebuch", T("nav.tagebuch"), aktiv == "tagebuch", kamera=True)
                          + link("/klima", T("nav.klima"), aktiv == "klima", kamera=True)
-                         + link("/substrat", T("nav.substrat"), aktiv == "substrat", kamera=True)
+                         + (link("/substrat", T("nav.substrat"), aktiv == "substrat", kamera=True) if erde else "")
                          + link("/grows", T("nav.grows"), aktiv == "grows", kamera=True))
             if darf("einstellungen"):
                 eintraege += "<hr>" + link("/einstellungen#grow", T("nav.grow_einstellungen"), kamera=True)
@@ -230,11 +232,12 @@ def menue_html(kam, aktiv):
         if darf("einstellungen"):
             eintraege = (link("/schaerfe", T("nav.livebild"), aktiv == "schaerfe", kamera=True)
                          + link("/einstellungen#kamera", T("nav.kamera_einstellungen"), kamera=True)
+                         + link("/tracker_einrichten", "🔎 " + T("te.titel"), aktiv == "tracker", kamera=True)
                          + link("/einstellungen#bild", T("nav.bild"), kamera=True)
                          + link("/einstellungen#puffer", T("nav.speicherkarte"), kamera=True)
                          + link("/einstellungen#firmware", T("nav.firmware"), kamera=True)
                          + link("/einstellungen#tauschen", T("nav.tauschen"), kamera=True))
-            teile.append(klapp("kamera", T("nav.kamera"), eintraege, an=aktiv in ("einstellungen", "schaerfe")))
+            teile.append(klapp("kamera", T("nav.kamera"), eintraege, an=aktiv in ("einstellungen", "schaerfe", "tracker")))
     # 4) System: gilt für ganz Planty
     if darf_pfad("GET", "/system"):
         eintraege = "".join(link(f"/system#{b}", T(f"nav.system_{b}"))

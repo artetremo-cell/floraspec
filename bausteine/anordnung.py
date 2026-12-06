@@ -7,7 +7,7 @@
 UB_LISTEN = {
     "bloecke": ("kopf", "netz", "kacheln", "diagramme", "pflanzen", "foto", "zusatz", "ausreisser", "tagebuch", "klima",
                 "kalender", "tage", "protokoll"),
-    "kacheln": ("wachstum", "schnitt", "gesamt", "flaeche", "vpd", "substrat"),
+    "kacheln": ("wachstum", "schnitt", "gesamt", "flaeche", "vpd", "substrat", "gelbtafel"),
     "infos": ("tag", "keimphase", "standort", "lampe", "licht", "intervall", "letztes_foto"),
 }
 UB_PFLICHT = {"bloecke": ("kopf",)}     # ohne Kopf fände man den Knopf „Anpassen“ nicht mehr

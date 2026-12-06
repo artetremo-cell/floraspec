@@ -445,9 +445,15 @@ Planty encrypts every connection. But no public authority such as Let's Encrypt 
 - **Browser protection:** Planty cannot be embedded in other sites (clickjacking), loads scripts and sends forms only to itself (Content-Security-Policy), rejects requests from other websites (Origin/Sec-Fetch-Site) and foreign names (DNS rebinding) and reveals no version numbers. One device may keep at most 48 connections open at once, all together 300; the login lockout counts per IPv6 network (/64), so changing addresses cannot bypass it.
 - **Nothing in plain text:** passwords are stored only as hashes (scrypt), usernames encrypted, one-time codes only as hashes. Camera passwords, the remembered Wi-Fi password and the Telegram token and chats are encrypted in `config.json`, the key is kept separately in `daten/geheim.key` (both readable only by your user). The log contains no usernames, and grow downloads (ZIP) contain no camera passwords.
 
+### Setting up trackers (sticky trap, hygrometer, soil)
+
+Every camera can watch three things on the side: a **🪰 sticky trap**, a **📟 hygrometer** and the **🟫 soil**. None of these trackers is on by default. Under **📷 Camera → 🔎 Set up trackers** (also: settings → tile 🔎 Trackers) Planty takes a fresh photo. At the top you pick what you are marking and drag a frame around it in the photo (mouse or finger). Marking switches the tracker on; the tick box in the form below switches it off again without losing the frame. **Test** shows what Planty detects in the photo (trap dashed, counted insects red/blue, readings, soil value), **Save** applies everything.
+
+**Tracker camera:** a camera that should only watch is added directly as a tracker camera: when connecting it via USB (use “🪰 Tracker camera”, also via **⚙ System → Cameras → 🪰 New tracker camera**), when assigning a camera (“as a new tracker camera”) or on the “New grow” page of a camera without a grow (**Use as tracker camera**). Afterwards you land on “Set up trackers” right away. A tracker camera takes about 10 photos a day (every 30 minutes on infestation) and shows the cards of its active trackers on its overview. If it belongs to a grow as an additional camera, the hygrometer readings go to that grow’s climate.
+
 ### Reading a hygrometer in the picture
 
-If a thermo-/hygrometer with a digital display (LCD, 7-segment) is in the camera picture, Planty reads it with every photo: **🌡 Climate → 📟 Read display in the picture → Set up**. Drag one rectangle around just the digits of the temperature and one around the humidity (without % and °C), **Test reading** – Planty shows what it recognises and finds the rotation (0/90/180/270°) itself; if several rotations give valid numbers (e.g. 52 and upside down 25), Planty asks. Then tick “Read with every photo” and save.
+If a thermo-/hygrometer with a digital display (LCD, 7-segment) is in the camera picture, Planty reads it with every photo. Under **🔎 Set up trackers** drag one rectangle around just the digits of the temperature and one around the humidity (without % and °C), **Test** – Planty shows what it recognises and finds the rotation (0/90/180/270°) itself; if several rotations give valid numbers (e.g. 52 and upside down 25), Planty asks. Then save (“Read the hygrometer” is already ticked by marking).
 
 - Reading happens only with light on, at most every 25 minutes, source “display (camera)”. Impossible values are dropped, big jumps (more than 8 °C or 25 %) are only taken once the next photo confirms them. If the display is no longer readable (covered, moved, camera rehung), the Climate page says so.
 - Readable: display facing the camera, no reflections, digits at least about 30 pixels high. Very small decimal digits of some devices are usually not readable in the camera picture – then whole numbers are read.
@@ -468,18 +474,18 @@ Why Wi-Fi and not Bluetooth: photos are 200 KB to 1 MB, which is too slow for Bl
 
 ### Sticky trap tracker (counting pests)
 
-A freecam can be a **tracker**: in its settings (📹 Freecam) tick **Sticky trap tracker** and point the camera at a yellow sticky trap. Planty finds the trap in the picture by itself, counts the insects on it and roughly sorts them by size: tiny (thrips?), small (fungus gnats, aphids?), medium, large and light (whitefly?). Printed grid lines and the trap edge are ignored. This is a rough count without AI; the types are only hints.
+Under **🔎 Set up trackers** draw a frame generously around the whole sticky trap and enter the trap’s dimensions. On every photo Planty finds the trap inside this frame again – so it may swing in the airflow of the ventilation – and compares each dot with its surroundings, so light spots and a slightly blurry camera hardly matter. If the trap sticks out of the picture at the top or bottom, the short side serves as scale. Planty counts the insects on it and roughly sorts them by size: tiny (thrips?), small (fungus gnats, aphids?), medium, large and light (whitefly?). Printed grid lines and the trap edge are ignored. This is a rough count without AI; the types are only hints.
 
 - About **10 photos per day** (adjustable). Photos without new insects are deleted again as soon as the next one comes. The first photo of the day and the newest one always stay.
 - **Infestation** (3 or more new insects since the last “seen”, adjustable): a notice in the app, **not via Telegram**. From then on Planty takes a photo every 30 minutes until you press **Seen, I'll take care of it** (from then on only new insects count) or **Ignore** (no new warning for 24 h).
 - New or cleaned trap (clearly fewer insects): Planty starts counting from there.
-- **Plant cameras** count a sticky trap in the picture on the side and give a notice in the app when there are clearly more insects. Otherwise they change nothing (can be switched off under Detection).
+- Applies to **tracker cameras** (own photo schedule, see above). **Grow cameras** count a marked sticky trap with every photo, show the number as a tile on the overview and give a notice in the app when there are clearly more insects; their photo schedule doesn’t change.
 - **Storage:** freecams and trackers now also have the 💾 camera storage tab. In an **emergency** (Planty not reachable) the camera keeps taking photos itself, and Planty fetches them later. With **always on SD** the camera always takes the photos itself.
 - **AI later:** if the environment variable `PLANTY_KI_URL` is set, Planty sends every tracker photo there (`POST`, `image/jpeg`) and uses the answer `{"tiere": [{"x": 0–1, "y": 0–1, "art": "…", "mm": 2.5, "sicher": 0.9}]}` instead of its own count. If the address cannot be reached, Planty counts by itself again.
 
 ### Substrate moist or dry
 
-Under **🌱 Grow → 🟫 Substrate** you mark a patch of bare soil in the photo. From then on Planty measures how dark the surface is in every bright photo. Wet soil is darker, and the brightest spots in the picture (perlite, pot rim, labels) serve as reference, so lamp and exposure don't interfere. To classify, you calibrate: right after watering press **is moist now**, shortly before the next watering press **is dry now**. Pressing several times makes it more accurate. After that the overview shows a **moist / medium / dry** tile with a percentage, and the substrate page shows the last 3 days. Optionally you get a notice in the app (not via Telegram) when the surface gets dry. This only covers the top layer; deeper down the soil may still be moist.
+Under **🔎 Set up trackers** you mark a patch of bare soil in the photo (tool 🟫 Soil). Calibration then happens on the page **🌱 Grow → 🟫 Substrate**, which only appears once soil moisture is switched on. From then on Planty measures how dark the surface is in every bright photo. Wet soil is darker, and the brightest spots in the picture (perlite, pot rim, labels) serve as reference, so lamp and exposure don't interfere. To classify, you calibrate: right after watering press **is moist now**, shortly before the next watering press **is dry now**. Pressing several times makes it more accurate. After that the overview shows a **moist / medium / dry** tile with a percentage, and the substrate page shows the last 3 days. Optionally you get a notice in the app (not via Telegram) when the surface gets dry. This only covers the top layer; deeper down the soil may still be moist.
 
 ### Camera moved by accident?
 
@@ -559,6 +565,10 @@ All settings are in the web page and are stored in `config.json` (created on fir
 | `klima_warnen` | `true` | Cold/heat warning from the plant profile's limits |
 | `blatt_abweichung` | `2.0` | VPD: leaf this many °C cooler than the air |
 | `anzeige_an`, `anzeige_temp`, `anzeige_rlf`, `anzeige_drehung`, `anzeige_fuer` | off | Read hygrometer display in the picture: on/off, rectangles (share of the picture), rotation, for whom |
+| `gelbtafel_an`, `gelbtafel_bereich` | off | Count the sticky trap: on/off, frame (share of the picture). Without `gelbtafel_an`, old tracker cameras count on the whole picture |
+| `tracker_laenge_mm`, `tracker_breite_mm`, `tracker_schwelle` | `250`, `100`, `3` | Sticky trap dimensions, infestation from this many new insects |
+| `substrat_an`, `substrat_rechteck` | off | Soil moisture: on/off, soil area |
+| `tracker`, `tracker_fotos_tag` | `false`, `10` | Freecam as tracker camera, photos per day |
 | `brand_an` | `false` | Check for smoke and flames every 2 minutes |
 | `fokus_modus` | `"aus"` | Cameras with a focus motor: `"aus"` (off), `"auto"` (focus daily) or `"manuell"` (fixed) |
 | `fokus_wert` | `400` | Lens position 0–1023 (set by Planty in `auto`) |

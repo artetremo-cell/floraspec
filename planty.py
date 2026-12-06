@@ -11779,7 +11779,7 @@ def puffer_abgleich(cfg, an=None):
     """Plan schicken (= Lebenszeichen), Zustand merken und gespeicherte Fotos abholen."""
     immer = kamera_immer(cfg)
     try:
-        antwort = json.loads(kamera_anfrage(cfg, "/puffer/plan?" + urllib.parse.urlencode(puffer_plan(cfg, an)), 10))
+        antwort = json.loads(kamera_anfrage(cfg, "/puffer/plan?" + urllib.parse.urlencode(puffer_plan(cfg, an), safe=":"), 10))
         if immer:                       # Planty fotografiert nicht selbst: Bildeinstellungen hier an die Kamera geben
             with P().foto_sperre:
                 status = json.loads(kamera_anfrage(cfg, "/status", 5))
@@ -11938,9 +11938,12 @@ def verbund_foto_verarbeiten(daten, t, q, name):
             frei_ablegen(cfg, zeit, daten)
         else:
             start = cfg.get("grow_start") or ""
-            if (any(abs(datetime.fromisoformat(m["zeit"]).timestamp() - t) < PUFFER_DOPPELT_S for m in lese_messungen())
-                    or (start and zeit.isoformat() < start) or not puffer_auswertbar(cfg)):
-                melde(f"Foto {name} ({zeit:%d.%m. %H:%M}) vom Verbund-Server nicht gewertet – doppelt oder kein laufender Grow")
+            grund = ("es gibt schon ein Foto von da" if any(abs(datetime.fromisoformat(m["zeit"]).timestamp() - t) < PUFFER_DOPPELT_S
+                                                            for m in lese_messungen())
+                     else "vor dem Grow-Start" if start and zeit.isoformat() < start
+                     else "kein laufender Grow (oder Pause)" if not puffer_auswertbar(cfg) else "")
+            if grund:
+                melde(f"Foto {name} ({zeit:%d.%m. %H:%M}) vom Verbund-Server nicht gewertet – {grund}")
                 return False
             auswerten(cfg, zeit, daten, nachtrag=True)
             with P().sperre:

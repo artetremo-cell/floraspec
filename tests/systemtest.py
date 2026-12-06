@@ -1201,7 +1201,14 @@ def main():
            "Server-Kamera bekommt Rolle und Schlüssel im Plan")
         host1 = urllib.parse.urlsplit(url_von("kamera-1")).hostname.split(".")[0]
         n1 = len(lese_csv(daten / "daten" / "kameras" / "kamera-1" / "messungen.csv"))
-        t_v = int(time.time()) - 20
+        start_ = lade_kamera("kamera-1").get("grow_start") or ""
+        t_v = int(time.time()) - 20                           # nach dem Grow-Start und nicht gleichzeitig mit einem anderen Foto
+        if start_:
+            t_v = max(t_v, int(time.mktime(time.strptime(start_[:19], "%Y-%m-%dT%H:%M:%S"))) + 2)
+        belegt = {int(time.mktime(time.strptime(m_["zeit"][:19], "%Y-%m-%dT%H:%M:%S")))
+                  for m_ in lese_csv(daten / "daten" / "kameras" / "kamera-1" / "messungen.csv")}
+        while any(abs(t_v - x_) < 3 for x_ in belegt):
+            t_v += 1
         FAKE["verbund"][f"V00000001-{host1}.jpg"] = puffer_kopf(7, 100, t_v, "p") + FAKE["bild"][2:]
         FAKE["verbund"]["V00000002-unbekannt.jpg"] = puffer_kopf(7, 100, t_v, "p") + FAKE["bild"][2:]
         b.post("/k/kamera-2/puffer", {"aktion": "abholen"})

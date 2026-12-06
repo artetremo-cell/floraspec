@@ -15,6 +15,7 @@
 #include <NetworkClientSecure.h>
 #include <ESPmDNS.h>
 #include "konfig.h"
+#include "SHA2Builder.h"
 
 // diymore/Freenove ESP32-S3 CAM: microSD-Steckplatz im 1-Bit-Modus
 #define SD_CLK 39
@@ -61,7 +62,7 @@ static uint32_t fotosSeitStart = 0;
 // ihre Fotos und holen sich dort die Uhrzeit. Siehe unten „Kamera-Verbund“.
 static struct {
   int rolle = 0;                // 0 = keine, 1 = Server (nimmt Fotos an), 2 = schickt Fotos an den Server
-  char host[64] = "";           // Server-Kamera, z. B. planty-cam1.local
+  char host[64] = "";           // Server-Kamera, z. B. planty-cam1.local (optional mit :Port, sonst 443)
   char fp[65] = "";             // SHA-256 ihres Zertifikats (hex) – nur mit diesem Zertifikat wird gesendet
   char schluessel[65] = "";     // gemeinsamer Verbund-Schlüssel (von Planty erzeugt)
 } verbund;
@@ -69,6 +70,8 @@ static uint32_t vGesendet = 0, vFehler = 0, vEmpfangen = 0, vSeq = 1;
 static char vLetzterFehler[40] = "";
 static bool verbundSenden(const uint8_t *kopf, const uint8_t *bild, size_t laenge);
 static void verbundZeitHolen();
+static struct { char n[33]; uint32_t u; } vNonces[8];   // Server: ausgegebene Einmal-Zahlen (je Foto eine)
+static int vNonceNr = 0;
 
 static uint32_t uptimeS() { return (uint32_t)(esp_timer_get_time() / 1000000ULL); }
 static uint32_t jetzt() { return zeitQ == 'u' ? 0 : (uint32_t)time(nullptr); }
@@ -219,10 +222,11 @@ static void altesteLoeschen() {
 }
 
 // Foto machen und ablegen: als Verbund-Kamera erst an die Server-Kamera schicken, sonst (oder wenn das nicht
-// klappt) in den eigenen Speicher – das ist der Notfallmodus des Verbunds.
-static void fotoSpeichern() {
+// klappt) in den eigenen Speicher – das ist der Notfallmodus des Verbunds. Gesendet wird nur, solange sich Planty
+// nicht meldet (notfall) – sonst holt Planty die Fotos ohnehin direkt ab.
+static void fotoSpeichern(bool notfall) {
   if (!speicher) return;
-  bool senden = verbund.rolle == 2 && verbund.host[0] && WiFi.status() == WL_CONNECTED;
+  bool senden = notfall && verbund.rolle == 2 && verbund.host[0] && WiFi.status() == WL_CONNECTED;
   if (!senden) {
     altesteLoeschen();
     uint64_t reserve = speicher == &SD_MMC ? RESERVE_SD : RESERVE_INTERN;
@@ -327,7 +331,7 @@ static void pufferAufgabe(void *) {
                                 : "Planty meldet sich nicht – Kamera fotografiert selbst weiter");
     }
     if (u >= naechste) {
-      if (!imDunkeln(jetzt())) fotoSpeichern();
+      if (!imDunkeln(jetzt())) fotoSpeichern(ohnePlanty);
       naechste = naechsteAufnahme();
     }
   }
@@ -595,11 +599,11 @@ static esp_err_t zeit_handler(httpd_req_t *req) {
 // ------------------------------------------------------------------ Kamera-Verbund (planty-8)
 // Eine Kamera mit SD-Karte ist „Server“: Sie nimmt Fotos der anderen Kameras an (POST /verbund/foto, nur mit dem
 // Verbund-Schlüssel) und legt sie in /planty/v ab. Die anderen schicken ihre Notfall-Fotos (Planty meldet sich
-// nicht) dorthin – nur über HTTPS und nur, wenn das Zertifikat der Server-Kamera den von Planty genannten
-// Fingerabdruck hat. Klappt das nicht, speichern sie selbst (wie ohne Verbund). Ohne genaue Uhrzeit holen sie sich
+// nicht) dorthin – über HTTPS, beide Seiten weisen sich mit dem Verbund-Schlüssel aus (HMAC, Einmal-Zahl). Klappt das nicht, speichern sie selbst (wie ohne Verbund). Ohne genaue Uhrzeit holen sie sich
 // die Zeit beim Server. Ist Planty wieder da, holt es die gesammelten Fotos dort ab (/verbund/liste, /foto, /loeschen)
 // und ordnet sie der richtigen Kamera zu. Alles über WLAN (Bluetooth wäre für Fotos zu langsam).
 // Plan-Werte: vrol=0|1|2, vhost=<Name der Server-Kamera>, vfp=<SHA-256 ihres Zertifikats>, vkey=<Schlüssel>
+// Ausweis per HMAC mit Einmal-Zahl (GET /verbund/hallo, dann POST /verbund/foto) – siehe hmacHex.
 static bool zeichenGueltig(const char *t, const char *erlaubt, size_t min, size_t max) {
   size_t n = strlen(t);
   if (n < min || n > max) return false;
@@ -614,7 +618,7 @@ void verbundPlan(const char *q) {
   if (!zahl(q, "vrol", &v) || v < 0 || v > 2) return;     // ältere Planty-Version: Verbund nicht anfassen
   if (v == 1 && speicher != &SD_MMC) v = 0;                // Server nur mit SD-Karte
   verbund.rolle = v;
-  if (httpd_query_key_value(q, "vhost", text, sizeof(text)) == ESP_OK && zeichenGueltig(text, ".-", 0, 63))
+  if (httpd_query_key_value(q, "vhost", text, sizeof(text)) == ESP_OK && zeichenGueltig(text, ".-:", 0, 63))
     strcpy(verbund.host, text);
   if (httpd_query_key_value(q, "vfp", text, sizeof(text)) == ESP_OK && zeichenGueltig(text, "", 0, 64))
     strcpy(verbund.fp, text);
@@ -640,18 +644,78 @@ static void vFehlerMerken(const char *text) {
   Serial.printf("Verbund: %s\n", text);
 }
 
-// Verbindung zur Server-Kamera (HTTPS, Zertifikat per Fingerabdruck geprüft)
+// Ausweis im Verbund: HMAC-SHA256 mit dem Verbund-Schlüssel (der Schlüssel selbst geht nie über die Leitung).
+// Jede Kamera beweist so, dass sie den Schlüssel kennt – ein falscher Server kann weder die Uhr verstellen noch
+// einen Empfang vortäuschen (dann behält die Kamera das Foto), ein Fremder kann dem Server nichts unterschieben.
+static void hmacHex(const char *text, char *aus) {
+  uint8_t k[64] = {0}, h[32], ipad[64], opad[64];
+  size_t kl = strlen(verbund.schluessel);
+  memcpy(k, verbund.schluessel, kl > 64 ? 64 : kl);
+  for (int i = 0; i < 64; i++) ipad[i] = k[i] ^ 0x36, opad[i] = k[i] ^ 0x5c;
+  SHA256Builder a;
+  a.begin();
+  a.add(ipad, 64);
+  a.add((const uint8_t *)text, strlen(text));
+  a.calculate();
+  a.getBytes(h);
+  SHA256Builder b;
+  b.begin();
+  b.add(opad, 64);
+  b.add(h, 32);
+  b.calculate();
+  b.getChars(aus);
+  for (int i = 0; aus[i]; i++) aus[i] = tolower((unsigned char)aus[i]);
+}
+
+static bool gleichZeitkonstant(const char *a, const char *b) {
+  size_t n = strlen(b);
+  unsigned char d = strlen(a) != n;
+  for (size_t i = 0; i < n; i++) d |= (unsigned char)(a[i] ^ b[i]);
+  return !d && n;
+}
+
+static void zufallHex(char *aus, int bytes) {
+  for (int i = 0; i < bytes; i++) sprintf(aus + 2 * i, "%02x", (unsigned)(esp_random() & 0xFF));
+}
+
+static bool jsonText(const String &j, const char *feld, char *aus, size_t platz) {
+  String such = String("\"") + feld + "\":\"";
+  int a = j.indexOf(such);
+  if (a < 0) return false;
+  a += such.length();
+  int e = j.indexOf('"', a);
+  if (e < 0 || (size_t)(e - a) >= platz) return false;
+  strncpy(aus, j.c_str() + a, e - a);
+  aus[e - a] = 0;
+  return true;
+}
+
+static uint32_t jsonZahl(const String &j, const char *feld) {
+  String such = String("\"") + feld + "\":";
+  int a = j.indexOf(such);
+  return a < 0 ? 0 : strtoul(j.c_str() + a + such.length(), nullptr, 10);
+}
+
+// Verbindung zur Server-Kamera (HTTPS). Liefert die Bibliothek das Zertifikat, muss es den Fingerabdruck haben.
 static bool verbundVerbinden(NetworkClientSecure &c) {
   static IPAddress ip;
   static uint32_t ipZeit = 0;
-  c.setInsecure();                               // keine CA – geprüft wird gleich der Fingerabdruck
-  c.setTimeout(20);
-  const char *punkt = strstr(verbund.host, ".local");
+  c.setInsecure();                               // keine CA – ausgewiesen wird per HMAC (s. o.)
+  c.setTimeout(20000);                           // Millisekunden (Kern 3.x/4.x)
+  char host[64];
+  strcpy(host, verbund.host);
+  uint16_t port = 443;
+  char *doppelpunkt = strchr(host, ':');
+  if (doppelpunkt) {
+    port = atoi(doppelpunkt + 1);
+    *doppelpunkt = 0;
+  }
+  const char *punkt = strstr(host, ".local");
   if (punkt && punkt[6] == 0) {                  // mDNS-Namen selbst auflösen (5 Min. merken)
     if (!ipZeit || uptimeS() - ipZeit > 300 || ip == IPAddress()) {
       char kurz[64];
-      strncpy(kurz, verbund.host, punkt - verbund.host);
-      kurz[punkt - verbund.host] = 0;
+      strncpy(kurz, host, punkt - host);
+      kurz[punkt - host] = 0;
       ip = MDNS.queryHost(kurz, 3000);
       ipZeit = uptimeS();
     }
@@ -659,16 +723,16 @@ static bool verbundVerbinden(NetworkClientSecure &c) {
       vFehlerMerken("Server-Kamera nicht gefunden");
       return false;
     }
-    if (!c.connect(ip, 443)) {
+    if (!c.connect(ip, port)) {
       ipZeit = 0;
       vFehlerMerken("Server-Kamera nicht erreichbar");
       return false;
     }
-  } else if (!c.connect(verbund.host, 443)) {
+  } else if (!c.connect(host, port)) {
     vFehlerMerken("Server-Kamera nicht erreichbar");
     return false;
   }
-  if (!c.verify(verbund.fp, nullptr)) {
+  if (c.getPeerCertificate() && strlen(verbund.fp) == 64 && !c.verify(verbund.fp, nullptr)) {
     c.stop();
     vFehlerMerken("falsches Zertifikat");
     return false;
@@ -676,27 +740,60 @@ static bool verbundVerbinden(NetworkClientSecure &c) {
   return true;
 }
 
-// Antwort lesen: Statuszeile + JSON mit "zeit" und "q" (Uhr der Server-Kamera)
-static bool verbundAntwort(NetworkClientSecure &c) {
+// Antwort lesen: true bei „200“, Inhalt (JSON) in rest
+static bool verbundAntwort(NetworkClientSecure &c, String &rest) {
   String status = c.readStringUntil('\n');
   bool ok = status.startsWith("HTTP/1.1 200");
-  String rest = c.readString();
-  int z = rest.indexOf("\"zeit\":"), q = rest.indexOf("\"q\":\"");
-  if (ok && z >= 0 && q >= 0) uhrVomServer(strtoul(rest.c_str() + z + 7, nullptr, 10), rest[q + 5]);
+  rest = c.readString();
+  c.stop();
   if (!ok) {
     status.trim();
     vFehlerMerken(status.length() ? status.c_str() : "keine Antwort");
   }
-  c.stop();
   return ok;
 }
 
-static bool verbundSenden(const uint8_t *kopf, const uint8_t *bild, size_t laenge) {
+// „Hallo“: Einmal-Zahl s vom Server holen, seine Antwort prüfen, Uhrzeit übernehmen
+static bool verbundHallo(char *s, size_t platz) {
   NetworkClientSecure c;
   if (!verbundVerbinden(c)) return false;
-  c.printf("POST /verbund/foto?k=%s HTTP/1.1\r\nHost: %s\r\nX-Planty-Verbund: %s\r\nContent-Type: image/jpeg\r\n"
+  char nonce[33], text[200], soll[65], beweis[65], q[4];
+  zufallHex(nonce, 16);
+  c.printf("GET /verbund/hallo?c=%s HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n", nonce, verbund.host);
+  String rest;
+  if (!verbundAntwort(c, rest)) return false;
+  uint32_t zeit = jsonZahl(rest, "zeit");
+  if (!jsonText(rest, "s", s, platz) || !jsonText(rest, "q", q, sizeof(q)) || !jsonText(rest, "beweis", beweis, sizeof(beweis))) {
+    vFehlerMerken("Antwort unvollständig");
+    return false;
+  }
+  snprintf(text, sizeof(text), "S|%s|%s|%lu|%s", nonce, s, (unsigned long)zeit, q);
+  hmacHex(text, soll);
+  if (!gleichZeitkonstant(beweis, soll)) {
+    vFehlerMerken("Server weist sich nicht aus");
+    return false;
+  }
+  uhrVomServer(zeit, q[0]);
+  return true;
+}
+
+static bool verbundSenden(const uint8_t *kopf, const uint8_t *bild, size_t laenge) {
+  char s[40], pruef[65], h[65], text[200];
+  SHA256Builder sha;
+  sha.begin();
+  sha.add(kopf, PUFFER_EXIF_LAENGE);
+  sha.add(bild, laenge);
+  sha.calculate();
+  sha.getChars(pruef);
+  for (int i = 0; pruef[i]; i++) pruef[i] = tolower((unsigned char)pruef[i]);
+  if (!verbundHallo(s, sizeof(s))) return false;
+  snprintf(text, sizeof(text), "C|%s|%s|%s", s, konfig.name, pruef);
+  hmacHex(text, h);
+  NetworkClientSecure c;
+  if (!verbundVerbinden(c)) return false;
+  c.printf("POST /verbund/foto?k=%s&s=%s&h=%s HTTP/1.1\r\nHost: %s\r\nContent-Type: image/jpeg\r\n"
            "Content-Length: %u\r\nConnection: close\r\n\r\n",
-           konfig.name, verbund.host, verbund.schluessel, (unsigned)(PUFFER_EXIF_LAENGE + laenge));
+           konfig.name, s, h, verbund.host, (unsigned)(PUFFER_EXIF_LAENGE + laenge));
   bool ok = c.write(kopf, PUFFER_EXIF_LAENGE) == PUFFER_EXIF_LAENGE;
   for (size_t pos = 0; ok && pos < laenge; pos += 4096) {
     size_t n = laenge - pos < 4096 ? laenge - pos : 4096;
@@ -707,54 +804,66 @@ static bool verbundSenden(const uint8_t *kopf, const uint8_t *bild, size_t laeng
     vFehlerMerken("Übertragung abgebrochen");
     return false;
   }
-  if (!verbundAntwort(c)) return false;
+  String rest;
+  if (!verbundAntwort(c, rest)) return false;
+  char beweis[65], soll[65];
+  snprintf(text, sizeof(text), "OK|%s|%s", s, pruef);
+  hmacHex(text, soll);
+  if (!jsonText(rest, "beweis", beweis, sizeof(beweis)) || !gleichZeitkonstant(beweis, soll)) {
+    vFehlerMerken("Empfang nicht bestätigt");
+    return false;                                // dann lieber selbst speichern
+  }
   vGesendet++;
   return true;
 }
 
 static void verbundZeitHolen() {
-  NetworkClientSecure c;
-  if (!verbundVerbinden(c)) return;
-  c.printf("GET /verbund/zeit HTTP/1.1\r\nHost: %s\r\nX-Planty-Verbund: %s\r\nConnection: close\r\n\r\n",
-           verbund.host, verbund.schluessel);
-  verbundAntwort(c);
+  char s[40];
+  verbundHallo(s, sizeof(s));
 }
 
 // --- Server-Seite
-static bool verbundErlaubt(httpd_req_t *req) {
-  char kopf[72];
-  size_t soll = strlen(verbund.schluessel);
-  if (verbund.rolle == 1 && soll >= 32
-      && httpd_req_get_hdr_value_str(req, "X-Planty-Verbund", kopf, sizeof(kopf)) == ESP_OK) {
-    unsigned char d = strlen(kopf) != soll;
-    for (size_t i = 0; i < soll; i++) d |= (unsigned char)(kopf[i] ^ verbund.schluessel[i]);
-    if (!d) return true;
-  }
-  vTaskDelay(700 / portTICK_PERIOD_MS);
+static bool verbundAbweisen(httpd_req_t *req, const char *grund) {
+  vTaskDelay(700 / portTICK_PERIOD_MS);          // Durchprobieren wird langsam
   httpd_resp_set_status(req, "401 Unauthorized");
-  httpd_resp_send(req, "Verbund-Schluessel fehlt oder falsch", HTTPD_RESP_USE_STRLEN);
+  httpd_resp_send(req, grund, HTTPD_RESP_USE_STRLEN);
   return false;
 }
 
-static esp_err_t zeitAntwort(httpd_req_t *req) {
-  char json[64];
-  snprintf(json, sizeof(json), "{\"ok\":1,\"zeit\":%lu,\"q\":\"%c\"}", (unsigned long)jetzt(), zeitQ);
+// GET /verbund/hallo?c=<Einmal-Zahl der Kamera> – Einmal-Zahl s für das nächste Foto, Uhrzeit, Beweis des Servers
+static esp_err_t vhallo_handler(httpd_req_t *req) {
+  char q[96], c[40];
+  if (verbund.rolle != 1 || strlen(verbund.schluessel) < 32) return httpd_resp_send_404(req);
+  if (httpd_req_get_url_query_str(req, q, sizeof(q)) != ESP_OK || httpd_query_key_value(q, "c", c, sizeof(c)) != ESP_OK
+      || !zeichenGueltig(c, "", 16, 32))
+    return httpd_resp_send_404(req);
+  auto &n = vNonces[vNonceNr++ % 8];
+  zufallHex(n.n, 16);
+  n.u = uptimeS();
+  char text[200], beweis[65], json[256];
+  uint32_t zeit = jetzt();
+  snprintf(text, sizeof(text), "S|%s|%s|%lu|%c", c, n.n, (unsigned long)zeit, zeitQ);
+  hmacHex(text, beweis);
+  snprintf(json, sizeof(json), "{\"ok\":1,\"s\":\"%s\",\"zeit\":%lu,\"q\":\"%c\",\"beweis\":\"%s\"}", n.n,
+           (unsigned long)zeit, zeitQ, beweis);
   return json_senden(req, json);
 }
 
-// GET /verbund/zeit – Uhrzeit für die anderen Kameras
-static esp_err_t vzeit_handler(httpd_req_t *req) {
-  if (!verbundErlaubt(req)) return ESP_OK;
-  return zeitAntwort(req);
-}
-
-// POST /verbund/foto?k=<Name der Kamera> – Foto (mit Planty-Kopf) einer anderen Kamera annehmen
+// POST /verbund/foto?k=<Name>&s=<Einmal-Zahl>&h=<HMAC über s, Name, SHA-256 des Fotos> – Foto einer anderen Kamera
 static esp_err_t vannehmen_handler(httpd_req_t *req) {
-  if (!verbundErlaubt(req)) return ESP_OK;
-  char q[64], k[33];
+  char q[200], k[33], s[40], h[70];
+  if (verbund.rolle != 1 || strlen(verbund.schluessel) < 32) return httpd_resp_send_404(req);
   if (httpd_req_get_url_query_str(req, q, sizeof(q)) != ESP_OK || httpd_query_key_value(q, "k", k, sizeof(k)) != ESP_OK
+      || httpd_query_key_value(q, "s", s, sizeof(s)) != ESP_OK || httpd_query_key_value(q, "h", h, sizeof(h)) != ESP_OK
       || !zeichenGueltig(k, "-", 1, 32))
     return httpd_resp_send_404(req);
+  bool bekannt = false;                          // Einmal-Zahl: höchstens 2 Min. alt, nur einmal gültig
+  for (auto &n : vNonces)
+    if (n.n[0] && gleichZeitkonstant(s, n.n) && uptimeS() - n.u <= 120) {
+      bekannt = true;
+      n.n[0] = 0;
+    }
+  if (!bekannt) return verbundAbweisen(req, "Einmal-Zahl unbekannt"), ESP_OK;
   size_t gesamt = req->content_len;
   if (gesamt < PUFFER_EXIF_LAENGE + 100 || gesamt > 6 * 1024 * 1024) {
     httpd_resp_set_status(req, "400 Bad Request");
@@ -766,7 +875,6 @@ static esp_err_t vannehmen_handler(httpd_req_t *req) {
   }
   uint8_t *puffer = (uint8_t *)malloc(4096);
   if (!puffer) return httpd_resp_send_500(req);
-  // Kopf ganz lesen: hat die sendende Kamera keine genaue Zeit, gilt die des Servers (Foto ist gerade entstanden)
   size_t gelesen = 0;
   while (gelesen < PUFFER_EXIF_LAENGE) {
     int n = httpd_req_recv(req, (char *)puffer + gelesen, PUFFER_EXIF_LAENGE - gelesen);
@@ -774,6 +882,9 @@ static esp_err_t vannehmen_handler(httpd_req_t *req) {
     if (n <= 0) { free(puffer); return httpd_resp_send_500(req); }
     gelesen += n;
   }
+  SHA256Builder sha;
+  sha.begin();
+  sha.add(puffer, PUFFER_EXIF_LAENGE);           // geprüft wird, was die Kamera geschickt hat
   uint32_t b, u, t;
   char zq;
   if (!puffer_exif_lesen(puffer, PUFFER_EXIF_LAENGE, &b, &u, &t, &zq)) {
@@ -781,8 +892,9 @@ static esp_err_t vannehmen_handler(httpd_req_t *req) {
     httpd_resp_set_status(req, "400 Bad Request");
     return httpd_resp_send(req, "kein Planty-Foto", HTTPD_RESP_USE_STRLEN);
   }
+  // Hat die sendende Kamera keine genaue Zeit, gilt die des Servers (das Foto ist gerade entstanden)
   if (zq != 'p' && zeitQ == 'p') puffer_exif_zeit(puffer, b, u, jetzt(), 'p', plan.tz);
-  char pfad[64], tmp[64];
+  char pfad[64], tmp[40];
   snprintf(pfad, sizeof(pfad), ORDNER "/v/V%08lu-%s.jpg", (unsigned long)vSeq, k);
   snprintf(tmp, sizeof(tmp), ORDNER "/v/neu.tmp");
   bool ok = false;
@@ -794,19 +906,32 @@ static esp_err_t vannehmen_handler(httpd_req_t *req) {
       int n = httpd_req_recv(req, (char *)puffer, gesamt - gelesen < 4096 ? gesamt - gelesen : 4096);
       if (n == HTTPD_SOCK_ERR_TIMEOUT) continue;
       ok = n > 0 && f.write(puffer, n) == (size_t)n;
+      if (ok) sha.add(puffer, n);
       gelesen += n > 0 ? n : 0;
     }
     f.close();
-    ok = ok && speicher->rename(tmp, pfad);
-    if (!ok) speicher->remove(tmp);
   }
-  xSemaphoreGive(dateiSperre);
   free(puffer);
+  char pruef[65], text[200], soll[65];
+  sha.calculate();
+  sha.getChars(pruef);
+  for (int i = 0; pruef[i]; i++) pruef[i] = tolower((unsigned char)pruef[i]);
+  snprintf(text, sizeof(text), "C|%s|%s|%s", s, k, pruef);
+  hmacHex(text, soll);
+  bool echt = gleichZeitkonstant(h, soll);
+  ok = ok && echt && speicher->rename(tmp, pfad);
+  if (!ok) speicher->remove(tmp);
+  xSemaphoreGive(dateiSperre);
+  if (!echt) return verbundAbweisen(req, "Pruefsumme/Schluessel falsch"), ESP_OK;
   if (!ok) return httpd_resp_send_500(req);
   vSeq++;
   vEmpfangen++;
   Serial.printf("Verbund: Foto von %s angenommen (%s)\n", k, pfad);
-  return zeitAntwort(req);
+  char beweis[65], json[160];
+  snprintf(text, sizeof(text), "OK|%s|%s", s, pruef);
+  hmacHex(text, beweis);
+  snprintf(json, sizeof(json), "{\"ok\":1,\"beweis\":\"%s\"}", beweis);
+  return json_senden(req, json);
 }
 
 static bool vNameGueltig(const char *n) {       // „V12345678-<Kamera>.jpg“
@@ -919,7 +1044,7 @@ void pufferHandlerRegistrieren(httpd_handle_t server) {
     {.uri = "/puffer/foto", .method = HTTP_GET, .handler = foto_handler, .user_ctx = NULL},
     {.uri = "/puffer/loeschen", .method = HTTP_GET, .handler = loeschen_handler, .user_ctx = NULL},
     {.uri = "/puffer/zeit", .method = HTTP_GET, .handler = zeit_handler, .user_ctx = NULL},
-    {.uri = "/verbund/zeit", .method = HTTP_GET, .handler = vzeit_handler, .user_ctx = NULL},
+    {.uri = "/verbund/hallo", .method = HTTP_GET, .handler = vhallo_handler, .user_ctx = NULL},
     {.uri = "/verbund/foto", .method = HTTP_POST, .handler = vannehmen_handler, .user_ctx = NULL},
     {.uri = "/verbund/liste", .method = HTTP_GET, .handler = vliste_handler, .user_ctx = NULL},
     {.uri = "/verbund/foto", .method = HTTP_GET, .handler = vfoto_handler, .user_ctx = NULL},

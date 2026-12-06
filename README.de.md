@@ -370,7 +370,7 @@ Oben steht, welche Kamera angeschlossen ist (Name, Sensor, Chip, WLAN-Stärke, F
 
 ### Kamera-Firmware aktualisieren
 
-Planty bringt die passende Kamera-Firmware mit, also auch bei jedem Planty-Update. Hat eine Kamera eine ältere Version, erscheint auf ihrer Übersicht ein Hinweis. Unter **Einstellungen → 📷 Kamera → 🔄 Firmware** spielst du die neue Version **per WLAN** auf (ab Kamera-Firmware planty-7, mit Planty-Passwort). Die Kamera prüft die Prüfsumme, startet neu und meldet sich mit der neuen Version zurück. Name, WLAN, Schlüssel und Fotos im Kameraspeicher bleiben erhalten. Ältere Kameras einmal per USB neu einbinden. Bringt ein Planty-Update neue Kamera-Firmware mit (für Kameras und daran angeschlossene Sensoren), steht das auf der Update-Seite samt der betroffenen Kameras. *Neu und bisher nur mit simulierter Kamera getestet.*
+Planty bringt die passende Kamera-Firmware mit, also auch bei jedem Planty-Update. Hat eine Kamera eine ältere Version, erscheint auf ihrer Übersicht ein Hinweis. Unter **Einstellungen → 📷 Kamera → 🔄 Firmware** spielst du die neue Version **per WLAN** auf (ab Kamera-Firmware planty-7, mit Planty-Passwort). Die Kamera prüft die Prüfsumme, startet neu und meldet sich mit der neuen Version zurück. Name, WLAN, Schlüssel und Fotos im Kameraspeicher bleiben erhalten. Ältere Kameras einmal per USB neu einbinden. Bringt ein Planty-Update neue Kamera-Firmware mit (für Kameras und daran angeschlossene Sensoren), steht das auf der Update-Seite samt der betroffenen Kameras. *Auf zwei echten Kameras getestet (planty-7 → planty-8).*
 
 ### Fotospeicher in der Kamera
 
@@ -381,7 +381,7 @@ Kamera-Firmware **planty-7** oder neuer (ältere Kameras per USB neu einbinden).
 - **Uhrzeit:** Jedes Foto trägt die Neustart-Nummer und Laufzeit der Kamera im EXIF-Kopf. Nach einem Neustart rechnet Planty die echte Aufnahmezeit daraus zurück und berichtigt sie im Foto, bei „behalten“ auch auf der Karte. Geschätzte Zeiten stehen im Protokoll.
 - **Kamera fotografiert immer selbst** (nur mit SD-Karte): Planty macht dann keine eigenen Fotos mehr, die Kamera fotografiert im eingestellten Takt auf die Karte, und Planty holt alle paar Minuten bzw. gleich nach dem Start ab. Planty muss also nicht dauernd laufen, beim nächsten Start wird alles nachgeholt. Belichtung und Bildregler gibt Planty bei jedem Abgleich an die Kamera; der Autofokus läuft in diesem Modus nicht. Ohne Karte fotografiert Planty automatisch wieder selbst.
 - Knöpfe unter **Einstellungen → 📷 Kamera → 💾 Speicherkarte**: ein/aus, behalten, „Jetzt abholen“, „Alle Fotos auf der Kamera löschen“.
-- SD-Steckplatz: diymore/Freenove ESP32-S3 CAM (1-Bit-Modus, GPIO 39/38/40). *Neu und bisher nur mit simulierter Kamera getestet.*
+- SD-Steckplatz: diymore/Freenove ESP32-S3 CAM (1-Bit-Modus, GPIO 39/38/40). *Auf zwei echten Kameras erkannt (microSD 4 GB).*
 
 ### Update & Sicherung
 
@@ -438,6 +438,12 @@ Springt die Blattfläche plötzlich (ab der eingestellten Sprung-Grenze, sonst a
 
 - **Kontrolle sieht aus wie vorher**: Der Wert war ein Ausreißer, zum Beispiel eine Hand im Bild, ein Blatt vor der Linse oder ein Lesefehler. Planty vermerkt ihn mit Zeitstempel in der Karte **🧐 Ausreißer** auf der Übersicht und im Protokoll. In Tageswerte, Diagramme und Warnungen geht er nicht ein. Ein Foto lässt sich trotzdem jederzeit wieder werten.
 - **Kontrolle bestätigt den Sprung**: Der Wert ist echt. Erst jetzt kommen Sprung-, Kälte- oder Hitzewarnung, damit nicht jeder Ausreißer einen Telegram-Alarm auslöst.
+
+### Kamera-Verbund (Notfall ohne Planty)
+
+Unter **⚙ System → Kameras → 🔗 Kamera-Verbund** wählst du eine Kamera mit SD-Karte als **Server-Kamera**. Meldet sich Planty länger nicht (PC aus, Planty beendet …), fotografieren die Kameras wie bisher selbst weiter. Im Verbund schicken sie ihre Fotos aber über WLAN an die Server-Kamera und holen sich dort auch die Uhrzeit, falls sie ohne Planty neu gestartet sind. Die Verbindung ist verschlüsselt (HTTPS), und beide Seiten weisen sich mit einem eigenen Verbund-Schlüssel aus, den Planty erzeugt (HMAC mit Einmal-Zahl je Foto, der Schlüssel selbst geht nie über die Leitung). Ein falscher „Server“ bekommt so keine Fotos untergeschoben, kann keine Uhrzeit vorgeben und keinen Empfang vortäuschen. Im Zweifel behält die Kamera das Foto. *Auf zwei echten Kameras getestet.* Ist die Server-Kamera nicht erreichbar, speichert jede Kamera selbst (Notfallmodus wie ohne Verbund). Läuft Planty wieder, holt es alles bei der Server-Kamera ab und ordnet jedes Foto der Kamera zu, die es gemacht hat. Voraussetzung ist die Kamera-Firmware **planty-8** (Update per WLAN unter Kamera → Firmware).
+
+Warum WLAN und nicht Bluetooth: Fotos sind 200 KB bis 1 MB groß, dafür ist Bluetooth zu langsam. Tiefschlaf gibt es nicht, weil die Kameras am Netzteil hängen und jederzeit erreichbar sein müssen.
 
 ### Gelbtafel-Tracker (Schädlinge zählen)
 

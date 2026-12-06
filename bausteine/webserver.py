@@ -205,7 +205,7 @@ class Handler(BaseHTTPRequestHandler):
             if k.get("pw_neu"):
                 melde(f"Angemeldet von {ip} – Konto {k['id']} muss ein neues Passwort festlegen")
                 return self.umleiten("/zugang-einrichten", cookie_text(sitzung_neu(k, False, ip, nur_zugang=True)))
-            merken = "merken" in form and k.get("rolle") == "admin"      # Wächter melden sich jedes Mal an
+            merken = "merken" in form and darf("angemeldet_bleiben", k)   # sonst jedes Mal neu anmelden
             melde(f"Angemeldet von {ip} ({rolle_text(k.get('rolle'))})" + (" (angemeldet bleiben)" if merken else ""))
             return self.umleiten(weiter, cookie_text(sitzung_neu(k, merken, ip), merken))
         if pfad == "/einloesen":
@@ -241,13 +241,10 @@ class Handler(BaseHTTPRequestHandler):
             if admin_da() or not einrichtung_aktiv(self.token()):
                 return self.umleiten("/login")
             try:
-                if wert("profil") not in PROFILE:
-                    raise ValueError(T("profil.fehlt"))
                 name = zugangsdaten_pruefen(wert("benutzer"), wert("passwort"), wert("passwort2"))
-                profil_setzen(wert("profil"))
             except ValueError as e:
-                return self.senden(seite_zugang_einrichten(str(e), wert("benutzer"), profil=wert("profil")))
-            kid, _ = konto_anlegen("admin", name)
+                return self.senden(seite_zugang_einrichten(str(e), wert("benutzer")))
+            kid, _ = konto_anlegen(CHEF, name)
             konto_zugang_setzen(kid, name, wert("passwort"))
             with sitzungs_sperre:
                 EINRICHTUNG.update(token="", bis=0.0, ip="")     # admin/admin ist ab jetzt weg
@@ -299,10 +296,12 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as e:
                 return self.senden(str(e), "text/plain; charset=utf-8", 400)
             return self.umleiten(sicheres_ziel(wert("weiter")))
-        if pfad not in ("/konto/zugang", "/konto/neu", "/konto/aendern"):
+        if pfad not in ("/konto/zugang", "/konto/neu", "/konto/aendern", "/konto/rolle", "/konto/chef"):
             return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
         bereich = "zugang" if pfad == "/konto/zugang" else "konten"
-        if bereich == "konten" and not ist_admin():
+        if pfad in ("/konto/rolle", "/konto/chef") and not ist_chef():
+            return self.senden(T("http.keine_rechte"), "text/plain; charset=utf-8", 403)
+        if pfad in ("/konto/neu", "/konto/aendern") and not (ist_chef() or darf("konten")):
             return self.senden(T("http.keine_rechte"), "text/plain; charset=utf-8", 403)
         try:
             login_bestaetigen(ip, wert("aktuell"))
@@ -332,7 +331,39 @@ class Handler(BaseHTTPRequestHandler):
                   f"{' und ' if neuer_name and neues_pw else ''}{'Passwort' if neues_pw else ''}) – "
                   f"{weg} andere Sitzung(en) abgemeldet")
             return self.senden(seite_konto(zugang=(T("zugang.geaendert", n=weg), False)))
+        if pfad == "/konto/rolle":
+            aktion, rechte = wert("aktion"), form.get("recht", [])
+            try:
+                if aktion == "neu":
+                    r = rolle_anlegen(wert("name"), rechte)
+                    melde(f"Rolle {r['id']} angelegt ({len(r['rechte'])} Rechte)")
+                    text = T("rollen.angelegt", name=r["name"])
+                elif aktion == "speichern":
+                    rolle_aendern(wert("id"), wert("name"), rechte)
+                    melde(f"Rolle {wert('id')} geändert")
+                    text = T("rollen.gespeichert", name=wert("name").strip())
+                elif aktion == "loeschen":
+                    rolle_loeschen(wert("id"))
+                    melde(f"Rolle {wert('id')} gelöscht")
+                    text = T("rollen.geloescht")
+                else:
+                    raise ValueError(T("http.ungueltig"))
+            except ValueError as e:
+                return self.senden(seite_konto(konten=(str(e), True)))
+            return self.senden(seite_konto(konten=(text, False)))
+        if pfad == "/konto/chef":
+            ziel = next((x for x in lade_konten() if x["id"] == wert("ziel")), None)
+            try:
+                chef_uebergeben(wert("ziel"), wert("meine_rolle"))
+            except ValueError as e:
+                return self.senden(seite_konto(konten=(str(e), True)))
+            melde(f"Chef-Platz von Konto {ich['id']} an Konto {wert('ziel')} übergeben")
+            _konto.set(next(x for x in lade_konten() if x["id"] == ich["id"]))
+            benachrichtigen_allgemein(T("chef.uebergeben"), T("chef.gemeldet", name=konto_name(ziel)), "zugang")
+            return self.senden(seite_konto(konten=(T("chef.erledigt", name=konto_name(ziel)), False)))
         if pfad == "/konto/neu":
+            if not rolle_erreichbar(wert("rolle")):
+                return self.senden(seite_konto(konten=(T("http.keine_rechte"), True)))
             try:
                 kid, code = konto_anlegen(wert("rolle"), wert("bezeichnung"))
             except ValueError as e:
@@ -340,7 +371,7 @@ class Handler(BaseHTTPRequestHandler):
             melde(f"Konto angelegt ({rolle_text(wert('rolle'))}, {kid}) – Einmal-Code {CODE_GUELTIG_STD} Std. gültig")
             return self.senden(seite_konto(neu=(wert("bezeichnung").strip(), code)))
         k = next((x for x in lade_konten() if x["id"] == wert("id")), None)
-        if not k or k["id"] == ich["id"]:
+        if not k or k["id"] == ich["id"] or ist_chef(k) or not rolle_erreichbar(k.get("rolle")):
             return self.senden(seite_konto(konten=(T("konten.unbekannt"), True)))
         aktion = wert("aktion")
         if aktion == "code":
@@ -348,11 +379,15 @@ class Handler(BaseHTTPRequestHandler):
             melde(f"Neuer Einmal-Code für Konto {k['id']} ({CODE_GUELTIG_STD} Std. gültig)")
             return self.senden(seite_konto(neu=(konto_name(k), code)))
         if aktion == "rolle":
-            rolle = "admin" if k.get("rolle") == "waechter" else "waechter"
-            fehler = profil_fehler(lade_profil(), [x for x in lade_konten() if x["id"] != k["id"]], dazu=rolle)
+            rolle = wert("ziel_rolle")
+            if rolle == k.get("rolle"):
+                return self.senden(seite_konto(konten=(T("zugang.nichts_geaendert"), False)))
+            fehler = (T("http.keine_rechte") if not rolle_erreichbar(rolle)
+                      else rolle_platz_fehler(rolle, lade_konten(), ohne=k["id"]))
             if fehler:
                 return self.senden(seite_konto(konten=(fehler, True)))
             konto_aendern(k["id"], lambda e: e.update(rolle=rolle))
+            sitzungen_beenden(k["id"])              # neue Rechte gelten ab der nächsten Anmeldung
             melde(f"Konto {k['id']} ist jetzt {rolle_text(rolle)}")
             return self.senden(seite_konto(konten=(T("konten.rolle_geaendert", name=konto_name(k),
                                                      rolle=rolle_text(rolle)), False)))
@@ -392,11 +427,9 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as e:
                 return self.senden(seite_konto(telegram=(str(e), True)))
             return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
-        if not ist_admin():
-            return self.senden(T("http.keine_rechte"), "text/plain; charset=utf-8", 403)
         k = next((x for x in lade_konten() if x["id"] == wert("id")), None)
-        if not k:
-            return self.senden(seite_konto(konten=(T("konten.unbekannt"), True)))
+        if not k or not (ist_chef() or (darf("konten") and not ist_chef(k) and rolle_erreichbar(k.get("rolle")))):
+            return self.senden(T("http.keine_rechte"), "text/plain; charset=utf-8", 403)
         unter = wert("aktion")
         if unter == "link":
             if not lade_telegram()["bot_name"]:
@@ -471,6 +504,10 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if self.oeffentlich_get(u) or not self.tor():
                 return
+            if not darf_pfad("GET", u.path):          # Rechte: Tabelle in bausteine/rechte.py
+                rest, kamera = pfad_teilen(u.path)
+                ziel = u.path[:len(u.path) - len(rest)] + "/" if kamera else "/"
+                return self.umleiten(ziel if darf_pfad("GET", ziel) else "/")
             if u.path == "/konto":
                 return self.senden(seite_konto())
             if u.path == "/faq":
@@ -478,10 +515,8 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/anleitungen":
                 return self.senden(seite_anleitungen())
             if u.path == "/fehlerbericht":
-                return self.senden(seite_fehlerbericht()) if ist_admin() else self.umleiten("/")
+                return self.senden(seite_fehlerbericht())
             if u.path == "/aenderungen":
-                if not ist_admin():
-                    return self.umleiten("/")
                 try:
                     nr = int(urllib.parse.parse_qs(u.query).get("seite", ["1"])[0])
                 except ValueError:
@@ -492,12 +527,8 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/suche.json":
                 return self.senden(json.dumps(suchindex(), ensure_ascii=False), "application/json; charset=utf-8")
             if u.path == "/system":
-                if not ist_admin():
-                    return self.umleiten("/")
                 return self.senden(seite_system()) if KAMERAS else self.weiter("/einrichten")
             if u.path in ("/update", "/update/status"):
-                if not ist_admin():
-                    return self.umleiten("/")
                 if u.path == "/update/status":
                     return self.senden(update_status(), "application/json; charset=utf-8")
                 return self.senden(seite_update())
@@ -507,8 +538,6 @@ class Handler(BaseHTTPRequestHandler):
             if pfad is not None and u.path == P().basis:
                 # /k/<id> ohne „/“: relative Adressen (Livebild, Testfoto) zeigten sonst ins Leere
                 return self.umleiten(P().basis + "/" + (f"?{u.query}" if u.query else ""))
-            if not ist_admin() and not waechter_darf(pfad, u.path):
-                return self.weiter("/") if pfad is not None else self.umleiten("/")
             if pfad is None:
                 if u.path == "/":
                     return self.senden(seite_alle())
@@ -635,7 +664,7 @@ class Handler(BaseHTTPRequestHandler):
             if pfad == "/tagebuch":
                 q = urllib.parse.parse_qs(u.query)
                 return self.senden(seite_tagebuch(q.get("grow", [""])[0],
-                                                  q.get("bearbeiten", [""])[0] if ist_admin() else ""))
+                                                  q.get("bearbeiten", [""])[0] if darf("tagebuch") else ""))
             if pfad == "/tagebuch.jpg":
                 q = urllib.parse.parse_qs(u.query)
                 try:
@@ -726,13 +755,12 @@ class Handler(BaseHTTPRequestHandler):
             self.close_connection = True
             return self.senden(T("http.ungueltig"), "text/plain; charset=utf-8", 400)
         laenge = int(laenge_text)
-        eigenes = (roh_pfad == "/abmelden" or re.fullmatch(r"/k/[^/]+/abmelden", roh_pfad)
-                   or roh_pfad.startswith(("/konto/", "/kalender/")))   # Kalender: Admin-Teile prüft kalender_post
-        if not oeffentlich and (not self.tor() or not (ist_admin() or eigenes)):   # erst anmelden, dann Daten annehmen
+        # erst anmelden und Recht prüfen (Tabelle in bausteine/rechte.py), dann Daten annehmen
+        if not oeffentlich and (not self.tor() or not darf_pfad("POST", roh_pfad)):
             if 0 < laenge <= 10_000:
                 self.rfile.read(laenge)             # kleine Formulare lesen, damit die Ablehnung sauber ankommt
             self.close_connection = True
-            if _konto.get():                        # Wächter: darf nur ansehen
+            if _konto.get():                        # angemeldet, aber ohne das Recht dafür
                 self.senden(T("http.keine_rechte"), "text/plain; charset=utf-8", 403)
             return
         if oeffentlich and laenge > 10_000:
@@ -812,19 +840,6 @@ class Handler(BaseHTTPRequestHandler):
                         UPDATE["info"] = None
                     return self.senden(seite_update(str(e), fehler=True))
                 return self.senden(seite_update())
-            if roh_pfad == "/profil":
-                zurueck = urllib.parse.urlparse(self.headers.get("Referer") or "").path
-                m = re.fullmatch(r"/k/([^/]+)/einstellungen", zurueck)
-                kam = KAMERAS.get(m.group(1)) if m else next(iter(KAMERAS.values()), None)
-                try:
-                    profil_setzen(wert("profil"))
-                    ergebnis = (T("profil.gespeichert", profil=profil_text(wert("profil"))), False)
-                    melde(f"Profil: {wert('profil')}")
-                except ValueError as e:
-                    ergebnis = (str(e), True)
-                if not kam or zurueck == "/konto":
-                    return self.senden(seite_konto(konten=ergebnis))
-                return self.system_antwort(profil=ergebnis)
             if roh_pfad == "/sicherung.zip":
                 # enthält Schlüssel und verschlüsselte Passwörter (WLAN, Kameras) – nur mit dem Planty-Passwort
                 try:

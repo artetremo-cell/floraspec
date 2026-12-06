@@ -98,7 +98,7 @@ def sitzung_pruefen(token):
         if not isinstance(e, dict):
             return None
         k = konten.get(e.get("konto"))
-        waechter_abgelaufen = k and k.get("rolle") != "admin" and (
+        waechter_abgelaufen = k and not darf("angemeldet_bleiben", k) and (
             e.get("merken") or jetzt - datetime.fromisoformat(e["zuletzt"]) > timedelta(minutes=SITZUNG_LEERLAUF_WAECHTER_MIN))
         if not k or not sitzung_gueltig(e, jetzt) or e.get("version") != k.get("version") or waechter_abgelaufen:
             d.pop(schl, None)
@@ -178,7 +178,7 @@ def login_erfolg(ip, k=None):
     """Richtig angemeldet: Fehlversuche dieses Geräts vergessen – aber nur bei einem Admin-Konto (oder der
     Erstanmeldung). Sonst könnte ein Wächter zwischen je 4 geratenen Admin-Passwörtern kurz sich selbst
     anmelden und so die Sperre endlos umgehen. Fehlversuche verfallen ohnehin nach 24 Std. Ruhe."""
-    if k is not None and k.get("rolle") != "admin":
+    if k is not None and not ist_chef(k):
         return
     ip = sperr_schluessel(ip)
     with fehl_sperre:

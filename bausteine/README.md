@@ -71,8 +71,10 @@ Themen aufgeteilt:
 | `freecam.py` | Freecam: Fotos ohne Messung, Modus-Wahl | 292 |
 | `tracker.py` | Tracker (App-Seite): Gelbtafel-Kamera, Befall melden, Karten | 221 |
 | `zugang.py` | Zugang: Passwörter, Sitzungen, Login-Sperre | 198 |
-| `konten.py` | Konten (Admin/Wächter), Profile, Erstanmeldung, Konto-Seiten | 609 |
-| `tls.py` | HTTPS: Zertifikat, TLS-Kontext, Server mit Verbindungsgrenzen | 238 |
+| `konten.py` | Konten: Chef, Rollen (bis 4, je 20 Mitglieder) mit Rechten, Erstanmeldung, Konto-Seite | 860 |
+| `rechte.py` | Rechte: welche Seite/welcher Knopf welches Recht braucht (eine Tabelle für Webserver und Ausblenden) | 170 |
+| `tls.py` | HTTPS: eigene Zertifizierungsstelle (Name Constraints), Server-Zertifikat, TLS-Kontext, Server mit Verbindungsgrenzen | 400 |
+| `zertifikat.py` | Zertifikat eintragen: Seite /zertifikat, Download, Eintragen per Knopf/Startmenü | 120 |
 | `werksreset.py` | Werksreset | 99 |
 | `usb.py` | Kamera per USB einbinden (flashen mit esptool) | 457 |
 | `wlan.py` | WLAN der Kameras: Netze suchen, speichern | 155 |

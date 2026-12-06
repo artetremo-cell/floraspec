@@ -115,8 +115,8 @@ def kamera_update_karte(meldung="", fehler=False):
 
 
 def firmware_hinweis():
-    """Kameraseiten (nur Admins): Hinweis, wenn Planty neuere Kamera-Firmware mitbringt."""
-    if not ist_admin():
+    """Kameraseiten (Recht „Kameras“): Hinweis, wenn Planty neuere Kamera-Firmware mitbringt."""
+    if not darf("kameras"):
         return ""
     fw = kamera_info().get("firmware") or ""
     if not firmware_veraltet(fw) or KAMERA_UPDATE.get(P().id, {}).get("laeuft"):

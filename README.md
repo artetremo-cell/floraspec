@@ -17,7 +17,7 @@ Planty healthcare watches over your plants and tells you how they are doing – 
 
 - **📷 Cameras** measure the leaf area from above and show the **growth per day in %**. They warn about yellow leaves, failed lights or smoke, and make a time-lapse on the side.
 - **🌡 Sensors and readings**: temperature, humidity, VPD with target values per phase, substrate. Today the values come from manual entry, from a hygrometer in the camera picture or from a sensor on the camera; **dedicated sensor ESP32s** (temperature, humidity, soil moisture …) are in the works. Then Planty is usable **entirely without a camera** – diary, climate and calendar already work without one.
-- **👥 For teams**: admins and watchers with profile picture and role, plus a **calendar** with tasks, confirmations and reminders via **Telegram**.
+- **👥 For teams**: you're the boss and create up to 4 roles with their own rights, everyone with profile picture and role description, plus a **calendar** with tasks, confirmations and reminders via **Telegram**.
 
 Everything runs on your own computer or Raspberry Pi. No cloud, no account with anyone, no data leaving the house.
 
@@ -27,7 +27,7 @@ Everything runs on your own computer or Raspberry Pi. No cloud, no account with 
 |:---:|:---:|
 | <img src="marke/demo/alle.jpg" alt="All cameras" width="420"><br>**All grows at a glance** | <img src="marke/demo/klima.jpg" alt="Climate and VPD" width="420"><br>**Climate & VPD with target values** |
 | <img src="marke/demo/kalender.jpg" alt="Calendar" width="420"><br>**Calendar with tasks and reminders** | <img src="marke/demo/tagebuch.jpg" alt="Diary" width="420"><br>**Diary with photos** |
-| <img src="marke/demo/telegram.jpg" alt="Accounts" width="420"><br>**Team: admins and watchers** | <img src="marke/demo/handy.jpg" alt="On the phone" width="200"><br>**On your phone too** |
+| <img src="marke/demo/telegram.jpg" alt="Accounts" width="420"><br>**Team: boss and roles** | <img src="marke/demo/handy.jpg" alt="On the phone" width="200"><br>**On your phone too** |
 
 *Pictures with sample data. Before the first login, Planty shows them itself under “View demo”.*
 
@@ -49,9 +49,9 @@ Everything runs on your own computer or Raspberry Pi. No cloud, no account with 
 - Everyone only gets what concerns them
 
 **👥 Team and organisation**
-- Profiles **single grow**, **watcher grow** and **mega grow**: admins can do everything, watchers look on
+- **Boss and roles**: alone without any account management; in a team up to 4 freely named roles with freely chosen rights, up to 20 members each; boss position can be handed over
 - **📅 Calendar**: assign tasks and have them confirmed, open entries to sign up for, reminders 15, 30 or 60 minutes before – confirming works right inside Telegram too
-- Profile picture and role for everyone, change log for admins
+- Profile picture and role for everyone, change log
 
 **🌱 Grows and diary**
 - **Several grows at once**: own settings, diary and archive per room, tent or bed – even without a camera
@@ -85,7 +85,7 @@ cd planty-healthcare
 
 **Raspberry Pi:** the same, plus a few tips for running it around the clock – see [Manual → Raspberry Pi](docs/MANUAL.md#raspberry-pi).
 
-Then open **https://localhost:8090**. The browser warns once about the self-signed certificate (*Advanced → Accept the risk*); the connection is encrypted all the same. The wizard takes you through the rest.
+Then open **https://localhost:8090**. If the browser warns about the certificate: install Planty's own certificate once per device (link on the login page; on Windows the installer does it) – then it's quiet. The connection is encrypted either way. The wizard takes you through the rest.
 
 ## What you need
 

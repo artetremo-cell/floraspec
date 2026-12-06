@@ -319,8 +319,8 @@ def seite_tagebuch(grow="", bearbeiten="", meldung="", form=None):
 <p><button>{T("tagebuch.speichern")}</button>
 {f'<a href="/tagebuch?grow={urllib.parse.quote(grow)}" style="margin-left:12px">{T("tagebuch.abbrechen")}</a>' if alt else ""}</p>
 </form></div>"""
-    if not ist_admin():
-        formular_html = ""              # Wächter: nur lesen (die Karte bliebe sonst leer stehen)
+    if not darf("tagebuch"):
+        formular_html = ""              # ohne Recht „Tagebuch“: nur lesen (die Karte bliebe sonst leer stehen)
     # Liste: neueste zuerst, nach Tagen gruppiert
     liste, tag_vorher = "", None
     for x in sorted(eintraege, key=lambda x: x["zeit"], reverse=True):

@@ -388,7 +388,7 @@ def seite_klima(meldung="", fehler=False):
         f'<label>{T("pp.profil")}</label><select name="profil" id="profil-wahl" onchange="profilPhasen()">'
         f'<option value=""{"" if c.get("profil") in profile else " selected"}>'
         f'{e(T("pp.automatisch", name=auto["name"]) if auto else T("pp.automatisch_keins"))}</option>{wahl}</select>'
-        + (f'<div class="klein"><a href="/profile">📚 {T("pp.verwalten")}</a></div>' if ist_admin() else "")
+        + (f'<div class="klein"><a href="/profile">📚 {T("pp.verwalten")}</a></div>' if darf("einstellungen") else "")
         + f'<div id="phase-feld"{"" if profil else " hidden"}><label>{T("klima.phase")}</label><select name="phase" id="phase-wahl">'
         f'<option value="">{T("klima.phase_keine")}</option>{phasen}</select></div>'
         f'<p class="klein" id="kein-profil"{" hidden" if profil else ""}>{T("klima.nur_cannabis")}</p>'
@@ -452,7 +452,7 @@ def seite_klima(meldung="", fehler=False):
                f'<div style="overflow-x:auto"><table><tr><th>{T("klima.zeit")}</th><th style="text-align:left">{T("klima.fuer")}</th>'
                f'<th>{T("klima.temp_kurz")}</th><th>{T("klima.rlf_kurz")}</th><th>VPD</th><th style="text-align:left">{T("klima.quelle")}</th><th></th></tr>'
                f'{zeilen}</table></div></div>') if liste else ""
-    return seite(T("klima.titel"), eintragen + uebersicht + (anzeige_karte() if ist_admin() else "") + einstellung + verlauf,
+    return seite(T("klima.titel"), eintragen + uebersicht + (anzeige_karte() if darf("einstellungen") else "") + einstellung + verlauf,
                  aktiv="klima")
 
 

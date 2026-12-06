@@ -689,28 +689,26 @@ def warnungen_karten(meldungen):
             thema("brand", *brand))
 
 
+def system_bereiche_sichtbar():
+    return [b for b in SYSTEM_BEREICHE if any(darf_recht(SYSTEM_RECHT[th]) for th, _ in SYSTEM_THEMEN[b])]
+
+
 def seite_system(meldung="", telegram=("", False), speicher=("", False), netz="", wlan=("", False), reset="", dienst="",
-                 hintergrund=("", False), profil=("", False), logo=("", False), meldungen=None, verbund=("", False)):
+                 hintergrund=("", False), logo=("", False), meldungen=None, verbund=("", False)):
     """Alles, was für ganz Planty gilt (nicht für eine Kamera): Kameras, Warnungen, Zugang, Aussehen, Wartung."""
-    warn, brand = warnungen_karten(meldungen or {})
-    inhalt = (thema("kameraliste", kameras_liste_karte()) + thema("usb", usb_karte())
-              + thema("kamera_wlan", wlan_karte(*wlan, zurueck="/system")) + thema("verbund", verbund_karte(*verbund))
-              + warn + thema("telegram", telegram_karte(*telegram)) + brand + thema("speicher", speicher_karte(*speicher))
-              + thema("konten", profil_karte(*profil), konto_verweis()) + thema("netz", netz_karte(netz))
-              + thema("hintergrund", logo_karte(*logo), hintergrund_karte(*hintergrund))
-              + thema("update", update_karte()) + thema("protokoll", aenderungen_karte()) + thema("dienst", dienst_karte(dienst))
-              + thema("werksreset", werksreset_karte(_client_ip.get(), reset)))
-    reiter = [(b, T("nav.system_" + b), SYSTEM_THEMEN[b]) for b in SYSTEM_BEREICHE]
+    def th(name, *karten):          # nur Kacheln, für die das Konto das Recht hat (Tabelle in bausteine/rechte.py)
+        return thema(name, *(k() for k in karten)) if darf_recht(SYSTEM_RECHT[name]) else ""
+    warn, brand = warnungen_karten(meldungen or {}) if darf("einstellungen") else ("", "")
+    inhalt = (th("kameraliste", kameras_liste_karte) + th("usb", usb_karte)
+              + th("kamera_wlan", lambda: wlan_karte(*wlan, zurueck="/system")) + th("verbund", lambda: verbund_karte(*verbund))
+              + warn + th("telegram", lambda: telegram_karte(*telegram)) + brand + th("speicher", lambda: speicher_karte(*speicher))
+              + th("konten", konto_verweis) + th("netz", lambda: netz_karte(netz), zertifikat_karte)
+              + th("hintergrund", lambda: logo_karte(*logo), lambda: hintergrund_karte(*hintergrund))
+              + th("update", update_karte) + th("protokoll", aenderungen_karte) + th("dienst", lambda: dienst_karte(dienst))
+              + th("werksreset", lambda: werksreset_karte(_client_ip.get(), reset)))
+    reiter = [(b, T("nav.system_" + b), tuple(x for x in SYSTEM_THEMEN[b] if darf_recht(SYSTEM_RECHT[x[0]])))
+              for b in system_bereiche_sichtbar()]
     return seite(T("nav.system"), reiter_rahmen(reiter, inhalt, T("nav.system"), "einstellungen", meldung), aktiv="system")
-
-
-def profil_karte(meldung="", fehler=False):
-    aktuell = lade_profil()
-    meldung = (f'<p class="{"minus" if fehler else ""}"><b>{html.escape(meldung)}</b></p>' if meldung else "")
-    return f"""<div class="karte" id="profil"><h3 style="margin-top:0">👥 {T("profil.titel")}{hilfe_knopf("konten")}</h3>{meldung}
-<p>{T("profil.aktuell", profil=profil_text(aktuell))}</p>
-<form method="post" action="/profil">{profil_auswahl(aktuell)}
-<p><button>{T("knopf.speichern")}</button></p></form></div>"""
 
 
 def aenderungen_karte():

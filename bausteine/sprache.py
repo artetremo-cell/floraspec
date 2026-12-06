@@ -96,7 +96,7 @@ def sprachen_pruefen():
     benutzt |= {f"klima.phase_{p}" for p in PHASEN} | {f"klima.quelle_{q}" for q in KLIMA_QUELLEN}
     benutzt |= {f"klima.stufe_{x}" for x in ("ok", "niedrig", "hoch")}
     benutzt |= {f"zert.g.{g}{x}" for g in ZERT_GERAETE for x in ("", "_text")}
-    benutzt |= {f"profil.{p}{x}" for p in PROFILE for x in ("", "_text")} | {f"profil.grenzen_{p}" for p in PROFILE}
+    benutzt |= {f"recht.{r}{x}" for r in RECHTE for x in ("", "_text")} | {f"rechte.gruppe_{g}" for g, _ in RECHTE_GRUPPEN}
     benutzt |= {f"warnung.brand_{a}.{x}" for a in ("flamme", "rauch") for x in ("titel", "text")}
     benutzt |= {f"faq.{k}.{x}" for k in FAQ_THEMEN for x in ("frage", "antwort")}
     benutzt |= {f"anl.{k}.{x}" for k in ANLEITUNGEN for x in ("titel", "text")}

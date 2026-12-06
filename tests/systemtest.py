@@ -657,12 +657,12 @@ def main():
         code, url, _ = b.post("/login", {"benutzer": "admin", "passwort": "admin"})
         ok(url.startswith("/zugang-einrichten"), "Erstanmeldung admin/admin")
         pw = "Grüne Wiese #13"
-        code, url, text = b.post("/zugang-einrichten", {"benutzer": "tester", "passwort": pw, "passwort2": pw})
-        ok(code == 200 and "/zugang-einrichten" in url and 'name="profil"' in text.decode("utf-8", "replace"),
-           "Ersteinrichtung verlangt ein Profil")
-        code, url, _ = b.post("/zugang-einrichten", {"benutzer": "tester", "passwort": pw, "passwort2": pw,
-                                                     "profil": "waechter"})
-        ok(code == 200 and "zugang" not in url, "eigene Zugangsdaten festgelegt")
+        ok('name="profil"' not in b.get("/zugang-einrichten")[2].decode("utf-8", "replace"), "Ersteinrichtung ohne Profil-Wahl")
+        code, url, _ = b.post("/zugang-einrichten", {"benutzer": "tester", "passwort": pw, "passwort2": pw})
+        ok(code == 200 and "zugang" not in url, "eigene Zugangsdaten festgelegt (Chef)")
+        t = b.get("/konto")[2].decode("utf-8", "replace")
+        ok('action="/konto/rolle' in t and 'action="/konto/neu' not in t and "<table" not in t.split('id="konten"')[-1],
+           "Allein: nur „Rolle hinzufügen“, keine Kontenverwaltung sichtbar")
         code, _, text = b.get("/")
         ok(code == 200 and "democam" in text.decode("utf-8", "replace"), "Democam ohne eigene Kamera")
         ok('href="/demo"' not in b.get("/login")[2].decode("utf-8", "replace"), "Demo-Knopf nach dem ersten Login weg")
@@ -732,18 +732,54 @@ def main():
            and "/system#warn-kamera-2" in urls and "/k/kamera-1/einstellungen#puffer" in urls,
            f"Suche: Index mit {len(idx)} Einträgen")
 
-        # Profil „Wächtergrow“: ein Admin, höchstens 3 Wächter
-        def konto_neu(rolle, name):
-            t = b.post("/konto/neu", {"rolle": rolle, "bezeichnung": name, "aktuell": pw})[2].decode("utf-8", "replace")
+        # Chef und Rollen: bis zu 4 Rollen mit frei wählbaren Rechten, je Rolle bis zu 20 Mitglieder
+        def konto_neu(rolle, name, br=None, mit_pw=pw):
+            t = (br or b).post("/konto/neu", {"rolle": rolle, "bezeichnung": name, "aktuell": mit_pw})[2].decode("utf-8", "replace")
             m = re.search(r'user-select:all">([^<]{12,60})</p>', t)
             return m.group(1) if m else None
-        ok(konto_neu("admin", "Zweiter Admin") is None, "Wächtergrow: kein zweiter Admin")
-        codes = [konto_neu("waechter", f"Wächter {i}") for i in range(1, 5)]
-        ok(all(codes[:3]) and codes[3] is None, "Wächtergrow: 3 Wächter, der vierte wird abgelehnt")
+
+        def rolle_neu(name, rechte=()):
+            b.post("/konto/rolle", {"aktion": "neu", "name": name, "recht": list(rechte), "aktuell": pw})
+            return next((r["id"] for r in json.loads((daten / "config.json").read_text(encoding="utf-8")).get("rollen", [])
+                         if r["name"] == name), None)
+        rid_w = rolle_neu("Wächter")
+        rid_g = rolle_neu("Gärtner", ("tagebuch", "klima", "warnungen", "konten"))
+        rid_v = rolle_neu("Voll")
+        rid_4 = rolle_neu("Vier", ("einstellungen",))
+        ok(all((rid_w, rid_g, rid_v, rid_4)) and rolle_neu("Fünf") is None, "Rollen: 4 gehen, die fünfte wird abgelehnt")
+        ok(rolle_neu("Chef") is None and rolle_neu("gärtner") is None, "Rollen: Name „Chef“ und doppelte Namen abgelehnt")
+        ok(konto_neu("chef", "Zweiter Chef") is None, "Chef gibt es nur einmal")
+        voll = [konto_neu(rid_v, f"Mitglied {i}") for i in range(1, 22)]
+        ok(all(voll[:20]) and voll[20] is None, "Rolle: 20 Mitglieder, das 21. wird abgelehnt")
+        b.post("/konto/rolle", {"aktion": "loeschen", "id": rid_v, "aktuell": pw})
+        ok(any(r["id"] == rid_v for r in json.loads((daten / "config.json").read_text(encoding="utf-8"))["rollen"]),
+           "Rolle mit Mitgliedern lässt sich nicht löschen")
+        codes = [konto_neu(rid_w, f"Wächter {i}") for i in range(1, 3)]
         w = Browser(f"https://127.0.0.1:{port}")
         w.post("/einloesen", {"code": html.unescape(codes[0])})
         wpw = "Gieß Kanne #77"
         w.post("/zugang-einrichten", {"benutzer": "waechter1", "passwort": wpw, "passwort2": wpw})
+        g = Browser(f"https://127.0.0.1:{port}")
+        g.post("/einloesen", {"code": html.unescape(konto_neu(rid_g, "Gärtner 1"))})
+        gpw = "Grün Topf #42!"
+        g.post("/zugang-einrichten", {"benutzer": "gaertner1", "passwort": gpw, "passwort2": gpw})
+        ok(konto_neu(rid_w, "von Gärtner", g, gpw) is not None, "Recht „Mitglieder“: Einladen in Rolle mit weniger Rechten")
+        ok(konto_neu(rid_4, "Hochstapler", g, gpw) is None, "Recht „Mitglieder“: nicht in Rolle mit Rechten, die man selbst nicht hat")
+        ok(g.post("/konto/rolle", {"aktion": "neu", "name": "Eigene", "aktuell": gpw})[0] == 403, "Rollen anlegen nur der Chef")
+        ok(g.get("/k/kamera-1/einstellungen")[1].endswith("/k/kamera-1/") and w.get("/system")[1] == "/",
+           "Ohne Recht keine Einstellungen/System-Seite")
+        tb_g, tb_w = (x.get("/k/kamera-1/tagebuch")[2].decode("utf-8", "replace") for x in (g, w))
+        ok('action="/k/kamera-1/tagebuch"' in tb_g and 'action="/k/kamera-1/tagebuch"' not in tb_w,
+           "Tagebuch-Formular nur mit Recht „Tagebuch“")
+        ok(w.post("/k/kamera-1/jetzt", {})[0] == 403, "Ohne Recht: POST abgelehnt (403)")
+        b.post("/konto/rolle", {"aktion": "speichern", "id": rid_w, "name": "Wächter", "recht": ["einstellungen"], "aktuell": pw})
+        ok(w.get("/k/kamera-1/einstellungen")[0] == 200 and "/einstellungen" in w.get("/k/kamera-1/einstellungen")[1],
+           "Rechte einer Rolle gelten sofort")
+        b.post("/konto/rolle", {"aktion": "speichern", "id": rid_w, "name": "Wächter", "aktuell": pw})
+        ok(w.get("/k/kamera-1/einstellungen")[1].endswith("/k/kamera-1/"), "Recht wieder entzogen")
+        b.post("/konto/rolle", {"aktion": "loeschen", "id": rid_4, "aktuell": pw})
+        ok(not any(r["id"] == rid_4 for r in json.loads((daten / "config.json").read_text(encoding="utf-8"))["rollen"]),
+           "Leere Rolle gelöscht")
         v = http.client.HTTPSConnection("127.0.0.1", port, context=kontext_ohne_pruefung(), timeout=30)
         v.request("POST", "/login", body=urllib.parse.urlencode({"benutzer": "waechter1", "passwort": wpw, "merken": "on"}),
                   headers={"Host": f"localhost:{port}", "Content-Type": "application/x-www-form-urlencoded"})
@@ -751,13 +787,11 @@ def main():
         r.read()
         ok(r.status == 303 and "Max-Age" not in (r.getheader("Set-Cookie") or "x"),
            "Wächter: kein „angemeldet bleiben“ (Sitzungs-Cookie)")
-        ok(b.post("/profil", {"profil": "einzel"})[0] == 200 and any(x in b.get("/konto")[2].decode("utf-8", "replace") for x in ("Wächtergrow", "Watcher grow")),
-           "Profilwechsel zu Einzelgrow abgelehnt, solange es Wächter gibt")
 
         # Änderungsprotokoll
         code, _, t = b.get("/aenderungen")
         t = t.decode("utf-8", "replace")
-        ok(code == 200 and "tester" in t and "profil" in t and "kamera_passwort" not in t.split("Planty healthcare")[0],
+        ok(code == 200 and "tester" in t and "rollen" in t and "kamera_passwort" not in t.split("Planty healthcare")[0],
            "Änderungsprotokoll (wer, was)")
         code, url, _ = w.get("/aenderungen")
         ok("/aenderungen" not in url, "Änderungsprotokoll nicht für Wächter")
@@ -980,7 +1014,7 @@ def main():
         tg_verbinden(w, 2002)
         konten_ids = {k.get("rolle"): k["id"] for k in json.loads((daten / "config.json").read_text(encoding="utf-8"))["konten"]
                       if k.get("hash")}
-        wid = konten_ids["waechter"]
+        wid = konten_ids[rid_w]
         morgen = (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%d")
         TG["gesendet"].clear()
         t = b.post("/kalender/neu", {"titel": "Gießen <b>Zelt</b>", "datum": morgen, "uhrzeit": "16:00", "art": "auftrag",
@@ -1479,6 +1513,18 @@ def main():
         FAKE["bild"] = puffer.getvalue()
         ok(b.get("/k/kamera-1/vorschau.jpg")[0] == 502, "Kamerabild über 60 Megapixel abgelehnt (Dekompressionsbombe)")
         FAKE["bild"] = testbild()
+
+        # Chef-Platz übergeben und zurück
+        gid = next(k["id"] for k in json.loads((daten / "config.json").read_text(encoding="utf-8"))["konten"] if k.get("rolle") == rid_g and k.get("hash"))
+        tid = next(k["id"] for k in json.loads((daten / "config.json").read_text(encoding="utf-8"))["konten"] if k.get("rolle") == "chef")
+        ok(g.post("/konto/chef", {"ziel": gid, "meine_rolle": rid_g, "aktuell": gpw})[0] == 403, "Chef übergeben: nur der Chef")
+        b.post("/konto/chef", {"ziel": gid, "meine_rolle": rid_g, "aktuell": pw})
+        rollen_jetzt = {k["id"]: k.get("rolle") for k in json.loads((daten / "config.json").read_text(encoding="utf-8"))["konten"]}
+        ok(rollen_jetzt[gid] == "chef" and rollen_jetzt[tid] == rid_g and b.get("/system")[1] == "/"
+           and g.get("/system")[0] == 200, "Chef übergeben: neuer Chef darf alles, alter ist in seiner neuen Rolle")
+        g.post("/konto/chef", {"ziel": tid, "meine_rolle": rid_g, "aktuell": gpw})
+        ok(json.loads((daten / "config.json").read_text(encoding="utf-8"))["konten"] and b.get("/system")[0] == 200,
+           "Chef-Platz zurückgegeben")
 
         # Login-Sperre: ein Wächter kann sie nicht umgehen, indem er sich zwischendurch selbst anmeldet
         # (am Ende, weil 127.0.0.1 danach gesperrt ist – der Neustart unten hebt die Sperre wieder auf)

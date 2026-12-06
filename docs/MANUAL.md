@@ -48,11 +48,11 @@ Everything in detail: every feature, hardware, installation, usage and how the m
 - **Freecam**: a camera without a grow – just live view and scheduled photos (every minute up to once a day), e.g. as a surveillance camera
 - Light, dark or automatic theme (follows the system setting), chosen in the page header; background with finely drawn leaves and flowers or your own picture (club logo, cat photo …)
 - **Choice of language** (German, English) in the page header – also used for warnings and Telegram. All texts live in language files, so adding your own language is easy (see [Your own language](#your-own-language))
-- **Profiles**: chosen during setup – **single grow** (just you, no watchers), **watcher grow** (one admin, up to 3 watchers) or **mega grow** (up to 10 admins, any number of watchers); can be changed later
+- **Boss and roles**: whoever sets up Planty is the **boss** and can do everything. Growing alone? Then everything stays simple. If others should join, the boss creates up to **4 roles** with freely chosen names and rights, up to **20 members** per role. The boss can hand over the position (see [Team: boss and roles](#team-boss-and-roles))
 - **Tidy menu**: at the top the camera picker and the drop-down menus **🌱 Grow** (overview, diary, climate, grows), **📷 Camera** (live view, image, memory card, firmware, replace) and **⚙ System** (everything that applies to all cameras: cameras, warnings, access, appearance, maintenance). A camera's settings have two tabs: **🌱 Grow** and **📷 Camera**
 - **🔍 Search** at the top of every page (**Ctrl+K** or **/**): finds every setting, cameras, plants, grows, diary entries, help and FAQ and jumps straight to the field
-- **📜 Change log**: every change to the settings with who, when, from where and what (old → new) – admins only
-- **Several accounts**: **admins** can do everything, **watchers** only see pictures and the info about cameras, plants and grows. New accounts get a one-time code (24 h, valid once) and set their own login (see [Accounts](#accounts-admins-and-watchers))
+- **📜 Change log**: every change to the settings with who, when, from where and what (old → new) – with the “System” right
+- **Several accounts**: new accounts get a one-time code (24 h, valid once) and set their own login (see [Team](#team-boss-and-roles))
 - **Protected**: login with username and a secure password (8–256 characters with letters, numbers and special characters), web interface over HTTPS, lockout after failed attempts. The connection to the camera is encrypted too and secured with a camera password (see [Security](#security))
 - **Connect cameras via USB**: Planty flashes the firmware itself (from a Raspberry Pi too) and gives every camera its own keys and its own password that nobody ever sees;
 - **All image sliders** per camera (exposure, night mode, brightness, contrast, colour, white balance …), matching the sensor, with a test photo; shows which camera is connected; **live view** for aligning the camera right inside Planty
@@ -124,7 +124,7 @@ Double-click **Planty healthcare** on the desktop. Planty starts (if not already
 
 Without the installer: `python3 planty.py`, then open https://localhost:8090.
 
-On the first visit the browser warns that the connection is not secure. That's because Planty issues its own certificate (in a home network there is nobody who could vouch for it). Once **Advanced → Accept the risk and continue** (Firefox) or **Advanced → Proceed to localhost** (Chrome), and that's it. The connection is encrypted all the same. Then you choose a **username and password** (see [Security](#security)).
+On the first visit the browser warns that the connection is not secure. That's because Planty issues its own certificate – no public authority (e.g. Let's Encrypt) issues certificates for home-network addresses like `localhost`, `….local` or `192.168.…`. The connection is encrypted all the same. **To make the warning go away for good:** install Planty's certificate once per device – see [Install certificate](#install-certificate-no-browser-warning). Until then: **Advanced → Accept the risk and continue** (Firefox) or **Advanced → Proceed to localhost** (Chrome). Then you choose a **username and password** (see [Security](#security)).
 
 > Planty only measures while it is running. Without `--autostart` it runs from the double-click until you log out or restart.
 
@@ -132,7 +132,8 @@ On the first visit the browser warns that the connection is not secure. That's b
 
 **Easiest: the installer.** Download `Planty-healthcare-Setup-<version>.exe` from [Releases](https://github.com/artetremo-cell/planty-healthcare/releases) (currently a **beta**) and run it (Windows 10/11, 64-bit). Python, Pillow, esptool and everything else are included – nothing else to install.
 
-- Windows may show **"Windows protected your PC"**: the installer is not commercially signed (that costs money every year). Click **More info → Run anyway**.
+- Windows may show **"Windows protected your PC"**: the installer is not (yet) signed with a code-signing certificate. Click **More info → Run anyway**.
+- The installer offers to **install Planty's certificate** (leave it ticked, Windows asks once – confirm with “Yes”). Then Edge and Chrome stop warning. Later you can also do it via Start menu → **Planty – install certificate**.
 - The installer asks for the **language** (German/English) and the **folder**. Without admin rights it installs for you only (`%LOCALAPPDATA%\Programs\Planty healthcare`); with admin rights you can choose "for all users" (`Program Files`).
 - Options: **desktop shortcut** and **start automatically at sign-in** (recommended – Planty only takes photos while it is running). The Start menu gets *Planty healthcare*, *Stop Planty*, *Planty data folder*, *reset login* and *uninstall*.
 - Your **data** (settings, login, measurements, photos, grows) lives in `%LOCALAPPDATA%\Planty healthcare`, separate from the program: updates keep it. On uninstall you are asked whether to delete it (default: keep). Daily photos go to your *Pictures* folder (also if it is in OneDrive).
@@ -204,7 +205,7 @@ cd ~/planty-healthcare && git pull && systemctl --user restart planty-healthcare
 
 ### First start
 
-**First your own login:** log in with user `admin` and password `admin` – this works only once, only for 60 minutes after the start and only until you immediately create the first **admin account** with your own username and password. Nothing else works before that, no Wi-Fi and no camera. So do it right after the start, so nobody on the network beats you to it. You also choose the **profile**: *single grow* (one account, no watchers), *watcher grow* (one admin and up to 3 watchers) or *mega grow* (up to 10 admins and any number of watchers). Change it under **Settings → Profile & accounts**; switching to a smaller profile only works once the extra accounts are deleted. Existing installations get the smallest fitting profile automatically on update.
+**First your own login:** log in with user `admin` and password `admin` – this works only once, only for 60 minutes after the start and only until you immediately create your own account with username and password. That makes you the **boss**, and you can do everything. You only need other accounts and roles if someone else should join ([Team](#team-boss-and-roles)). Nothing else works before that, no Wi-Fi and no camera. So do it right after the start, so nobody on the network beats you to it.
 
 Then the **setup wizard** opens and goes through all settings once:
 
@@ -298,29 +299,29 @@ Under **📦 Grows**, press **Fortsetzen** (resume) next to the grow. Planty mov
 - **Fortsetzen** (resume) brings a finished grow back (see above).
 - **🗑 Delete** removes a finished grow **permanently**: measurements, measurement photos, diary and its daily photos. You get a warning first, because gone is gone. Best download it as ZIP before. The running grow can't be deleted here.
 
-**Downloading to your phone or laptop over Wi-Fi:** tick the box under **⚙ System → 👥 Access & accounts → 📶 Wi-Fi access** and save. Planty restarts briefly and is then reachable in your whole home network, e.g. at `https://<computer-name>.local:8090` or `https://<ip-address>:8090` (both are shown on the page). Only someone who knows the username and password gets in. Still, only use it in your home network and don't forward a port in your router. On the phone you get the same certificate warning as above on the first visit. If you don't want this permanently, switch it off again after downloading. If the computer runs a firewall (e.g. `ufw`), port 8090 must be allowed in the home network.
+**Downloading to your phone or laptop over Wi-Fi:** tick the box under **⚙ System → 👥 Access & accounts → 📶 Wi-Fi access** and save. Planty restarts briefly and is then reachable in your whole home network, e.g. at `https://<computer-name>.local:8090` or `https://<ip-address>:8090` (both are shown on the page). Only someone who knows the username and password gets in. Still, only use it in your home network and don't forward a port in your router. On the phone you get the same certificate warning as above on the first visit – [install the certificate](#install-certificate-no-browser-warning) once and it's gone. If you don't want this permanently, switch it off again after downloading. If the computer runs a firewall (e.g. `ufw`), port 8090 must be allowed in the home network.
 
 ### Warnings on your phone (Telegram)
 
 Planty can send every warning to your phone through your own Telegram bot, together with the photo it is about (e.g. "12 % of the plants are yellow – please take a look"). It also reports when the camera stops responding and when it is back. This works **outbound only**: Planty sends the message to Telegram, Telegram delivers it. Planty stays unreachable from outside, nothing needs to be opened in your router.
 
-**An admin sets up the bot once:**
+**The boss (or whoever has the “System” right) sets up the bot once:**
 
 1. In Telegram, open **@BotFather**, send `/newbot`, choose a name and a username (ending in "bot"). BotFather replies with a **token**.
 2. In Planty, enter the token under **⚙ System → ⚠ Warnings → Telegram** and save.
 
-**Who gets what** is decided by an admin under **👤 Account → Accounts**: expand 📱 at each account.
+**Who gets what** is decided by the boss (or whoever may manage members) under **👤 Account → Team & roles**: expand 📱 at each account.
 
 - **🌱 Plants:** leaves turning yellow, leaf area jumps, plants grown together, light off, morning light check – for everyone caring for the plants.
 - **🔧 Technical:** camera unreachable/back, unknown camera certificate, scale uncertain after moving the camera, storage, many failed logins, access set up – for everyone looking after the tech.
 - Each message can also be chosen individually, plus the **cameras** messages come from (storage and logins don't concern a camera).
-- Without a selection, admins get everything and guards get the plant messages.
+- Without a selection, the boss and roles with the “Cameras” or “System” right get everything, everyone else the plant messages.
 
-**Each person connects their own Telegram:** on their own account page (click the name, top right) **Connect Telegram** – or the admin creates a **connect link** in the account list and sends it to the person. Open the link on the phone, tap **Start** in the bot, done (Planty notices within a few seconds). The link is valid for 7 days and connects exactly this account.
+**Each person connects their own Telegram:** on their own account page (click the name, top right) **Connect Telegram** – or the boss creates a **connect link** in the account list and sends it to the person. Open the link on the phone, tap **Start** in the bot, done (Planty notices within a few seconds). The link is valid for 7 days and connects exactly this account.
 
 **Send test message** (settings) goes to your own connected Telegram, with the camera's latest photo.
 
-Token and chats are stored only encrypted in `config.json`. If the internet is briefly down, Planty retries three more times (over about 12 minutes). If you set up a chat before December 2026: it now belongs to the first admin account and still gets everything.
+Token and chats are stored only encrypted in `config.json`. If the internet is briefly down, Planty retries three more times (over about 12 minutes). If you set up a chat before December 2026: it now belongs to the boss account and still gets everything.
 
 ### Storage space
 
@@ -357,7 +358,7 @@ At the top it shows which camera is connected (name, sensor, chip, Wi-Fi strengt
 
 ### Sharpness & focus
 
-*📷 Camera → 🔍 Live view & focus* (admins only):
+*📷 Camera → 🔍 Live view & focus* (“Settings” right):
 
 - **Live measurement:** Planty keeps fetching pictures and measures the edge sharpness inside the yellow frame (around the marked plants, otherwise the centre). Big value, a bar up to the best value measured so far and a trend (↑ sharper / ↓ blurrier) – so you can adjust a **fixed lens by hand** precisely. Step-by-step guide in the **❓ FAQ**.
 - **Autofocus** (only cameras with a focus motor, e.g. **OV5640 AF**, camera firmware **planty-6** or newer – connect older cameras again via USB): Planty moves the lens step by step, measures the sharpness each time and takes the best position (contrast autofocus, about 30 s). Modes: **Automatic** (refocus once a day while the light is on), **Fixed** (position via slider, moves the lens right away) or **Off**. The position is set before every photo. The firmware drives the lens motor directly via the sensor's registers (without the manufacturer's autofocus firmware). *New and so far only tested with a simulated camera.*
@@ -379,7 +380,7 @@ Camera firmware **planty-7** or newer (re-flash older cameras via USB). If Plant
 
 ### Update & backup
 
-*⚙ System → 🛠 Maintenance & update* (admins only):
+*⚙ System → 🛠 Maintenance & update* (“System” right):
 
 - **Check for updates** asks GitHub for the newest version – only when you click. Planty never checks or installs anything by itself.
 - **Authenticity:** Planty asks via the fixed number of the original repository (a copy or a redirected name would have a different one), only via HTTPS with a verified certificate and only at GitHub addresses. The Windows installer must have exactly the SHA-256 checksum GitHub lists for it and must have been uploaded by the project. With a `git clone` (Linux, Raspberry Pi) the fetched version must be exactly the commit GitHub lists for the release; it only fast-forwards – own changes are never overwritten.
@@ -390,31 +391,57 @@ Camera firmware **planty-7** or newer (re-flash older cameras via USB). If Plant
 
 At almost every section there is a small **?** (help for the current page is in the menu at the top right). It opens a window with help on the topic – what it does, when you need it, what to watch out for. **📖 All help topics** at the bottom of the window leads to the index. The texts live in the language files (`hilfe.*`).
 
-### Accounts: admins and watchers
+### Team: boss and roles
 
-Click your name (👤) at the top right → **Account** page. There you change your own login, and as an admin you manage all accounts under **👥 Accounts**:
+Click your name (👤) at the top right → **Account** page. There you change your own login; below it is **👥 Team & roles**.
 
-- **Profile:** how many accounts there may be (see [First start](#first-start)). A *single grow* has no account management.
-- **Watchers log in every time:** no “stay logged in”, logged out after 30 minutes without activity. Admins may stay logged in for up to 7 days.
-- **📜 Change log** (settings): every change to the settings with time, account, IP address and old → new. Passwords, tokens and account names only appear as “•••”. Only admins see it.
-- **Admin** can do everything. **Watcher** sees all cameras, live view, photos, measurements, diary and earlier grows. They may only change their own things (profile picture, role, password, Telegram, overview layout) and confirm tasks or sign up in the calendar. Watchers can't see the settings, buttons that change things and downloads are missing, and Planty also refuses such requests directly.
-- **New account:** enter who it is for, choose the role, confirm with your password. Planty shows a **one-time code** (`XXXX-XXXX-XXXX-XXXX`) valid for 24 hours and only once. The person enters it on the login page under **Got a one-time code?** and sets their username and password right away.
-- **Forgotten password:** **New one-time code** for that account. **Change role** and **Delete** are there too; deleting logs the account out everywhere at once.
-- **Upgrade:** coming from an older version you are logged out once; the previous login becomes the first admin account and has to set a new password following the new rules at the next login.
+- **Boss:** whoever sets up Planty is the boss and can do everything. Growing alone? Then you only see an **➕ Add role** button here – nothing else.
+- **Roles** (up to 4, only the boss creates them): any name (e.g. *Gardener*, *Tech*, *Family*, *Watering*) and tick the rights. **Everyone may view:** overview, photos, live view, climate, diary, earlier grows and calendar, plus their own things (profile picture, role description, password, Telegram, overview layout, confirming calendar tasks). The rights:
+
+  | Right | allows |
+  |---|---|
+  | Write diary | add, edit, delete, pin entries |
+  | Enter climate | enter and delete temperature/humidity by hand |
+  | Handle warnings | acknowledge warnings, exclude photos, mark pests as “seen” |
+  | Photo now | take a photo right away |
+  | Download | grows as ZIP, measurements as CSV, plant profiles |
+  | Calendar tasks | create/delete appointments and tasks for others |
+  | Run grows | set up, finish, resume, delete grows, mark plants, move the camera |
+  | Settings | grow and camera settings (light, image, focus, warnings, display reading, substrate, plant profiles) |
+  | Cameras | add (USB), Wi-Fi, network, firmware, assign, swap, delete |
+  | System | Telegram bot, Wi-Fi access, appearance, storage, language, update, backup, logs, stop |
+  | Manage members | invite, move, delete people – only in roles that may not do more than one's own |
+  | Stay logged in | stay logged in up to 7 days; without: log in every time, logged out after 30 min without use |
+
+  Whatever an account may not do, Planty hides, and Planty also refuses such requests directly. Changes to a role apply immediately. A role can be deleted once nobody is in it. Only the boss may do a factory reset.
+- **Members** (up to 20 per role): at the role **➕ Invite person**, enter who it is for, confirm with your password. Planty shows a **one-time code** (`XXXX-XXXX-XXXX-XXXX`), valid for 24 hours and only once. The person enters it on the login page under **Got a one-time code?** and sets username and password right away. Under **Change …** at the account: **New one-time code** (forgotten password), move **into role**, set the role description, **Delete** (logs out everywhere at once).
+- **Hand over the boss position:** e.g. someone from IT sets everything up and then hands over to the person who runs it. The current boss chooses which role they move into; it only goes back if the new boss hands over again.
+- **📜 Change log** (⚙ System): every change to the settings with time, account, IP address and old → new. Passwords, tokens and account names only appear as “•••”. Visible with the “System” right.
+- **Upgrading from older versions:** the oldest admin account becomes boss, other admins go into the role **Admin** (all rights), watchers into the role **Watcher** (view only). The old profiles (single/watcher/mega grow) no longer exist.
+
+### Install certificate (no browser warning)
+
+Planty encrypts every connection. But no public authority such as Let's Encrypt issues certificates for home-network addresses (`localhost`, `<computer>.local`, `192.168.…`) – so Planty has its **own small certificate authority**. Install it once on a device and the browser there stops warning, even when Planty renews its server certificate by itself later.
+
+- **Where:** page **🔏 Install certificate** (link on the login page, under 👤 Account → My login and under ⚙ System → Wi-Fi access), address `/zertifikat`. It offers the file `planty-ca.crt`, its fingerprint and step-by-step instructions for Windows, Mac, Firefox, Chrome on Linux, Android and iPhone/iPad.
+- **On the Planty computer itself** it's one click (**Install on this computer**): Windows installs it for your user (asks once), on Linux Planty installs it for Chrome/Chromium and Firefox (needs `sudo apt install libnss3-tools`). On Windows also via the installer or Start menu → **Planty – install certificate**; by hand: `planty.py --zertifikat-eintragen`.
+- **Safely restricted:** the certificate authority may only sign for this computer and private addresses (X.509 *name constraints*). It is not valid for banks, shops or other sites – even if someone stole its key (`daten/tls/ca-schluessel.pem`, readable only by your user).
+- **Compare the fingerprint:** on other devices, compare it with the fingerprint the page shows directly on the Planty computer before installing.
+- **Install again** only after a factory reset or when the computer was renamed (Planty then creates a new certificate authority).
 
 ### Security
 
 - **First login `admin`/`admin`:** only works as long as no own login is set up (new installation or after a reset), only for 60 minutes after the start or reset, and allows nothing but setting your own login. While someone is setting up, Planty does not accept `admin`/`admin` from any other device; afterwards it is gone. `admin` as the new password is refused. If someone beats you to it (admin/admin no longer works although you set nothing up): reset on the computer – that only works there, not over the network.
 - **Login:** every account logs in with its own username and password. Passwords must be 8 to 256 characters long and contain letters, numbers and special characters, but not the username. Change them under **👤 Account → 🔐 My login** (enter the current password; your other devices are logged out).
-- **Stay logged in** (admins only; watchers always log in again and are logged out after 30 min idle): without the box the login ends when the browser is closed (at the latest after 12 hours of no use). With the box you stay logged in, but **at most 7 days**, then you have to log in again in any case. **Log out** at the top right, **Log out my other devices** under 👤 Account.
-- **Failed attempts:** after 5 wrong logins Planty waits 30 s, then longer and longer (up to 15 min). After 10 failed attempts you get a notification (desktop and Telegram). Every failed attempt is logged with its IP address. Only a correct admin login resets the counter (a watcher login does not – otherwise it could be used to get around the lockout); otherwise failed attempts expire after 24 h without a new one.
-- **Forgot the password:** an admin gives you a new one-time code. For admins on the computer running Planty: `python3 planty.py --zugang-zuruecksetzen` – with a username that account gets a new password (if the name doesn't exist: new admin account), Enter removes all admin accounts and enables the first login `admin`/`admin`. Watcher accounts stay, all devices are logged out.
-- **HTTPS:** the web interface is encrypted (TLS 1.2/1.3, only ECDHE with AES-GCM or ChaCha20; certificate in `daten/tls/`, created on first start). Anyone opening `http://` is redirected.
+- **Stay logged in** (boss and roles with this right; everyone else always logs in again and is logged out after 30 min idle): without the box the login ends when the browser is closed (at the latest after 12 hours of no use). With the box you stay logged in, but **at most 7 days**, then you have to log in again in any case. **Log out** at the top right, **Log out my other devices** under 👤 Account.
+- **Failed attempts:** after 5 wrong logins Planty waits 30 s, then longer and longer (up to 15 min). After 10 failed attempts you get a notification (desktop and Telegram). Every failed attempt is logged with its IP address. Only a correct login of the boss resets the counter (another account's does not – otherwise it could be used to get around the lockout); otherwise failed attempts expire after 24 h without a new one.
+- **Forgot the password:** the boss (or whoever may manage members) gives you a new one-time code. On the computer running Planty: `python3 planty.py --zugang-zuruecksetzen` – with a username that account gets a new password, Enter removes the boss account and enables the first login `admin`/`admin` (whoever logs in that way is the new boss). Roles and members stay, all devices are logged out.
+- **HTTPS:** the web interface is encrypted (TLS 1.2/1.3, only ECDHE with AES-GCM or ChaCha20). The server certificate is issued by Planty's own certificate authority, restricted to this computer (`daten/tls/`, created on first start, renews itself) – [install it](#install-certificate-no-browser-warning) once per device and no browser warns any more. Anyone opening `http://` is redirected.
 - **Camera:** with the Planty firmware the connection to the camera is encrypted too and protected by the camera password. If a device with a different certificate answers at the camera address, Planty stops taking photos and warns. When connecting via USB, Planty records the new fingerprint itself. Only if the camera was flashed outside Planty: press **Trust new certificate** at the camera in the settings.
 - **Connection to the camera:** TLS 1.2 with ECDHE (forward secrecy) and AES-256-GCM, certificate pinned by fingerprint, camera password with 256 bits of randomness. Anyone listening on the Wi-Fi only sees encrypted data; a device posing as the camera is refused. Planty does not accept answers over 16 MB or pictures over 60 megapixels (no memory overflow from a foreign device).
 - **Limits, honestly:** anyone who gets **hold of a camera** can read its memory via USB – it contains the Wi-Fi password and the key of that one camera (not the camera password, only its hash). So: put the cameras into their **own guest or IoT Wi-Fi** and replace a lost camera by connecting a new one (the old one becomes worthless). And: anyone with access to the user account of the computer running Planty can also get `daten/geheim.key` – so protect that computer well.
 - **Stop / restart Planty:** **⚙ System → 🛠 Maintenance & update → ⏹ Stop & restart** stops or restarts Planty, only with your Planty password. Photos in progress are finished first. As an autostart service (Linux/Pi) Planty then stays off until you run `systemctl --user start planty-healthcare` or restart the computer. On Windows, start it again from the Start menu.
-- **Factory reset:** **⚙ System → 🛠 Maintenance & update → 🧨 Factory reset** deletes all data (settings, login, Wi-Fi, measurements, photos, grows, logs, keys, certificates; optionally the daily photos – there only Planty's own files) and restarts with the first login. Only the language and Wi-Fi reachability are kept. Works **only on the device itself** (browser on the computer running Planty), only as an admin and only with your username and password. Raspberry Pi without a screen: stop Planty, `python3 planty.py --werksreset`.
+- **Factory reset:** **⚙ System → 🛠 Maintenance & update → 🧨 Factory reset** deletes all data (settings, login, Wi-Fi, measurements, photos, grows, logs, keys, certificates; optionally the daily photos – there only Planty's own files) and restarts with the first login. Only the language and Wi-Fi reachability are kept. Works **only on the device itself** (browser on the computer running Planty), only as the boss and only with your username and password. Raspberry Pi without a screen: stop Planty, `python3 planty.py --werksreset`.
 - **Browser protection:** Planty cannot be embedded in other sites (clickjacking), loads scripts and sends forms only to itself (Content-Security-Policy), rejects requests from other websites (Origin/Sec-Fetch-Site) and foreign names (DNS rebinding) and reveals no version numbers. One device may keep at most 48 connections open at once, all together 300; the login lockout counts per IPv6 network (/64), so changing addresses cannot bypass it.
 - **Nothing in plain text:** passwords are stored only as hashes (scrypt), usernames encrypted, one-time codes only as hashes. Camera passwords, the remembered Wi-Fi password and the Telegram token and chats are encrypted in `config.json`, the key is kept separately in `daten/geheim.key` (both readable only by your user). The log contains no usernames, and grow downloads (ZIP) contain no camera passwords.
 
@@ -490,7 +517,7 @@ You enter values by hand under **🌡 Climate**. If a camera later reports tempe
 
 ### Calendar and tasks
 
-**📅 Calendar** in the 🏠 menu (for all accounts). Admins assign **tasks** to specific people (“Jörg, 16:00 watering”); the person **confirms or declines** – on the page or with a button right in Telegram. If someone declines, the admin is told. **Open entries** (“Harvest Saturday 10:00”, optionally with limited places) are for anyone who has time: just sign up. Dates can repeat daily or weekly (optionally until a date) and be linked to a camera or grow.
+**📅 Calendar** in the 🏠 menu (for all accounts). Whoever has the “Calendar tasks” right assigns **tasks** to specific people (“Jörg, 16:00 watering”); the person **confirms or declines** – on the page or with a button right in Telegram. If someone declines, the admin is told. **Open entries** (“Harvest Saturday 10:00”, optionally with limited places) are for anyone who has time: just sign up. Dates can repeat daily or weekly (optionally until a date) and be linked to a camera or grow.
 
 **Reminders:** whoever confirmed or signed up picks a Telegram reminder 15, 30 and/or 60 minutes before. Upcoming dates are also shown on the overview.
 
@@ -498,7 +525,7 @@ You enter values by hand under **🌡 Climate**. If a camera later reports tempe
 
 ### Profile picture and role
 
-Under **👤 Account → Profile** everyone can upload a **profile picture** (cropped square, scaled down and stored without metadata, only visible to logged-in accounts) and enter a **role**, e.g. “watering room 2”. Admins can also set the role for others. Picture and role show up in the account list and in the calendar.
+Under **👤 Account → Profile** everyone can upload a **profile picture** (cropped square, scaled down and stored without metadata, only visible to logged-in accounts) and enter a **role**, e.g. “watering room 2”. The boss (or whoever may manage members) can also set it for others. Picture and role show up in the account list and in the calendar.
 
 ### Customizing the overview
 
@@ -594,7 +621,7 @@ Paths are relative to the Planty folder. With the Windows installer, `config.jso
 | `daten/kameras/<id>/anzeige.json` | Last reading of the hygrometer display (for the status line) |
 | `daten/kameras/<id>/brand/` | Photos of smoke/flame suspicions (never deleted automatically) |
 | `daten/sitzungen.json` | Logged-in devices (only hashes of the login tokens) |
-| `daten/tls/` | Certificate and key for HTTPS |
+| `daten/tls/` | Planty's certificate authority (`ca.pem`, `ca-schluessel.pem`) plus certificate and key for HTTPS |
 | `firmware/bin/` | Ready-made camera firmware (without secrets) that Planty flashes when connecting a camera |
 | `daten/geheim.key` | Key used to encrypt camera passwords and the Telegram token in `config.json` |
 | `sicherungen/` | backups made before updates (ZIP, only if ticked when updating; never deleted automatically) |

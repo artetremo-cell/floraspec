@@ -562,7 +562,7 @@ def kalender_formular(konten):
 
 def seite_kalender(monat="", meldung="", fehler=False):
     ich = (_konto.get() or {}).get("id", "")
-    admin = ist_admin()
+    admin = darf("kalender")
     m = date.fromisoformat(monat + "-01") if kalender_monat_ok(monat) else date.today()
     konten = lade_konten()
     namen = {k["id"]: k for k in konten}
@@ -644,7 +644,7 @@ def kalender_post(handler, pfad, form):
         minuten = [int(x) for x in form.get("min", []) if x.isdigit()]
         text, fehler = kalender_erinnerung_setzen(ich["id"], wert("id"), minuten)
         return handler.senden(seite_kalender(meldung=text, fehler=fehler))
-    if not ist_admin():
+    if not darf("kalender"):
         return handler.senden(T("http.keine_rechte"), "text/plain; charset=utf-8", 403)
     if pfad == "/kalender/neu":
         try:

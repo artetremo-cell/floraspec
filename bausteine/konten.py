@@ -2,66 +2,212 @@
 # Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
-# ---- Konten: Admins dürfen alles, Wächter nur ansehen (Bilder und Infos zu Kameras, Pflanzen, Grows).
-# Neue Konten legt ein Admin an; die Person bekommt einen Einmal-Code (24 Std., nur einmal gültig) und legt
-# damit selbst Benutzernamen und Passwort fest. Benutzernamen liegen verschlüsselt, Passwörter nur als Hash.
-ROLLEN = ("admin", "waechter")
-# Profil (bei der Ersteinrichtung gewählt, in den Einstellungen änderbar): wie viele Konten es geben darf.
-# None = unbegrenzt
-PROFILE = {"einzel": {"admin": 1, "waechter": 0},
-           "waechter": {"admin": 1, "waechter": 3},
-           "mega": {"admin": 10, "waechter": None}}
+# ---- Konten: Der Chef (genau einer) darf alles. Er kann bis zu ROLLEN_MAX Rollen anlegen, frei benennen und
+# ihnen Rechte geben; in jeder Rolle bis zu MITGLIEDER_MAX Mitglieder. Ansehen (Übersicht, Fotos, Klima, Grows,
+# Tagebuch, Kalender) dürfen alle Konten, alles andere nur mit dem passenden Recht. Den Chef-Platz kann nur der
+# Chef selbst weitergeben (z. B. richtet jemand aus der IT alles ein und übergibt dann).
+# Neue Konten bekommen einen Einmal-Code (24 Std., nur einmal gültig) und legen damit selbst Benutzernamen und
+# Passwort fest. Benutzernamen liegen verschlüsselt, Passwörter nur als Hash.
+CHEF = "chef"
+ROLLEN_MAX = 4
+MITGLIEDER_MAX = 20
+ROLLE_NAME_MAX = 40
+RECHTE_GRUPPEN = (("alltag", ("tagebuch", "klima", "warnungen", "fotos", "herunterladen", "kalender")),
+                  ("grow", ("grow", "einstellungen")),
+                  ("technik", ("kameras", "system", "konten")),
+                  ("anmeldung", ("angemeldet_bleiben",)))
+RECHTE = tuple(r for _, g in RECHTE_GRUPPEN for r in g)
+TECHNIK_RECHTE = ("kameras", "system")          # wer eines davon hat, bekommt auch Technik-Meldungen per Telegram
 
 
-def profil_passend(konten):
-    """Kleinstes Profil, in das die vorhandenen Konten passen (für Installationen von vor den Profilen)."""
-    for name, grenzen in PROFILE.items():
-        if all(grenzen[r] is None or sum(1 for k in konten if k.get("rolle") == r) <= grenzen[r] for r in ROLLEN):
-            return name
-    return "mega"
+def rollen_roh(roh):
+    liste = roh.get("rollen")
+    erg = []
+    for r in liste if isinstance(liste, list) else []:
+        if isinstance(r, dict) and r.get("id") and r.get("id") != CHEF:
+            erg.append({"id": str(r["id"]), "name": str(r.get("name") or "")[:ROLLE_NAME_MAX],
+                        "rechte": [x for x in RECHTE if x in (r.get("rechte") or [])]})
+    return erg[:ROLLEN_MAX]
 
 
-def lade_profil():
-    roh = lade_gesamt()
-    p = roh.get("profil")
-    return p if p in PROFILE else profil_passend(konten_roh(roh))
+def lade_rollen():
+    return rollen_roh(lade_gesamt())
 
 
-def profil_text(p):
-    return T(f"profil.{p}") if p in PROFILE else p
+def rolle_von(k, rollen=None):
+    rid = (k or {}).get("rolle")
+    return next((r for r in (lade_rollen() if rollen is None else rollen) if r["id"] == rid), None)
 
 
-def profil_fehler(profil, konten, dazu=None):
-    """Fehlertext, wenn die Konten (plus ein weiteres mit Rolle dazu) nicht ins Profil passen, sonst ""."""
-    grenzen = PROFILE[profil]
-    for r in ROLLEN:
-        n = sum(1 for k in konten if k.get("rolle") == r) + (1 if dazu == r else 0)
-        if grenzen[r] is not None and n > grenzen[r]:
-            if grenzen[r] == 0:
-                return T("profil.keine_waechter", profil=profil_text(profil))
-            return T("profil.zu_viele", profil=profil_text(profil), rolle=rolle_text(r), n=grenzen[r])
+def ist_chef(k=None):
+    k = _konto.get() if k is None else k
+    return bool(k) and k.get("rolle") == CHEF
+
+
+def rechte_von(k):
+    if ist_chef(k):
+        return set(RECHTE)
+    r = rolle_von(k) if k else None
+    return set(r["rechte"]) if r else set()
+
+
+def darf(recht, k=None):
+    """Darf das (angemeldete) Konto das? Der Chef darf alles."""
+    k = _konto.get() if k is None else k
+    if not k:
+        return False
+    return ist_chef(k) or recht in rechte_von(k)
+
+
+def darf_irgendwas(rechte, k=None):
+    return any(darf(r, k) for r in rechte)
+
+
+def rolle_text(rolle):
+    if rolle == CHEF:
+        return T("rolle.chef")
+    r = next((x for x in lade_rollen() if x["id"] == rolle), None)
+    return (r["name"] or T("rollen.ohne_name")) if r else T("rolle.keine")
+
+
+def rolle_name_pruefen(name):
+    name = (name or "").strip()
+    if not name or len(name) > ROLLE_NAME_MAX or any(ord(c) < 32 for c in name):
+        raise ValueError(T("rollen.name_fehlt", n=ROLLE_NAME_MAX))
+    if name.casefold() == T("rolle.chef").casefold():
+        raise ValueError(T("rollen.name_chef"))
+    return name
+
+
+def rollen_speichern(aendern):
+    """aendern(rollen, konten) bearbeitet beide Listen (unter config_sperre)."""
+    with config_sperre:
+        roh = lade_gesamt()
+        rollen, konten = rollen_roh(roh), konten_roh(roh)
+        erg = aendern(rollen, konten)
+        roh["rollen"], roh["konten"] = rollen, konten
+        roh.pop("profil", None)
+        speichere_gesamt(roh)
+    return erg
+
+
+def rolle_anlegen(name, rechte):
+    name = rolle_name_pruefen(name)
+
+    def aendern(rollen, konten):
+        if len(rollen) >= ROLLEN_MAX:
+            raise ValueError(T("rollen.zu_viele", n=ROLLEN_MAX))
+        if any(r["name"].casefold() == name.casefold() for r in rollen):
+            raise ValueError(T("rollen.name_vergeben"))
+        r = {"id": "r" + secrets.token_hex(3), "name": name, "rechte": [x for x in RECHTE if x in rechte]}
+        rollen.append(r)
+        return r
+    return rollen_speichern(aendern)
+
+
+def rolle_aendern(rid, name, rechte):
+    name = rolle_name_pruefen(name)
+
+    def aendern(rollen, konten):
+        r = next((x for x in rollen if x["id"] == rid), None)
+        if not r:
+            raise ValueError(T("rollen.unbekannt"))
+        if any(x["id"] != rid and x["name"].casefold() == name.casefold() for x in rollen):
+            raise ValueError(T("rollen.name_vergeben"))
+        r.update(name=name, rechte=[x for x in RECHTE if x in rechte])
+    rollen_speichern(aendern)
+
+
+def rolle_loeschen(rid):
+    def aendern(rollen, konten):
+        if any(k.get("rolle") == rid for k in konten):
+            raise ValueError(T("rollen.nicht_leer"))
+        if not any(x["id"] == rid for x in rollen):
+            raise ValueError(T("rollen.unbekannt"))
+        rollen[:] = [x for x in rollen if x["id"] != rid]
+    rollen_speichern(aendern)
+
+
+def rolle_platz_fehler(rid, konten, ohne=None):
+    """Fehlertext, wenn die Rolle rid kein weiteres Mitglied mehr aufnehmen kann (ohne = Konto, das schon zählt)."""
+    if rid == CHEF:
+        return T("rollen.chef_nur_uebergeben")
+    if not any(r["id"] == rid for r in lade_rollen()):
+        return T("rollen.unbekannt")
+    if sum(1 for k in konten if k.get("rolle") == rid and k.get("id") != ohne) >= MITGLIEDER_MAX:
+        return T("rollen.voll", n=MITGLIEDER_MAX)
     return ""
 
 
-def profil_setzen(profil):
-    if profil not in PROFILE:
-        raise ValueError(T("profil.fehlt"))
+def rolle_erreichbar(rid, ich=None):
+    """Darf ich Konten in diese Rolle setzen bzw. aus ihr verwalten? Der Chef immer; wer das Recht „Konten“ hat,
+    nur bei Rollen, die nicht mehr dürfen als er selbst (sonst könnte er sich über ein neues Konto mehr Rechte geben)."""
+    ich = _konto.get() if ich is None else ich
+    if ist_chef(ich):
+        return rid != CHEF
+    if not darf("konten", ich) or rid == CHEF:
+        return False
+    r = next((x for x in lade_rollen() if x["id"] == rid), None)
+    return bool(r) and set(r["rechte"]) <= rechte_von(ich)
+
+
+def chef_uebergeben(ziel_id, meine_rolle):
+    """Der Chef gibt den Chef-Platz an ein eingerichtetes Konto weiter und wechselt selbst in meine_rolle."""
+    ich = _konto.get()
+    if not ist_chef(ich):
+        raise ValueError(T("http.keine_rechte"))
+
+    def aendern(rollen, konten):
+        ziel = next((k for k in konten if k["id"] == ziel_id), None)
+        if not ziel or ziel["id"] == ich["id"] or not ziel.get("hash") or ziel.get("pw_neu"):
+            raise ValueError(T("chef.ziel_fehlt"))
+        alte_rolle = ziel.get("rolle")
+        if meine_rolle != alte_rolle:
+            fehler = rolle_platz_fehler(meine_rolle, konten, ohne=ich["id"])
+            if fehler:
+                raise ValueError(fehler)
+        for k in konten:
+            if k["id"] == ziel["id"]:
+                k["rolle"] = CHEF
+            elif k["id"] == ich["id"]:
+                k["rolle"] = meine_rolle
+    rollen_speichern(aendern)
+
+
+def rollen_umstellen():
+    """Bis Dezember 2026 gab es Admins und Wächter (mit Profilen „einzel/waechter/mega“). Ältester eingerichteter
+    Admin → Chef, weitere Admins → Rolle „Admin“ mit allen Rechten, Wächter → Rolle „Wächter“ (nur ansehen)."""
     with config_sperre:
         roh = lade_gesamt()
-        fehler = profil_fehler(profil, konten_roh(roh))
-        if fehler:
-            raise ValueError(fehler + " " + T("profil.erst_loeschen"))
-        roh["profil"] = profil
+        konten = konten_roh(roh)
+        if not any(k.get("rolle") in ("admin", "waechter") for k in konten) and "profil" not in roh:
+            return
+        rollen = rollen_roh(roh)
+        if not any(k.get("rolle") == CHEF for k in konten):
+            admins = sorted((k for k in konten if k.get("rolle") == "admin"),
+                            key=lambda k: (not k.get("hash"), bool(k.get("pw_neu")), k.get("erstellt", "")))
+            if admins:
+                admins[0]["rolle"] = CHEF
+
+        def rolle_fuer(alt, name, rechte):
+            if not any(k.get("rolle") == alt for k in konten):
+                return
+            r = next((x for x in rollen if x["name"] == name), None)
+            if not r:
+                r = {"id": "r" + secrets.token_hex(3), "name": name, "rechte": list(rechte)}
+                rollen.append(r)
+            for k in konten:
+                if k.get("rolle") == alt:
+                    k["rolle"] = r["id"]
+        rolle_fuer("admin", T("rolle.admin"), RECHTE)
+        rolle_fuer("waechter", T("rolle.waechter"), ())
+        roh["rollen"], roh["konten"] = rollen[:ROLLEN_MAX], konten
+        roh.pop("profil", None)
         speichere_gesamt(roh)
+    melde(f"Konten auf Chef und Rollen umgestellt ({len(rollen)} Rolle(n))")
 
 
-def profil_auswahl(aktuell=""):
-    """Radioknöpfe mit kurzer Beschreibung (Ersteinrichtung und Einstellungen)."""
-    return "".join(
-        f'<label style="display:block;border:1px solid var(--linie);border-radius:10px;padding:8px 12px;margin:6px 0;'
-        f'cursor:pointer"><input type="radio" name="profil" value="{p}" required{" checked" if p == aktuell else ""}> '
-        f'<b>{T(f"profil.{p}")}</b><br><span class="klein">{T(f"profil.{p}_text")}</span></label>' for p in PROFILE)
-KONTEN_MAX = 50
+KONTEN_MAX = 1 + ROLLEN_MAX * MITGLIEDER_MAX
 CODE_ZEICHEN = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"       # ohne 0/O und 1/I – gut abzuschreiben
 CODE_GUELTIG_STD = 24
 PFLICHT_MIN = 30            # so lange gilt eine Anmeldung, mit der man nur Zugangsdaten festlegen kann
@@ -91,20 +237,8 @@ def eingerichtet(k):
 
 
 def admin_da():
-    return any(k.get("rolle") == "admin" and eingerichtet(k) for k in lade_konten())
-
-
-def ist_admin():
-    k = _konto.get()
-    return bool(k) and k.get("rolle") == "admin"
-
-
-def darf(recht):
-    return ist_admin()
-
-
-def rolle_text(rolle):
-    return {"admin": T("rolle.admin"), "waechter": T("rolle.waechter")}.get(rolle, rolle or "")
+    """Gibt es schon einen eingerichteten Chef? (Sonst gilt die Erstanmeldung admin/admin.)"""
+    return any(k.get("rolle") == CHEF and eingerichtet(k) for k in lade_konten())
 
 
 def konto_name(k):
@@ -196,12 +330,15 @@ def code_vergeben(e):
 
 
 def konto_anlegen(rolle, bezeichnung):
-    """Neues Konto (noch ohne Zugangsdaten) mit Einmal-Code. Gibt (Konto-ID, Code) zurück."""
-    if rolle not in ROLLEN:
-        raise ValueError(T("konten.rolle_fehlt"))
-    fehler = profil_fehler(lade_profil(), konten_roh(lade_gesamt()), dazu=rolle)
-    if fehler:
-        raise ValueError(fehler)
+    """Neues Konto (noch ohne Zugangsdaten) mit Einmal-Code. Gibt (Konto-ID, Code) zurück.
+    rolle = Rollen-ID, oder CHEF nur, solange es keinen Chef gibt (Ersteinrichtung, Zugang zurückgesetzt)."""
+    if rolle == CHEF:
+        if any(k.get("rolle") == CHEF for k in konten_roh(lade_gesamt())):
+            raise ValueError(T("rollen.chef_nur_uebergeben"))
+    else:
+        fehler = rolle_platz_fehler(rolle, konten_roh(lade_gesamt()))
+        if fehler:
+            raise ValueError(fehler)
     bezeichnung = bezeichnung.strip()
     if not bezeichnung or len(bezeichnung) > 60 or any(ord(c) < 32 for c in bezeichnung):
         raise ValueError(T("konten.bezeichnung_fehlt"))
@@ -283,6 +420,7 @@ def geheimnisse_aufraeumen():
             json_schreiben(g, d)
     zugang_umstellen()
     konten_umstellen()
+    rollen_umstellen()
     telegram_umstellen()
 
 
@@ -373,11 +511,11 @@ def einrichtung_aktiv(token=None):
 
 
 def zugang_zuruecksetzen():
-    """Alle Admin-Konten weg, alle abgemeldet – danach gilt wieder die Erstanmeldung admin/admin.
-    Wächter-Konten bleiben (sie können ohnehin nichts verändern)."""
+    """Das Chef-Konto ist weg, alle abgemeldet – danach gilt wieder die Erstanmeldung admin/admin (wer sich so
+    anmeldet, wird der neue Chef). Rollen und ihre Mitglieder bleiben."""
     with config_sperre:
         roh = lade_gesamt()
-        roh["konten"] = [k for k in konten_roh(roh) if k.get("rolle") != "admin"]
+        roh["konten"] = [k for k in konten_roh(roh) if k.get("rolle") not in (CHEF, "admin")]
         roh["zugang_zurueckgesetzt"] = datetime.now().replace(microsecond=0).isoformat()
         speichere_gesamt(roh)
     json_schreiben(SITZUNGEN, {})
@@ -432,7 +570,7 @@ def passwort_felder(neu=True):
             f'<p class="klein" id="staerke"></p><p class="klein">{T("pw.regeln", min=PW_MIN, max=PW_MAX)}</p>' + js)
 
 
-def seite_zugang_einrichten(meldung="", benutzer="", k=None, profil=""):
+def seite_zugang_einrichten(meldung="", benutzer="", k=None):
     """Zugangsdaten festlegen: erstes Admin-Konto (nach admin/admin, k=None), nach einem Einmal-Code oder
     wenn das Konto ein neues Passwort braucht (k = das Konto)."""
     e = html.escape
@@ -452,7 +590,6 @@ def seite_zugang_einrichten(meldung="", benutzer="", k=None, profil=""):
 <h2 style="margin-top:0">🔐 {titel}{hilfe_knopf("zugang")}</h2>
 <p>{text}</p><p class="klein">{frist}</p>{meldung}
 <form method="post" action="/zugang-einrichten">
-{f'<h3>{T("profil.waehlen")}</h3><p class="klein">{T("profil.waehlen_text")}</p>{profil_auswahl(profil)}' if k is None else ""}
 <label>{T("zugang.benutzer")}</label><input type="text" name="benutzer" value="{e(benutzer)}" autocomplete="username" maxlength="60" required autofocus>
 {passwort_felder()}
 <p><button>{knopf}</button></p></form></div>""", oeffentlich=True)
@@ -484,14 +621,102 @@ def zugang_karte(meldung="", fehler=False):
 <p class="klein">{T("zugang.hilfe", tage=SITZUNG_MAX_TAGE)}</p></div>"""
 
 
-def konten_karte(meldung="", fehler=False, neu=None):
-    """Nur Admins: Konten anlegen, Einmal-Codes, Rollen, löschen. neu = (Name, Code) direkt nach dem Erzeugen."""
+def meldung_html(meldung, fehler=False):
+    if not meldung:
+        return ""
+    farbe = "var(--gefahr)" if fehler else "var(--plus)"
+    return f'<p style="border-left:4px solid {farbe};padding:6px 10px;background:var(--bg)"><b>{html.escape(meldung)}</b></p>'
+
+
+def pw_feld():
+    return (f'<label>{T("zugang.passwort_aktuell")}</label>'
+            f'<input type="password" name="aktuell" autocomplete="current-password" required>')
+
+
+def rechte_felder(aktiv=()):
+    """Häkchen für alle Rechte, nach Gruppen, mit kurzer Erklärung."""
+    teile = ""
+    for gruppe, rechte in RECHTE_GRUPPEN:
+        teile += f'<fieldset style="border:1px solid var(--linie);border-radius:10px;margin:8px 0;padding:4px 12px 8px">' \
+                 f'<legend class="klein"><b>{T("rechte.gruppe_" + gruppe)}</b></legend>'
+        for r in rechte:
+            teile += (f'<label style="display:block;margin:6px 0"><input type="checkbox" name="recht" value="{r}"'
+                      f'{" checked" if r in aktiv else ""}> <b>{T("recht." + r)}</b><br>'
+                      f'<span class="klein">{T("recht." + r + "_text")}</span></label>')
+        teile += '</fieldset>'
+    return f'<p class="klein">{T("rechte.immer")}</p>' + teile
+
+
+def rechte_kurz(r):
+    if not r["rechte"]:
+        return T("rechte.nur_ansehen")
+    return " · ".join(T("recht." + x) for x in r["rechte"])
+
+
+def rolle_formular(r=None):
+    """Rolle anlegen (r=None) oder bearbeiten – nur für den Chef."""
     e = html.escape
-    ich = (_konto.get() or {}).get("id")
-    if meldung:
-        farbe = "var(--gefahr)" if fehler else "var(--plus)"
-        meldung = (f'<p style="border-left:4px solid {farbe};padding:6px 10px;background:var(--bg)">'
-                   f'<b>{e(meldung)}</b></p>')
+    rid = f'<input type="hidden" name="id" value="{e(r["id"])}">' if r else ""
+    loeschen = ""
+    if r:
+        loeschen = (f'<button name="aktion" value="loeschen" class="gefahr" formnovalidate '
+                    f'onclick="return confirm({e(json.dumps(T("rollen.loeschen_frage")))})">🗑 {T("rollen.loeschen")}</button>')
+    return (f'<form method="post" action="/konto/rolle#konten" style="text-align:left">{rid}'
+            f'<label>{T("rollen.name")}</label><input type="text" name="name" maxlength="{ROLLE_NAME_MAX}" required '
+            f'value="{e(r["name"]) if r else ""}" placeholder="{e(T("rollen.name_beispiel"))}">'
+            f'{rechte_felder(r["rechte"] if r else ())}{pw_feld()}'
+            f'<p style="display:flex;gap:6px;flex-wrap:wrap"><button name="aktion" value="{"speichern" if r else "neu"}">'
+            f'{"💾 " + T("knopf.speichern") if r else "➕ " + T("rollen.anlegen")}</button>{loeschen}</p></form>')
+
+
+def mitglied_zeile(k, rollen, bot, ich):
+    e = html.escape
+    status = []
+    ein = k.get("einladung") if isinstance(k.get("einladung"), dict) else None
+    if eingerichtet(k):
+        status.append(T("konten.status_pw_neu") if k.get("pw_neu")
+                      else T("konten.status_aktiv", datum=e(datum_zeit_kurz(k.get("geaendert", "")))))
+    elif k.get("eingeloest") and not ein:
+        status.append(T("konten.status_eingeloest"))
+    if ein:
+        status.append(T("konten.status_code", bis=datetime.fromtimestamp(ein.get("bis", 0)).strftime("%d.%m. %H:%M"))
+                      if ein.get("bis", 0) > time.time() else T("konten.status_abgelaufen"))
+    name = e(konto_name(k)) + (f' <span class="klein">({e(k["bezeichnung"])})</span>'
+                                if k["name"] and k["bezeichnung"] and k["bezeichnung"] != k["name"] else "")
+    if job_text(k):
+        name += f'<br><span class="klein">{e(job_text(k))}</span>'
+    if k["id"] == ich["id"]:
+        aktion = f'<span class="klein">{T("konten.du")}</span>'
+    elif ist_chef(k) or not rolle_erreichbar(k.get("rolle"), ich):
+        aktion = ""
+    else:
+        ziele = "".join(f'<option value="{e(r["id"])}"{" selected" if r["id"] == k.get("rolle") else ""}>{e(r["name"])}</option>'
+                        for r in rollen if rolle_erreichbar(r["id"], ich))
+        aktion = (f'<details><summary style="cursor:pointer">{T("konten.aendern")}</summary>'
+                  f'<form method="post" action="/konto/aendern#konten" style="text-align:left">'
+                  f'<input type="hidden" name="id" value="{e(k["id"])}">{pw_feld()}'
+                  f'<p><button name="aktion" value="code">🔑 {T("konten.neuer_code")}</button></p>'
+                  f'<label>{T("rollen.verschieben")}</label><span style="display:flex;gap:6px">'
+                  f'<select name="ziel_rolle">{ziele}</select><button name="aktion" value="rolle">{T("knopf.speichern")}</button></span>'
+                  f'<label>{T("steckbrief.job")}</label><span style="display:flex;gap:6px">'
+                  f'<input type="text" name="job" maxlength="{JOB_MAX}" value="{e(job_text(k))}">'
+                  f'<button name="aktion" value="job">{T("knopf.speichern")}</button></span><p>'
+                  f'<button name="aktion" value="loeschen" class="gefahr" '
+                  f'onclick="return confirm({e(json.dumps(T("konten.loeschen_frage")))})">🗑 {T("konten.loeschen")}</button></p>'
+                  f'</form></details>')
+    return (f'<tr><td><span class="steckbrief" style="gap:8px;flex-wrap:nowrap">{avatar_html(k, 34)}<span>'
+            f'{"👑 " if ist_chef(k) else ""}{name}</span></span></td><td style="text-align:left">{" · ".join(status)}</td>'
+            f'<td style="text-align:left">{telegram_konto_html(k, bot) if bot else "–"}</td>'
+            f'<td style="text-align:left">{aktion}</td></tr>')
+
+
+def konten_karte(meldung="", fehler=False, neu=None):
+    """Team: Chef, Rollen und ihre Mitglieder. Solange es keine Rolle gibt, sieht der Chef nur einen Knopf
+    „Rolle hinzufügen“ – wer allein gärtnert, hat so kein Rauschen. neu = (Name, Code) direkt nach dem Erzeugen."""
+    e = html.escape
+    ich = _konto.get() or {}
+    chef = ist_chef(ich)
+    meldung = meldung_html(meldung, fehler)
     code_box = ""
     if neu:
         bis = datetime.fromtimestamp(time.time() + CODE_GUELTIG_STD * 3600).strftime("%d.%m. %H:%M")
@@ -499,67 +724,68 @@ def konten_karte(meldung="", fehler=False, neu=None):
                     f'background:var(--bg)"><b>{T("konten.code_fuer", name=e(neu[0]))}</b>'
                     f'<p style="font:700 26px/1.3 ui-monospace,monospace;letter-spacing:2px;margin:6px 0;user-select:all">'
                     f'{e(neu[1])}</p><p class="klein" style="margin:0">{T("konten.code_hinweis", bis=bis, std=CODE_GUELTIG_STD)}</p></div>')
-    zeilen = ""
+    rollen = lade_rollen()
+    konten = lade_konten()
+    neue_rolle = ""
+    if chef and len(rollen) < ROLLEN_MAX:
+        neue_rolle = (f'<details class="rolle-neu"{" open" if not rollen and fehler else ""} style="margin-top:12px">'
+                      f'<summary class="knopf-summary"><span class="knopf-wie">➕ {T("rollen.hinzufuegen")}</span></summary>'
+                      f'<div style="margin-top:8px">{rolle_formular()}</div></details>')
+    if not rollen:
+        if not chef:
+            return ""
+        text = T("rollen.allein_text") if len(konten) <= 1 else T("rollen.keine_rollen_text")
+        return (f'<div class="karte" id="konten"><h3 style="margin-top:0">👥 {T("rollen.team")}{hilfe_knopf("konten")}</h3>'
+                f'{meldung}<p>{text}</p>{neue_rolle}</div>')
     tg = lade_telegram()
     bot = tg["bot_name"] if tg["token"] else ""
-    for k in lade_konten():
-        status = []
-        ein = k.get("einladung") if isinstance(k.get("einladung"), dict) else None
-        if eingerichtet(k):
-            status.append(T("konten.status_pw_neu") if k.get("pw_neu")
-                          else T("konten.status_aktiv", datum=e(datum_zeit_kurz(k.get("geaendert", "")))))
-        elif k.get("eingeloest") and not ein:
-            status.append(T("konten.status_eingeloest"))
-        if ein:
-            status.append(T("konten.status_code", bis=datetime.fromtimestamp(ein.get("bis", 0)).strftime("%d.%m. %H:%M"))
-                          if ein.get("bis", 0) > time.time() else T("konten.status_abgelaufen"))
-        name = e(konto_name(k)) + (f' <span class="klein">({e(k["bezeichnung"])})</span>'
-                                    if k["name"] and k["bezeichnung"] and k["bezeichnung"] != k["name"] else "")
-        if job_text(k):
-            name += f'<br><span class="klein">{e(job_text(k))}</span>'
-        if k["id"] == ich:
-            aktion = f'<span class="klein">{T("konten.du")}</span>'
-        else:
-            wechsel = T("konten.zu_admin") if k.get("rolle") == "waechter" else T("konten.zu_waechter")
-            aktion = (f'<details><summary style="cursor:pointer">{T("konten.aendern")}</summary>'
-                      f'<form method="post" action="/konto/aendern#konten" style="text-align:left">'
-                      f'<input type="hidden" name="id" value="{e(k["id"])}">'
-                      f'<label>{T("zugang.passwort_aktuell")}</label>'
-                      f'<input type="password" name="aktuell" autocomplete="current-password" required>'
-                      f'<p style="display:flex;gap:6px;flex-wrap:wrap"><button name="aktion" value="code">🔑 {T("konten.neuer_code")}</button>'
-                      f'<button name="aktion" value="rolle">{wechsel}</button>'
-                      f'</p><label>{T("steckbrief.job")}</label><span style="display:flex;gap:6px">'
-                      f'<input type="text" name="job" maxlength="{JOB_MAX}" value="{e(job_text(k))}">'
-                      f'<button name="aktion" value="job">{T("knopf.speichern")}</button></span><p>'
-                      f'<button name="aktion" value="loeschen" class="gefahr" '
-                      f'onclick="return confirm({e(json.dumps(T("konten.loeschen_frage")))})">🗑 {T("konten.loeschen")}</button></p>'
-                      f'</form></details>')
-        zeilen += (f'<tr><td><span class="steckbrief" style="gap:8px;flex-wrap:nowrap">{avatar_html(k, 34)}<span>'
-                   f'{"🛡" if k.get("rolle") == "admin" else "👁"} {name}</span></span></td><td style="text-align:left">'
-                   f'{e(rolle_text(k.get("rolle")))}</td><td style="text-align:left">{" · ".join(status)}</td>'
-                   f'<td style="text-align:left">{telegram_konto_html(k, bot) if bot else "–"}</td>'
-                   f'<td style="text-align:left">{aktion}</td></tr>')
-    return f"""<div class="karte" id="konten"><h3 style="margin-top:0">{T("konten.titel")}{hilfe_knopf("konten")}</h3>
-<p>{T("konten.text")}</p>{meldung}{code_box}
-<div style="overflow-x:auto"><table><tr><th>{T("konten.name")}</th><th style="text-align:left">{T("konten.rolle")}</th>
-<th style="text-align:left">{T("konten.status")}</th><th style="text-align:left">{T("telegram.spalte")}</th><th></th></tr>{zeilen}</table></div>
-{"" if bot else f'<p class="klein">{T("telegram.spalte_kein_bot")}</p>'}{TELEGRAM_JS}
-<h4>{T("konten.neu_titel")}</h4>
-<p class="klein">{T("profil.grenzen_" + lade_profil(), profil=profil_text(lade_profil()))}</p>
-<form method="post" action="/konto/neu#konten">
-<label>{T("konten.bezeichnung")}</label><input type="text" name="bezeichnung" maxlength="60" required>
-<label>{T("konten.rolle")}</label><select name="rolle"><option value="waechter">{T("konten.rolle_waechter")}</option>
-{"" if PROFILE[lade_profil()]["admin"] <= 1 else f'<option value="admin">{T("konten.rolle_admin")}</option>'}</select>
-<label>{T("zugang.passwort_aktuell")}</label><input type="password" name="aktuell" autocomplete="current-password" required>
-<p><button>➕ {T("konten.neu_knopf")}</button></p></form></div>"""
+    kopf = (f'<tr><th>{T("konten.name")}</th><th style="text-align:left">{T("konten.status")}</th>'
+            f'<th style="text-align:left">{T("telegram.spalte")}</th><th></th></tr>')
+    chef_konto = next((k for k in konten if ist_chef(k)), None)
+    teile = ""
+    if chef_konto:
+        teile += (f'<h4 style="margin-bottom:4px">👑 {T("rolle.chef")}</h4><p class="klein" style="margin:0 0 6px">'
+                  f'{T("rollen.chef_text")}</p><div style="overflow-x:auto"><table>{kopf}'
+                  f'{mitglied_zeile(chef_konto, rollen, bot, ich)}</table></div>')
+    for r in rollen:
+        mitglieder = [k for k in konten if k.get("rolle") == r["id"]]
+        bearbeiten = (f'<details style="margin:4px 0"><summary style="cursor:pointer">✏ {T("rollen.bearbeiten")}</summary>'
+                      f'{rolle_formular(r)}</details>' if chef else "")
+        einladen = ""
+        if rolle_erreichbar(r["id"], ich) and len(mitglieder) < MITGLIEDER_MAX:
+            einladen = (f'<details style="margin:6px 0"><summary style="cursor:pointer">➕ {T("konten.neu_knopf")}</summary>'
+                        f'<form method="post" action="/konto/neu#konten" style="text-align:left">'
+                        f'<input type="hidden" name="rolle" value="{e(r["id"])}">'
+                        f'<label>{T("konten.bezeichnung")}</label><input type="text" name="bezeichnung" maxlength="60" required>'
+                        f'{pw_feld()}<p><button>➕ {T("konten.neu_knopf")}</button></p></form></details>')
+        zeilen = "".join(mitglied_zeile(k, rollen, bot, ich) for k in mitglieder)
+        tabelle = (f'<div style="overflow-x:auto"><table>{kopf}{zeilen}</table></div>' if mitglieder
+                   else f'<p class="klein">{T("rollen.leer")}</p>')
+        teile += (f'<div style="border-top:1px solid var(--linie);margin-top:12px;padding-top:4px">'
+                  f'<h4 style="margin-bottom:2px">{e(r["name"])} <span class="klein">'
+                  f'({T("rollen.mitglieder", n=len(mitglieder), max=MITGLIEDER_MAX)})</span></h4>'
+                  f'<p class="klein" style="margin:0 0 6px">{T("rollen.darf")} {rechte_kurz(r)}</p>{bearbeiten}{tabelle}{einladen}</div>')
+    uebergeben = ""
+    kandidaten = [k for k in konten if not ist_chef(k) and eingerichtet(k) and not k.get("pw_neu")]
+    if chef and kandidaten:
+        ziele = "".join(f'<option value="{e(k["id"])}">{e(konto_name(k))} ({e(rolle_text(k.get("rolle")))})</option>'
+                        for k in kandidaten)
+        meine = "".join(f'<option value="{e(r["id"])}">{e(r["name"])}</option>' for r in rollen)
+        uebergeben = (f'<details style="margin-top:14px;border-top:1px solid var(--linie);padding-top:8px">'
+                      f'<summary style="cursor:pointer">👑 {T("chef.uebergeben")}</summary>'
+                      f'<p class="klein">{T("chef.uebergeben_text")}</p>'
+                      f'<form method="post" action="/konto/chef#konten" style="text-align:left">'
+                      f'<label>{T("chef.ziel")}</label><select name="ziel" required>{ziele}</select>'
+                      f'<label>{T("chef.meine_rolle")}</label><select name="meine_rolle" required>{meine}</select>{pw_feld()}'
+                      f'<p><button class="gefahr" onclick="return confirm({e(json.dumps(T("chef.frage")))})">👑 '
+                      f'{T("chef.uebergeben")}</button></p></form></details>')
+    return (f'<div class="karte" id="konten"><h3 style="margin-top:0">👥 {T("rollen.team")}{hilfe_knopf("konten")}</h3>'
+            f'<p>{T("konten.text")}</p>{meldung}{code_box}{"" if bot else "<p class=klein>" + T("telegram.spalte_kein_bot") + "</p>"}{TELEGRAM_JS}'
+            f'{teile}{neue_rolle}{uebergeben}</div>')
 
 
 def seite_konto(zugang=("", False), konten=("", False), neu=None, telegram=("", False), steckbrief=("", False)):
-    einzeln = lade_profil() == "einzel" and len(lade_konten()) <= 1
-    verwaltung = ("" if not ist_admin() else
-                  f'<div class="karte"><p>{T("profil.einzel_konten", profil=profil_text("einzel"))}</p>'
-                  f'{f"<p><b>{html.escape(konten[0])}</b></p>" if konten[0] else ""}</div>' if einzeln
-                  else konten_karte(*konten, neu=neu))
+    verwaltung = konten_karte(*konten, neu=neu) if (ist_chef() or darf("konten")) else ""
     inhalt = steckbrief_karte(*steckbrief) + zugang_karte(*zugang) + telegram_eigen_karte(*telegram) + verwaltung
     return seite(T("seite.konto"), inhalt, aktiv="konto")
 
@@ -571,31 +797,15 @@ def konto_verweis():
             f'</button></a></p></div>')
 
 
-WAECHTER_SEITEN = {"/", "/foto", "/substrat", "/overlay", "/live.jpg", "/freifoto", "/tagebuch", "/tagebuch.jpg", "/grows", "/klima"}
-
-
-def waechter_darf(pfad, roh_pfad):
-    """Was ein Wächter abrufen darf: Bilder und Infos – keine Einstellungen, Einrichtung, Downloads."""
-    if pfad is None:
-        return roh_pfad in ("/", "/kalender") or roh_pfad.startswith(("/hintergrund/", "/logo/", "/profilbild/"))
-    return pfad in WAECHTER_SEITEN
-
-
-def nur_ansehen(inhalt):
-    """Für Wächter: Formulare zum Ändern und Links zu Verwaltungsseiten ausblenden (Planty lehnt sie ohnehin ab)."""
-    inhalt = re.sub(r'<form\b[^>]*method="post".*?</form>', "", inhalt, flags=re.S | re.I)
-    return re.sub(r'<a\b[^>]*href="[^"]*(?:/einstellungen|/einrichten|/umhaengen|/ausrichten|/usb|/fehlerbericht|/update|/aenderungen|\.zip|\.csv|'
-                  r'bearbeiten=|#formular)[^"]*"[^>]*>.*?</a>', "", inhalt, flags=re.S)
-
-
 def zugang_cli():
     """planty.py --zugang-zuruecksetzen: am Rechner, wenn ein Admin sein Passwort vergessen hat."""
     import getpass
     konten_umstellen()
+    rollen_umstellen()
     print("Zugang von Planty healthcare zurücksetzen (alle Geräte werden abgemeldet).")
-    print("Benutzernamen eingeben = neues Passwort für dieses Konto (gibt es ihn nicht: neues Admin-Konto).")
-    print(f"Enter = alle Admin-Konten entfernen, danach Erstanmeldung admin/admin im Browser (innerhalb von")
-    print(f"        {ERST_FENSTER_MIN} Minuten eigene Daten festlegen). Wächter-Konten bleiben.")
+    print("Benutzernamen eingeben = neues Passwort für dieses Konto (gibt es ihn nicht und keinen Chef: neues Chef-Konto).")
+    print(f"Enter = Chef-Konto entfernen, danach Erstanmeldung admin/admin im Browser (innerhalb von")
+    print(f"        {ERST_FENSTER_MIN} Minuten eigene Daten festlegen – wer das tut, ist der neue Chef). Rollen bleiben.")
     benutzer = input("Benutzername (leer = admin/admin): ").strip()
     if not benutzer:
         zugang_zuruecksetzen()
@@ -614,10 +824,10 @@ def zugang_cli():
         print(f"Neues Passwort gespeichert ({rolle_text(vorhanden.get('rolle'))}).")
     else:
         try:
-            kid, _ = konto_anlegen("admin", benutzer)
+            kid, _ = konto_anlegen(CHEF, benutzer)
         except ValueError as e:
             sys.exit(f"{e} – vorhandenen Benutzernamen eingeben oder Enter (admin/admin).")
         konto_zugang_setzen(kid, benutzer, pw)
-        print("Neues Admin-Konto angelegt.")
+        print("Neues Chef-Konto angelegt.")
     json_schreiben(SITZUNGEN, {})
     print("Anmelden im Browser mit den neuen Daten.")

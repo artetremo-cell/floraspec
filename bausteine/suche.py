@@ -63,7 +63,7 @@ def felder_finden(seite_html):
 def suchindex():
     """Alles, was die Suche findet: Seiten, Einstellungen (jedes Feld), Kameras, Pflanzen, Grows, Tagebuch, Hilfe, FAQ.
     Je Eintrag: g = Gruppe, t = Titel, u = Adresse, s = wo (Unterzeile), w = weitere Suchwörter."""
-    admin = ist_admin()
+    einst, kameras_recht = darf("einstellungen"), darf("kameras")
     liste, gesehen = [], set()
 
     def neu(gruppe, titel, url, wo="", worte=""):
@@ -102,11 +102,12 @@ def suchindex():
             c = lade_config()
             name = c["name"]
             frei = c.get("modus") == "frei"
-            neu(T("suche.g_kameras"), f'{"📹" if frei else "📷"} {name}', k.basis + "/", c["kamera_url"] if admin else "",
+            neu(T("suche.g_kameras"), f'{"📹" if frei else "📷"} {name}', k.basis + "/", c["kamera_url"] if kameras_recht else "",
                 " ".join(p["name"] for p in c["pflanzen"]))
             seiten = [("nav.uebersicht", "/")] + ([] if frei else [("nav.tagebuch", "/tagebuch"), ("nav.klima", "/klima"), ("nav.grows", "/grows")])
-            if admin:
-                seiten += [("nav.livebild", "/schaerfe"), ("nav.profile", "/profile")] + ([] if frei else [("anzeige.titel", "/anzeige")])
+            seiten += [("nav.profile", "/profile")]
+            if einst:
+                seiten += [("nav.livebild", "/schaerfe")] + ([] if frei else [("anzeige.titel", "/anzeige")])
             for schluessel, pfad in seiten:
                 neu(T("suche.g_seiten"), T(schluessel), k.basis + pfad, name)
             if not frei:
@@ -122,14 +123,15 @@ def suchindex():
                     if text:
                         neu(T("suche.g_tagebuch"), f'📓 {text[:70]}{"…" if len(text) > 70 else ""}',
                             f'{k.basis}/tagebuch#e-{e["id"]}', f'{name} · {str(e.get("zeit", ""))[:10]}', text)
-            if admin:
+            if einst:
                 themen_eintraege(seite_einstellungen(), k.basis + "/einstellungen", f"⚙ {name}",
                                  REITER_FREI if frei else REITER_GROW + REITER_KAMERA)
-        if admin and KAMERAS:
+        if darf_pfad("GET", "/system") and KAMERAS:
             _aktuell.set(None)
             themen_eintraege(seite_system(), "/system", "⚙ " + T("nav.system"),
-                             [x for b in SYSTEM_BEREICHE for x in SYSTEM_THEMEN[b]])
-            for schluessel, pfad in (("nav.update", "/update"), ("nav.protokoll", "/aenderungen"), ("nav.neue_kamera", "/usb")):
+                             [x for b in SYSTEM_BEREICHE for x in SYSTEM_THEMEN[b] if darf_recht(SYSTEM_RECHT[x[0]])])
+        for schluessel, pfad in (("nav.update", "/update"), ("nav.protokoll", "/aenderungen"), ("nav.neue_kamera", "/usb")):
+            if darf_pfad("GET", pfad):
                 neu(T("suche.g_seiten"), T(schluessel), pfad)
     finally:
         _aktuell.set(alt)

@@ -99,6 +99,8 @@ img.foto{{width:100%;border-radius:8px}}
 .zwei{{display:grid;grid-template-columns:1fr 1fr;gap:20px}} @media(max-width:800px){{.zwei{{grid-template-columns:1fr}}}}
 button,input[type=submit]{{background:var(--akzent);color:#fff;border:0;border-radius:6px;padding:8px 14px;cursor:pointer}}
 button.gefahr{{background:var(--gefahr)}}
+summary.knopf-summary{{list-style:none;cursor:pointer;display:inline-block}} summary.knopf-summary::-webkit-details-marker{{display:none}}
+.knopf-wie{{display:inline-block;background:var(--akzent);color:#fff;border-radius:6px;padding:8px 14px}}
 label{{display:block;margin:8px 0 2px;font-size:14px}}
 input[type=text],input[type=number],input[type=password]{{width:100%;padding:6px;box-sizing:border-box;background:var(--feld);color:var(--text);border:1px solid var(--linie);border-radius:4px}}
 fieldset{{border:1px solid var(--linie);border-radius:8px;margin:0 0 16px;padding:8px 16px 14px}}
@@ -181,7 +183,7 @@ SEITEN_HILFE = {"start": "uebersicht", "tagebuch": "tagebuch", "klima": "klima",
                 "einstellungen": "einstellungen", "system": "einstellungen", "konto": "konten", "kalender": "kalender"}
 
 
-def menue_html(kam, aktiv, waechter):
+def menue_html(kam, aktiv):
     """Obere Leiste: Kamera-Wahl, Grow, Kamera, System und Konto als Klapp-Menüs, dazu die Suche.
     Ohne gewählte Kamera (Alle Kameras, System, Konto …) führen Grow/Kamera zur zuletzt besuchten Kamera."""
     e = html.escape
@@ -207,7 +209,7 @@ def menue_html(kam, aktiv, waechter):
     liste = "".join(f'<a href="{k.basis}/"{" class=aktiv" if k is kam else ""}>'
                     f'{"📹" if kamera_modus(k) == "frei" else "📷"} {e(kamera_name(k))}</a>' for k in kams)
     liste += ("<hr>" if kams else "") + link("/", T("nav.alle"), aktiv == "alle") + link("/kalender", T("nav.kalender"), aktiv == "kalender")
-    if not waechter:
+    if darf("kameras"):
         liste += link("/usb", T("nav.neue_kamera")) if kams else link("/einrichten", T("nav.einrichten"))
     titel = (f'{"📹" if frei else "📷"} {e(lade_config()["name"])}' if kam else T("nav.alle"))
     teile.append(klapp("kamera_wahl", titel, liste, an=not kam and aktiv in ("alle", "kalender")))
@@ -221,11 +223,11 @@ def menue_html(kam, aktiv, waechter):
                          + link("/klima", T("nav.klima"), aktiv == "klima", kamera=True)
                          + link("/substrat", T("nav.substrat"), aktiv == "substrat", kamera=True)
                          + link("/grows", T("nav.grows"), aktiv == "grows", kamera=True))
-            if not waechter:
+            if darf("einstellungen"):
                 eintraege += "<hr>" + link("/einstellungen#grow", T("nav.grow_einstellungen"), kamera=True)
             teile.append(klapp("grow", T("nav.grow"), eintraege, an=aktiv in ("start", "tagebuch", "klima", "substrat", "grows")))
         # 3) Kamera: das Gerät selbst
-        if not waechter:
+        if darf("einstellungen"):
             eintraege = (link("/schaerfe", T("nav.livebild"), aktiv == "schaerfe", kamera=True)
                          + link("/einstellungen#kamera", T("nav.kamera_einstellungen"), kamera=True)
                          + link("/einstellungen#bild", T("nav.bild"), kamera=True)
@@ -234,12 +236,13 @@ def menue_html(kam, aktiv, waechter):
                          + link("/einstellungen#tauschen", T("nav.tauschen"), kamera=True))
             teile.append(klapp("kamera", T("nav.kamera"), eintraege, an=aktiv in ("einstellungen", "schaerfe")))
     # 4) System: gilt für ganz Planty
-    if not waechter:
+    if darf_pfad("GET", "/system"):
         eintraege = "".join(link(f"/system#{b}", T(f"nav.system_{b}"))
-                            for b in SYSTEM_BEREICHE)
+                            for b in system_bereiche_sichtbar())
         if kams:
             eintraege += link("/profile", T("nav.profile"), kamera=True)
-        eintraege += "<hr>" + link("/update", T("nav.update"), aktiv == "update") + link("/aenderungen", T("nav.protokoll"), aktiv == "aenderungen")
+        if darf("system"):
+            eintraege += "<hr>" + link("/update", T("nav.update"), aktiv == "update") + link("/aenderungen", T("nav.protokoll"), aktiv == "aenderungen")
         teile.append(klapp("system", T("nav.system"), eintraege, an=aktiv in ("system", "update", "aenderungen")))
     # 5) Suche
     teile.append(f'<div class="suche"><input type="search" id="suche" autocomplete="off" placeholder="{e(T("suche.platzhalter"))}" '
@@ -251,7 +254,7 @@ def menue_html(kam, aktiv, waechter):
                  + link("/anleitungen", T("nav.anleitungen"), aktiv == "anleitungen")
                  + (f'<span class="dd-zeile">{knopf[hilfe]} {T("nav.hilfe_seite")}</span>' if hilfe else "")
                  + f'<a href="#" onclick="hilfe(\'index\');return false">{T("nav.hilfe")}</a><hr>')
-    if len(sprachen()) > 1 and not waechter:       # Sprache gilt für alle – Einstellung
+    if len(sprachen()) > 1 and darf("system"):     # Sprache gilt für alle – Einstellung
         optionen = "".join(f'<option value="{e(c)}"{" selected" if c == SPRACHE["code"] else ""}>{e(n)}</option>'
                            for c, n in sprachen())
         eintraege += (f'<label class="dd-zeile">🌐 <select id="sprache" title="{T("kopf.sprache")}" '
@@ -304,7 +307,6 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
     kam = _aktuell.get()
     if not TLS["an"]:
         inhalt = f'<div class="karte" style="border:3px solid var(--gefahr)"><p>⚠ {T("zugang.tls_aus")}</p></div>' + inhalt
-    waechter = not oeffentlich and not ist_admin()
     if kam and not oeffentlich:
         kc = lade_config()
         frei = kc.get("modus") == "frei"
@@ -318,9 +320,9 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
         inhalt = effekt_css(kc) + inhalt
     elif hinweise and not oeffentlich:
         inhalt = speicher_hinweis() + inhalt
-    menue = f'<div class="kopf-rechts">{thema_wahl()}</div>' if oeffentlich else menue_html(kam, aktiv, waechter)
-    if waechter and aktiv not in ("konto", "kalender"):       # Kalender: Wächter bestätigen/tragen sich selbst ein
-        inhalt = nur_ansehen(inhalt)
+    menue = f'<div class="kopf-rechts">{thema_wahl()}</div>' if oeffentlich else menue_html(kam, aktiv)
+    if not oeffentlich:
+        inhalt = rechte_filter(inhalt)          # was das Konto nicht darf, sieht es auch nicht (bausteine/rechte.py)
     rahmen = logo_rahmen_html(oeffentlich)
     # Planty-Zeichen im Titel, wenn der Rahmen es nicht schon zeigt (aus oder eigenes Bild)
     titel_zeichen = ("" if rahmen and 'eigen"' not in rahmen.split(">")[0]

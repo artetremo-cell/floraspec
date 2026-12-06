@@ -36,7 +36,7 @@ def konto_telegram(k):
     t = k.get("telegram") if isinstance(k.get("telegram"), dict) else {}
     arten = t.get("arten")
     if not isinstance(arten, list):
-        arten = list(ALLE_NACHRICHTEN) if k.get("rolle") == "admin" else list(NACHRICHTEN["pflanzen"])
+        arten = list(ALLE_NACHRICHTEN) if darf_irgendwas(TECHNIK_RECHTE, k) else list(NACHRICHTEN["pflanzen"])
     else:
         stand = t.get("arten_stand", 1)
         for s, dazu in NACHRICHTEN_NEU.items():
@@ -174,7 +174,7 @@ def telegram_umstellen():
         t = roh.get("telegram")
         if not (isinstance(t, dict) and t.get("chat_id")):
             return
-        admin = next((k for k in konten_roh(roh) if k.get("rolle") == "admin" and k.get("hash")), None)
+        admin = next((k for k in konten_roh(roh) if k.get("rolle") in (CHEF, "admin") and k.get("hash")), None)
         if not admin:
             return                                   # erst, wenn es ein Admin-Konto gibt
         admin["telegram"] = {"chat": verschluesseln(str(t["chat_id"])),
@@ -370,7 +370,7 @@ def telegram_eigen_karte(meldung="", fehler=False):
     if not tg["token"] or not tg["bot_name"]:
         return kopf + f'<p>{T("telegram.konto_kein_bot")}</p></div>'
     was = f'<p class="klein">{T("telegram.du_bekommst", was=e(nachrichten_text(t)))}'
-    was += (" " + T("telegram.aendern_admin") if ist_admin() else " " + T("telegram.aendern_waechter")) + "</p>"
+    was += (" " + T("telegram.aendern_admin") if ist_chef() or darf("konten") else " " + T("telegram.aendern_waechter")) + "</p>"
     if not tg["an"]:
         was += f'<p class="klein minus">{T("telegram.versand_aus")}</p>'
     if t["chat"]:

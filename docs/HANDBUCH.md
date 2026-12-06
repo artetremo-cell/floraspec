@@ -48,11 +48,11 @@ Alles im Detail: jede Funktion, Hardware, Installation, Bedienung und wie gemess
 - **Freecam**: eine Kamera ohne Grow – nur Livebild und Fotos nach Zeitplan (jede Minute bis einmal am Tag), z. B. als Überwachungskamera
 - Helles, dunkles oder automatisches Design (richtet sich nach der Systemeinstellung), wählbar oben rechts; Hintergrund mit fein gezeichneten Blättern und Blüten oder einem eigenen Bild (Vereinslogo, Katzenfoto …)
 - **Sprache wählbar** (Deutsch, Englisch) oben rechts – gilt auch für Warnungen und Telegram. Alle Texte stehen in Sprachdateien, eigene Sprachen lassen sich einfach dazupacken (siehe [Eigene Sprache](#eigene-sprache))
-- **Profile**: bei der Einrichtung wählen – **Einzelgrow** (nur du, keine Wächter), **Wächtergrow** (ein Admin, bis zu 3 Wächter) oder **Megagrow** (bis zu 10 Admins, beliebig viele Wächter); später änderbar
+- **Chef und Rollen**: Wer Planty einrichtet, ist der **Chef** und darf alles. Allein gärtnern? Dann bleibt alles schlicht. Sollen andere mitmachen, legt der Chef bis zu **4 Rollen** mit frei wählbarem Namen und frei wählbaren Rechten an, je Rolle bis zu **20 Mitglieder**. Den Chef-Platz kann der Chef weitergeben (siehe [Team: Chef und Rollen](#team-chef-und-rollen))
 - **Aufgeräumtes Menü**: oben die Kamera-Wahl und die Klappmenüs **🌱 Grow** (Übersicht, Tagebuch, Klima, Grows), **📷 Kamera** (Livebild, Bild, Speicherkarte, Firmware, Tauschen) und **⚙ System** (alles, was für alle Kameras gilt: Kameras, Warnungen, Zugang, Aussehen, Wartung). Die Einstellungen einer Kamera haben zwei Reiter: **🌱 Grow** und **📷 Kamera**
 - **🔍 Suche** oben in jeder Seite (**Strg+K** oder **/**): findet jede Einstellung, Kameras, Pflanzen, Grows, Tagebucheinträge, Hilfe und FAQ und springt direkt zum Feld
-- **📜 Änderungsprotokoll**: jede Änderung an den Einstellungen mit wer, wann, von wo und was (alt → neu) – nur für Admins
-- **Mehrere Konten**: **Admins** dürfen alles, **Wächter** sehen nur Bilder und die Infos zu Kameras, Pflanzen und Grows. Neue Konten bekommen einen Einmal-Code (24 Std., nur einmal gültig) und legen ihre Zugangsdaten selbst fest (siehe [Konten](#konten-admins-und-wächter))
+- **📜 Änderungsprotokoll**: jede Änderung an den Einstellungen mit wer, wann, von wo und was (alt → neu) – mit dem Recht „System“
+- **Mehrere Konten**: Neue Konten bekommen einen Einmal-Code (24 Std., nur einmal gültig) und legen ihre Zugangsdaten selbst fest (siehe [Team](#team-chef-und-rollen))
 - **Geschützt**: Anmeldung mit Benutzernamen und sicherem Passwort (8–256 Zeichen mit Buchstaben, Zahlen und Sonderzeichen), Weboberfläche über HTTPS, Sperre nach Fehlversuchen. Die Verbindung zur Kamera ist ebenfalls verschlüsselt und mit Kamera-Passwort gesichert (siehe [Sicherheit](#sicherheit))
 - **Kamera per USB einbinden**: Planty spielt die Firmware selbst auf (auch vom Raspberry Pi) und gibt jeder Kamera eigene Schlüssel und ein eigenes Passwort, das niemand zu sehen bekommt;
 - **Alle Bildregler** je Kamera (Belichtung, Nachtmodus, Helligkeit, Kontrast, Farbe, Weißabgleich …), passend zum Sensor, mit Testfoto; Anzeige, welche Kamera angeschlossen ist; **Livebild** zum Ausrichten der Kamera direkt in Planty
@@ -124,7 +124,7 @@ Doppelklick auf **Planty healthcare** auf dem Schreibtisch: Planty startet (fall
 
 Ohne Installer: `python3 planty.py`, dann https://localhost:8090 öffnen.
 
-Beim ersten Aufruf warnt der Browser, die Verbindung sei nicht sicher. Das liegt daran, dass Planty sein Zertifikat selbst ausstellt (es gibt im Heimnetz keine Stelle, die es beglaubigen könnte). Einmal **Erweitert → Risiko akzeptieren und fortfahren** (Firefox) bzw. **Erweitert → Weiter zu localhost** (Chrome), danach ist Ruhe. Verschlüsselt ist die Verbindung trotzdem. Danach legst du **Benutzername und Passwort** fest (siehe [Sicherheit](#sicherheit)).
+Beim ersten Aufruf warnt der Browser, die Verbindung sei nicht sicher. Das liegt daran, dass Planty sein Zertifikat selbst ausstellt – für Heimnetz-Adressen wie `localhost`, `….local` oder `192.168.…` stellt keine öffentliche Stelle (z. B. Let's Encrypt) Zertifikate aus. Verschlüsselt ist die Verbindung trotzdem. **Damit die Warnung ganz verschwindet:** Plantys Zertifikat einmal je Gerät eintragen – siehe [Zertifikat eintragen](#zertifikat-eintragen-keine-browser-warnung). Bis dahin einmal **Erweitert → Risiko akzeptieren und fortfahren** (Firefox) bzw. **Erweitert → Weiter zu localhost** (Chrome). Danach legst du **Benutzername und Passwort** fest (siehe [Sicherheit](#sicherheit)).
 
 > Planty misst nur, solange es läuft. Ohne `--autostart` läuft es ab dem Doppelklick bis zum Abmelden oder Neustart.
 
@@ -132,7 +132,8 @@ Beim ersten Aufruf warnt der Browser, die Verbindung sei nicht sicher. Das liegt
 
 **Am einfachsten: der Installer.** Unter [Releases](https://github.com/artetremo-cell/planty-healthcare/releases) `Planty-healthcare-Setup-<Version>.exe` herunterladen (derzeit eine **Beta**) und starten (Windows 10/11, 64 Bit). Python, Pillow, esptool und alles andere sind dabei – sonst muss nichts installiert werden.
 
-- Windows meldet evtl. **„Der Computer wurde durch Windows geschützt“**: Der Installer ist nicht kostenpflichtig signiert (das kostet jedes Jahr Geld). **Weitere Informationen → Trotzdem ausführen.**
+- Windows meldet evtl. **„Der Computer wurde durch Windows geschützt“**: Der Installer ist (noch) nicht mit einem Code-Signing-Zertifikat signiert. **Weitere Informationen → Trotzdem ausführen.**
+- Der Installer bietet an, **Plantys Zertifikat einzutragen** (angehakt lassen, Windows fragt einmal nach – mit „Ja“ bestätigen). Dann warnen Edge und Chrome nicht mehr. Später geht das auch über Startmenü → **Planty – Zertifikat eintragen**.
 - Der Installer fragt nach der **Sprache** (Deutsch/Englisch) und dem **Ordner**. Ohne Admin-Rechte installiert er nur für dich (`%LOCALAPPDATA%\Programs\Planty healthcare`), mit Admin-Rechten geht auch „für alle Benutzer“ (`Programme`).
 - Optionen: **Verknüpfung auf dem Desktop** und **bei der Anmeldung automatisch starten** (empfohlen – Planty fotografiert nur, solange es läuft). Im Startmenü: *Planty healthcare*, *Planty beenden*, *Planty-Datenordner*, *Zugang zurücksetzen* und *Deinstallieren*.
 - Deine **Daten** (Einstellungen, Zugang, Messwerte, Fotos, Grows) liegen in `%LOCALAPPDATA%\Planty healthcare`, getrennt vom Programm: Updates lassen sie in Ruhe. Beim Deinstallieren wirst du gefragt, ob sie mit weg sollen (Standard: behalten). Die Tagesfotos landen im Ordner *Bilder* (auch wenn der in OneDrive liegt).
@@ -204,7 +205,7 @@ cd ~/planty-healthcare && git pull && systemctl --user restart planty-healthcare
 
 ### Erster Start
 
-**Zuerst der eigene Zugang:** Mit Benutzer `admin` und Passwort `admin` anmelden – das gilt nur einmal, nur 60 Minuten nach dem Start und nur, bis du sofort danach das erste **Admin-Konto** mit eigenem Benutzernamen und Passwort anlegst. Dabei wählst du das **Profil**: *Einzelgrow* (nur ein Konto, keine Wächter), *Wächtergrow* (ein Admin und bis zu 3 Wächter) oder *Megagrow* (bis zu 10 Admins und beliebig viele Wächter). Änderbar unter **Einstellungen → Profil & Konten**; auf ein kleineres Profil geht es erst, wenn überzählige Konten gelöscht sind. Bestehende Installationen bekommen beim Update automatisch das kleinste passende Profil. Vorher geht nichts anderes, auch kein WLAN und keine Kamera. Also gleich nach dem Start erledigen, damit dir niemand im Netz zuvorkommt.
+**Zuerst der eigene Zugang:** Mit Benutzer `admin` und Passwort `admin` anmelden – das gilt nur einmal, nur 60 Minuten nach dem Start und nur, bis du sofort danach dein eigenes Konto mit Benutzernamen und Passwort anlegst. Damit bist du der **Chef** und darfst alles. Andere Konten und Rollen brauchst du nur, wenn noch jemand mitmachen soll ([Team](#team-chef-und-rollen)). Vorher geht nichts anderes, auch kein WLAN und keine Kamera. Also gleich nach dem Start erledigen, damit dir niemand im Netz zuvorkommt.
 
 Danach öffnet sich der **Einrichtungsassistent**. Er geht alle Einstellungen einmal durch:
 
@@ -298,29 +299,29 @@ Unter **📦 Grows** (oben im Menü jeder Kamera) stehen alle Grows dieser Kamer
 - **Fortsetzen** holt einen abgeschlossenen Grow zurück (siehe oben).
 - **🗑 Löschen** entfernt einen abgeschlossenen Grow **endgültig**: Messwerte, Messbilder, Tagebuch und seine Tagesfotos. Vorher kommt eine Warnung, denn weg ist weg. Am besten vorher als ZIP herunterladen. Den laufenden Grow kann man hier nicht löschen.
 
-**Herunterladen auf Handy oder Laptop über das WLAN:** Unter **⚙ System → 👥 Zugang & Konten → 📶 Zugriff im WLAN** den Haken setzen und speichern. Planty startet kurz neu und ist dann im ganzen Heimnetz erreichbar, z. B. unter `https://<Rechnername>.local:8090` oder `https://<IP-Adresse>:8090` (beides steht auf der Seite). Hinein kommt nur, wer Benutzername und Passwort kennt. Trotzdem nur im eigenen Heimnetz verwenden und im Router keinen Port freigeben. Auf dem Handy kommt beim ersten Aufruf dieselbe Zertifikatswarnung wie oben. Wer das nicht dauerhaft will, schaltet den Zugriff nach dem Herunterladen wieder aus. Läuft auf dem Rechner eine Firewall (z. B. `ufw`), muss Port 8090 im Heimnetz erlaubt sein.
+**Herunterladen auf Handy oder Laptop über das WLAN:** Unter **⚙ System → 👥 Zugang & Konten → 📶 Zugriff im WLAN** den Haken setzen und speichern. Planty startet kurz neu und ist dann im ganzen Heimnetz erreichbar, z. B. unter `https://<Rechnername>.local:8090` oder `https://<IP-Adresse>:8090` (beides steht auf der Seite). Hinein kommt nur, wer Benutzername und Passwort kennt. Trotzdem nur im eigenen Heimnetz verwenden und im Router keinen Port freigeben. Auf dem Handy kommt beim ersten Aufruf dieselbe Zertifikatswarnung wie oben – einmal [Zertifikat eintragen](#zertifikat-eintragen-keine-browser-warnung), dann ist sie weg. Wer das nicht dauerhaft will, schaltet den Zugriff nach dem Herunterladen wieder aus. Läuft auf dem Rechner eine Firewall (z. B. `ufw`), muss Port 8090 im Heimnetz erlaubt sein.
 
 ### Warnungen aufs Handy (Telegram)
 
 Planty kann jede Warnung über einen eigenen Telegram-Bot aufs Handy schicken, mit dem Foto, um das es geht (z. B. „12 % der Pflanzen sind gelb – schau bitte mal nach dem Rechten“). Dazu kommen Meldungen, wenn die Kamera nicht erreichbar ist und wenn sie wieder da ist. Das läuft **nur nach außen**: Planty schickt die Nachricht an Telegram, Telegram stellt sie zu. Planty bleibt von außen unerreichbar, im Router muss nichts geöffnet werden.
 
-**Den Bot richtet ein Admin einmal ein:**
+**Den Bot richtet der Chef (oder wer das Recht „System“ hat) einmal ein:**
 
 1. In Telegram **@BotFather** öffnen, `/newbot` schicken, Namen und Benutzernamen (endet auf „bot“) wählen. BotFather antwortet mit einem **Token**.
 2. In Planty unter **⚙ System → ⚠ Warnungen → Telegram** den Token eintragen und speichern.
 
-**Wer bekommt was** legt ein Admin unter **👤 Konto → Konten** fest: bei jedem Konto 📱 aufklappen.
+**Wer bekommt was** legt der Chef (oder wer Mitglieder verwalten darf) unter **👤 Konto → Team & Rollen** fest: bei jedem Konto 📱 aufklappen.
 
 - **🌱 Pflanzen:** Blätter werden gelb, Blattfläche springt, Pflanzen zusammengewachsen, Licht aus, Lichtkontrolle am Morgen – für alle, die sich um die Pflanzen kümmern.
 - **🔧 Technik:** Kamera nicht erreichbar/wieder da, fremdes Kamera-Zertifikat, Maßstab nach dem Umhängen unsicher, Speicherplatz, viele falsche Anmeldungen, Zugang eingerichtet – für alle, die sich um die Technik kümmern.
 - Darunter lässt sich jede Nachricht einzeln wählen, dazu die **Kameras**, von denen Nachrichten kommen (Speicher und Anmeldungen betreffen keine Kamera).
-- Ohne Auswahl bekommen Admins alles und Wächter die Pflanzen-Nachrichten.
+- Ohne Auswahl bekommen der Chef und Rollen mit den Rechten „Kameras“ oder „System“ alles, alle anderen die Pflanzen-Nachrichten.
 
-**Jede Person verbindet ihr eigenes Telegram:** auf der eigenen Konto-Seite (oben rechts auf den Namen) **Telegram verbinden** – oder der Admin erzeugt in der Kontenliste einen **Verbinden-Link** und schickt ihn der Person. Link auf dem Handy öffnen, im Bot auf **Start** tippen, fertig (Planty erkennt das nach wenigen Sekunden). Der Link gilt 7 Tage und verbindet genau dieses Konto.
+**Jede Person verbindet ihr eigenes Telegram:** auf der eigenen Konto-Seite (oben rechts auf den Namen) **Telegram verbinden** – oder der Chef erzeugt in der Kontenliste einen **Verbinden-Link** und schickt ihn der Person. Link auf dem Handy öffnen, im Bot auf **Start** tippen, fertig (Planty erkennt das nach wenigen Sekunden). Der Link gilt 7 Tage und verbindet genau dieses Konto.
 
 **Testnachricht senden** (Einstellungen) geht an dein eigenes, verbundenes Telegram, mit dem letzten Foto der Kamera.
 
-Token und Chats stehen nur verschlüsselt in `config.json`. Ist das Internet kurz weg, versucht Planty es noch dreimal (über etwa 12 Minuten). Wer vor Dezember 2026 schon einen Chat eingerichtet hatte: Er gehört jetzt zum ersten Admin-Konto und bekommt weiter alles.
+Token und Chats stehen nur verschlüsselt in `config.json`. Ist das Internet kurz weg, versucht Planty es noch dreimal (über etwa 12 Minuten). Wer vor Dezember 2026 schon einen Chat eingerichtet hatte: Er gehört jetzt zum Chef-Konto und bekommt weiter alles.
 
 ### Speicherplatz
 
@@ -357,7 +358,7 @@ Oben steht, welche Kamera angeschlossen ist (Name, Sensor, Chip, WLAN-Stärke, F
 
 ### Schärfe & Fokus
 
-*📷 Kamera → 🔍 Livebild & Schärfe* (nur Admins):
+*📷 Kamera → 🔍 Livebild & Schärfe* (Recht „Einstellungen“):
 
 - **Live-Messung:** Planty holt laufend Bilder und misst die Kantenschärfe im gelben Rahmen (um die markierten Pflanzen, sonst die Bildmitte). Großer Wert, Balken bis zum besten bisher gemessenen Wert und Trend (↑ schärfer / ↓ unschärfer) – damit lässt sich eine **feste Linse von Hand** genau einstellen. Schritt-für-Schritt-Anleitung in der **❓ FAQ**.
 - **Autofokus** (nur Kameras mit Fokusmotor, z. B. **OV5640 AF**, Kamera-Firmware **planty-6** oder neuer – ältere Kameras per USB neu einbinden): Planty fährt die Linse in Schritten durch, misst jeweils die Schärfe und nimmt die beste Stelle (Kontrast-Autofokus, ca. 30 s). Modi: **Automatisch** (einmal am Tag bei Licht neu scharfstellen), **Fest** (Position per Regler, bewegt die Linse sofort) oder **Aus**. Die Position wird vor jedem Foto gesetzt. Die Firmware stellt den Linsenmotor direkt über die Register des Sensors (ohne die Autofokus-Firmware des Herstellers). *Neu und erst mit simulierter Kamera getestet.*
@@ -379,7 +380,7 @@ Kamera-Firmware **planty-7** oder neuer (ältere Kameras per USB neu einbinden).
 
 ### Update & Sicherung
 
-*⚙ System → 🛠 Wartung & Update* (nur Admins):
+*⚙ System → 🛠 Wartung & Update* (Recht „System“):
 
 - **Nach Updates suchen** fragt GitHub nach der neuesten Version – nur wenn du klickst. Planty sucht und installiert nie von selbst.
 - **Echtheit:** Planty fragt über die feste Nummer des Original-Repositorys (ein Nachbau oder ein umgeleiteter Name hätte eine andere), nur per HTTPS mit geprüftem Zertifikat und nur bei GitHub-Adressen. Der Windows-Installer muss genau die SHA-256-Prüfsumme haben, die GitHub für ihn nennt, und vom Projekt hochgeladen sein. Bei einem `git clone` (Linux, Raspberry Pi) muss der geholte Stand genau der Commit sein, den GitHub für die Version meldet; es wird nur vorgespult – eigene Änderungen werden nie überschrieben.
@@ -390,31 +391,57 @@ Kamera-Firmware **planty-7** oder neuer (ältere Kameras per USB neu einbinden).
 
 An fast jedem Abschnitt steht ein kleines **?** (die Hilfe zur gerade offenen Seite steht im Menü oben rechts). Es öffnet ein Fenster mit der Hilfe zum Thema – was es tut, wann man es braucht, worauf man achten sollte. Unten im Fenster führt **📖 Alle Hilfethemen** zum Verzeichnis. Die Texte stehen in den Sprachdateien (`hilfe.*`).
 
-### Konten: Admins und Wächter
+### Team: Chef und Rollen
 
-Oben rechts auf deinen Namen (👤) klicken → Seite **Konto**. Dort änderst du deinen eigenen Zugang, und als Admin verwaltest du unter **👥 Konten** alle Konten:
+Oben rechts auf deinen Namen (👤) klicken → Seite **Konto**. Dort änderst du deinen eigenen Zugang; darunter steht **👥 Team & Rollen**.
 
-- **Admin** darf alles. **Wächter** sieht alle Kameras, Livebild, Fotos, Messwerte, Tagebuch und frühere Grows. Ändern darf er nur Eigenes (Profilbild, Aufgabe, Passwort, Telegram, Anordnung der Übersicht) und im Kalender Aufträge bestätigen oder sich eintragen. Einstellungen sind für Wächter nicht sichtbar, Knöpfe zum Ändern und Downloads fehlen, und Planty lehnt solche Anfragen auch direkt ab.
-- **Profil:** wie viele Konten es geben darf (siehe [Erster Start](#erster-start)). Im *Einzelgrow* gibt es keine Kontenverwaltung.
-- **Wächter melden sich jedes Mal an:** kein „angemeldet bleiben“, nach 30 Minuten ohne Aktivität abgemeldet. Admins dürfen bis zu 7 Tage angemeldet bleiben.
-- **📜 Änderungsprotokoll** (Einstellungen): jede Änderung an den Einstellungen mit Zeit, Konto, IP-Adresse und alt → neu. Passwörter, Token und Kontonamen erscheinen nur als „•••“. Nur Admins sehen es.
-- **Neues Konto:** eintragen, für wen es ist, Rolle wählen, mit deinem Passwort bestätigen. Planty zeigt einen **Einmal-Code** (`XXXX-XXXX-XXXX-XXXX`), der 24 Stunden und nur einmal gilt. Die Person gibt ihn auf der Anmeldeseite unter **Einmal-Code bekommen?** ein und legt sofort Benutzernamen und Passwort fest.
-- **Passwort vergessen:** beim Konto **Neuer Einmal-Code**. **Rolle ändern** und **Löschen** gehen dort auch; Löschen meldet das Konto sofort überall ab.
-- **Umstellung:** Wer von einer älteren Version kommt, wird einmal abgemeldet; der bisherige Zugang wird zum ersten Admin-Konto und muss beim nächsten Anmelden ein neues Passwort nach den neuen Regeln festlegen.
+- **Chef:** Wer Planty einrichtet, ist der Chef und darf alles. Gärtnerst du allein, siehst du hier nur einen Knopf **➕ Rolle hinzufügen** – sonst nichts.
+- **Rollen** (bis zu 4, nur der Chef legt sie an): Namen frei wählen (z. B. *Gärtner*, *Technik*, *Familie*, *Gießdienst*) und Rechte anhaken. **Ansehen dürfen alle:** Übersicht, Fotos, Livebild, Klima, Tagebuch, frühere Grows und Kalender, dazu Eigenes (Profilbild, Aufgabe, Passwort, Telegram, Anordnung der Übersicht, Kalender-Aufträge bestätigen). Die Rechte:
+
+  | Recht | erlaubt |
+  |---|---|
+  | Tagebuch schreiben | Einträge anlegen, bearbeiten, löschen, merken |
+  | Klima eintragen | Temperatur/Luftfeuchte von Hand eintragen und löschen |
+  | Warnungen erledigen | Warnungen bestätigen, Fotos nicht werten, Schädlingsbefall „gesehen“ |
+  | Foto jetzt | sofort ein Foto aufnehmen |
+  | Herunterladen | Grows als ZIP, Messwerte als CSV, Pflanzenprofile |
+  | Kalender-Aufträge | Termine und Aufträge für andere anlegen/löschen |
+  | Grows führen | Grow einrichten, abschließen, fortsetzen, löschen, Pflanzen markieren, umhängen |
+  | Einstellungen | Einstellungen von Grow und Kamera (Licht, Bild, Fokus, Warnungen, Anzeige, Substrat, Pflanzenprofile) |
+  | Kameras | einbinden (USB), WLAN, Verbund, Firmware, zuordnen, tauschen, löschen |
+  | System | Telegram-Bot, Zugriff im WLAN, Aussehen, Speicherplatz, Sprache, Update, Sicherung, Protokolle, Beenden |
+  | Mitglieder verwalten | Leute einladen, verschieben, löschen – nur in Rollen, die nicht mehr dürfen als die eigene |
+  | Angemeldet bleiben | bis 7 Tage angemeldet bleiben; ohne: jedes Mal anmelden, nach 30 Min. ohne Nutzung abgemeldet |
+
+  Was ein Konto nicht darf, blendet Planty aus, und Planty lehnt solche Anfragen auch direkt ab. Änderungen an einer Rolle gelten sofort. Eine Rolle lässt sich löschen, wenn niemand mehr darin ist. Nur der Chef darf den Werksreset.
+- **Mitglieder** (bis zu 20 je Rolle): bei der Rolle **➕ Person einladen**, eintragen, für wen es ist, mit deinem Passwort bestätigen. Planty zeigt einen **Einmal-Code** (`XXXX-XXXX-XXXX-XXXX`), der 24 Stunden und nur einmal gilt. Die Person gibt ihn auf der Anmeldeseite unter **Einmal-Code bekommen?** ein und legt sofort Benutzernamen und Passwort fest. Unter **Ändern …** beim Konto: **Neuer Einmal-Code** (Passwort vergessen), **In Rolle** verschieben, Aufgabe setzen, **Löschen** (meldet sofort überall ab).
+- **Chef-Platz übergeben:** z. B. richtet jemand aus der IT alles ein und übergibt dann an die Person, die das Ganze betreut. Der bisherige Chef wählt, in welche Rolle er selbst wechselt; zurück geht es nur, wenn der neue Chef wieder übergibt.
+- **📜 Änderungsprotokoll** (⚙ System): jede Änderung an den Einstellungen mit Zeit, Konto, IP-Adresse und alt → neu. Passwörter, Token und Kontonamen erscheinen nur als „•••“. Sichtbar mit dem Recht „System“.
+- **Umstellung von älteren Versionen:** Das älteste Admin-Konto wird Chef, weitere Admins kommen in die Rolle **Admin** (alle Rechte), Wächter in die Rolle **Wächter** (nur ansehen). Die alten Profile (Einzel-/Wächter-/Megagrow) gibt es nicht mehr.
+
+### Zertifikat eintragen (keine Browser-Warnung)
+
+Planty verschlüsselt jede Verbindung. Für Adressen im Heimnetz (`localhost`, `<Rechner>.local`, `192.168.…`) stellt aber keine öffentliche Stelle wie Let's Encrypt Zertifikate aus – deshalb hat Planty eine **eigene kleine Zertifizierungsstelle**. Trägst du sie einmal auf einem Gerät ein, warnt der Browser dort nicht mehr, auch wenn Planty sein Server-Zertifikat später selbst erneuert.
+
+- **Wo:** Seite **🔏 Zertifikat eintragen** (Link auf der Anmeldeseite, unter 👤 Konto → Mein Zugang und unter ⚙ System → Zugriff im WLAN), Adresse `/zertifikat`. Dort gibt es die Datei `planty-ca.crt`, ihren Fingerabdruck und Schritt-für-Schritt-Anleitungen für Windows, Mac, Firefox, Chrome unter Linux, Android und iPhone/iPad.
+- **Am Planty-Rechner selbst** geht es mit einem Klick (**Auf diesem Rechner eintragen**): Windows trägt es für deinen Benutzer ein (fragt einmal nach), unter Linux trägt Planty es für Chrome/Chromium und Firefox ein (braucht `sudo apt install libnss3-tools`). Unter Windows auch über den Installer oder Startmenü → **Planty – Zertifikat eintragen**; von Hand: `planty.py --zertifikat-eintragen`.
+- **Sicher eingeschränkt:** Die Zertifizierungsstelle darf nur für diesen Rechner und private Adressen unterschreiben (X.509 *Name Constraints*). Für Banken, Shops oder andere Seiten gilt sie nicht – selbst wenn jemand ihren Schlüssel (`daten/tls/ca-schluessel.pem`, nur für deinen Benutzer lesbar) stehlen würde.
+- **Fingerabdruck vergleichen:** Auf anderen Geräten vor dem Eintragen kurz mit dem Fingerabdruck vergleichen, den die Seite direkt am Planty-Rechner zeigt.
+- **Neu eintragen** musst du nur nach einem Werksreset oder wenn der Rechner umbenannt wurde (dann erzeugt Planty eine neue Zertifizierungsstelle).
 
 ### Sicherheit
 
 - **Erstanmeldung `admin`/`admin`:** gilt nur, solange noch kein eigener Zugang eingerichtet ist (neue Installation oder nach dem Zurücksetzen), nur 60 Minuten nach dem Start bzw. Zurücksetzen, und erlaubt nichts außer dem Festlegen eigener Zugangsdaten. Solange jemand einrichtet, nimmt Planty `admin`/`admin` von keinem anderen Gerät an; danach ist es weg. `admin` als neues Passwort wird abgelehnt. Kommt dir jemand zuvor (admin/admin geht nicht mehr, obwohl du nichts eingerichtet hast): am Rechner zurücksetzen – das geht nur dort, nicht übers Netz.
 - **Anmeldung:** Jedes Konto meldet sich mit eigenem Benutzernamen und Passwort an. Passwörter müssen 8 bis 256 Zeichen lang sein und Buchstaben, Zahlen und Sonderzeichen enthalten, aber nicht den Benutzernamen. Ändern unter **👤 Konto → 🔐 Mein Zugang** (dafür das aktuelle Passwort eingeben; deine anderen Geräte werden dabei abgemeldet).
-- **Angemeldet bleiben** (nur Admins; Wächter melden sich immer neu an und werden nach 30 Min. Leerlauf abgemeldet): Ohne Haken endet die Anmeldung, wenn der Browser geschlossen wird (spätestens nach 12 Std. ohne Benutzung). Mit Haken bleibt man angemeldet, aber **höchstens 7 Tage**, danach muss man sich in jedem Fall neu anmelden. Oben rechts **Abmelden**, unter 👤 Konto **Meine anderen Geräte abmelden**.
-- **Fehlversuche:** Nach 5 falschen Anmeldungen wartet Planty 30 s, danach immer länger (bis 15 Min.). Nach 10 Fehlversuchen kommt eine Benachrichtigung (Desktop und Telegram). Jeder Fehlversuch steht mit IP-Adresse im Protokoll. Nur eine richtige Admin-Anmeldung setzt den Zähler zurück (eine Wächter-Anmeldung nicht – sonst ließe sich die Sperre damit umgehen); sonst verfallen Fehlversuche nach 24 Std. ohne neuen.
-- **Passwort vergessen:** Ein Admin gibt dir einen neuen Einmal-Code. Für Admins am Rechner, auf dem Planty läuft: `python3 planty.py --zugang-zuruecksetzen` – mit Benutzernamen bekommt dieses Konto ein neues Passwort (gibt es den Namen nicht: neues Admin-Konto), Enter entfernt alle Admin-Konten und schaltet die Erstanmeldung `admin`/`admin` ein. Wächter-Konten bleiben, alle Geräte werden abgemeldet.
-- **HTTPS:** Die Weboberfläche ist verschlüsselt (TLS 1.2/1.3, nur ECDHE mit AES-GCM oder ChaCha20; Zertifikat in `daten/tls/`, beim ersten Start erzeugt). Wer `http://` aufruft, wird umgeleitet.
+- **Angemeldet bleiben** (Chef und Rollen mit diesem Recht; alle anderen melden sich immer neu an und werden nach 30 Min. Leerlauf abgemeldet): Ohne Haken endet die Anmeldung, wenn der Browser geschlossen wird (spätestens nach 12 Std. ohne Benutzung). Mit Haken bleibt man angemeldet, aber **höchstens 7 Tage**, danach muss man sich in jedem Fall neu anmelden. Oben rechts **Abmelden**, unter 👤 Konto **Meine anderen Geräte abmelden**.
+- **Fehlversuche:** Nach 5 falschen Anmeldungen wartet Planty 30 s, danach immer länger (bis 15 Min.). Nach 10 Fehlversuchen kommt eine Benachrichtigung (Desktop und Telegram). Jeder Fehlversuch steht mit IP-Adresse im Protokoll. Nur eine richtige Anmeldung des Chefs setzt den Zähler zurück (die eines anderen Kontos nicht – sonst ließe sich die Sperre damit umgehen); sonst verfallen Fehlversuche nach 24 Std. ohne neuen.
+- **Passwort vergessen:** Der Chef (oder wer Mitglieder verwalten darf) gibt dir einen neuen Einmal-Code. Am Rechner, auf dem Planty läuft: `python3 planty.py --zugang-zuruecksetzen` – mit Benutzernamen bekommt dieses Konto ein neues Passwort, Enter entfernt das Chef-Konto und schaltet die Erstanmeldung `admin`/`admin` ein (wer sich so anmeldet, ist der neue Chef). Rollen und Mitglieder bleiben, alle Geräte werden abgemeldet.
+- **HTTPS:** Die Weboberfläche ist verschlüsselt (TLS 1.2/1.3, nur ECDHE mit AES-GCM oder ChaCha20). Das Server-Zertifikat stellt Plantys eigene, auf diesen Rechner beschränkte Zertifizierungsstelle aus (`daten/tls/`, beim ersten Start erzeugt, erneuert sich selbst) – einmal je Gerät [eintragen](#zertifikat-eintragen-keine-browser-warnung), dann warnt kein Browser mehr. Wer `http://` aufruft, wird umgeleitet.
 - **Kamera:** Mit der Planty-Firmware ist auch die Verbindung zur Kamera verschlüsselt und durch das Kamera-Passwort geschützt. Meldet sich unter der Kamera-Adresse ein Gerät mit anderem Zertifikat, macht Planty keine Fotos mehr und warnt. Beim Einbinden per USB trägt Planty den neuen Fingerabdruck selbst ein. Nur wenn die Kamera außerhalb von Planty neu bespielt wurde: in den Einstellungen bei der Kamera **Neuem Zertifikat vertrauen** drücken.
 - **Verbindung zur Kamera:** TLS 1.2 mit ECDHE (Forward Secrecy) und AES-256-GCM, Zertifikat per Fingerabdruck fest gemerkt, Kamera-Passwort mit 256 Bit Zufall. Wer im WLAN mithört, sieht nur verschlüsselte Daten; ein Gerät, das sich als Kamera ausgibt, wird abgelehnt. Antworten über 16 MB und Bilder über 60 Megapixel nimmt Planty nicht an (kein Speicher-Überlauf durch ein fremdes Gerät).
 - **Grenzen, ehrlich gesagt:** Wer eine Kamera **in die Hand bekommt**, kann ihren Speicher über USB auslesen – darin stehen das WLAN-Passwort und der Schlüssel dieser einen Kamera (nicht das Kamera-Passwort, nur sein Hash). Deshalb: Kameras in ein **eigenes Gäste- oder IoT-WLAN** stecken und eine verlorene Kamera durch Neueinbinden ersetzen (die alte wird damit wertlos). Und: Wer Zugriff auf das Benutzerkonto des Rechners hat, auf dem Planty läuft, kommt auch an `daten/geheim.key` – den Rechner also selbst gut schützen.
 - **Planty beenden / neu starten:** **⚙ System → 🛠 Wartung & Update → ⏹ Beenden & Neustart** hält Planty an oder startet es neu, nur mit deinem Planty-Passwort. Laufende Fotos werden noch abgewartet. Als Autostart-Dienst (Linux/Pi) bleibt Planty danach aus, bis du `systemctl --user start planty-healthcare` eingibst oder den Rechner neu startest. Unter Windows startest du es wieder über das Startmenü.
-- **Werksreset:** **⚙ System → 🛠 Wartung & Update → 🧨 Werksreset** löscht alle Daten (Einstellungen, Zugang, WLAN, Messwerte, Fotos, Grows, Protokolle, Schlüssel, Zertifikate; auf Wunsch die Tagesfotos – dort nur Planty-eigene Dateien) und startet neu mit der Erstanmeldung. Nur Sprache und Erreichbarkeit im WLAN bleiben. Geht **nur am Gerät selbst** (Browser auf dem Rechner mit Planty), nur als Admin und nur mit deinem Benutzernamen und Passwort. Raspberry Pi ohne Bildschirm: Planty beenden, `python3 planty.py --werksreset`.
+- **Werksreset:** **⚙ System → 🛠 Wartung & Update → 🧨 Werksreset** löscht alle Daten (Einstellungen, Zugang, WLAN, Messwerte, Fotos, Grows, Protokolle, Schlüssel, Zertifikate; auf Wunsch die Tagesfotos – dort nur Planty-eigene Dateien) und startet neu mit der Erstanmeldung. Nur Sprache und Erreichbarkeit im WLAN bleiben. Geht **nur am Gerät selbst** (Browser auf dem Rechner mit Planty), nur als Chef und nur mit deinem Benutzernamen und Passwort. Raspberry Pi ohne Bildschirm: Planty beenden, `python3 planty.py --werksreset`.
 - **Browser-Schutz:** Planty lässt sich nicht in fremde Seiten einbetten (Clickjacking), lädt Skripte und schickt Formulare nur an sich selbst (Content-Security-Policy), weist Anfragen fremder Webseiten (Origin/Sec-Fetch-Site) und fremder Namen (DNS-Rebinding) ab und verrät keine Versionsnummern. Ein Gerät darf höchstens 48 Verbindungen gleichzeitig offen halten, alle zusammen 300; die Anmeldesperre zählt bei IPv6 je Netz (/64), damit wechselnde Adressen sie nicht umgehen.
 - **Nichts im Klartext:** Passwörter sind nur als Hash (scrypt) gespeichert, Benutzernamen verschlüsselt, Einmal-Codes nur als Hash. Kamera-Passwörter, das gemerkte WLAN-Passwort und der Telegram-Token samt Chats stehen verschlüsselt in `config.json`, der Schlüssel getrennt in `daten/geheim.key` (beide nur für deinen Benutzer lesbar). Im Protokoll stehen keine Benutzernamen, und in Grow-Downloads (ZIP) keine Kamera-Passwörter.
 
@@ -490,7 +517,7 @@ Werte von Hand trägst du unter **🌡 Klima** ein. Liefert eine Kamera später 
 
 ### Kalender und Aufgaben
 
-**📅 Kalender** im Menü 🏠 (für alle Konten). Admins vergeben **Aufträge** an bestimmte Personen („Jörg, 16:00 gießen“), die Person **bestätigt oder lehnt ab** – auf der Seite oder per Knopf direkt in Telegram. Lehnt jemand ab, erfährt es der Admin. **Offene Einträge** („Ernte Samstag 10:00“, optional mit begrenzten Plätzen) sind für alle, die Zeit haben: einfach eintragen. Termine lassen sich täglich oder wöchentlich wiederholen (auf Wunsch bis zu einem Datum) und einer Kamera bzw. einem Grow zuordnen.
+**📅 Kalender** im Menü 🏠 (für alle Konten). Wer das Recht „Kalender-Aufträge“ hat, vergibt **Aufträge** an bestimmte Personen („Jörg, 16:00 gießen“), die Person **bestätigt oder lehnt ab** – auf der Seite oder per Knopf direkt in Telegram. Lehnt jemand ab, erfährt es der Admin. **Offene Einträge** („Ernte Samstag 10:00“, optional mit begrenzten Plätzen) sind für alle, die Zeit haben: einfach eintragen. Termine lassen sich täglich oder wöchentlich wiederholen (auf Wunsch bis zu einem Datum) und einer Kamera bzw. einem Grow zuordnen.
 
 **Erinnerungen:** Wer zugesagt hat oder eingetragen ist, wählt 15, 30 und/oder 60 Minuten vorher eine Erinnerung per Telegram. Die nächsten Termine stehen auch auf der Übersicht.
 
@@ -594,7 +621,7 @@ Die Pfade gelten ab dem Planty-Ordner. Mit dem Windows-Installer liegen `config.
 | `daten/kameras/<id>/anzeige.json` | Letztes Ablesen der Hygrometer-Anzeige (für die Statuszeile) |
 | `daten/kameras/<id>/brand/` | Fotos von Rauch-/Flammenverdacht (werden nie automatisch gelöscht) |
 | `daten/sitzungen.json` | Angemeldete Geräte (nur Hashes der Anmelde-Tokens) |
-| `daten/tls/` | Zertifikat und Schlüssel für HTTPS |
+| `daten/tls/` | Plantys Zertifizierungsstelle (`ca.pem`, `ca-schluessel.pem`) sowie Zertifikat und Schlüssel für HTTPS |
 | `firmware/bin/` | Fertige Kamera-Firmware (ohne Geheimnisse), die Planty beim Einbinden aufspielt |
 | `daten/geheim.key` | Schlüssel, mit dem Kamera-Passwörter und Telegram-Token in `config.json` verschlüsselt sind |
 | `sicherungen/` | Sicherungen vor Updates (ZIP, nur wenn beim Update angehakt; werden nie automatisch gelöscht) |

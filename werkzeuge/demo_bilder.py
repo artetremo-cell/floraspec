@@ -195,7 +195,7 @@ def main():
         b = st.Browser(f"https://127.0.0.1:{port}")
         b.post("/login", {"benutzer": "admin", "passwort": "admin"})
         pw = "Grüne Wiese #13"
-        b.post("/zugang-einrichten", {"benutzer": "Sam", "passwort": pw, "passwort2": pw, "profil": "waechter"})
+        b.post("/zugang-einrichten", {"benutzer": "Sam", "passwort": pw, "passwort2": pw})
         de = SPRACHE == "de"
         st.abschicken(b, "/einrichten", "/einrichten", {"kamera_url": f"http://127.0.0.1:{kamport}", "name": "Zelt 1" if de else "Tent 1",
                       "licht_an": f"{licht_an:02d}:00", "licht_stunden": "18", "anzahl": "2", "pflanze1": "Lucy", "pflanze2": "Mo"})
@@ -206,12 +206,15 @@ def main():
         st.abschicken(b, "/einrichten", "/einrichten", {"name": "Kräuterbeet" if de else "Herb bed", "ohne_kamera": "on",
                                                        "licht_an": "06:00", "licht_stunden": "12", "anzahl": "1",
                                                        "pflanze1": "Basilikum" if de else "Basil", "art1": "Basilikum" if de else "Basil"})
-        # Wächter mit Profilbild und Aufgabe
+        # eine Rolle „Gärtner“, darin drei Leute mit Profilbild und Aufgabe
+        b.post("/konto/rolle", {"aktion": "neu", "name": "Gärtner" if de else "Gardener", "aktuell": pw,
+                                "recht": ["tagebuch", "klima", "warnungen", "fotos", "kalender"]})
+        rolle = json.loads((daten / "config.json").read_text(encoding="utf-8"))["rollen"][0]["id"]
         leute = (("Jörg", "Gießdienst" if de else "Watering", (90, 140, 200)), ("Martin", "Training & LST" if de else "Training & LST", (200, 140, 80)),
                  ("Ana", "Ernte & Trocknung" if de else "Harvest & drying", (170, 110, 190)))
         wb = {}
         for name, job, farbe in leute:
-            t = b.post("/konto/neu", {"rolle": "waechter", "bezeichnung": name, "aktuell": pw})[2].decode("utf-8", "replace")
+            t = b.post("/konto/neu", {"rolle": rolle, "bezeichnung": name, "aktuell": pw})[2].decode("utf-8", "replace")
             code = re.search(r'user-select:all">([^<]{12,60})</p>', t).group(1)
             w = st.Browser(f"https://127.0.0.1:{port}")
             import html as _h
@@ -221,7 +224,7 @@ def main():
             w.post("/login", {"benutzer": name, "passwort": wpw})
             w.post_datei("/konto/steckbrief", {"aktion": "speichern", "job": job}, "bild", "ich.jpg", avatar(farbe, name[0]))
             wb[name] = (w, wpw)
-        b.post_datei("/konto/steckbrief", {"aktion": "speichern", "job": "Admin · Technik" if de else "Admin · tech"}, "bild", "ich.jpg",
+        b.post_datei("/konto/steckbrief", {"aktion": "speichern", "job": "Chef · Technik" if de else "Boss · tech"}, "bild", "ich.jpg",
                      avatar((80, 160, 90), "S"))
         # erst ein echtes Foto je Kamera (die Kurve endet genau bei seinem Messwert) …
         kord = daten / "daten" / "kameras"

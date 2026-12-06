@@ -59,7 +59,7 @@ def demo_bild_senden(handler, name):
 
 def democam_karte():
     """Noch keine Kamera: ein Platzhalter, der zur Einrichtung einer frischen Kamera führt (nur Admins)."""
-    if KAMERAS or not ist_admin():
+    if KAMERAS or not darf("kameras"):
         return ""
     return f"""<a href="/usb" style="text-decoration:none;color:inherit"><div class="karte kamkarte democam">
 <div class="oben">📷 {T("demo.cam_name")}</div><h3 style="margin:2px 0 10px">🌱 {T("demo.cam_titel")}</h3>

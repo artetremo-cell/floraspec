@@ -1602,5 +1602,7 @@
   "verbund.zustand": "Verbund",
   "verbund.stand_server": "Server: {wartet} Fotos warten, {empfangen} seit dem Start angenommen",
   "verbund.stand_client": "schickt an den Server: {gesendet} gesendet, {fehler} Fehler",
-  "verbund.hinweis": "Bluetooth wäre für Fotos zu langsam – der Verbund läuft über dein WLAN. Tiefschlaf gibt es nicht: Die Kameras hängen am Netzteil und müssen jederzeit erreichbar sein."
+  "verbund.hinweis": "Bluetooth wäre für Fotos zu langsam – der Verbund läuft über dein WLAN. Tiefschlaf gibt es nicht: Die Kameras hängen am Netzteil und müssen jederzeit erreichbar sein.",
+  "neu_messen.laeuft": "Alle Fotos werden neu gemessen: {fertig} von {gesamt}",
+  "neu_messen.laeuft_text": "Bis zum Ende sind alte und neue Werte im Diagramm gemischt."
 }

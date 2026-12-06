@@ -264,6 +264,7 @@ class Kamera:
         self.basis = f"/k/{pid}"                      # Adresse in der Weboberfläche
         self.sperre = threading.Lock()
         self.rechnet = threading.Lock()               # „Alle Fotos neu messen“ läuft
+        self.rechnet_stand = None                     # (erledigt, gesamt) während des Neu-Messens
         self.foto_sperre = threading.Lock()           # nie zwei Aufnahmen gleichzeitig
         self.jetzt_foto = threading.Event()
         self.nur_planen = False                       # geweckt, nur um den Aufnahmeplan neu zu berechnen

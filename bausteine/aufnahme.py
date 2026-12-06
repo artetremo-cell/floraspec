@@ -43,6 +43,10 @@ def aufnahme_schleife(kam):
     nicht still und dauerhaft beenden – die Weboberfläche liefe sonst weiter, als wäre alles gut."""
     _aktuell.set(kam)
     log_laden(kam.log, kam.logdatei)
+    try:
+        messversion_pruefen()
+    except Exception as e:
+        melde(f"Messversion prüfen fehlgeschlagen: {e!r}")
     uhr_abwarten()
     while True:
         try:

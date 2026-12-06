@@ -1111,10 +1111,8 @@ class Handler(BaseHTTPRequestHandler):
             n, groesse = messbilder_loeschen(tage)
             return self.senden(seite_einstellungen(T("messbilder.geloescht", n=n, groesse=platz_text(groesse))))
         if pfad == "/neuberechnen":
-            if P().rechnet.locked():
+            if not neu_messen_starten():
                 return self.senden(seite_einstellungen(T("meldung.neu_messen_laeuft")))
-            kontext = contextvars.copy_context()
-            threading.Thread(target=kontext.run, args=(neu_berechnen,), daemon=True).start()
             return self.senden(seite_einstellungen(T("meldung.neu_messen_gestartet")))
         if pfad == "/einstellungen":
             try:

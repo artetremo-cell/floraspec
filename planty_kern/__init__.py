@@ -6,3 +6,7 @@ Läuft in Planty (PC/Raspberry Pi) und später in der Android-App. Braucht nur P
 
 Module: bild, wachstum, schaerfe, bewegung, sonne, klima, tracker, anzeige, substrat, brand
 """
+
+# Stand der Messung (Blattfläche, Gelb). Um 1 erhöhen, wenn ein Update an Erkennung oder Messen etwas ändert,
+# das alte Werte anders aussehen ließe: Planty misst dann nach dem Start alle Fotos des laufenden Grows neu.
+MESS_VERSION = 2

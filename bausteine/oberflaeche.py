@@ -307,7 +307,7 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
         kc = lade_config()
         frei = kc.get("modus") == "frei"
         if hinweise:
-            inhalt = (speicher_hinweis() + ausfall_hinweis() + (leer_hinweis() if frei else grow_hinweis() + pause_hinweis())
+            inhalt = (speicher_hinweis() + ausfall_hinweis() + (leer_hinweis() if frei else grow_hinweis() + neu_messen_hinweis() + pause_hinweis())
                       + warn_hinweis() + firmware_hinweis() + inhalt)
         # /usb, /wlan, /werksreset, /system und /konto gibt es nur einmal (nicht je Kamera): nicht mit dem Kamera-Präfix versehen
         # nur echte HTML-Attribute (mit Leerraum davor) – nicht location.href="/…" oder bild.src="/…" im JavaScript

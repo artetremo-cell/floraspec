@@ -68,6 +68,15 @@ def grow_hinweis():
 <a href="{verwalten}"><button type="button">🔀 {T("zuordnen.frei_knopf")}</button></a></p></div>"""
 
 
+def neu_messen_hinweis():
+    """Solange „Alle Fotos neu messen“ läuft: Fortschritt zeigen (alte und neue Werte sind bis dahin gemischt)."""
+    stand = P().rechnet_stand
+    if not stand:
+        return ""
+    return (f'<div class="karte" style="border:3px solid var(--akzent)"><p>🔁 <b>{T("neu_messen.laeuft", fertig=stand[0], gesamt=stand[1])}</b> '
+            f'<span class="klein">{T("neu_messen.laeuft_text")}</span></p></div>')
+
+
 def pause_hinweis():
     pause = pause_info()
     if not pause:

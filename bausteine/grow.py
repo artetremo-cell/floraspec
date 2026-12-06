@@ -141,7 +141,7 @@ def neu_berechnen():
     Rechnet ohne Sperre (dauert bei vielen Fotos lange, neue Fotos sollen nicht warten)
     und schreibt nur kurz am Ende – Messungen, die währenddessen dazukommen, bleiben erhalten."""
     if not P().rechnet.acquire(blocking=False):
-        return
+        return False
     try:
         cfg = lade_config()
         kj = lade_kamera_json()
@@ -150,7 +150,9 @@ def neu_berechnen():
         alle = lese_messungen()
         grow = (cfg["grow_laeuft"], cfg["grow_start"])   # wird der Grow inzwischen abgeschlossen: Ergebnis verwerfen
         melde(f"Neu messen gestartet: {len(alle)} Fotos")
+        P().rechnet_stand = (0, len(alle))
         for i, z in enumerate(alle, 1):
+            P().rechnet_stand = (i, len(alle))
             if i % 50 == 0:
                 c = lade_config()
                 if (c["grow_laeuft"], c["grow_start"]) != grow:
@@ -174,14 +176,39 @@ def neu_berechnen():
             c = lade_config()
             if (c["grow_laeuft"], c["grow_start"]) != grow:
                 melde("Neu messen abgebrochen – der Grow wurde inzwischen abgeschlossen oder gewechselt")
-                return
+                return False
             zeilen = lese_messungen()
             for z in zeilen:
                 z.update(neu.get(z["zeit"], {}))
             schreibe_messungen(zeilen)
         melde(f"Neu berechnet: {len(neu)} Messungen ({time.time() - start:.0f} s)")
+        json_schreiben(P().ordner / "messversion.json", {"version": MESS_VERSION})
+        return True
     finally:
+        P().rechnet_stand = None
         P().rechnet.release()
+
+
+def neu_messen_starten():
+    """Startet „Alle Fotos neu messen“ im Hintergrund (für die Kamera der aktuellen Anfrage bzw. des Fadens)."""
+    if P().rechnet.locked():
+        return False
+    kontext = contextvars.copy_context()
+    threading.Thread(target=kontext.run, args=(neu_berechnen,), daemon=True, name=P().id + "-neu").start()
+    return True
+
+
+def messversion_pruefen():
+    """Nach einem Update, das die Messung verändert (MESS_VERSION), alle Fotos des laufenden Grows neu messen,
+    damit alte und neue Werte zusammenpassen. Ohne laufenden Grow oder ohne Fotos nur den Stand merken."""
+    datei = P().ordner / "messversion.json"
+    if json_lesen(datei, {}).get("version") == MESS_VERSION:
+        return
+    if lade_config().get("grow_laeuft") and P().mess_csv.exists() and any(P().fotos.iterdir()):
+        melde(f"Neue Messversion {MESS_VERSION}: alle Fotos des laufenden Grows werden neu gemessen")
+        neu_messen_starten()
+    else:
+        json_schreiben(datei, {"version": MESS_VERSION})
 
 
 WINDOWS_RESERVIERT = {"CON", "PRN", "AUX", "NUL"} | {f"{a}{i}" for a in ("COM", "LPT") for i in range(1, 10)}
@@ -246,6 +273,7 @@ def grow_abschliessen(name="", datumsformat=None):
             # Einstellungen des Grows mitsichern (Pflanzen, Lichtplan …) – für „Fortsetzen“
             schnappschuss = {k: v for k, v in cfg.items() if k not in STANDARD_GLOBAL and k not in GEHEIME_FELDER}
             schnappschuss["grow_ende"] = datetime.now().replace(microsecond=0).isoformat()
+            schnappschuss["mess_version"] = MESS_VERSION
             json_schreiben(ziel / "grow.json", schnappschuss)
             P().fotos.mkdir(parents=True, exist_ok=True)
             # Tagesfotos im Archivordner in einen Unterordner verschieben
@@ -391,6 +419,9 @@ def grow_fortsetzen(name):
             speichere_config(cfg)
     melde(f"Grow „{name}“ fortgesetzt: {len(alt)} alte + {len(neu)} neue Messungen, "
           f"{zurueck} Tagesfotos zurückgeholt")
+    if schnappschuss.get("mess_version") != MESS_VERSION:     # mit einer älteren Messung gemessen: angleichen
+        melde("Der fortgesetzte Grow wurde mit einer älteren Messung gemessen – alle Fotos werden neu gemessen")
+        neu_messen_starten()
 
 
 def csv_export(ordner):

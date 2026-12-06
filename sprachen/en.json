@@ -1602,5 +1602,7 @@
   "verbund.zustand": "Network",
   "verbund.stand_server": "Server: {wartet} photos waiting, {empfangen} received since start",
   "verbund.stand_client": "sends to the server: {gesendet} sent, {fehler} errors",
-  "verbund.hinweis": "Bluetooth would be too slow for photos – the network runs over your Wi-Fi. There is no deep sleep: the cameras are powered by a power supply and must be reachable at all times."
+  "verbund.hinweis": "Bluetooth would be too slow for photos – the network runs over your Wi-Fi. There is no deep sleep: the cameras are powered by a power supply and must be reachable at all times.",
+  "neu_messen.laeuft": "Re-measuring all photos: {fertig} of {gesamt}",
+  "neu_messen.laeuft_text": "Until it finishes, the chart mixes old and new values."
 }

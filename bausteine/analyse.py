@@ -2,6 +2,7 @@
 # Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
+from planty_kern import MESS_VERSION
 from planty_kern.bild import (FARBEN, FARBEN_CSS, pflanzen_farbe, GROB, SUCHRADIUS, ANALYSE_GROESSE, pixel, gruen_maske, komponenten, naechste_komponente, suchradien, komponenten_maske, messen, gelb_maske, gelb_anteil, overlay)
 from planty_kern.wachstum import (tageswerte, durchschnitt)
 from planty_kern.schaerfe import (schaerfe_bereich, schaerfe_messen)

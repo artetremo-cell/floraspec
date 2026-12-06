@@ -20,7 +20,7 @@ def tagebuch_ordner(grow=""):
 
 def lade_tagebuch(ordner=None):
     try:
-        d = json.loads(((ordner or P().ordner) / "tagebuch.json").read_text(encoding="utf-8"))
+        d = json.loads(text_lesen((ordner or P().ordner) / "tagebuch.json"))
     except (OSError, ValueError):
         return []
     return [e for e in d.get("eintraege", []) if isinstance(e, dict) and e.get("id")] if isinstance(d, dict) else []

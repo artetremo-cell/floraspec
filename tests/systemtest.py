@@ -1037,6 +1037,9 @@ def main():
             return br.post("/konto/telegram/pruefen", {})[2].decode("utf-8", "replace")
         tg_verbinden(b, 1001)
         tg_verbinden(w, 2002)
+        verbunden = lambda: sum(1 for k in json.loads((daten / "config.json").read_text(encoding="utf-8"))["konten"]
+                                if (k.get("telegram") or {}).get("chat"))
+        ok(warten(lambda: verbunden() >= 2, 30), "Telegram: Chef und Wächter verbunden")
         konten_ids = {k.get("rolle"): k["id"] for k in json.loads((daten / "config.json").read_text(encoding="utf-8"))["konten"]
                       if k.get("hash")}
         wid = konten_ids[rid_w]
@@ -1047,14 +1050,14 @@ def main():
         ok("Gießen &lt;b&gt;Zelt&lt;/b&gt;" in t and "kal-raster" in t, "Kalender: Auftrag angelegt (Titel maskiert)")
         kal = lambda: json.loads((daten / "daten" / "kalender.json").read_text(encoding="utf-8"))
         eintrag = kal()["eintraege"][-1]
-        warten(lambda: any(m == "sendMessage" and f.get("chat_id") == "2002" for m, f in TG["gesendet"]), 10)
+        warten(lambda: any(m == "sendMessage" and f.get("chat_id") == "2002" for m, f in TG["gesendet"]), 30)
         nachricht = next((f for m, f in TG["gesendet"] if m == "sendMessage" and f.get("chat_id") == "2002"), {})
         knoepfe = [k for r in json.loads(nachricht.get("reply_markup") or '{"inline_keyboard":[]}')["inline_keyboard"] for k in r]
         daten_b = next((k["callback_data"] for k in knoepfe if k["callback_data"].split("|")[2] == "b"), "")
         ok(daten_b and "&lt;b&gt;" in nachricht.get("text", "") and not any(f.get("chat_id") == "1001" for m, f in TG["gesendet"]),
            "Kalender: Auftrag per Telegram mit Knöpfen nur an die beauftragte Person")
         # gefälschte Knöpfe: falsche Prüfsumme, fremder Chat, Gruppe
-        teile = daten_b.split("|")
+        teile = (daten_b or "x|x|x|x").split("|")
         tg_update(callback_query={"id": "c1", "from": {"id": 2002}, "message": {"message_id": 5, "chat": {"id": 2002}},
                                   "data": "|".join(teile[:2] + ["a", teile[3]])})
         tg_update(callback_query={"id": "c2", "from": {"id": 1001}, "message": {"message_id": 6, "chat": {"id": 1001}}, "data": daten_b})

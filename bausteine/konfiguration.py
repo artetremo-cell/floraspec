@@ -97,10 +97,22 @@ def entschluesseln(wert):
         return ""
 
 
+def text_lesen(pfad):
+    """Datei als Text lesen. Windows: Wird die Datei gerade ersetzt (ersetzen()), ist die alte kurz „zum Löschen
+    vorgemerkt“ und open() meldet PermissionError – dann kurz warten und noch einmal lesen."""
+    for versuch in range(40):
+        try:
+            return pfad.read_text(encoding="utf-8")
+        except PermissionError:
+            if os.name != "nt" or versuch == 39:
+                raise
+            time.sleep(0.05 * (1 + versuch // 10))
+
+
 def lade_gesamt():
     if not CONFIG.exists():
         return {"kameras": []}
-    roh = json.loads(CONFIG.read_text(encoding="utf-8"))
+    roh = json.loads(text_lesen(CONFIG))
     for e in roh.get("kameras", []):
         if "kamera_passwort" in e:
             e["kamera_passwort"] = entschluesseln(e["kamera_passwort"])
@@ -270,7 +282,7 @@ def json_lesen(pfad, standard):
     Stromausfall), wird sie als „<name>.kaputt“ beiseitegelegt und standard genommen – sonst
     blieben Fotos und Weboberfläche stehen, bis jemand die Datei von Hand löscht."""
     try:
-        daten = json.loads(pfad.read_text(encoding="utf-8"))
+        daten = json.loads(text_lesen(pfad))
         if isinstance(standard, dict) and not isinstance(daten, dict):
             raise ValueError("kein JSON-Objekt")
         return daten

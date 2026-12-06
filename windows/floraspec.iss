@@ -103,7 +103,7 @@ Type: files; Name: "{userstartup}\Planty healthcare.lnk"
 Name: "{group}\FloraSpec"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\floraspec.py"" --oeffnen"; WorkingDir: "{app}"; IconFilename: "{app}\icon.ico"
 Name: "{group}\{cm:Beenden}"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\floraspec.py"" --beenden"; WorkingDir: "{app}"; IconFilename: "{app}\icon.ico"
 Name: "{group}\{cm:Zertifikat}"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\floraspec.py"" --zertifikat-eintragen"; WorkingDir: "{app}"; IconFilename: "{app}\icon.ico"
-Name: "{group}\{cm:Datenordner}"; Filename: "{localappdata}\FloraSpec"
+Name: "{group}\{cm:Datenordner}"; Filename: "{code:DatenOrdner}"
 Name: "{group}\{cm:Zuruecksetzen}"; Filename: "{cmd}"; Parameters: "/c """"{app}\python\python.exe"" ""{app}\floraspec.py"" --zugang-zuruecksetzen & pause"""; WorkingDir: "{app}"; IconFilename: "{app}\icon.ico"
 Name: "{group}\{cm:UninstallProgram,FloraSpec}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\FloraSpec"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\floraspec.py"" --oeffnen"; WorkingDir: "{app}"; IconFilename: "{app}\icon.ico"; Tasks: desktop
@@ -146,6 +146,14 @@ begin
          ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Ergebnis);
 end;
 
+{ Datenordner von FloraSpec – Installationen von vor der Umbenennung behalten %LOCALAPPDATA%\Planty healthcare }
+function DatenOrdner(Param: String): String;
+begin
+  Result := ExpandConstant('{localappdata}\FloraSpec');
+  if (not FileExists(Result + '\config.json')) and DirExists(ExpandConstant('{localappdata}\Planty healthcare')) then
+    Result := ExpandConstant('{localappdata}\Planty healthcare');  { ALT_PLANTY }
+end;
+
 function FloraSpecNeustart(): Boolean;
 begin
   Result := (ExpandConstant('{param:FLORASPECNEUSTART|0}') = '1') or (ExpandConstant('{param:PLANTYNEUSTART|0}') = '1');  { ALT_PLANTY: Update aus einer Version vor der Umbenennung }
@@ -171,10 +179,7 @@ var
 begin
   if CurUninstallStep = usPostUninstall then
   begin
-    Daten := ExpandConstant('{localappdata}\FloraSpec');
-    { Installation von vor der Umbenennung: Daten liegen noch im alten Ordner }
-    if (not FileExists(Daten + '\config.json')) and DirExists(ExpandConstant('{localappdata}\Planty healthcare')) then
-      Daten := ExpandConstant('{localappdata}\Planty healthcare');
+    Daten := DatenOrdner('');
     if DirExists(Daten) and not UninstallSilent() then
       if MsgBox(FmtMessage(CustomMessage('DatenLoeschen'), [Daten]), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
         DelTree(Daten, True, True, True);

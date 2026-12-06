@@ -493,6 +493,20 @@ Unter **⚙ System → Kameras → 🔗 Kamera-Verbund** wählst du eine Kamera 
 
 Warum WLAN und nicht Bluetooth: Fotos sind 200 KB bis 1 MB groß, dafür ist Bluetooth zu langsam. Tiefschlaf gibt es nicht, weil die Kameras am Netzteil hängen und jederzeit erreichbar sein müssen.
 
+### Selbstständiger Verbund (ab Firmware planty-11)
+
+Mit dem Haken **Selbstständiger Verbund** brauchen die Kameras Planty nicht mehr – die Grundlage für die Planty-App, bei der das Handy nur ab und zu vorbeischaut:
+
+- **Uhrzeit aus dem Netz:** Jede Kamera stellt ihre Uhr selbst per NTP (erst beim Router, z. B. `fritz.box`, sonst `pool.ntp.org`).
+- **Jede Kamera fotografiert selbst** nach ihrem Plan und schickt **jedes Foto sofort an die Server-Kamera**. Ist die Server-Kamera weg, legt sie es in ihren eigenen Speicher und **liefert nach**, sobald der Server wieder da ist (auch nach einem Neustart). Kameras ohne SD-Karte puffern im internen Speicher (8 MB, etwa 25–50 Fotos).
+- **Pläne auf der Server-Kamera:** Planty legt den Aufnahmeplan jeder Kamera (Intervall, Auflösung, Dunkelzeit …) auf der SD-Karte der Server-Kamera ab. Die Kameras holen ihn dort alle 10 Minuten ab – das ist zugleich ihr Lebenszeichen. So kann später auch die App die Einstellungen ändern, ohne dass der PC läuft.
+- **Planty holt nur ab und löscht nicht:** Die SD-Karte der Server-Kamera ist ein rollendes Archiv (für Planty und die App). Wird sie fast voll, löscht die Server-Kamera selbst die ältesten Fotos. Frische Fotos wertet Planty wie eigene aus (mit Warnungen), nachgelieferte als Nachtrag. Erreicht eine Kamera den Server über eine Stunde nicht, holt Planty ihre Fotos direkt bei ihr ab (sie bleiben dort und gehen später trotzdem noch an den Server).
+- **Sensoren als Mitglieder:** Sensor-ESPs (ohne Kamera) schicken ihre Messwerte mit dem Verbund-Schlüssel an die Server-Kamera (`POST /verbund/messwert`, z. B. `temp=21.5&rlf=55`). Sie stehen in der Mitgliederliste mit „zuletzt gemeldet“ und den letzten Werten. *Bisher nur mit simuliertem Sensor getestet – die Firmware für Sensor-ESPs kommt mit den Sensoren.*
+- **Warnungen direkt von der Server-Kamera** (Standard aus): meldet sich eine Kamera oder ein Sensor nicht mehr, ist die SD-Karte fast voll oder fällt ein Messwert aus dem Rahmen, schickt die Server-Kamera selbst eine Nachricht – per Telegram (der Bot von Planty an den Chat des Chefs) und/oder **ntfy**. Bot-Token und ntfy-Adresse liegen im internen Speicher der Kamera, nicht auf der herausnehmbaren SD-Karte. **Speichern und Probe-Nachricht schicken** testet den Weg.
+- **Handys (App) an der Server-Kamera:** Jedes Handy koppelt sich mit einem eigenen Geräte-Schlüssel (auf der SD-Karte steht nur ein Hash). Freigeben: hier in Planty, in der App durch den Chef oder mit einem **kurzen Druck auf den BOOT-Taster** der Server-Kamera, während ihre LED grün blinkt (3 Minuten). Beide Seiten zeigen denselben 4-stelligen Code. Das erste per Taster freigegebene Handy wird Chef. Die Rollen (Name + Rechte) überträgt Planty automatisch auf die Server-Kamera; ein Handy darf dort nur, was seine Rolle darf (z. B. nur Fotos ansehen). Planty selbst benutzt weiter das Kamera-Passwort.
+
+Kameras mit älterer Firmware arbeiten im Verbund weiter wie oben (Notfall-Fotos). *Auf zwei echten Kameras getestet (Fotos, Nachliefern, Pläne, Konten und Rechte, simulierter Sensor).*
+
 ### Gelbtafel-Tracker (Schädlinge zählen)
 
 Unter **🔎 Tracker einrichten** einen Rahmen großzügig um die ganze Gelbtafel ziehen und die Maße der Tafel eintragen. Planty sucht die Tafel bei jedem Foto innerhalb dieses Rahmens neu – sie darf also im Luftzug der Lüftung pendeln – und vergleicht jeden Punkt mit seiner Umgebung, so dass Lichtflecken und eine leicht unscharfe Kamera kaum stören. Ragt die Tafel oben oder unten aus dem Bild, dient die kurze Seite als Maßstab. Planty zählt die Tiere darauf und ordnet sie grob nach Größe ein: winzig (Thripse?), klein (Trauermücken, Blattläuse?), mittel, groß und hell (Weiße Fliege?). Gedruckte Gitterlinien und der Tafelrand werden ignoriert. Das ist eine grobe Zählung ohne KI, Arten sind nur Anhaltspunkte.

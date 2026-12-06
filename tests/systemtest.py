@@ -143,7 +143,10 @@ FAKE = {"bild": None, "abrufe": 0,      # Fake-Kamera: aktuelles Bild und Zahl d
         "af": False, "fokus": -1, "unscharf": {},   # Fokusmotor (OV5640 AF): scharf bei Linsenposition 600
         "firmware": "planty-5",
         # Fotospeicher (planty-7): Fotos {Name: Bytes}, Neustart-Nr., Startzeit (→ uptime), letzter Plan, Aufrufe
-        "puffer": {}, "verbund": {}, "boot": 3, "start": time.time() - 7200, "speicher": "intern", "plan": None, "zeit_aufrufe": [],
+        "puffer": {}, "verbund": {}, "boot": 3,
+        # selbstständiger Verbund (planty-11): Pläne je Mitglied, Mitglieder, Warnungen, Konten, POSTs an /konto/…
+        "v_plaene": {}, "mitglieder": [], "warnung": {"an": 0, "telegram": 0, "ntfy": 0, "letzter_versand": ""},
+        "warnung_posts": [], "konten": {"rollen": [], "konten": [], "anfrage": None, "chef_da": 0}, "konto_posts": [], "start": time.time() - 7200, "speicher": "intern", "plan": None, "zeit_aufrufe": [],
         "naechste_nr": 1, "ota_neu": "",
         # Diagnose (planty-9): INA219-Pins und Fehlerliste
         "ina": {"sda": -1, "scl": -1}, "diag_fehler": [
@@ -238,12 +241,18 @@ def fake_puffer(pfad, q):
 
 
 def fake_verbund(pfad, q):
-    """/verbund/… der Fake-Kamera (Server-Kamera ab planty-8)."""
+    """/verbund/… der Fake-Kamera (Server-Kamera ab planty-8, selbstständig ab planty-11)."""
     n = q.get("n", [""])[0]
     if pfad == "/verbund/liste":
+        ab = int(q.get("ab", ["0"])[0])
         fotos = [{"n": k, "k": k[10:-4], "g": len(v), "t": int(v[62:126].split(b"t=")[1][:10]), "q": "p"}
-                 for k, v in sorted(FAKE["verbund"].items())]
-        return json.dumps({"verbund": 1, "anzahl": len(fotos), "empfangen": len(fotos), "fotos": fotos}).encode(), "application/json"
+                 for k, v in sorted(FAKE["verbund"].items()) if int(k[1:9]) >= ab]
+        return json.dumps({"verbund": 1, "anzahl": len(fotos), "empfangen": len(fotos), "id": "fakesd0123456789",
+                           "fotos": fotos}).encode(), "application/json"
+    if pfad == "/verbund/mitglieder":
+        return json.dumps({"server": "fakecam", "mitglieder": FAKE["mitglieder"]}).encode(), "application/json"
+    if pfad == "/verbund/warnung":
+        return json.dumps(FAKE["warnung"]).encode(), "application/json"
     if pfad == "/verbund/foto" and n in FAKE["verbund"]:
         return FAKE["verbund"][n], "image/jpeg"
     if pfad == "/verbund/loeschen":
@@ -339,6 +348,8 @@ def fake_kamera(port):
                                         shunt_mohm=100, ueberlauf=0)
                     daten = json.dumps(d).encode()
                 typ = "application/json"
+            elif pfad == "/konto/liste" and FAKE["firmware"] == FAKE["ota_neu"]:
+                daten, typ = json.dumps(FAKE["konten"]).encode(), "application/json"
             elif pfad.startswith("/verbund/") and FAKE["firmware"] == FAKE["ota_neu"]:
                 erg = fake_verbund(pfad, urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query))
                 if erg is None:
@@ -362,6 +373,25 @@ def fake_kamera(port):
         def do_POST(self):
             import hashlib
             daten = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            pfad = self.path.split("?")[0]
+            if FAKE["firmware"] == FAKE["ota_neu"] and pfad in ("/verbund/mitglied", "/verbund/warnung") or pfad.startswith("/konto/"):
+                q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+                if pfad == "/verbund/mitglied":
+                    if q.get("weg") == ["1"]:
+                        FAKE["v_plaene"].pop(q["k"][0], None)
+                    else:
+                        FAKE["v_plaene"][q["k"][0]] = daten.decode()
+                    return self.antwort(b'{"ok":1}', "application/json")
+                felder = {k: v[0] for k, v in urllib.parse.parse_qs(daten.decode()).items()}
+                if pfad == "/verbund/warnung":
+                    FAKE["warnung_posts"].append(felder)
+                    FAKE["warnung"] = {"an": int(felder.get("an", 0)), "telegram": int(bool(felder.get("tg_token"))),
+                                       "ntfy": int(bool(felder.get("ntfy"))), "letzter_versand": "api.telegram.org ok"}
+                    if felder.get("test"):
+                        FAKE["warnung"]["test"] = 1
+                    return self.antwort(json.dumps(FAKE["warnung"]).encode(), "application/json")
+                FAKE["konto_posts"].append((pfad, felder))
+                return self.antwort(b'{"ok":1}', "application/json")
             if self.path != "/ota" or FAKE["firmware"] != "planty-7":
                 self.send_response(404)
                 self.end_headers()
@@ -1646,6 +1676,50 @@ def main():
         ok(len(m1) == n1 + 1 and any(m_["zeit"] == time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(t_v)) for m_ in m1),
            f"Verbund-Foto der richtigen Kamera zugeordnet und ausgewertet ({n1} → {len(m1)})")
         ok(list(FAKE["verbund"]) == ["V00000002-unbekannt.jpg"], "abgeholtes Foto auf der Server-Kamera gelöscht, unbekanntes bleibt")
+
+        # Selbstständiger Verbund (planty-11): Pläne auf der Server-Kamera, Abholen ohne Löschen, Warnungen, Handys
+        csv1 = daten / "daten" / "kameras" / "kamera-1" / "messungen.csv"
+        FAKE["v_plaene"].clear()
+        FAKE["konten"] = {"rollen": [{"id": 1, "name": "Gäste", "rechte": ["fotos"]}],
+                          "konten": [{"name": "Oma <b>x</b>", "rolle": 1, "geraete": [{"id": "abcd1234", "name": "Omas Handy", "seit": 0}]}],
+                          "anfrage": {"geraet": "Testhandy", "konto": "Tester", "code": "4711", "alter_s": 3}, "chef_da": 1}
+        b.post("/verbund", {"aktion": "server", "server": "kamera-2", "selbst": "on"})
+        ok(json.loads((daten / "config.json").read_text(encoding="utf-8"))["verbund"].get("selbst") is True,
+           "selbstständiger Verbund gespeichert")
+        ok(warten(lambda: any(p_.get("vsel") == ["1"] for p_ in FAKE.get("plaene", [])[-6:]), 20), "Kameras bekommen vsel=1 im Plan")
+        ok(warten(lambda: any("vsel=1" in v_ and "immer=1" in v_ and "an=" in v_ for v_ in FAKE["v_plaene"].values()), 30),
+           "Pläne der Mitglieder liegen auf der Server-Kamera: " + str(FAKE["v_plaene"])[:160])
+        ok(warten(lambda: any(p_ == "/konto/rolle" for p_, _ in FAKE["konto_posts"]), 20), "Rollen aus Planty an die Server-Kamera übertragen")
+        raster_abwarten()
+        n1 = len(lese_csv(csv1))
+        t_s = int(time.time()) - 10                          # nach dem Grow-Start, frisch, nicht zeitgleich mit anderen
+        start_ = lade_kamera("kamera-1").get("grow_start") or ""
+        if start_:
+            t_s = max(t_s, int(time.mktime(time.strptime(start_[:19], "%Y-%m-%dT%H:%M:%S"))) + 2)
+        belegt = {int(time.mktime(time.strptime(m_["zeit"][:19], "%Y-%m-%dT%H:%M:%S"))) for m_ in lese_csv(csv1)}
+        while any(abs(t_s - x_) < 3 for x_ in belegt):
+            t_s += 1
+        FAKE["verbund"][f"V00000005-{host1}.jpg"] = puffer_kopf(7, 100, t_s, "p") + FAKE["bild"][2:]
+        b.post("/k/kamera-2/puffer", {"aktion": "abholen"})
+        ok(len(lese_csv(csv1)) == n1 + 1, f"selbstständig: Verbund-Foto ausgewertet ({n1} → {len(lese_csv(csv1))})")
+        ok(f"V00000005-{host1}.jpg" in FAKE["verbund"], "… und bleibt auf der Server-Kamera (Archiv für Planty und App)")
+        b.post("/k/kamera-2/puffer", {"aktion": "abholen"})
+        ok(len(lese_csv(csv1)) == n1 + 1, "… und wird nicht zweimal abgeholt (Nummer gemerkt)")
+        t = b.get("/system")[2].decode("utf-8", "replace")
+        ok("4711" in t and "Omas Handy" in t and "Oma &lt;b&gt;x&lt;/b&gt;" in t, "System: Kopplungsanfrage und Handys der Server-Kamera (maskiert)")
+        b.post("/verbund", {"aktion": "geraet_freigeben", "code": "4711", "rolle": "1"})
+        ok(("/konto/freigeben", {"code": "4711", "rolle": "1"}) in FAKE["konto_posts"], "Handy-Freigabe an die Server-Kamera geschickt")
+        b.post("/verbund", {"aktion": "warnung", "an": "on", "ntfy": "https://ntfy.sh/planty-test_1", "still": "45", "sd": "85"})
+        w_ = FAKE["warnung_posts"][-1] if FAKE["warnung_posts"] else {}
+        ok(w_.get("an") == "1" and w_.get("ntfy") == "https://ntfy.sh/planty-test_1" and w_.get("still") == "45"
+           and w_.get("sd") == "85" and "test" not in w_, "Warnungen der Server-Kamera eingestellt: " + str(w_)[:120])
+        n_w = len(FAKE["warnung_posts"])
+        t = b.post("/verbund", {"aktion": "warnung", "ntfy": "javascript:alert(1)"})[2].decode("utf-8", "replace")
+        ok(len(FAKE["warnung_posts"]) == n_w and "https://server/" in t, "ungültige ntfy-Adresse abgewiesen")
+        b.post("/verbund", {"aktion": "warnung_test", "an": "on", "still": "45", "sd": "85"})
+        ok(FAKE["warnung_posts"][-1].get("test") == "1", "Probe-Nachricht angestoßen")
+        b.post("/verbund", {"aktion": "warnung", "still": "60", "sd": "90"})
+        ok(FAKE["warnung_posts"][-1].get("an") == "0", "Warnungen wieder aus")
         FAKE["speicher"] = "intern"
         b.post("/verbund", {"server": "kamera-1"})
         ok(json.loads((daten / "config.json").read_text(encoding="utf-8"))["verbund"]["server"] == "kamera-2",

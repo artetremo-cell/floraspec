@@ -43,8 +43,8 @@ def puffer_auswertbar(cfg):
 
 
 def puffer_soll_an(cfg):
-    """Soll die Kamera selbst weiterfotografieren?"""
-    return bool(cfg.get("puffer_an")) and puffer_auswertbar(cfg)
+    """Soll die Kamera selbst weiterfotografieren? Im selbstständigen Verbund immer (wenn es etwas aufzunehmen gibt)."""
+    return (bool(cfg.get("puffer_an")) or verbund_selbst()) and puffer_auswertbar(cfg)
 
 
 def puffer_dunkel(cfg):
@@ -66,7 +66,10 @@ def puffer_dunkel(cfg):
 
 
 def kamera_immer(cfg):
-    """Modus „Kamera fotografiert immer selbst“ wirksam? Nur mit SD-Karte (ohne Karte: Planty fotografiert wieder)."""
+    """Modus „Kamera fotografiert immer selbst“ wirksam? Nur mit SD-Karte (ohne Karte: Planty fotografiert wieder).
+    Im selbstständigen Verbund (planty-11) immer – die Fotos gehen an die Server-Kamera, Planty holt sie dort ab."""
+    if verbund_selbst():
+        return True
     return bool(cfg.get("kamera_immer") and cfg.get("puffer_an") and puffer_moeglich(cfg)
                 and puffer_zustand().get("speicher") == "sd")
 
@@ -77,7 +80,13 @@ def puffer_plan(cfg, an=None):
     tz = int(datetime.now().astimezone().utcoffset().total_seconds())
     return {"zeit": int(time.time()), "tz": tz, "an": int(puffer_soll_an(cfg) if an is None else an), "iv": iv,
             "warten": min(2880, iv + PUFFER_WARTEN_MIN), "fs": int(cfg["foto_aufloesung"]), "dvon": von, "dbis": bis,
-            "beh": int(bool(cfg.get("puffer_behalten"))), "immer": int(kamera_immer(cfg)), **verbund_plan_werte()}
+            "beh": int(puffer_behalten(cfg)), "immer": int(kamera_immer(cfg)), **verbund_plan_werte()}
+
+
+def puffer_behalten(cfg):
+    """Fotos nach dem Abholen auf der Kamera lassen? Eingestellt – oder die Server-Kamera im selbstständigen Verbund
+    (ihre SD-Karte ist das Archiv für Planty UND die App, sie räumt selbst auf, wenn sie voll wird)."""
+    return bool(cfg.get("puffer_behalten")) or (verbund_selbst() and verbund_rolle() == 1)
 
 
 def puffer_moeglich(cfg):
@@ -143,7 +152,7 @@ def puffer_abholen(cfg):
     z = puffer_zustand()
     frei = cfg.get("modus") == "frei"
     vorher_zeiten = frei_zeiten(cfg) if frei else [datetime.fromisoformat(m["zeit"]).timestamp() for m in lese_messungen()]
-    behalten = bool(cfg.get("puffer_behalten"))
+    behalten = puffer_behalten(cfg)
     immer = kamera_immer(cfg)
     for _ in range(100_000):
         liste = json.loads(kamera_anfrage(cfg, f"/puffer/liste?ab={z.get('bis', 0) + 1}", 20))
@@ -159,7 +168,8 @@ def puffer_abholen(cfg):
             if int(liste.get("naechste_nr", 1)) - 1 > z.get("bis", 0):
                 puffer_zustand_merken(bis=int(liste["naechste_nr"]) - 1)
             break
-        sd_behalten = behalten and liste.get("speicher") == "sd"
+        # selbstständiges Mitglied (Server lange weg): nichts löschen – es liefert die Fotos später noch an den Server
+        sd_behalten = (behalten and liste.get("speicher") == "sd") or (verbund_selbst() and verbund_rolle() == 2)
         zeiten = puffer_zeiten(fotos, liste["boot"], liste["uptime_s"], time.time())
         for f, (t, q) in zip(fotos, zeiten):
             daten = kamera_anfrage(cfg, "/puffer/foto?n=" + f["n"], 60)
@@ -234,12 +244,17 @@ def puffer_abgleich(cfg, an=None):
                               voll=antwort.get("voll"), an=antwort.get("an"), behalten=antwort.get("behalten"),
                               immer=antwort.get("immer", 0), verbund=antwort.get("verbund"),
                               v_gesendet=antwort.get("v_gesendet"), v_fehler=antwort.get("v_fehler"),
-                              v_letzter_fehler=antwort.get("v_letzter_fehler"),
+                              v_letzter_fehler=antwort.get("v_letzter_fehler"), vsel=antwort.get("vsel", 0),
+                              v_offen=antwort.get("v_offen", 0), v_server_ok_s=antwort.get("v_server_ok_s", -1),
                               zeit=datetime.now().replace(microsecond=0).isoformat(), fehler="")
-    if antwort.get("verbund") == 1:         # Server-Kamera: gesammelte Fotos der anderen abholen
-        verbund_abholen(cfg)
+    if antwort.get("verbund") == 1:         # Server-Kamera: Pläne hinterlegen, gesammelte Fotos der anderen abholen
+        verbund_server_abgleich(cfg)
     if antwort.get("id") == z.get("liste_id") and antwort.get("naechste_nr", 0) <= z.get("bis", 0) + 1:
         return                                      # nichts Neues auf der Kamera
+    if (verbund_selbst() and verbund_rolle() == 2
+            and not (int(antwort.get("v_offen") or 0) and not 0 <= int(antwort.get("v_server_ok_s", -1)) < VERBUND_NACH_PLANTY_S)):
+        return              # selbstständiges Mitglied: liefert an die Server-Kamera, Planty holt es dort ab – außer der
+        #                     Server ist seit über einer Stunde nicht erreichbar (dann direkt, die Fotos bleiben dort)
     if not puffer_auswertbar(cfg):
         return
     with P().foto_sperre:

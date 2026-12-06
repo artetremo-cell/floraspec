@@ -94,8 +94,8 @@ Themen aufgeteilt:
 | `fehlerbericht.py` | Fehlerbericht | 242 |
 | `update.py` | Update (nur auf Knopfdruck) und Sicherung | 407 |
 | `brand.py` | Rauch- und Flammenverdacht (App-Seite: Schleife, Melden) | 110 |
-| `puffer.py` | Fotospeicher der Kamera (ab planty-7) | 369 |
-| `verbund.py` | Kamera-Verbund (ab planty-8) | 197 |
+| `puffer.py` | Fotospeicher der Kamera (ab planty-7) | 384 |
+| `verbund.py` | Kamera-Verbund (ab planty-8), selbstständiger Verbund, Warnungen und Handys an der Server-Kamera (ab planty-11) | 540 |
 | `kamera_ota.py` | Kamera-Firmware über WLAN aktualisieren | 132 |
 | `kameras_verwalten.py` | Kameras zuordnen und löschen | 336 |
 | `geraete.py` | Gerätestatus: Diagnose der Kameras (Temperatur, WLAN, Speicher, Fehlerliste, Strom/INA219) und des Planty-Rechners | 412 |

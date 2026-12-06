@@ -493,6 +493,20 @@ Under **⚙ System → Cameras → 🔗 Camera network** you choose a camera wit
 
 Why Wi-Fi and not Bluetooth: photos are 200 KB to 1 MB, which is too slow for Bluetooth. There is no deep sleep because the cameras are powered by a power supply and must be reachable at all times.
 
+### Self-sufficient network (from firmware planty-11)
+
+With the **Self-sufficient network** box ticked, the cameras no longer need Planty – the basis for the Planty app, where the phone only checks in now and then:
+
+- **Time from the network:** every camera sets its clock via NTP (first the router, e.g. `fritz.box`, otherwise `pool.ntp.org`).
+- **Every camera takes photos by itself** on its schedule and sends **each photo straight to the server camera**. If the server camera is gone, it keeps the photo in its own storage and **delivers it later** once the server is back (also after a restart). Cameras without an SD card buffer in internal memory (8 MB, about 25–50 photos).
+- **Schedules on the server camera:** Planty stores each camera's schedule (interval, resolution, dark period …) on the server camera's SD card. The cameras fetch it there every 10 minutes – which is also their sign of life. That way the app can later change settings without the PC running.
+- **Planty only fetches and does not delete:** the server camera's SD card is a rolling archive (for Planty and the app). When it is almost full, the server camera deletes the oldest photos itself. Planty analyses fresh photos like its own (with alerts), delivered-later ones as back-fill. If a camera cannot reach the server for more than an hour, Planty fetches its photos directly from it (they stay there and still go to the server later).
+- **Sensors as members:** sensor ESPs (without a camera) send their readings to the server camera with the network key (`POST /verbund/messwert`, e.g. `temp=21.5&rlf=55`). They appear in the member list with “last report” and their latest readings. *So far only tested with a simulated sensor – the firmware for sensor ESPs comes with the sensors.*
+- **Alerts straight from the server camera** (default off): if a camera or sensor stops reporting, the SD card is almost full or a reading is out of range, the server camera sends a message itself – via Telegram (Planty's bot to the chief's chat) and/or **ntfy**. Bot token and ntfy address are stored in the camera's internal memory, not on the removable SD card. **Save and send a test message** checks the way.
+- **Phones (app) at the server camera:** every phone pairs with its own device key (only a hash is stored on the SD card). Approve: here in Planty, in the app by the chief, or with a **short press on the BOOT button** of the server camera while its LED blinks green (3 minutes). Both sides show the same 4-digit code. The first phone approved by button becomes chief. Planty transfers the roles (name + rights) to the server camera automatically; a phone may only do what its role allows there (e.g. only view photos). Planty itself keeps using the camera password.
+
+Cameras with older firmware keep working in the network as above (emergency photos). *Tested on two real cameras (photos, delivering later, schedules, accounts and rights, simulated sensor).*
+
 ### Sticky trap tracker (counting pests)
 
 Under **🔎 Set up trackers** draw a frame generously around the whole sticky trap and enter the trap’s dimensions. On every photo Planty finds the trap inside this frame again – so it may swing in the airflow of the ventilation – and compares each dot with its surroundings, so light spots and a slightly blurry camera hardly matter. If the trap sticks out of the picture at the top or bottom, the short side serves as scale. Planty counts the insects on it and roughly sorts them by size: tiny (thrips?), small (fungus gnats, aphids?), medium, large and light (whitefly?). Printed grid lines and the trap edge are ignored. This is a rough count without AI; the types are only hints.

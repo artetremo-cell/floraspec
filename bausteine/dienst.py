@@ -71,9 +71,15 @@ def beenden(cfg):
     if not laeuft_schon(cfg):
         print("FloraSpec läuft nicht.")
         return True
-    try:
-        pid = int(PID_DATEI.read_text(encoding="utf-8").strip())
-    except (OSError, ValueError):
+    pid = None
+    # ALT_PLANTY: läuft noch eine Version von vor der Umbenennung, steht ihre Nummer in daten/planty.pid
+    for datei in (PID_DATEI, PID_DATEI.with_name("planty.pid")):
+        try:
+            pid = int(datei.read_text(encoding="utf-8").strip())
+            break
+        except (OSError, ValueError):
+            continue
+    if pid is None:
         print("FloraSpec läuft, aber die Prozessnummer ist unbekannt (daten/floraspec.pid fehlt).")
         return False
     import signal

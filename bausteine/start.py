@@ -130,6 +130,7 @@ def main():
     threading.Thread(target=kalender_waechter, daemon=True, name="kalender").start()
     srv = FloraSpecServer((cfg["web_adresse"], cfg["web_port"]), Handler)
     PID_DATEI.write_text(str(os.getpid()), encoding="utf-8")
+    PID_DATEI.with_name("planty.pid").unlink(missing_ok=True)   # ALT_PLANTY: Nummer der alten Version ist überholt
     tls_starten(srv)
     melde(f"Weboberfläche: {'https' if TLS['an'] else 'http'}://{cfg['web_adresse']}:{cfg['web_port']} – "
           f"{len(KAMERAS)} Kamera(s): {', '.join(KAMERAS) or 'noch keine – Einrichtung im Browser'}")

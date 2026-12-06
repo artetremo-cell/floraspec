@@ -73,6 +73,7 @@ Themen aufgeteilt:
 | `zugang.py` | Zugang: Passwörter, Sitzungen, Login-Sperre | 198 |
 | `konten.py` | Konten: Chef, Rollen (bis 4, je 20 Mitglieder) mit Rechten, Erstanmeldung, Konto-Seite | 860 |
 | `rechte.py` | Rechte: welche Seite/welcher Knopf welches Recht braucht (eine Tabelle für Webserver und Ausblenden) | 170 |
+| `steckbrief.py` | Steckbrief: Profilbild und Aufgabe (Jobbeschreibung) je Konto | 102 |
 | `tls.py` | HTTPS: eigene Zertifizierungsstelle (Name Constraints), Server-Zertifikat, TLS-Kontext, Server mit Verbindungsgrenzen | 400 |
 | `zertifikat.py` | Zertifikat eintragen: Seite /zertifikat, Download, Eintragen per Knopf/Startmenü | 120 |
 | `werksreset.py` | Werksreset | 99 |
@@ -80,10 +81,13 @@ Themen aufgeteilt:
 | `kamera_wlan.py` | Kamera im WLAN einbinden (Einrichtungsmodus ab floraspec-10: mDNS-Suche, Bestätigung per BOOT-Taster) | 250 |
 | `wlan.py` | WLAN der Kameras: Netze suchen, speichern | 155 |
 | `aussehen.py` | Aussehen: Hintergrund, eigenes Logo, Abzeichen | 220 |
+| `demo.py` | Demo: Bildergalerie vor dem ersten Login, Democam ohne eigene Kamera | 70 |
 | `hilfe.py` | Hilfe (?-Knöpfe) und FAQ | 80 |
 | `oberflaeche.py` | Weboberfläche: CSS, Menüleiste, Seitenrahmen seite() | 334 |
 | `suche.py` | Suche (Strg+K) und Teil-Nachladen | 201 |
 | `uebersicht.py` | Übersicht: Hinweise, Diagramme, Pflanzen-Chips, Startseite, Alle Kameras | 549 |
+| `anordnung.py` | Übersicht frei anordnen: Blöcke, Kacheln und Infos je Konto verschieben und ausblenden | 135 |
+| `kalender.py` | Kalender: Termine, Aufträge, Bestätigen, Erinnerungen per Telegram | 658 |
 | `pflanzenprofile.py` | Pflanzenprofile | 367 |
 | `klima.py` | Klima: Temperatur, Luftfeuchte, VPD, Richtwerte, Klima-Seite | 477 |
 | `anzeige.py` | Anzeige ablesen (App-Seite): Einrichten, Auswerten nach jedem Foto | 224 |

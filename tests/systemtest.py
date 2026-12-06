@@ -1723,6 +1723,22 @@ def main():
         ok("4711" in t and "Omas Handy" in t and "Oma &lt;b&gt;x&lt;/b&gt;" in t, "System: Kopplungsanfrage und Handys der Server-Kamera (maskiert)")
         b.post("/verbund", {"aktion": "geraet_freigeben", "code": "4711", "rolle": "1"})
         ok(("/konto/freigeben", {"code": "4711", "rolle": "1"}) in FAKE["konto_posts"], "Handy-Freigabe an die Server-Kamera geschickt")
+        # Recht „Konten“ ohne Chef: FloraSpec spricht mit dem Kamera-Passwort (darf dort alles) – deshalb nur Konten und
+        # Rollen, die nicht mehr dürfen als die eigene. Den Kontonamen einer Kopplungsanfrage wählt der Anfragende selbst.
+        g_rechte = ["tagebuch", "klima", "warnungen", "konten"]
+        b.post("/konto/rolle", {"aktion": "speichern", "id": rid_g, "name": "Gärtner", "recht": g_rechte + ["kameras"], "aktuell": pw})
+        FAKE["konten"]["konten"].append({"name": "Chef-Handy", "rolle": "chef", "geraete": [{"id": "c0ffee00", "name": "Chefs Handy", "seit": 0}]})
+        FAKE["konten"]["anfrage"] = {"geraet": "Fremdes Handy", "konto": "Chef-Handy", "code": "4712", "alter_s": 3}
+        n_k = len(FAKE["konto_posts"])
+        g.post("/verbund", {"aktion": "geraet_freigeben", "code": "4712", "rolle": "0"})
+        g.post("/verbund", {"aktion": "konto_weg", "name": "Chef-Handy"})
+        g.post("/verbund", {"aktion": "geraet_weg", "id": "c0ffee00"})
+        ok(len(FAKE["konto_posts"]) == n_k, "Recht „Konten“: kein Handy für das Chef-Konto der Kamera, Chef-Konto bleibt")
+        g.post("/verbund", {"aktion": "konto_rolle", "name": "Oma <b>x</b>", "rolle": "2"})
+        ok(FAKE["konto_posts"][n_k:] == [("/konto/konto", {"name": "Oma <b>x</b>", "rolle": "2"})],
+           "Recht „Konten“: Rolle mit nicht mehr Rechten als der eigenen geht")
+        b.post("/konto/rolle", {"aktion": "speichern", "id": rid_g, "name": "Gärtner", "recht": g_rechte, "aktuell": pw})
+        FAKE["konten"]["anfrage"] = {"geraet": "Testhandy", "konto": "Tester", "code": "4711", "alter_s": 3}
         b.post("/verbund", {"aktion": "warnung", "an": "on", "ntfy": "https://ntfy.sh/floraspec-test_1", "still": "45", "sd": "85"})
         w_ = FAKE["warnung_posts"][-1] if FAKE["warnung_posts"] else {}
         ok(w_.get("an") == "1" and w_.get("ntfy") == "https://ntfy.sh/floraspec-test_1" and w_.get("still") == "45"

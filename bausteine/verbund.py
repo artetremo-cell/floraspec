@@ -335,8 +335,37 @@ def verbund_konto_aktion(form):
     if aktion == "konto_rolle" and wert("rolle") == "chef" and not ist_chef():
         raise ValueError(T("http.verboten"))
 
+    def erlaubt_auf_kamera(cfg):
+        """FloraSpec spricht hier mit dem Kamera-Passwort – auf der Kamera darf das alles. Wer nicht Chef ist,
+        bekommt deshalb dieselbe Grenze wie bei den Konten in FloraSpec (rolle_erreichbar): nur Konten und Rollen,
+        die nicht mehr dürfen als die eigene Rolle. Den Kontonamen einer Kopplungsanfrage wählt der Anfragende
+        selbst (z. B. den Namen des Chefs) – geprüft wird gegen den frischen Stand der Kamera."""
+        if ist_chef():
+            return
+        rollen = lade_rollen()[:4]          # Rolle 1–4 auf der Kamera = die ersten vier Rollen in FloraSpec
+
+        def erreichbar(r):
+            r = str(r if r is not None else "0")
+            if r == "0":
+                return True
+            return r.isdigit() and 1 <= int(r) <= len(rollen) and rolle_erreichbar(rollen[int(r) - 1]["id"])
+        stand = json.loads(kamera_anfrage(cfg, "/konto/liste", 15))
+        konten = {str(x.get("name")): x for x in stand.get("konten", []) if isinstance(x, dict)}
+        ziele = []
+        if aktion in ("konto_rolle", "konto_weg"):
+            ziele.append(konten.get(wert("name")))
+        elif aktion == "geraet_weg":
+            ziele += [x for x in konten.values() if any(str(g.get("id")) == wert("id") for g in x.get("geraete", []))]
+        elif aktion == "geraet_freigeben":
+            a = stand.get("anfrage") or {}
+            ziele.append(konten.get(str(a.get("konto") or a.get("geraet") or "")))
+        neue_rolle_ok = aktion not in ("konto_rolle", "geraet_freigeben") or erreichbar(wert("rolle") or "0")
+        if not neue_rolle_ok or any(z is not None and not erreichbar(z.get("rolle")) for z in ziele):
+            raise ValueError(T("http.keine_rechte"))
+
     def los():
         cfg = lade_config()
+        erlaubt_auf_kamera(cfg)
         try:
             kamera_anfrage(cfg, pfad, 15, methode="POST", daten=urllib.parse.urlencode(felder).encode(),
                            kopf={"Content-Type": "application/x-www-form-urlencoded"})

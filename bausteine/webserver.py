@@ -925,7 +925,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/einrichten":
                 try:
                     kam = kamera_anlegen(form)
-                    return self.weiter(kam.basis + "/ausrichten")
+                    return self.weiter(kam.basis + ("/ausrichten" if "ohne_kamera" not in form else "/"))
                 except ValueError as e:
                     return self.senden(seite_einrichten(T("meldung.korrigieren", fehler=e), form))
             return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)

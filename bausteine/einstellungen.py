@@ -2,7 +2,7 @@
 # Kein eigenständiges Modul: planty.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
-def formular(c, abschnitte, anzahl_waehlbar=False, schritte=False, loeschen=False):
+def formular(c, abschnitte, anzahl_waehlbar=False, schritte=False, loeschen=False, ohne_kamera=False):
     """Eingabefelder für Einrichtung und Einstellungen – dieselben Felder an beiden Stellen.
     loeschen=True (nur Einstellungen): Knöpfe zum Löschen der Messbilder bei der Aufbewahrung."""
     e = html.escape
@@ -22,6 +22,10 @@ def formular(c, abschnitte, anzahl_waehlbar=False, schritte=False, loeschen=Fals
         teile.append((T("form.kamera"),
                       feld("name", T("form.kamera_name"), c["name"],
                            extra=f'required maxlength="60" placeholder="{T("form.kamera_name_bsp")}"')
+                      + (f'<label style="font-weight:400"><input type="checkbox" name="ohne_kamera" id="ohne-kamera"'
+                         f'{" checked" if c.get("_ohne_kamera") else ""} onchange="var u=this.form.kamera_url;u.required=!this.checked;'
+                         f'u.disabled=this.checked"> {T("form.ohne_kamera")}</label><div class="klein">{T("form.ohne_kamera_hilfe")}</div>'
+                         if ohne_kamera else "")
                       + feld("kamera_url", T("form.kamera_url"), c["kamera_url"],
                              extra=('required ' if c["kamera_url"] or not loeschen else '') + 'placeholder="https://planty-cam1.local"',
                              hilfe=T("form.kamera_url_hilfe"))
@@ -308,9 +312,10 @@ def formular_lesen(form, c, abschnitte, anzahl_waehlbar=False, kamera_id=None):
         neu["name"] = wert("name")[:60]
         if not neu["name"]:
             raise ValueError(T("fehler.kamera_name"))
-        url = wert("kamera_url").rstrip("/")
+        url = "" if "ohne_kamera" in form else wert("kamera_url").rstrip("/")
         # leer nur, wenn der Eintrag schon keine Kamera hat (sie wurde einem anderen Grow zugeordnet)
-        if (url or c.get("kamera_url")) and not url.startswith(("http://", "https://")):
+        # oder ein Grow ausdrücklich ohne Kamera eingerichtet wird
+        if (url or (c.get("kamera_url") and "ohne_kamera" not in form)) and not url.startswith(("http://", "https://")):
             raise ValueError(T("fehler.kamera_url"))
         neu["kamera_url"] = url
         pw = form.get("kamera_passwort", [""])[0]

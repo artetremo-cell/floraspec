@@ -40,8 +40,9 @@ def leer_hinweis():
     """Platz ohne Kamera (sie wurde einem anderen Platz gegeben): Kamera hierher holen."""
     if lade_config()["kamera_url"]:
         return ""
+    ohne = not lese_messungen()            # noch nie eine Kamera: Grow bewusst ohne Kamera angelegt
     return f"""<div class="karte" style="border:3px solid var(--akzent)">
-<h3 style="margin-top:0">{T("zuordnen.leer_titel")}</h3><p>{T("zuordnen.leer_text")}</p>
+<h3 style="margin-top:0">{T("zuordnen.leer_titel")}</h3><p>{T("zuordnen.ohne_text") if ohne else T("zuordnen.leer_text")}</p>
 <p><a href="/kamera_verwalten?kamera={urllib.parse.quote(P().id)}"><button type="button">🔀 {T("zuordnen.holen_titel")}</button></a></p></div>"""
 
 

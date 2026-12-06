@@ -186,7 +186,9 @@ def menue_html(kam, aktiv, waechter):
     Ohne gewählte Kamera (Alle Kameras, System, Konto …) führen Grow/Kamera zur zuletzt besuchten Kamera."""
     e = html.escape
     kams = list(KAMERAS.values())
-    knopf = {t: hilfe_knopf(t) for t in set(SEITEN_HILFE.values())}
+    knopf = {"uebersicht": hilfe_knopf("uebersicht"), "tagebuch": hilfe_knopf("tagebuch"), "klima": hilfe_knopf("klima"),
+             "grows": hilfe_knopf("grows"), "alle": hilfe_knopf("alle"), "einstellungen": hilfe_knopf("einstellungen"),
+             "konten": hilfe_knopf("konten"), "kalender": hilfe_knopf("kalender")}
     basis = kam.basis if kam else (kams[0].basis if kams else "")
 
     def link(href, text, an=False, kamera=False):

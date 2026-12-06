@@ -60,7 +60,7 @@ def seite_einrichten(meldung="", form=None):
 <button>📹 {T("frei.statt_knopf")}</button></form></div>"""
     return seite(titel, gemerkt + f"""<div class="karte"><h2 style="margin-top:0">{titel}{hilfe_knopf("einrichten")}</h2>{intro}
 {f'<p class="minus"><b>{html.escape(meldung)}</b></p>' if meldung else ""}
-<form method="post" action="/einrichten">{formular(c, abschnitte, anzahl_waehlbar=True, schritte=True)}
+<form method="post" action="/einrichten">{formular(c, abschnitte, anzahl_waehlbar=True, schritte=True, ohne_kamera=kam is None)}
 <p><button>{T("einrichten.weiter")}</button></p></form></div>{frei}""", hinweise=False)
 
 
@@ -172,7 +172,11 @@ def kamera_anlegen(form):
         while f"kamera-{n}" in vorhanden or (KAMERA_ORDNER / f"kamera-{n}").exists():
             n += 1
         kid = f"kamera-{n}"
-        roh["kameras"].append({"id": kid, **neu, "grow_laeuft": False, "einrichtung": "ausrichten"})
+        if neu["kamera_url"]:
+            roh["kameras"].append({"id": kid, **neu, "grow_laeuft": False, "einrichtung": "ausrichten"})
+        else:       # Grow ohne Kamera (Tagebuch, Klima, Kalender; Kamera oder Sensoren später zuordnen): läuft sofort
+            roh["kameras"].append({"id": kid, **neu, "grow_laeuft": True, "einrichtung": "",
+                                   "grow_start": datetime.now().replace(microsecond=0).isoformat()})
         speichere_gesamt(roh)
     kam = kamera_starten(kid)
     token = _aktuell.set(kam)

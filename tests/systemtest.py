@@ -1290,6 +1290,16 @@ def main():
         ok((lade_kamera("kamera-3") or {}).get("zusatz_zu") == "", "Zusatzkamera wieder eigenständig")
         abschicken(b, "/k/kamera-3/einstellungen", "/einstellungen", {"zusatz_zu": "kamera-1"})
         ok((lade_kamera("kamera-3") or {}).get("zusatz_zu") == "kamera-1", "Zusatzkamera per Einstellung zugeordnet")
+        # Grow ganz ohne Kamera (Multigrow: Tagebuch, Klima, Kalender je Raum/Beet)
+        code, url, t = abschicken(b, "/einrichten", "/einrichten", {"name": "Beet ohne Kamera", "ohne_kamera": "on",
+                                                                     "licht_an": "06:00", "licht_stunden": "12"})
+        k5 = lade_kamera("kamera-5") or {}
+        ok(code == 200 and url.endswith("/k/kamera-5/") and k5.get("kamera_url") == "" and k5.get("grow_laeuft"),
+           f"Grow ohne Kamera angelegt und gestartet (→ {url})")
+        ok(any(x in t for x in ("läuft ohne Kamera", "runs without a camera")) and b.get("/k/kamera-5/tagebuch")[0] == 200
+           and b.get("/k/kamera-5/klima")[0] == 200, "Grow ohne Kamera: Übersicht, Tagebuch, Klima")
+        b.post("/kamera_loeschen", {"kamera": "kamera-5", "login_passwort": pw, "grow_verwerfen": "1"})
+        ok(not lade_kamera("kamera-5"), "Grow ohne Kamera gelöscht")
         code, url, t = b.post("/kamera_loeschen", {"kamera": "kamera-4", "login_passwort": "falsch"})
         ok(lade_kamera("kamera-4"), "Löschen mit falschem Passwort abgelehnt")
         code, url, t = b.post("/kamera_loeschen", {"kamera": "kamera-4", "login_passwort": pw})

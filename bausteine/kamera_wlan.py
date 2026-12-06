@@ -215,12 +215,19 @@ def kwlan_einbinden(form, ip_nutzer):
 
 
 def kwlan_job(g, ziel, name, platz, leds_aus, modus):
-    def schritt(text, prozent=None):
+    def schritt(text, prozent=None, protokoll=True):
         with flash_sperre:
             FLASH["schritt"] = text
             if prozent is not None:
                 FLASH["prozent"] = prozent
+            if protokoll:
+                FLASH["log"] = (FLASH["log"] + [time.strftime("%H:%M:%S ") + text])[-60:]
+
+    def protokoll(text):
+        with flash_sperre:
+            FLASH["log"] = (FLASH["log"] + [time.strftime("%H:%M:%S ") + text])[-60:]
     try:
+        protokoll(T("kwlan.log_kamera", ip=g["ip"], mac=g["mac"], fp=fingerabdruck_kurz(g["fp"])))
         schritt(T("usb.schritt_geheimnisse"), 5)
         passwort = secrets.token_urlsafe(32)
         eintraege = [(1, name.encode()), (6, hashlib.sha256(passwort.encode()).digest()), (7, bytes([1 if leds_aus else 0]))]
@@ -231,10 +238,11 @@ def kwlan_job(g, ziel, name, platz, leds_aus, modus):
             raise RuntimeError(T("kwlan.besetzt"))
         if status != 202:
             raise RuntimeError(T("kwlan.abgelehnt", status=status, text=antwort.get("fehler", "")))
+        protokoll(T("kwlan.log_wartet"))
         ende, bestaetigt, fehler_seit = time.time() + EINR_TASTER_S, False, None
         while time.time() < ende:
             rest = int(ende - time.time())
-            schritt(T("kwlan.schritt_taster", s=rest), 15 + int(60 * (1 - rest / EINR_TASTER_S)))
+            schritt(T("kwlan.schritt_taster", s=rest), 15 + int(60 * (1 - rest / EINR_TASTER_S)), protokoll=False)
             try:
                 status, info, _ = einr_anfrage(g["ip"], g["fp"], timeout=5)
                 fehler_seit = None
@@ -261,6 +269,7 @@ def kwlan_job(g, ziel, name, platz, leds_aus, modus):
                 pass
         if not bestaetigt:
             raise RuntimeError(T("kwlan.zeit_um"))
+        protokoll(T("kwlan.log_bestaetigt"))
         schritt(T("kwlan.schritt_neustart"), 80)
         time.sleep(6)
         kamera_eintragen_und_warten(schritt, ziel, name, platz, modus, passwort, g["fp"], url,
@@ -268,6 +277,7 @@ def kwlan_job(g, ziel, name, platz, leds_aus, modus):
                                     f"Fingerabdruck {fingerabdruck_kurz(g['fp'])})")
         passwort = None
     except Exception as e:
+        protokoll("❌ " + str(e))
         melde(f"Kamera im WLAN einbinden fehlgeschlagen: {e}")
         with flash_sperre:
             FLASH.update(fehler=str(e), schritt=T("usb.fehlgeschlagen"))

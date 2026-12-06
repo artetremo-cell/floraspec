@@ -2077,5 +2077,11 @@
   "geraet.f.werkreset_wlan": "Reset to factory settings via Planty (Wi-Fi kept)",
   "kwlan.sucht": "Looking for cameras on Wi-Fi …",
   "kwlan.ergebnis_online": "{name} is connected and answers encrypted (sensor {sensor}).",
-  "kwlan.ergebnis_offline": "{name} is registered in Planty but has not answered since restarting. This usually takes only a moment – Planty keeps trying by itself."
+  "kwlan.ergebnis_offline": "{name} is registered in Planty but has not answered since restarting. This usually takes only a moment – Planty keeps trying by itself.",
+  "usb.protokoll": "Log",
+  "kwlan.log_kamera": "Camera {ip} · MAC {mac} · fingerprint {fp}",
+  "kwlan.log_wartet": "Request received – camera is waiting for the BOOT button (LED blinks green)",
+  "kwlan.log_bestaetigt": "BOOT button pressed – camera takes name and password",
+  "kwlan.log_online": "Camera answers encrypted with the new password (sensor {sensor})",
+  "kwlan.log_offline": "Camera did not answer within 2 minutes"
 }

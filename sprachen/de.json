@@ -2077,5 +2077,11 @@
   "geraet.f.werkreset_wlan": "Über Planty auf Werkseinstellungen zurückgesetzt (WLAN behalten)",
   "kwlan.sucht": "Suche Kameras im WLAN …",
   "kwlan.ergebnis_online": "{name} ist eingebunden und meldet sich verschlüsselt (Sensor {sensor}).",
-  "kwlan.ergebnis_offline": "{name} ist in Planty eingetragen, hat sich nach dem Neustart aber noch nicht gemeldet. Meist dauert das nur einen Moment – Planty versucht es von selbst weiter."
+  "kwlan.ergebnis_offline": "{name} ist in Planty eingetragen, hat sich nach dem Neustart aber noch nicht gemeldet. Meist dauert das nur einen Moment – Planty versucht es von selbst weiter.",
+  "usb.protokoll": "Protokoll",
+  "kwlan.log_kamera": "Kamera {ip} · MAC {mac} · Fingerabdruck {fp}",
+  "kwlan.log_wartet": "Anfrage angekommen – Kamera wartet auf den BOOT-Taster (LED blinkt grün)",
+  "kwlan.log_bestaetigt": "BOOT-Taster gedrückt – Kamera übernimmt Name und Passwort",
+  "kwlan.log_online": "Kamera meldet sich verschlüsselt mit dem neuen Passwort (Sensor {sensor})",
+  "kwlan.log_offline": "Kamera hat sich innerhalb von 2 Minuten nicht gemeldet"
 }

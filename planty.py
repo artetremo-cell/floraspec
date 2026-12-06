@@ -3997,7 +3997,7 @@ TRACKER_KLASSEN = ((1.6, "winzig"), (3.2, "klein"), (6.5, "mittel"), (1e9, "gros
 TRACKER_ARTEN = ("winzig", "klein", "mittel", "gross", "hell")
 
 
-def gelb_maske(bild):
+def gelbtafel_maske(bild):
     """255 = kräftiges Gelb (Farbton etwa 40–70°, satt und hell), sonst 0."""
     h, s, v = bild.convert("HSV").split()
     return ImageChops.multiply(ImageChops.multiply(h.point(lambda x: 255 if 27 <= x <= 50 else 0),
@@ -4036,7 +4036,7 @@ def flaechen(daten, w, h, mindest=1):
 def gelbtafel_finden(bild, mindest_anteil=0.02):
     """Bereich (x1, y1, x2, y2 als Anteil des Bildes) der größten Gelbtafel im Bild – oder None."""
     klein = bild.convert("RGB").resize((120, 90), Image.BOX)
-    m = gelb_maske(klein).filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.MinFilter(3))
+    m = gelbtafel_maske(klein).filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.MinFilter(3))
     teile = flaechen(m.tobytes(), 120, 90)
     if not teile:
         return None
@@ -4057,7 +4057,7 @@ def tiere_zaehlen(bild, box, laenge_mm=250):
     if tafel.width > TRACKER_BREITE:
         tafel = tafel.resize((TRACKER_BREITE, max(2, round(tafel.height * TRACKER_BREITE / tafel.width))), Image.BOX)
     tw, th = tafel.size
-    gelb = gelb_maske(tafel).tobytes()
+    gelb = gelbtafel_maske(tafel).tobytes()
     hell = tafel.convert("L").tobytes()
     sat = tafel.convert("HSV").getchannel("S").tobytes()
     werte = sorted(hell[i] for i in range(0, tw * th, 7) if gelb[i])

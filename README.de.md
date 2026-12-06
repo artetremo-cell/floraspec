@@ -2,7 +2,7 @@
 
 <p align="center"><b>Messen statt raten: Planty behält deine Pflanzen im Blick – von der Fensterbank bis zum Gewächshaus.<br>Mit Kameras, Sensoren und deinem Team. Lokal, ohne Cloud, ohne Abo.</b></p>
 
-<p align="center"><a href="README.md">🇬🇧 English</a> · <a href="docs/HANDBUCH.md">📖 Handbuch</a> · <a href="https://github.com/artetremo-cell/planty-healthcare/releases">⬇ Download</a> · <a href="https://github.com/artetremo-cell/planty-healthcare/issues">🐞 Problem melden</a></p>
+<p align="center"><a href="README.md">🇬🇧 English</a> · <a href="docs/HANDBUCH.md">📖 Handbuch</a> · <a href="https://github.com/artetremo-cell/planty-healthcare/releases">⬇ Download</a> · <a href="https://github.com/artetremo-cell/planty-healthcare/issues">🐞 Problem melden</a> · <a href="https://discord.gg/wp8vjTJ9bn">💬 Discord</a></p>
 
 > [!WARNING]
 > **Beta – work in progress.** Planty healthcare ist ein Hobbyprojekt, an dem noch fleißig gearbeitet wird. Es läuft bei mir jeden Tag, ist aber **keine fertige Software**: Rechne mit Fehlern und Änderungen von Version zu Version. Bitte verlass dich bei nichts Wichtigem darauf, sichere Fotos, die dir wichtig sind, und [melde Probleme](https://github.com/artetremo-cell/planty-healthcare/issues) – das hilft sehr.
@@ -107,6 +107,7 @@ Danach **https://localhost:8090** öffnen. Warnt der Browser vor dem Zertifikat:
 
 - In Planty: das **?** an jeder Einstellung, dazu **❓ FAQ** und **📘 Anleitungen** im Menü oben rechts
 - Das **[Handbuch](docs/HANDBUCH.md)** mit allen Details
+- Fragen, Ideen, Austausch: unser **[Discord-Server](https://discord.gg/wp8vjTJ9bn)** (Deutsch und Englisch)
 - Fehler gefunden? **🐞 Fehler melden** beim Protokoll füllt einen Bericht vor (ohne persönliche Daten) – oder direkt ein [Issue](https://github.com/artetremo-cell/planty-healthcare/issues) anlegen
 
 ## Über das Projekt

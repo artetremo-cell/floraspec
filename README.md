@@ -2,7 +2,7 @@
 
 <p align="center"><b>Measure instead of guessing: Planty keeps an eye on your plants – from the windowsill to the greenhouse.<br>With cameras, sensors and your team. Local, no cloud, no subscription.</b></p>
 
-<p align="center"><a href="README.de.md">🇩🇪 Deutsch</a> · <a href="docs/MANUAL.md">📖 Manual</a> · <a href="https://github.com/artetremo-cell/planty-healthcare/releases">⬇ Download</a> · <a href="https://github.com/artetremo-cell/planty-healthcare/issues">🐞 Report a problem</a></p>
+<p align="center"><a href="README.de.md">🇩🇪 Deutsch</a> · <a href="docs/MANUAL.md">📖 Manual</a> · <a href="https://github.com/artetremo-cell/planty-healthcare/releases">⬇ Download</a> · <a href="https://github.com/artetremo-cell/planty-healthcare/issues">🐞 Report a problem</a> · <a href="https://discord.gg/wp8vjTJ9bn">💬 Discord</a></p>
 
 > [!WARNING]
 > **Beta – work in progress.** Planty healthcare is a hobby project under active development. It works for me every day, but it is **not finished software**: expect bugs and changes from one version to the next. Please don't rely on it for anything important, keep backups of photos you care about, and [report problems](https://github.com/artetremo-cell/planty-healthcare/issues) – that helps a lot.

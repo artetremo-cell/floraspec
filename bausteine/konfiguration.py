@@ -180,7 +180,7 @@ def aenderungen_vergleich(alt, neu):
     _flach(neu or {}, "", n)
     erg = []
     # neue oder gelöschte Kamera/Konto als eine Zeile statt Dutzender Einzelwerte
-    gruppe = lambda pfad: (m.group(0) if (m := re.match(r"(kameras\.[^.]+|konten\[[^\]]+\])", pfad)) else None)
+    gruppe = lambda pfad: (m.group(0) if (m := re.match(r"((?:kameras|konten)\[[^\]]+\])", pfad)) else None)
     ga, gn = {gruppe(x) for x in a} - {None}, {gruppe(x) for x in n} - {None}
     for g in sorted(gn - ga):
         erg.append((g, "", AENDERUNG_NEU))

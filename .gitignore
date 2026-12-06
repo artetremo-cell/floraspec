@@ -1,5 +1,6 @@
 config.json
 daten/
+sicherungen/
 pflanzenprofile/
 __pycache__/
 *.tmp

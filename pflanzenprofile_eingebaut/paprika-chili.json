@@ -1,0 +1,228 @@
+{
+  "planty_profil": 2,
+  "id": "paprika-chili",
+  "name": "Paprika & Chili",
+  "namen": [
+    "paprika",
+    "chili",
+    "chilli",
+    "peperoni",
+    "pfefferoni",
+    "capsicum",
+    "capsicum annuum",
+    "capsicum chinense",
+    "habanero",
+    "jalapeno",
+    "jalapeño",
+    "pepper",
+    "bell pepper",
+    "spitzpaprika",
+    "gemüsepaprika",
+    "chilischote"
+  ],
+  "beschreibung": "Für Gemüsepaprika und die meisten Chilis. Sehr wärmebedürftig: früh (Feb/März) drinnen vorziehen, Keimung bei 25–28 °C, unter 18 °C keimt kaum etwas. Erst nach den Eisheiligen raus, nachts unter 12 °C stockt das Wachstum. Erste Blüte (Königsblüte) bei Paprika ausbrechen. Gleichmäßig gießen, Blütenendfäule kommt von Trockenstress. Chilis lassen sich hell bei 10–15 °C überwintern. Orientierung, keine Pflicht.",
+  "kaelte": 10,
+  "hitze": 35,
+  "phasen": [
+    {
+      "id": "keimung",
+      "name": "Keimung",
+      "vpd": [
+        0.0,
+        0.45
+      ],
+      "temp": [
+        24,
+        28
+      ],
+      "rlf": [
+        75,
+        90
+      ]
+    },
+    {
+      "id": "jungpflanze",
+      "name": "Jungpflanze",
+      "vpd": [
+        0.4,
+        0.85
+      ],
+      "temp": [
+        22,
+        26
+      ],
+      "rlf": [
+        60,
+        75
+      ],
+      "nacht": {
+        "vpd": [
+          0.2,
+          0.55
+        ],
+        "temp": [
+          18,
+          21
+        ],
+        "rlf": [
+          65,
+          80
+        ]
+      },
+      "licht": [
+        14,
+        16
+      ]
+    },
+    {
+      "id": "wachstum",
+      "name": "Wachstum",
+      "vpd": [
+        0.6,
+        1.05
+      ],
+      "temp": [
+        22,
+        28
+      ],
+      "rlf": [
+        55,
+        70
+      ],
+      "nacht": {
+        "vpd": [
+          0.15,
+          0.6
+        ],
+        "temp": [
+          17,
+          20
+        ],
+        "rlf": [
+          60,
+          80
+        ]
+      },
+      "licht": [
+        14,
+        16
+      ]
+    },
+    {
+      "id": "bluete",
+      "name": "Blüte & Fruchtansatz",
+      "vpd": [
+        0.55,
+        1.0
+      ],
+      "temp": [
+        21,
+        27
+      ],
+      "rlf": [
+        55,
+        70
+      ],
+      "nacht": {
+        "vpd": [
+          0.25,
+          0.6
+        ],
+        "temp": [
+          16,
+          20
+        ],
+        "rlf": [
+          60,
+          75
+        ]
+      },
+      "licht": [
+        12,
+        16
+      ]
+    },
+    {
+      "id": "reife",
+      "name": "Fruchtreife",
+      "vpd": [
+        0.75,
+        1.25
+      ],
+      "temp": [
+        22,
+        29
+      ],
+      "rlf": [
+        50,
+        65
+      ],
+      "nacht": {
+        "vpd": [
+          0.25,
+          0.7
+        ],
+        "temp": [
+          16,
+          20
+        ],
+        "rlf": [
+          55,
+          75
+        ]
+      },
+      "licht": [
+        12,
+        16
+      ]
+    },
+    {
+      "id": "winter",
+      "name": "Überwinterung (Chili)",
+      "vpd": [
+        0.25,
+        0.55
+      ],
+      "temp": [
+        10,
+        16
+      ],
+      "rlf": [
+        50,
+        70
+      ],
+      "nacht": {
+        "vpd": [
+          0.2,
+          0.45
+        ],
+        "temp": [
+          10,
+          14
+        ],
+        "rlf": [
+          55,
+          75
+        ]
+      },
+      "licht": [
+        8,
+        12
+      ]
+    }
+  ],
+  "uebersetzungen": {
+    "en": {
+      "name": "Pepper & chilli",
+      "beschreibung": "For sweet peppers and most chillies. Need lots of warmth: start indoors early (Feb/March), germinate at 25–28 °C, below 18 °C hardly anything germinates. Put out only after the last frosts (mid-May), below 12 °C at night growth stalls. Pinch out the first flower (king flower) on sweet peppers. Water evenly, blossom end rot comes from drought stress. Chillies can be overwintered bright at 10–15 °C. Guidance, not a rule.",
+      "phasen": {
+        "keimung": "Germination",
+        "jungpflanze": "Young plant",
+        "wachstum": "Growth",
+        "bluete": "Flowering & fruit set",
+        "reife": "Ripening",
+        "winter": "Overwintering (chilli)"
+      }
+    }
+  }
+}

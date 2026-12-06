@@ -1,0 +1,114 @@
+{
+  "planty_profil": 2,
+  "id": "petersilie",
+  "name": "Petersilie",
+  "namen": [
+    "petersilie",
+    "parsley",
+    "petroselinum crispum",
+    "glatte petersilie",
+    "krause petersilie",
+    "peterle",
+    "peterling"
+  ],
+  "beschreibung": "Glatte und krause Petersilie. Keimt langsam (2–4 Wochen), Saat vorher 1 Tag einweichen. Mag gleichmäßig feuchte, aber nicht nasse Erde und Halbschatten; verträgt sich nicht mit sich selbst – nicht jedes Jahr am gleichen Platz säen. Außenstängel ernten, das Herz stehen lassen. Zweijährig: im 2. Jahr blüht sie und wird bitter. Leichter Frost geht. Orientierung, keine Pflicht.",
+  "kaelte": -5,
+  "hitze": 30,
+  "phasen": [
+    {
+      "id": "keimung",
+      "name": "Keimung",
+      "vpd": [
+        0.0,
+        0.35
+      ],
+      "temp": [
+        18,
+        24
+      ],
+      "rlf": [
+        75,
+        90
+      ]
+    },
+    {
+      "id": "saemling",
+      "name": "Sämling",
+      "vpd": [
+        0.3,
+        0.6
+      ],
+      "temp": [
+        16,
+        22
+      ],
+      "rlf": [
+        60,
+        75
+      ],
+      "nacht": {
+        "vpd": [
+          0.1,
+          0.35
+        ],
+        "temp": [
+          12,
+          16
+        ],
+        "rlf": [
+          65,
+          80
+        ]
+      },
+      "licht": [
+        12,
+        16
+      ]
+    },
+    {
+      "id": "wachstum",
+      "name": "Wachstum & Ernte",
+      "vpd": [
+        0.4,
+        0.75
+      ],
+      "temp": [
+        15,
+        24
+      ],
+      "rlf": [
+        55,
+        70
+      ],
+      "nacht": {
+        "vpd": [
+          0.1,
+          0.4
+        ],
+        "temp": [
+          10,
+          15
+        ],
+        "rlf": [
+          60,
+          80
+        ]
+      },
+      "licht": [
+        12,
+        16
+      ]
+    }
+  ],
+  "uebersetzungen": {
+    "en": {
+      "name": "Parsley",
+      "beschreibung": "Flat-leaf and curly parsley. Germinates slowly (2–4 weeks), soak the seeds for a day first. Likes evenly moist but not wet soil and partial shade; doesn't like itself – don't sow in the same spot every year. Harvest the outer stems, leave the heart. Biennial: in the 2nd year it flowers and turns bitter. Tolerates light frost. Guidance, not a rule.",
+      "phasen": {
+        "keimung": "Germination",
+        "saemling": "Seedling",
+        "wachstum": "Growth & harvest"
+      }
+    }
+  }
+}

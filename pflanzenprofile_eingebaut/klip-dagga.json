@@ -1,0 +1,187 @@
+{
+  "planty_profil": 2,
+  "id": "klip-dagga",
+  "name": "Klip Dagga (Leonotis nepetifolia)",
+  "namen": [
+    "klip dagga",
+    "klip dagger",
+    "klipdagga",
+    "klippen-dagga",
+    "leonotis nepetifolia",
+    "lion's ear annual",
+    "christmas candlestick",
+    "klip-dagga",
+    "einjähriges löwenohr",
+    "katzenminzen-löwenohr"
+  ],
+  "beschreibung": "Leonotis nepetifolia, bei uns einjährig gezogen, wird 1,5–3 m hoch und trägt kugelige, stachelige Blütenquirle in Etagen mit orangen Blüten. Braucht rund 110–130 Tage bis zur Blüte – daher Feb/März drinnen vorziehen (Keimung 18–24 °C, 1–3 Wochen, nur dünn mit Erde bedecken). Wächst am besten bei 20–35 °C, volle Sonne, durchlässiger Boden; nicht frostfest, erst nach den Eisheiligen raus. Hohe Pflanzen stützen. Trockene Blütenköpfe liefern Samen. Orientierung, keine Pflicht.",
+  "kaelte": 2,
+  "hitze": 40,
+  "phasen": [
+    {
+      "id": "keimung",
+      "name": "Keimung",
+      "vpd": [
+        0.1,
+        0.45
+      ],
+      "temp": [
+        18,
+        24
+      ],
+      "rlf": [
+        70,
+        85
+      ]
+    },
+    {
+      "id": "saemling",
+      "name": "Sämling & Jungpflanze",
+      "vpd": [
+        0.5,
+        0.9
+      ],
+      "temp": [
+        20,
+        25
+      ],
+      "rlf": [
+        55,
+        70
+      ],
+      "nacht": {
+        "vpd": [
+          0.25,
+          0.55
+        ],
+        "temp": [
+          16,
+          19
+        ],
+        "rlf": [
+          60,
+          75
+        ]
+      },
+      "licht": [
+        14,
+        16
+      ]
+    },
+    {
+      "id": "wachstum",
+      "name": "Wachstum",
+      "vpd": [
+        0.85,
+        1.55
+      ],
+      "temp": [
+        22,
+        32
+      ],
+      "rlf": [
+        45,
+        65
+      ],
+      "nacht": {
+        "vpd": [
+          0.25,
+          0.65
+        ],
+        "temp": [
+          14,
+          20
+        ],
+        "rlf": [
+          55,
+          75
+        ]
+      },
+      "licht": [
+        14,
+        16
+      ]
+    },
+    {
+      "id": "bluete",
+      "name": "Blüte",
+      "vpd": [
+        0.9,
+        1.55
+      ],
+      "temp": [
+        20,
+        30
+      ],
+      "rlf": [
+        40,
+        60
+      ],
+      "nacht": {
+        "vpd": [
+          0.3,
+          0.65
+        ],
+        "temp": [
+          13,
+          18
+        ],
+        "rlf": [
+          50,
+          70
+        ]
+      },
+      "licht": [
+        12,
+        14
+      ]
+    },
+    {
+      "id": "samenreife",
+      "name": "Samenreife & Abtrocknen",
+      "vpd": [
+        0.95,
+        1.5
+      ],
+      "temp": [
+        18,
+        28
+      ],
+      "rlf": [
+        35,
+        55
+      ],
+      "nacht": {
+        "vpd": [
+          0.35,
+          0.65
+        ],
+        "temp": [
+          10,
+          16
+        ],
+        "rlf": [
+          45,
+          65
+        ]
+      },
+      "licht": [
+        11,
+        13
+      ]
+    }
+  ],
+  "uebersetzungen": {
+    "en": {
+      "name": "Klip dagga (Leonotis nepetifolia)",
+      "beschreibung": "Leonotis nepetifolia, grown as an annual here, reaches 1.5–3 m and bears round, spiky flower whorls in tiers with orange flowers. Needs about 110–130 days to flower – so start indoors in Feb/March (germination 18–24 °C, 1–3 weeks, cover only thinly with soil). Grows best at 20–35 °C, full sun, free-draining soil; not frost-hardy, put out only after the last frosts (mid-May). Stake tall plants. Dry flower heads provide seeds. Guidance, not a rule.",
+      "phasen": {
+        "keimung": "Germination",
+        "saemling": "Seedling & young plant",
+        "wachstum": "Growth",
+        "bluete": "Flowering",
+        "samenreife": "Seed ripening & drying"
+      }
+    }
+  }
+}

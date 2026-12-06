@@ -1,0 +1,100 @@
+{
+  "planty_profil": 2,
+  "id": "monstera",
+  "name": "Monstera & Philodendron",
+  "namen": [
+    "monstera",
+    "fensterblatt",
+    "monstera deliciosa",
+    "monstera adansonii",
+    "philodendron",
+    "baumfreund",
+    "split leaf philodendron",
+    "swiss cheese plant",
+    "monstera variegata",
+    "philodendron xanadu"
+  ],
+  "beschreibung": "Monstera (Fensterblatt) und kletternde/aufrechte Philodendren. Hell ohne pralle Mittagssonne, warm, eher hohe Luftfeuchte. Erde zwischen dem Gießen zur Hälfte antrocknen lassen – Staunässe = Wurzelfäule. Moosstab zum Klettern, Luftwurzeln dranlassen oder in die Erde leiten. Ohne genug Licht keine Schlitze in neuen Blättern. Gelbe untere Blätter sind meist Gießfehler. Giftig für Haustiere. Orientierung, keine Pflicht.",
+  "kaelte": 12,
+  "hitze": 35,
+  "phasen": [
+    {
+      "id": "wachstum",
+      "name": "Wachstum (Frühjahr–Herbst)",
+      "vpd": [
+        0.4,
+        1.0
+      ],
+      "temp": [
+        20,
+        28
+      ],
+      "rlf": [
+        55,
+        75
+      ],
+      "nacht": {
+        "vpd": [
+          0.2,
+          0.65
+        ],
+        "temp": [
+          17,
+          22
+        ],
+        "rlf": [
+          60,
+          80
+        ]
+      },
+      "licht": [
+        12,
+        14
+      ]
+    },
+    {
+      "id": "ruhe",
+      "name": "Winter (langsames Wachstum)",
+      "vpd": [
+        0.5,
+        0.85
+      ],
+      "temp": [
+        16,
+        22
+      ],
+      "rlf": [
+        50,
+        65
+      ],
+      "nacht": {
+        "vpd": [
+          0.35,
+          0.65
+        ],
+        "temp": [
+          15,
+          19
+        ],
+        "rlf": [
+          55,
+          70
+        ]
+      },
+      "licht": [
+        10,
+        12
+      ]
+    }
+  ],
+  "uebersetzungen": {
+    "en": {
+      "name": "Monstera & philodendron",
+      "beschreibung": "Monstera (Swiss cheese plant) and climbing/upright philodendrons. Bright without strong midday sun, warm, rather high humidity. Let the soil dry halfway between waterings – waterlogging = root rot. Moss pole for climbing, leave aerial roots or guide them into the soil. Without enough light no splits in new leaves. Yellow lower leaves are usually a watering mistake. Toxic to pets. Guidance, not a rule.",
+      "phasen": {
+        "wachstum": "Growth (spring–autumn)",
+        "ruhe": "Winter (slow growth)"
+      }
+    }
+  }
+}

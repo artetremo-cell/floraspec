@@ -957,8 +957,10 @@ def main():
         # Pflanzenprofile: Editor, Export, Import, Auswahl unter Klima
         t = b.get("/k/kamera-1/profile")[2].decode("utf-8", "replace")
         ok("Cannabis" in t and "/profile/export?id=cannabis" in t, "Profile: Liste mit eingebautem Cannabis-Profil")
-        ok(all(f"/profile/export?id={x}" in t for x in ("tomate", "basilikum", "orchidee")) and "/profile/loeschen" not in t,
-           "Profile: Tomate, Basilikum und Orchidee eingebaut (nicht löschbar)")
+        mitgeliefert = sorted(p.stem for p in (Path(args.planty).resolve().parent / "pflanzenprofile_eingebaut").glob("*.json"))
+        fehlen = [x for x in mitgeliefert if f"/profile/export?id={x}" not in t]
+        ok(len(mitgeliefert) >= 50 and not fehlen and "/profile/loeschen" not in t,
+           f"Profile: alle {len(mitgeliefert)} mitgelieferten eingebaut (nicht löschbar)" + (f" – FEHLEN: {fehlen}" if fehlen else ""))
         roh = b.get("/k/kamera-1/profile/export?id=basilikum")[2]
         b.post_datei("/k/kamera-1/profile/import", {}, "datei", "basilikum.json", roh)
         ok("id=basilikum-2" in b.get("/k/kamera-1/profile")[2].decode("utf-8", "replace"), "Profile: Import eines eingebauten Profils als Kopie")

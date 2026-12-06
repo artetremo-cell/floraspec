@@ -1,0 +1,111 @@
+{
+  "planty_profil": 2,
+  "id": "dill",
+  "name": "Dill",
+  "namen": [
+    "dill",
+    "dillkraut",
+    "anethum graveolens",
+    "gurkenkraut"
+  ],
+  "beschreibung": "Einjährig, direkt säen – verträgt Umpflanzen schlecht. Mag Sonne, gleichmäßige Feuchte und Windschutz. Bei Hitze und Trockenheit schießt er schnell in die Blüte; alle 3–4 Wochen nachsäen für laufende Ernte. Spitzen laufend ernten, für Samen (Einlegen) einige Pflanzen blühen lassen. Nicht neben Fenchel (kreuzt). Orientierung, keine Pflicht.",
+  "kaelte": -2,
+  "hitze": 30,
+  "phasen": [
+    {
+      "id": "keimung",
+      "name": "Keimung",
+      "vpd": [
+        0.05,
+        0.4
+      ],
+      "temp": [
+        15,
+        22
+      ],
+      "rlf": [
+        70,
+        85
+      ]
+    },
+    {
+      "id": "wachstum",
+      "name": "Wachstum & Ernte",
+      "vpd": [
+        0.4,
+        0.85
+      ],
+      "temp": [
+        15,
+        24
+      ],
+      "rlf": [
+        50,
+        70
+      ],
+      "nacht": {
+        "vpd": [
+          0.1,
+          0.4
+        ],
+        "temp": [
+          10,
+          15
+        ],
+        "rlf": [
+          60,
+          80
+        ]
+      },
+      "licht": [
+        12,
+        16
+      ]
+    },
+    {
+      "id": "bluete",
+      "name": "Blüte & Samen",
+      "vpd": [
+        0.65,
+        1.2
+      ],
+      "temp": [
+        18,
+        28
+      ],
+      "rlf": [
+        45,
+        65
+      ],
+      "nacht": {
+        "vpd": [
+          0.2,
+          0.5
+        ],
+        "temp": [
+          12,
+          16
+        ],
+        "rlf": [
+          55,
+          75
+        ]
+      },
+      "licht": [
+        14,
+        16
+      ]
+    }
+  ],
+  "uebersetzungen": {
+    "en": {
+      "name": "Dill",
+      "beschreibung": "Annual, sow directly – dislikes transplanting. Likes sun, even moisture and shelter from wind. In heat and drought it bolts quickly; sow again every 3–4 weeks for a steady harvest. Keep picking the tips, let a few plants flower for seeds (pickling). Not next to fennel (cross-pollinates). Guidance, not a rule.",
+      "phasen": {
+        "keimung": "Germination",
+        "wachstum": "Growth & harvest",
+        "bluete": "Flowering & seeds"
+      }
+    }
+  }
+}

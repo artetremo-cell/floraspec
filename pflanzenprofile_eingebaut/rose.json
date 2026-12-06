@@ -1,0 +1,141 @@
+{
+  "planty_profil": 2,
+  "id": "rose",
+  "name": "Rose",
+  "namen": [
+    "rose",
+    "rosen",
+    "rosa",
+    "edelrose",
+    "beetrose",
+    "kletterrose",
+    "strauchrose",
+    "zwergrose",
+    "bodendeckerrose",
+    "englische rose",
+    "ramblerrose"
+  ],
+  "beschreibung": "Beet-, Edel-, Strauch-, Kletter- und Zwergrosen. Sonniger, luftiger Platz, tiefgründiger Boden (Rosen sind Tiefwurzler) und nie über das Laub gießen – Sternrußtau und Mehltau mögen nasse Blätter. Frühjahrsschnitt zur Forsythienblüte, Verblühtes laufend abschneiden. Bis Anfang Juli düngen, danach nicht mehr (Holzreife). Veredelungsstelle 5 cm tief pflanzen und im Winter anhäufeln. Orientierung, keine Pflicht.",
+  "kaelte": -3,
+  "hitze": 35,
+  "phasen": [
+    {
+      "id": "austrieb",
+      "name": "Austrieb",
+      "vpd": [
+        0.2,
+        0.55
+      ],
+      "temp": [
+        10,
+        20
+      ],
+      "rlf": [
+        55,
+        75
+      ],
+      "nacht": {
+        "vpd": [
+          0.0,
+          0.2
+        ],
+        "temp": [
+          4,
+          10
+        ],
+        "rlf": [
+          65,
+          90
+        ]
+      }
+    },
+    {
+      "id": "wachstum",
+      "name": "Wachstum & Knospen",
+      "vpd": [
+        0.45,
+        0.9
+      ],
+      "temp": [
+        16,
+        25
+      ],
+      "rlf": [
+        50,
+        70
+      ],
+      "nacht": {
+        "vpd": [
+          0.05,
+          0.4
+        ],
+        "temp": [
+          10,
+          15
+        ],
+        "rlf": [
+          60,
+          85
+        ]
+      }
+    },
+    {
+      "id": "bluete",
+      "name": "Blüte",
+      "vpd": [
+        0.65,
+        1.2
+      ],
+      "temp": [
+        18,
+        28
+      ],
+      "rlf": [
+        45,
+        65
+      ],
+      "nacht": {
+        "vpd": [
+          0.15,
+          0.55
+        ],
+        "temp": [
+          12,
+          17
+        ],
+        "rlf": [
+          55,
+          80
+        ]
+      }
+    },
+    {
+      "id": "winterruhe",
+      "name": "Winterruhe (bis -20 °C ok)",
+      "vpd": [
+        0.0,
+        0.1
+      ],
+      "temp": [
+        -10,
+        5
+      ],
+      "rlf": [
+        70,
+        95
+      ]
+    }
+  ],
+  "uebersetzungen": {
+    "en": {
+      "name": "Rose",
+      "beschreibung": "Bedding, hybrid tea, shrub, climbing and miniature roses. Sunny, airy spot, deep soil (roses are deep-rooted) and never water over the foliage – black spot and mildew love wet leaves. Spring pruning when forsythia flowers, keep deadheading. Feed until early July, then stop (wood ripening). Plant the graft union 5 cm deep and earth up in winter. Guidance, not a rule.",
+      "phasen": {
+        "austrieb": "Budburst",
+        "wachstum": "Growth & buds",
+        "bluete": "Flowering",
+        "winterruhe": "Winter dormancy (down to -20 °C ok)"
+      }
+    }
+  }
+}

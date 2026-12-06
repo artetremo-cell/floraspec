@@ -1,0 +1,85 @@
+{
+  "planty_profil": 2,
+  "id": "kresse-microgreens",
+  "name": "Kresse & Microgreens",
+  "namen": [
+    "kresse",
+    "gartenkresse",
+    "cress",
+    "lepidium sativum",
+    "microgreens",
+    "sprossen",
+    "keimsprossen",
+    "brokkolisprossen",
+    "radieschensprossen",
+    "erbsensprossen",
+    "sonnenblumensprossen",
+    "senfkresse",
+    "shoots"
+  ],
+  "beschreibung": "Gartenkresse und Microgreens (Radieschen, Brokkoli, Erbsen, Sonnenblumen …) auf Erde, Tuch oder Matte. In 5–14 Tagen erntereif. Saat die ersten 2–3 Tage abgedeckt dunkel und feucht halten, dann hell stellen. Gute Luftbewegung, sonst Schimmel (nicht verwechseln mit den feinen, weißen Wurzelhaaren). Nicht über die Blätter gießen, sondern von unten. Ernten, sobald die Keimblätter voll entfaltet sind. Orientierung, keine Pflicht.",
+  "kaelte": 5,
+  "hitze": 30,
+  "phasen": [
+    {
+      "id": "keimung",
+      "name": "Keimung (abgedeckt)",
+      "vpd": [
+        0.0,
+        0.2
+      ],
+      "temp": [
+        18,
+        22
+      ],
+      "rlf": [
+        80,
+        95
+      ]
+    },
+    {
+      "id": "wachstum",
+      "name": "Wachstum bis Ernte",
+      "vpd": [
+        0.45,
+        0.85
+      ],
+      "temp": [
+        18,
+        24
+      ],
+      "rlf": [
+        55,
+        70
+      ],
+      "nacht": {
+        "vpd": [
+          0.25,
+          0.6
+        ],
+        "temp": [
+          16,
+          20
+        ],
+        "rlf": [
+          60,
+          75
+        ]
+      },
+      "licht": [
+        12,
+        16
+      ]
+    }
+  ],
+  "uebersetzungen": {
+    "en": {
+      "name": "Cress & microgreens",
+      "beschreibung": "Garden cress and microgreens (radish, broccoli, peas, sunflowers …) on soil, cloth or mat. Ready to harvest in 5–14 days. Keep the seeds covered, dark and moist for the first 2–3 days, then put them in the light. Good air movement, otherwise mould (don't confuse it with the fine white root hairs). Water from below, not over the leaves. Harvest as soon as the seed leaves are fully open. Guidance, not a rule.",
+      "phasen": {
+        "keimung": "Germination (covered)",
+        "wachstum": "Growth to harvest"
+      }
+    }
+  }
+}

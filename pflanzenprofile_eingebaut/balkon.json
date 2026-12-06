@@ -1,0 +1,193 @@
+{
+  "planty_profil": 2,
+  "id": "balkon",
+  "name": "Balkon (allgemein)",
+  "namen": [
+    "balkon",
+    "balkonpflanze",
+    "balkonpflanzen",
+    "balkonkasten",
+    "kübelpflanze",
+    "kübelpflanzen",
+    "terrasse",
+    "terrassenpflanzen",
+    "dachterrasse",
+    "kübel",
+    "balkongemüse",
+    "naschbalkon",
+    "balcony",
+    "patio"
+  ],
+  "beschreibung": "Sammelprofil für Balkonblumen, Kräuter, Gemüse und Kübelpflanzen auf Balkon und Terrasse. Töpfe trocknen viel schneller aus als Beete: im Hochsommer morgens (und bei Hitze abends) gießen, Kästen mit Wasserspeicher helfen. Wöchentlich flüssig düngen, Erde jedes Jahr erneuern. Wind und Hitze an Südwänden beachten. Frostempfindliches erst nach den Eisheiligen raus, im Herbst rechtzeitig rein; Kübel im Winter auf Holz/Styropor und vor Winternässe schützen. Orientierung, keine Pflicht.",
+  "kaelte": 2,
+  "hitze": 35,
+  "phasen": [
+    {
+      "id": "vorziehen",
+      "name": "Vorziehen (drinnen)",
+      "vpd": [
+        0.2,
+        0.7
+      ],
+      "temp": [
+        18,
+        24
+      ],
+      "rlf": [
+        60,
+        80
+      ],
+      "nacht": {
+        "vpd": [
+          0.15,
+          0.45
+        ],
+        "temp": [
+          15,
+          19
+        ],
+        "rlf": [
+          65,
+          80
+        ]
+      },
+      "licht": [
+        14,
+        16
+      ]
+    },
+    {
+      "id": "fruehjahr",
+      "name": "Frühjahr (Abhärten & Pflanzen)",
+      "vpd": [
+        0.25,
+        0.75
+      ],
+      "temp": [
+        12,
+        22
+      ],
+      "rlf": [
+        50,
+        75
+      ],
+      "nacht": {
+        "vpd": [
+          0.0,
+          0.3
+        ],
+        "temp": [
+          5,
+          12
+        ],
+        "rlf": [
+          60,
+          85
+        ]
+      }
+    },
+    {
+      "id": "sommer",
+      "name": "Sommer (Hauptsaison)",
+      "vpd": [
+        0.7,
+        1.45
+      ],
+      "temp": [
+        18,
+        30
+      ],
+      "rlf": [
+        40,
+        65
+      ],
+      "nacht": {
+        "vpd": [
+          0.15,
+          0.55
+        ],
+        "temp": [
+          12,
+          18
+        ],
+        "rlf": [
+          55,
+          80
+        ]
+      }
+    },
+    {
+      "id": "herbst",
+      "name": "Herbst",
+      "vpd": [
+        0.15,
+        0.55
+      ],
+      "temp": [
+        10,
+        20
+      ],
+      "rlf": [
+        55,
+        80
+      ],
+      "nacht": {
+        "vpd": [
+          0.0,
+          0.25
+        ],
+        "temp": [
+          5,
+          12
+        ],
+        "rlf": [
+          65,
+          90
+        ]
+      }
+    },
+    {
+      "id": "winter",
+      "name": "Winter (Kübel geschützt)",
+      "vpd": [
+        0.0,
+        0.25
+      ],
+      "temp": [
+        0,
+        10
+      ],
+      "rlf": [
+        60,
+        90
+      ],
+      "nacht": {
+        "vpd": [
+          0.0,
+          0.1
+        ],
+        "temp": [
+          -5,
+          5
+        ],
+        "rlf": [
+          70,
+          95
+        ]
+      }
+    }
+  ],
+  "uebersetzungen": {
+    "en": {
+      "name": "Balcony (general)",
+      "beschreibung": "Collective profile for balcony flowers, herbs, vegetables and potted plants on balconies and terraces. Pots dry out much faster than beds: in midsummer water in the morning (and in the evening when hot); boxes with a water reservoir help. Liquid feed weekly, renew the soil yearly. Mind wind and heat at south walls. Put frost-tender plants out only after mid-May and bring them in early in autumn; in winter stand pots on wood/polystyrene, protect them from winter wet. Guidance, not a rule.",
+      "phasen": {
+        "vorziehen": "Starting indoors",
+        "fruehjahr": "Spring (hardening off & planting)",
+        "sommer": "Summer (main season)",
+        "herbst": "Autumn",
+        "winter": "Winter (pot protected)"
+      }
+    }
+  }
+}

@@ -1,0 +1,104 @@
+{
+  "planty_profil": 2,
+  "id": "fensterbrett",
+  "name": "Fensterbrett (allgemein)",
+  "namen": [
+    "fensterbrett",
+    "fensterbank",
+    "zimmerpflanze",
+    "zimmerpflanzen",
+    "grünpflanze",
+    "grünpflanzen",
+    "houseplant",
+    "houseplants",
+    "indoor",
+    "drinnen",
+    "zimmer",
+    "wohnung",
+    "fensterbrettkräuter",
+    "zimmerkräuter"
+  ],
+  "beschreibung": "Sammelprofil für typische Zimmer- und Fensterbrettpflanzen (Grünpflanzen, Blühpflanzen, Kräuter im Topf), wenn es kein eigenes Profil gibt. Grundregeln: so hell wie möglich ohne Mittagssonne hinter Glas, nach Bedarf gießen statt nach Kalender (Fingerprobe), Übertopf nach 15 min leeren. Im Winter weniger gießen und düngen, Abstand zur Heizung, kalte Scheibe und Lüften ohne Zugluft. Unter 40 % rLF leiden viele Grünpflanzen. Orientierung, keine Pflicht.",
+  "kaelte": 10,
+  "hitze": 35,
+  "phasen": [
+    {
+      "id": "wachstum",
+      "name": "Wachstumszeit (März–Oktober)",
+      "vpd": [
+        0.5,
+        1.2
+      ],
+      "temp": [
+        18,
+        27
+      ],
+      "rlf": [
+        45,
+        70
+      ],
+      "nacht": {
+        "vpd": [
+          0.25,
+          0.8
+        ],
+        "temp": [
+          15,
+          21
+        ],
+        "rlf": [
+          50,
+          75
+        ]
+      },
+      "licht": [
+        12,
+        16
+      ]
+    },
+    {
+      "id": "winter",
+      "name": "Winter (Heizperiode)",
+      "vpd": [
+        0.65,
+        1.1
+      ],
+      "temp": [
+        16,
+        23
+      ],
+      "rlf": [
+        40,
+        60
+      ],
+      "nacht": {
+        "vpd": [
+          0.45,
+          0.8
+        ],
+        "temp": [
+          14,
+          19
+        ],
+        "rlf": [
+          45,
+          65
+        ]
+      },
+      "licht": [
+        10,
+        12
+      ]
+    }
+  ],
+  "uebersetzungen": {
+    "en": {
+      "name": "Windowsill (general)",
+      "beschreibung": "Collective profile for typical house and windowsill plants (foliage plants, flowering plants, herbs in pots) when there is no dedicated profile. Basic rules: as bright as possible without midday sun behind glass, water as needed rather than by calendar (finger test), empty the outer pot after 15 min. In winter water and feed less, keep away from radiators, cold panes and draughts when airing. Many foliage plants suffer below 40 % RH. Guidance, not a rule.",
+      "phasen": {
+        "wachstum": "Growing season (March–October)",
+        "winter": "Winter (heating season)"
+      }
+    }
+  }
+}

@@ -1,0 +1,82 @@
+{
+  "planty_profil": 2,
+  "id": "spinat-mangold",
+  "name": "Spinat & Mangold",
+  "namen": [
+    "spinat",
+    "spinach",
+    "spinacia oleracea",
+    "mangold",
+    "chard",
+    "swiss chard",
+    "stielmangold",
+    "blattmangold",
+    "beta vulgaris cicla",
+    "babyspinat"
+  ],
+  "beschreibung": "Spinat (kühl, schnell) und Mangold (robuster, verträgt Sommer). Spinat schießt bei Langtag und Wärme – daher Frühjahr und Herbst säen, Herbstsaat überwintert oft. Mangold liefert von Juni bis Frost, immer die äußeren Blätter ernten. Beide brauchen gleichmäßige Feuchte und nährstoffreichen Boden. Nitrat: abends statt morgens ernten. Orientierung, keine Pflicht.",
+  "kaelte": -5,
+  "hitze": 28,
+  "phasen": [
+    {
+      "id": "keimung",
+      "name": "Keimung",
+      "vpd": [
+        0.0,
+        0.25
+      ],
+      "temp": [
+        12,
+        20
+      ],
+      "rlf": [
+        75,
+        90
+      ]
+    },
+    {
+      "id": "wachstum",
+      "name": "Wachstum & Ernte",
+      "vpd": [
+        0.25,
+        0.65
+      ],
+      "temp": [
+        12,
+        22
+      ],
+      "rlf": [
+        55,
+        75
+      ],
+      "nacht": {
+        "vpd": [
+          0.05,
+          0.25
+        ],
+        "temp": [
+          6,
+          14
+        ],
+        "rlf": [
+          65,
+          85
+        ]
+      },
+      "licht": [
+        10,
+        14
+      ]
+    }
+  ],
+  "uebersetzungen": {
+    "en": {
+      "name": "Spinach & chard",
+      "beschreibung": "Spinach (cool, fast) and chard (more robust, copes with summer). Spinach bolts in long days and warmth – so sow in spring and autumn; autumn sowings often overwinter. Chard yields from June until frost, always harvest the outer leaves. Both need even moisture and rich soil. Nitrate: harvest in the evening rather than the morning. Guidance, not a rule.",
+      "phasen": {
+        "keimung": "Germination",
+        "wachstum": "Growth & harvest"
+      }
+    }
+  }
+}

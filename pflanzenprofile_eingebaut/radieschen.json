@@ -1,0 +1,79 @@
+{
+  "planty_profil": 2,
+  "id": "radieschen",
+  "name": "Radieschen & Rettich",
+  "namen": [
+    "radieschen",
+    "radies",
+    "radish",
+    "raphanus sativus",
+    "rettich",
+    "daikon",
+    "monatsrettich"
+  ],
+  "beschreibung": "Schnell (Radieschen 4–6 Wochen), ideal für Anfänger und Lücken. Mag es kühl und gleichmäßig feucht: bei Trockenheit werden sie holzig und scharf, bei Hitze und Langtag schießen sie. Im Hochsommer Halbschatten. Zu dicht gesät gibt nur Laub – auf 3–5 cm vereinzeln. Erdflöhe (Löcher im Laub) mit Feuchthalten und Vlies abwehren. Ernten, sobald die Knolle Daumendicke hat. Orientierung, keine Pflicht.",
+  "kaelte": -3,
+  "hitze": 28,
+  "phasen": [
+    {
+      "id": "keimung",
+      "name": "Keimung",
+      "vpd": [
+        0.0,
+        0.25
+      ],
+      "temp": [
+        12,
+        20
+      ],
+      "rlf": [
+        75,
+        90
+      ]
+    },
+    {
+      "id": "wachstum",
+      "name": "Wachstum & Knolle",
+      "vpd": [
+        0.25,
+        0.6
+      ],
+      "temp": [
+        12,
+        20
+      ],
+      "rlf": [
+        55,
+        75
+      ],
+      "nacht": {
+        "vpd": [
+          0.05,
+          0.25
+        ],
+        "temp": [
+          6,
+          12
+        ],
+        "rlf": [
+          65,
+          85
+        ]
+      },
+      "licht": [
+        10,
+        14
+      ]
+    }
+  ],
+  "uebersetzungen": {
+    "en": {
+      "name": "Radish",
+      "beschreibung": "Fast (radishes 4–6 weeks), ideal for beginners and gaps. Likes it cool and evenly moist: in drought they become woody and hot, in heat and long days they bolt. Partial shade in midsummer. Sown too densely you only get leaves – thin to 3–5 cm. Fend off flea beetles (holes in the leaves) by keeping moist and using fleece. Harvest as soon as the root is thumb-thick. Guidance, not a rule.",
+      "phasen": {
+        "keimung": "Germination",
+        "wachstum": "Growth & tuber"
+      }
+    }
+  }
+}

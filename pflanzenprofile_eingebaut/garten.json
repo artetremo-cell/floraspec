@@ -1,0 +1,181 @@
+{
+  "planty_profil": 2,
+  "id": "garten",
+  "name": "Garten (allgemein)",
+  "namen": [
+    "garten",
+    "gartenbeet",
+    "beet",
+    "gemüsegarten",
+    "nutzgarten",
+    "ziergarten",
+    "staudenbeet",
+    "hochbeet",
+    "kleingarten",
+    "schrebergarten",
+    "freiland",
+    "draußen",
+    "garden",
+    "outdoor",
+    "gewächshaus",
+    "frühbeet"
+  ],
+  "beschreibung": "Sammelprofil für Beete, Hochbeet und Gewächshaus übers Jahr. Faustregeln: Kälteempfindliches (Tomate, Gurke, Bohne, Kürbis) erst nach den Eisheiligen Mitte Mai; Spätfrost bis dahin mit Vlies abfangen. Morgens gießen, lieber selten und durchdringend als täglich ein bisschen; mulchen spart Wasser. Gewächshaus ab ca. 30 °C lüften, nachts Kondenswasser vermeiden (Pilze). Kälte-/Hitzegrenze gilt für die Saison, im Winter ignorieren. Orientierung, keine Pflicht.",
+  "kaelte": 0,
+  "hitze": 35,
+  "phasen": [
+    {
+      "id": "vorziehen",
+      "name": "Anzucht (drinnen/Frühbeet)",
+      "vpd": [
+        0.2,
+        0.65
+      ],
+      "temp": [
+        16,
+        24
+      ],
+      "rlf": [
+        60,
+        80
+      ],
+      "nacht": {
+        "vpd": [
+          0.05,
+          0.4
+        ],
+        "temp": [
+          12,
+          18
+        ],
+        "rlf": [
+          65,
+          85
+        ]
+      },
+      "licht": [
+        12,
+        16
+      ]
+    },
+    {
+      "id": "fruehjahr",
+      "name": "Frühjahr",
+      "vpd": [
+        0.2,
+        0.55
+      ],
+      "temp": [
+        10,
+        20
+      ],
+      "rlf": [
+        55,
+        75
+      ],
+      "nacht": {
+        "vpd": [
+          0.0,
+          0.2
+        ],
+        "temp": [
+          3,
+          10
+        ],
+        "rlf": [
+          65,
+          90
+        ]
+      }
+    },
+    {
+      "id": "sommer",
+      "name": "Sommer",
+      "vpd": [
+        0.55,
+        1.3
+      ],
+      "temp": [
+        18,
+        30
+      ],
+      "rlf": [
+        45,
+        70
+      ],
+      "nacht": {
+        "vpd": [
+          0.05,
+          0.55
+        ],
+        "temp": [
+          12,
+          18
+        ],
+        "rlf": [
+          55,
+          85
+        ]
+      }
+    },
+    {
+      "id": "herbst",
+      "name": "Herbst",
+      "vpd": [
+        0.05,
+        0.4
+      ],
+      "temp": [
+        8,
+        18
+      ],
+      "rlf": [
+        60,
+        85
+      ],
+      "nacht": {
+        "vpd": [
+          0.0,
+          0.15
+        ],
+        "temp": [
+          3,
+          10
+        ],
+        "rlf": [
+          70,
+          95
+        ]
+      }
+    },
+    {
+      "id": "winterruhe",
+      "name": "Winter",
+      "vpd": [
+        0.0,
+        0.1
+      ],
+      "temp": [
+        -10,
+        5
+      ],
+      "rlf": [
+        70,
+        95
+      ]
+    }
+  ],
+  "uebersetzungen": {
+    "en": {
+      "name": "Garden (general)",
+      "beschreibung": "Collective profile for beds, raised beds and greenhouses through the year. Rules of thumb: plant cold-tender crops (tomato, cucumber, bean, squash) only after the last frosts in mid-May; catch late frosts until then with fleece. Water in the morning, rather rarely and thoroughly than a little every day; mulch saves water. Ventilate the greenhouse from about 30 °C, avoid condensation at night (fungi). The cold/heat limit applies to the season, ignore it in winter. Guidance, not a rule.",
+      "phasen": {
+        "vorziehen": "Raising (indoors/cold frame)",
+        "fruehjahr": "Spring",
+        "sommer": "Summer",
+        "herbst": "Autumn",
+        "winterruhe": "Winter"
+      }
+    }
+  }
+}

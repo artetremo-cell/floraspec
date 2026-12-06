@@ -1,0 +1,156 @@
+{
+  "planty_profil": 2,
+  "id": "zucchini-kuerbis",
+  "name": "Zucchini & Kürbis",
+  "namen": [
+    "zucchini",
+    "zucchetti",
+    "kürbis",
+    "kuerbis",
+    "hokkaido",
+    "butternut",
+    "squash",
+    "pumpkin",
+    "courgette",
+    "cucurbita",
+    "cucurbita pepo",
+    "cucurbita maxima",
+    "patisson",
+    "spaghettikürbis"
+  ],
+  "beschreibung": "Zucchini, Sommer- und Winterkürbisse. Starkzehrer: viel Kompost, viel Platz (1 m² je Pflanze), viel Wasser – aber nur an den Boden, nicht über die Blätter (Mehltau). Frostempfindlich, erst nach den Eisheiligen pflanzen. Zucchini jung (15–20 cm) und häufig ernten. Kürbisse ernten, wenn der Stiel verholzt und der Klopfton hohl ist, dann 2 Wochen warm nachreifen. Bei Fruchtansatzproblemen von Hand bestäuben. Orientierung, keine Pflicht.",
+  "kaelte": 8,
+  "hitze": 35,
+  "phasen": [
+    {
+      "id": "keimung",
+      "name": "Keimung",
+      "vpd": [
+        0.0,
+        0.45
+      ],
+      "temp": [
+        22,
+        28
+      ],
+      "rlf": [
+        75,
+        90
+      ]
+    },
+    {
+      "id": "jungpflanze",
+      "name": "Jungpflanze",
+      "vpd": [
+        0.35,
+        0.8
+      ],
+      "temp": [
+        20,
+        25
+      ],
+      "rlf": [
+        60,
+        75
+      ],
+      "nacht": {
+        "vpd": [
+          0.15,
+          0.45
+        ],
+        "temp": [
+          15,
+          18
+        ],
+        "rlf": [
+          65,
+          80
+        ]
+      },
+      "licht": [
+        14,
+        16
+      ]
+    },
+    {
+      "id": "wachstum",
+      "name": "Wachstum",
+      "vpd": [
+        0.4,
+        1.0
+      ],
+      "temp": [
+        20,
+        28
+      ],
+      "rlf": [
+        55,
+        75
+      ],
+      "nacht": {
+        "vpd": [
+          0.05,
+          0.5
+        ],
+        "temp": [
+          14,
+          18
+        ],
+        "rlf": [
+          60,
+          85
+        ]
+      },
+      "licht": [
+        14,
+        16
+      ]
+    },
+    {
+      "id": "ernte",
+      "name": "Blüte & Fruchtbildung",
+      "vpd": [
+        0.55,
+        1.0
+      ],
+      "temp": [
+        20,
+        28
+      ],
+      "rlf": [
+        55,
+        70
+      ],
+      "nacht": {
+        "vpd": [
+          0.15,
+          0.5
+        ],
+        "temp": [
+          14,
+          18
+        ],
+        "rlf": [
+          60,
+          80
+        ]
+      },
+      "licht": [
+        12,
+        16
+      ]
+    }
+  ],
+  "uebersetzungen": {
+    "en": {
+      "name": "Courgette & pumpkin",
+      "beschreibung": "Courgettes (zucchini), summer and winter squash. Heavy feeders: lots of compost, lots of space (1 m² per plant), lots of water – but only at the base, not over the leaves (mildew). Frost-tender, plant only after the last frosts (mid-May). Harvest courgettes young (15–20 cm) and often. Harvest pumpkins when the stalk is woody and they sound hollow when tapped, then cure warm for 2 weeks. Hand-pollinate if fruits don't set. Guidance, not a rule.",
+      "phasen": {
+        "keimung": "Germination",
+        "jungpflanze": "Young plant",
+        "wachstum": "Growth",
+        "ernte": "Flowering & fruit set"
+      }
+    }
+  }
+}

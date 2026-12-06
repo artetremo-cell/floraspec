@@ -1,0 +1,106 @@
+{
+  "planty_profil": 2,
+  "id": "efeutute",
+  "name": "Efeutute & Grünlilie",
+  "namen": [
+    "efeutute",
+    "pothos",
+    "epipremnum",
+    "epipremnum aureum",
+    "golden pothos",
+    "scindapsus",
+    "grünlilie",
+    "chlorophytum",
+    "chlorophytum comosum",
+    "spider plant",
+    "efeu",
+    "zimmerefeu",
+    "hedera helix",
+    "tradeskantie",
+    "dreimasterblume",
+    "tradescantia"
+  ],
+  "beschreibung": "Efeutute (Pothos), Grünlilie, Zimmerefeu und Tradeskantie – robuste Hänge- und Ampelpflanzen. Hell bis halbschattig, panaschierte Formen brauchen mehr Licht, sonst vergrünen sie. Gießen, wenn die obere Erdschicht trocken ist. Lange Triebe einfach kürzen, Stecklinge bewurzeln in Wasser. Braune Spitzen bei der Grünlilie kommen oft von trockener Luft oder salz-/fluoridhaltigem Wasser. Efeu mag es im Winter kühler. Orientierung, keine Pflicht.",
+  "kaelte": 10,
+  "hitze": 35,
+  "phasen": [
+    {
+      "id": "wachstum",
+      "name": "Wachstum (Frühjahr–Herbst)",
+      "vpd": [
+        0.5,
+        1.05
+      ],
+      "temp": [
+        18,
+        27
+      ],
+      "rlf": [
+        50,
+        70
+      ],
+      "nacht": {
+        "vpd": [
+          0.25,
+          0.7
+        ],
+        "temp": [
+          15,
+          21
+        ],
+        "rlf": [
+          55,
+          75
+        ]
+      },
+      "licht": [
+        12,
+        14
+      ]
+    },
+    {
+      "id": "ruhe",
+      "name": "Winter",
+      "vpd": [
+        0.5,
+        0.9
+      ],
+      "temp": [
+        15,
+        21
+      ],
+      "rlf": [
+        45,
+        65
+      ],
+      "nacht": {
+        "vpd": [
+          0.3,
+          0.65
+        ],
+        "temp": [
+          13,
+          18
+        ],
+        "rlf": [
+          50,
+          70
+        ]
+      },
+      "licht": [
+        10,
+        12
+      ]
+    }
+  ],
+  "uebersetzungen": {
+    "en": {
+      "name": "Pothos & spider plant",
+      "beschreibung": "Pothos, spider plant, English ivy and tradescantia – robust trailing and hanging plants. Bright to partial shade, variegated forms need more light or they turn green. Water when the top layer of soil is dry. Simply shorten long shoots, cuttings root in water. Brown tips on spider plants often come from dry air or water high in salt/fluoride. Ivy prefers it cooler in winter. Guidance, not a rule.",
+      "phasen": {
+        "wachstum": "Growth (spring–autumn)",
+        "ruhe": "Winter"
+      }
+    }
+  }
+}

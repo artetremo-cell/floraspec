@@ -47,7 +47,7 @@ Alles läuft auf deinem eigenen Rechner oder Raspberry Pi. Keine Cloud, kein Kon
 
 **🌡 Klima, Sensoren und Pflanzenprofile**
 - Temperatur, Luftfeuchte und **VPD** mit Richtwerten je Phase und für Tag und Nacht, Kälte- und Hitzewarnung
-- Pflanzenprofile mit Richtwerten je Phase – eingebaut für Tomate, Basilikum, Orchidee und Cannabis, eigene für jede Pflanze anlegen, importieren, exportieren
+- Pflanzenprofile mit Richtwerten je Phase – 57 eingebaut (Kräuter, Gemüse, Beeren, Obstbäume, Blumen, Zimmerpflanzen, Kakteen, Sammelprofile für Fensterbrett, Balkon und Garten) plus Cannabis, eigene für jede Pflanze anlegen, importieren, exportieren
 - Hygrometer im Kamerabild automatisch ablesen, Substrat feucht oder trocken, Gelbtafel-Tracker für Schädlinge
 
 **🔔 Warnungen – auf dem Desktop und per Telegram**

@@ -1,0 +1,151 @@
+{
+  "planty_profil": 2,
+  "id": "dahlie",
+  "name": "Dahlie",
+  "namen": [
+    "dahlie",
+    "dahlien",
+    "dahlia",
+    "georgine",
+    "georginen",
+    "pompondahlie",
+    "kaktusdahlie",
+    "schmuckdahlie",
+    "dahlienknolle"
+  ],
+  "beschreibung": "Dahlien und Georginen aus Knollen. Ab April drinnen antreiben, nach den Eisheiligen auspflanzen. Sonnig, nährstoffreich, gleichmäßig feucht. Hohe Sorten stützen, Verblühtes laufend abschneiden. Schnecken lieben die jungen Triebe. Nach dem ersten leichten Frost Laub abschneiden, Knollen ausgraben, abtrocknen und frostfrei bei 4–8 °C in leicht feuchtem Sand oder Zeitungspapier lagern. Orientierung, keine Pflicht.",
+  "kaelte": 1,
+  "hitze": 33,
+  "phasen": [
+    {
+      "id": "antreiben",
+      "name": "Antreiben (drinnen)",
+      "vpd": [
+        0.25,
+        0.55
+      ],
+      "temp": [
+        15,
+        20
+      ],
+      "rlf": [
+        60,
+        75
+      ],
+      "nacht": {
+        "vpd": [
+          0.1,
+          0.35
+        ],
+        "temp": [
+          12,
+          16
+        ],
+        "rlf": [
+          65,
+          80
+        ]
+      },
+      "licht": [
+        12,
+        14
+      ]
+    },
+    {
+      "id": "wachstum",
+      "name": "Wachstum",
+      "vpd": [
+        0.45,
+        0.85
+      ],
+      "temp": [
+        16,
+        26
+      ],
+      "rlf": [
+        55,
+        70
+      ],
+      "nacht": {
+        "vpd": [
+          0.1,
+          0.4
+        ],
+        "temp": [
+          10,
+          15
+        ],
+        "rlf": [
+          60,
+          80
+        ]
+      },
+      "licht": [
+        14,
+        16
+      ]
+    },
+    {
+      "id": "bluete",
+      "name": "Blüte",
+      "vpd": [
+        0.5,
+        1.05
+      ],
+      "temp": [
+        18,
+        27
+      ],
+      "rlf": [
+        50,
+        70
+      ],
+      "nacht": {
+        "vpd": [
+          0.05,
+          0.4
+        ],
+        "temp": [
+          10,
+          16
+        ],
+        "rlf": [
+          60,
+          85
+        ]
+      },
+      "licht": [
+        12,
+        16
+      ]
+    },
+    {
+      "id": "lagerung",
+      "name": "Knollenlagerung",
+      "vpd": [
+        0.0,
+        0.15
+      ],
+      "temp": [
+        4,
+        8
+      ],
+      "rlf": [
+        70,
+        85
+      ]
+    }
+  ],
+  "uebersetzungen": {
+    "en": {
+      "name": "Dahlia",
+      "beschreibung": "Dahlias grown from tubers. Start indoors from April, plant out after the last frosts (mid-May). Sunny, rich, evenly moist. Stake tall varieties, keep deadheading. Slugs love the young shoots. After the first light frost cut back the foliage, dig up the tubers, let them dry and store frost-free at 4–8 °C in slightly moist sand or newspaper. Guidance, not a rule.",
+      "phasen": {
+        "antreiben": "Forcing (indoors)",
+        "wachstum": "Growth",
+        "bluete": "Flowering",
+        "lagerung": "Tuber storage"
+      }
+    }
+  }
+}

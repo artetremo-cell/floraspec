@@ -1,0 +1,142 @@
+{
+  "planty_profil": 2,
+  "id": "hortensie",
+  "name": "Hortensie",
+  "namen": [
+    "hortensie",
+    "hortensien",
+    "hydrangea",
+    "hydrangea macrophylla",
+    "bauernhortensie",
+    "rispenhortensie",
+    "ballhortensie",
+    "schneeballhortensie",
+    "tellerhortensie",
+    "eichblatthortensie",
+    "hydrangea paniculata",
+    "hydrangea arborescens"
+  ],
+  "beschreibung": "Bauern-, Teller-, Rispen- und Ballhortensien. Der Name heißt \"Wasserschlürfer\": im Sommer täglich gießen, Halbschatten, im Kübel nie austrocknen lassen. Kalkarmes Wasser und saure Erde, für blaue Blüten pH unter 5 plus Aluminium. Bauern-/Tellerhortensien blühen am Vorjahresholz – im Frühjahr nur Verblühtes bis zur ersten Knospe kappen. Rispen- und Ballhortensien im März kräftig zurückschneiden. Orientierung, keine Pflicht.",
+  "kaelte": -3,
+  "hitze": 32,
+  "phasen": [
+    {
+      "id": "austrieb",
+      "name": "Austrieb",
+      "vpd": [
+        0.15,
+        0.45
+      ],
+      "temp": [
+        10,
+        20
+      ],
+      "rlf": [
+        60,
+        80
+      ],
+      "nacht": {
+        "vpd": [
+          0.0,
+          0.2
+        ],
+        "temp": [
+          4,
+          10
+        ],
+        "rlf": [
+          65,
+          90
+        ]
+      }
+    },
+    {
+      "id": "wachstum",
+      "name": "Wachstum & Knospen",
+      "vpd": [
+        0.3,
+        0.65
+      ],
+      "temp": [
+        16,
+        24
+      ],
+      "rlf": [
+        60,
+        75
+      ],
+      "nacht": {
+        "vpd": [
+          0.05,
+          0.35
+        ],
+        "temp": [
+          10,
+          15
+        ],
+        "rlf": [
+          65,
+          85
+        ]
+      }
+    },
+    {
+      "id": "bluete",
+      "name": "Blüte",
+      "vpd": [
+        0.35,
+        0.85
+      ],
+      "temp": [
+        16,
+        26
+      ],
+      "rlf": [
+        55,
+        75
+      ],
+      "nacht": {
+        "vpd": [
+          0.05,
+          0.45
+        ],
+        "temp": [
+          12,
+          16
+        ],
+        "rlf": [
+          60,
+          85
+        ]
+      }
+    },
+    {
+      "id": "winterruhe",
+      "name": "Winterruhe (Kübel frostfrei)",
+      "vpd": [
+        0.0,
+        0.1
+      ],
+      "temp": [
+        -10,
+        5
+      ],
+      "rlf": [
+        70,
+        95
+      ]
+    }
+  ],
+  "uebersetzungen": {
+    "en": {
+      "name": "Hydrangea",
+      "beschreibung": "Mophead, lacecap, panicle and smooth hydrangeas. The name means \"water vessel\": water daily in summer, partial shade, never let pots dry out. Soft water and acidic soil; for blue flowers pH below 5 plus aluminium. Mophead/lacecap hydrangeas flower on old wood – in spring only cut spent flowers back to the first bud. Cut panicle and smooth hydrangeas back hard in March. Guidance, not a rule.",
+      "phasen": {
+        "austrieb": "Budburst",
+        "wachstum": "Growth & buds",
+        "bluete": "Flowering",
+        "winterruhe": "Winter dormancy (pot frost-free)"
+      }
+    }
+  }
+}

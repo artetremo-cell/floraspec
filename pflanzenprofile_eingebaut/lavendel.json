@@ -1,0 +1,115 @@
+{
+  "planty_profil": 2,
+  "id": "lavendel",
+  "name": "Lavendel",
+  "namen": [
+    "lavendel",
+    "lavender",
+    "lavandula",
+    "lavandula angustifolia",
+    "echter lavendel",
+    "schopflavendel",
+    "lavandin",
+    "speiklavendel"
+  ],
+  "beschreibung": "Echter Lavendel (winterhart) und Schopflavendel (frostempfindlich, kühl drinnen überwintern). Volle Sonne, magerer, kalkhaltiger, sehr durchlässiger Boden. Kaum düngen, sparsam gießen – Staunässe und Winternässe sind tödlich, Trockenheit nicht. Nach der Blüte um ein Drittel, im Frühjahr um bis zu zwei Drittel schneiden, aber nie ins kahle Holz. Für Lavendelsäckchen ernten, wenn die ersten Blüten offen sind. Orientierung, keine Pflicht.",
+  "kaelte": -10,
+  "hitze": 38,
+  "phasen": [
+    {
+      "id": "wachstum",
+      "name": "Wachstum",
+      "vpd": [
+        0.65,
+        1.15
+      ],
+      "temp": [
+        14,
+        26
+      ],
+      "rlf": [
+        40,
+        60
+      ],
+      "nacht": {
+        "vpd": [
+          0.15,
+          0.5
+        ],
+        "temp": [
+          8,
+          14
+        ],
+        "rlf": [
+          50,
+          75
+        ]
+      },
+      "licht": [
+        12,
+        16
+      ]
+    },
+    {
+      "id": "bluete",
+      "name": "Blüte",
+      "vpd": [
+        1.0,
+        1.6
+      ],
+      "temp": [
+        18,
+        30
+      ],
+      "rlf": [
+        35,
+        55
+      ],
+      "nacht": {
+        "vpd": [
+          0.3,
+          0.75
+        ],
+        "temp": [
+          12,
+          18
+        ],
+        "rlf": [
+          45,
+          70
+        ]
+      },
+      "licht": [
+        14,
+        16
+      ]
+    },
+    {
+      "id": "winterruhe",
+      "name": "Winterruhe",
+      "vpd": [
+        0.0,
+        0.15
+      ],
+      "temp": [
+        -10,
+        5
+      ],
+      "rlf": [
+        60,
+        85
+      ]
+    }
+  ],
+  "uebersetzungen": {
+    "en": {
+      "name": "Lavender",
+      "beschreibung": "English lavender (hardy) and French lavender (frost-tender, overwinter cool indoors). Full sun, poor, alkaline, very free-draining soil. Hardly any feeding, water sparingly – waterlogging and winter wet are deadly, drought is not. Cut back by a third after flowering and by up to two thirds in spring, but never into bare wood. For lavender bags harvest when the first flowers are open. Guidance, not a rule.",
+      "phasen": {
+        "wachstum": "Growth",
+        "bluete": "Flowering",
+        "winterruhe": "Winter dormancy"
+      }
+    }
+  }
+}

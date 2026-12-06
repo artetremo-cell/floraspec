@@ -1,0 +1,171 @@
+{
+  "planty_profil": 2,
+  "id": "weinrebe",
+  "name": "Weinrebe",
+  "namen": [
+    "weinrebe",
+    "wein",
+    "weintraube",
+    "weintrauben",
+    "tafeltraube",
+    "rebe",
+    "grape",
+    "grapevine",
+    "vitis vinifera",
+    "vitis"
+  ],
+  "beschreibung": "Tafeltrauben und Wein am Haus oder Spalier. Braucht maximal Wärme und Sonne: Süd-/Südwestwand ideal. Austrieb ist spätfrostgefährdet. Trockene Blätter sind wichtig gegen Mehltau – Regendach oder Hauswand hilft, gute Durchlüftung durch Ausgeizen und Entblättern der Traubenzone. Winterschnitt im Feb auf 1–2 Augen (Zapfen). Zur Reife eher trocken halten, Trauben ggf. gegen Wespen einnetzen. Orientierung, keine Pflicht.",
+  "kaelte": -1,
+  "hitze": 38,
+  "phasen": [
+    {
+      "id": "austrieb",
+      "name": "Austrieb",
+      "vpd": [
+        0.25,
+        0.65
+      ],
+      "temp": [
+        12,
+        22
+      ],
+      "rlf": [
+        55,
+        75
+      ],
+      "nacht": {
+        "vpd": [
+          0.05,
+          0.25
+        ],
+        "temp": [
+          6,
+          12
+        ],
+        "rlf": [
+          65,
+          85
+        ]
+      }
+    },
+    {
+      "id": "bluete",
+      "name": "Blüte",
+      "vpd": [
+        0.6,
+        1.0
+      ],
+      "temp": [
+        18,
+        26
+      ],
+      "rlf": [
+        50,
+        65
+      ],
+      "nacht": {
+        "vpd": [
+          0.1,
+          0.45
+        ],
+        "temp": [
+          12,
+          16
+        ],
+        "rlf": [
+          60,
+          80
+        ]
+      }
+    },
+    {
+      "id": "frucht",
+      "name": "Beerenwachstum",
+      "vpd": [
+        0.55,
+        1.15
+      ],
+      "temp": [
+        20,
+        28
+      ],
+      "rlf": [
+        50,
+        70
+      ],
+      "nacht": {
+        "vpd": [
+          0.15,
+          0.5
+        ],
+        "temp": [
+          13,
+          18
+        ],
+        "rlf": [
+          60,
+          80
+        ]
+      }
+    },
+    {
+      "id": "reife",
+      "name": "Traubenreife",
+      "vpd": [
+        0.65,
+        1.2
+      ],
+      "temp": [
+        18,
+        28
+      ],
+      "rlf": [
+        45,
+        65
+      ],
+      "nacht": {
+        "vpd": [
+          0.1,
+          0.5
+        ],
+        "temp": [
+          10,
+          16
+        ],
+        "rlf": [
+          55,
+          80
+        ]
+      }
+    },
+    {
+      "id": "winterruhe",
+      "name": "Winterruhe (bis -18 °C ok)",
+      "vpd": [
+        0.0,
+        0.1
+      ],
+      "temp": [
+        -10,
+        5
+      ],
+      "rlf": [
+        70,
+        95
+      ]
+    }
+  ],
+  "uebersetzungen": {
+    "en": {
+      "name": "Grapevine",
+      "beschreibung": "Table grapes and wine grapes on a house wall or trellis. Needs maximum warmth and sun: a south/south-west wall is ideal. New shoots are at risk of late frost. Dry leaves are important against mildew – a rain cover or house wall helps, good airflow by removing side shoots and leaves around the bunches. Winter pruning in Feb to 1–2 buds (spurs). Keep rather dry while ripening, net the bunches against wasps if needed. Guidance, not a rule.",
+      "phasen": {
+        "austrieb": "Budburst",
+        "bluete": "Flowering",
+        "frucht": "Berry growth",
+        "reife": "Grape ripening",
+        "winterruhe": "Winter dormancy (down to -18 °C ok)"
+      }
+    }
+  }
+}

@@ -1,0 +1,141 @@
+{
+  "planty_profil": 2,
+  "id": "heidelbeere",
+  "name": "Heidelbeere",
+  "namen": [
+    "heidelbeere",
+    "heidelbeeren",
+    "blaubeere",
+    "blaubeeren",
+    "kulturheidelbeere",
+    "blueberry",
+    "vaccinium corymbosum",
+    "vaccinium myrtillus",
+    "preiselbeere",
+    "cranberry",
+    "moosbeere"
+  ],
+  "beschreibung": "Kulturheidelbeeren, sinngemäß Preisel- und Moosbeeren. Brauchen zwingend saure Erde (pH 4–5): Moorbeet-/Rhododendronerde, im Garten großes Pflanzloch damit füllen. Mit Regenwasser gießen – kalkhaltiges Leitungswasser macht gelbe Blätter. Flachwurzler: mulchen (Rindenmulch, Nadelstreu), nie austrocknen. Zwei Sorten nebeneinander steigern den Ertrag. Ab dem 4. Jahr alte, vergreiste Triebe auslichten. Orientierung, keine Pflicht.",
+  "kaelte": -2,
+  "hitze": 32,
+  "phasen": [
+    {
+      "id": "austrieb",
+      "name": "Austrieb & Blüte",
+      "vpd": [
+        0.2,
+        0.45
+      ],
+      "temp": [
+        10,
+        20
+      ],
+      "rlf": [
+        60,
+        75
+      ],
+      "nacht": {
+        "vpd": [
+          0.0,
+          0.2
+        ],
+        "temp": [
+          4,
+          10
+        ],
+        "rlf": [
+          65,
+          90
+        ]
+      }
+    },
+    {
+      "id": "frucht",
+      "name": "Fruchtbildung & Ernte",
+      "vpd": [
+        0.35,
+        0.85
+      ],
+      "temp": [
+        16,
+        26
+      ],
+      "rlf": [
+        55,
+        75
+      ],
+      "nacht": {
+        "vpd": [
+          0.05,
+          0.4
+        ],
+        "temp": [
+          10,
+          16
+        ],
+        "rlf": [
+          60,
+          85
+        ]
+      }
+    },
+    {
+      "id": "herbst",
+      "name": "Herbst & Holzreife",
+      "vpd": [
+        0.1,
+        0.4
+      ],
+      "temp": [
+        8,
+        18
+      ],
+      "rlf": [
+        60,
+        80
+      ],
+      "nacht": {
+        "vpd": [
+          0.0,
+          0.15
+        ],
+        "temp": [
+          3,
+          10
+        ],
+        "rlf": [
+          70,
+          90
+        ]
+      }
+    },
+    {
+      "id": "winterruhe",
+      "name": "Winterruhe (bis -20 °C ok)",
+      "vpd": [
+        0.0,
+        0.1
+      ],
+      "temp": [
+        -10,
+        5
+      ],
+      "rlf": [
+        70,
+        95
+      ]
+    }
+  ],
+  "uebersetzungen": {
+    "en": {
+      "name": "Blueberry",
+      "beschreibung": "Cultivated blueberries, similarly lingonberries and cranberries. Absolutely need acidic soil (pH 4–5): ericaceous/rhododendron compost; in the garden fill a large planting hole with it. Water with rainwater – hard tap water causes yellow leaves. Shallow roots: mulch (bark, pine needles), never let them dry out. Two varieties side by side increase the yield. From the 4th year thin out old, worn-out shoots. Guidance, not a rule.",
+      "phasen": {
+        "austrieb": "Budburst & flowering",
+        "frucht": "Fruiting & harvest",
+        "herbst": "Autumn & wood ripening",
+        "winterruhe": "Winter dormancy (down to -20 °C ok)"
+      }
+    }
+  }
+}

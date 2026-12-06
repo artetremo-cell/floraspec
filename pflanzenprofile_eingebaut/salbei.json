@@ -1,0 +1,113 @@
+{
+  "planty_profil": 2,
+  "id": "salbei",
+  "name": "Salbei",
+  "namen": [
+    "salbei",
+    "sage",
+    "salvia officinalis",
+    "echter salbei",
+    "küchensalbei",
+    "gartensalbei"
+  ],
+  "beschreibung": "Echter Küchensalbei. Sonnig, durchlässig, eher trocken; Staunässe und dauerhaft feuchte Luft führen zu Mehltau. Im Frühjahr kräftig zurückschneiden (nicht ins ganz alte Holz), dann bleibt er buschig. Blätter schmecken vor der Blüte am besten. Im Beet winterhart, Kübel vor Kahlfrost schützen. Nach 4–5 Jahren verholzt er stark – dann neu ziehen (Stecklinge). Orientierung, keine Pflicht.",
+  "kaelte": -10,
+  "hitze": 36,
+  "phasen": [
+    {
+      "id": "wachstum",
+      "name": "Wachstum & Ernte",
+      "vpd": [
+        0.6,
+        1.1
+      ],
+      "temp": [
+        16,
+        27
+      ],
+      "rlf": [
+        45,
+        65
+      ],
+      "nacht": {
+        "vpd": [
+          0.2,
+          0.5
+        ],
+        "temp": [
+          10,
+          16
+        ],
+        "rlf": [
+          55,
+          75
+        ]
+      },
+      "licht": [
+        12,
+        16
+      ]
+    },
+    {
+      "id": "bluete",
+      "name": "Blüte",
+      "vpd": [
+        0.8,
+        1.2
+      ],
+      "temp": [
+        18,
+        28
+      ],
+      "rlf": [
+        45,
+        60
+      ],
+      "nacht": {
+        "vpd": [
+          0.25,
+          0.55
+        ],
+        "temp": [
+          10,
+          16
+        ],
+        "rlf": [
+          50,
+          70
+        ]
+      },
+      "licht": [
+        12,
+        16
+      ]
+    },
+    {
+      "id": "winterruhe",
+      "name": "Winterruhe",
+      "vpd": [
+        0.0,
+        0.15
+      ],
+      "temp": [
+        -10,
+        5
+      ],
+      "rlf": [
+        60,
+        90
+      ]
+    }
+  ],
+  "uebersetzungen": {
+    "en": {
+      "name": "Sage",
+      "beschreibung": "Common culinary sage. Sunny, free-draining, rather dry; waterlogging and constantly humid air lead to mildew. Cut back hard in spring (not into very old wood) to keep it bushy. The leaves taste best before flowering. Hardy in beds, protect pots from black frost. After 4–5 years it gets very woody – then grow a new one (cuttings). Guidance, not a rule.",
+      "phasen": {
+        "wachstum": "Growth & harvest",
+        "bluete": "Flowering",
+        "winterruhe": "Winter dormancy"
+      }
+    }
+  }
+}

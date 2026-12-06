@@ -1,0 +1,118 @@
+{
+  "planty_profil": 2,
+  "id": "erbse",
+  "name": "Erbse",
+  "namen": [
+    "erbse",
+    "erbsen",
+    "pea",
+    "peas",
+    "pisum sativum",
+    "zuckererbse",
+    "zuckerschote",
+    "markerbse",
+    "palerbse",
+    "kaiserschote",
+    "knackerbse"
+  ],
+  "beschreibung": "Pal-, Mark- und Zuckererbsen. Kühle Kultur: ab März direkt säen, leichte Fröste stecken Jungpflanzen weg, über ca. 27 °C lässt der Ertrag stark nach. Rankhilfe (Reisig, Netz) geben. Stickstoff holen sie sich selbst – kaum düngen. Zur Blüte und Hülsenbildung gleichmäßig feucht halten. Regelmäßig pflücken, dann kommen mehr. Nicht jedes Jahr an dieselbe Stelle (4 Jahre Pause). Orientierung, keine Pflicht.",
+  "kaelte": -3,
+  "hitze": 28,
+  "phasen": [
+    {
+      "id": "keimung",
+      "name": "Keimung",
+      "vpd": [
+        0.0,
+        0.3
+      ],
+      "temp": [
+        10,
+        20
+      ],
+      "rlf": [
+        70,
+        90
+      ]
+    },
+    {
+      "id": "wachstum",
+      "name": "Wachstum",
+      "vpd": [
+        0.25,
+        0.65
+      ],
+      "temp": [
+        12,
+        22
+      ],
+      "rlf": [
+        55,
+        75
+      ],
+      "nacht": {
+        "vpd": [
+          0.05,
+          0.25
+        ],
+        "temp": [
+          6,
+          13
+        ],
+        "rlf": [
+          65,
+          85
+        ]
+      },
+      "licht": [
+        12,
+        16
+      ]
+    },
+    {
+      "id": "bluete",
+      "name": "Blüte & Hülsen",
+      "vpd": [
+        0.4,
+        0.75
+      ],
+      "temp": [
+        14,
+        24
+      ],
+      "rlf": [
+        55,
+        70
+      ],
+      "nacht": {
+        "vpd": [
+          0.1,
+          0.35
+        ],
+        "temp": [
+          8,
+          14
+        ],
+        "rlf": [
+          60,
+          80
+        ]
+      },
+      "licht": [
+        14,
+        16
+      ]
+    }
+  ],
+  "uebersetzungen": {
+    "en": {
+      "name": "Pea",
+      "beschreibung": "Shelling, marrowfat and sugar peas. Cool-season crop: sow directly from March, young plants shrug off light frosts, above about 27 °C yields drop sharply. Give them support (twigs, netting). They fix their own nitrogen – hardly any feeding. Keep evenly moist during flowering and pod formation. Pick regularly and more will come. Don't grow in the same spot every year (4-year break). Guidance, not a rule.",
+      "phasen": {
+        "keimung": "Germination",
+        "wachstum": "Growth",
+        "bluete": "Flowering & pods"
+      }
+    }
+  }
+}

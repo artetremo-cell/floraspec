@@ -1,0 +1,113 @@
+{
+  "planty_profil": 2,
+  "id": "koriander",
+  "name": "Koriander",
+  "namen": [
+    "koriander",
+    "coriander",
+    "cilantro",
+    "coriandrum sativum",
+    "chinesische petersilie",
+    "wanzendill"
+  ],
+  "beschreibung": "Einjährig, mag es eher kühl. Über ca. 25 °C und bei Langtag schießt er schnell in die Blüte – dann werden die Blätter fein und bitter. Daher im Frühjahr/Spätsommer säen, alle 3 Wochen nachsäen. Direkt säen, Pfahlwurzel mag kein Umtopfen. Gleichmäßig feucht halten. Blühende Pflanzen liefern die Samen als Gewürz. Orientierung, keine Pflicht.",
+  "kaelte": -3,
+  "hitze": 28,
+  "phasen": [
+    {
+      "id": "keimung",
+      "name": "Keimung",
+      "vpd": [
+        0.05,
+        0.4
+      ],
+      "temp": [
+        15,
+        22
+      ],
+      "rlf": [
+        70,
+        85
+      ]
+    },
+    {
+      "id": "wachstum",
+      "name": "Blattwachstum & Ernte",
+      "vpd": [
+        0.35,
+        0.8
+      ],
+      "temp": [
+        14,
+        22
+      ],
+      "rlf": [
+        50,
+        70
+      ],
+      "nacht": {
+        "vpd": [
+          0.1,
+          0.35
+        ],
+        "temp": [
+          8,
+          14
+        ],
+        "rlf": [
+          60,
+          80
+        ]
+      },
+      "licht": [
+        11,
+        13
+      ]
+    },
+    {
+      "id": "bluete",
+      "name": "Blüte & Samen",
+      "vpd": [
+        0.65,
+        1.2
+      ],
+      "temp": [
+        18,
+        28
+      ],
+      "rlf": [
+        45,
+        65
+      ],
+      "nacht": {
+        "vpd": [
+          0.2,
+          0.5
+        ],
+        "temp": [
+          12,
+          16
+        ],
+        "rlf": [
+          55,
+          75
+        ]
+      },
+      "licht": [
+        14,
+        16
+      ]
+    }
+  ],
+  "uebersetzungen": {
+    "en": {
+      "name": "Coriander (cilantro)",
+      "beschreibung": "Annual, prefers it rather cool. Above about 25 °C and in long days it bolts quickly – the leaves then become fine and bitter. So sow in spring/late summer and again every 3 weeks. Sow directly, the taproot dislikes repotting. Keep evenly moist. Flowering plants provide the seeds as a spice. Guidance, not a rule.",
+      "phasen": {
+        "keimung": "Germination",
+        "wachstum": "Leaf growth & harvest",
+        "bluete": "Flowering & seeds"
+      }
+    }
+  }
+}

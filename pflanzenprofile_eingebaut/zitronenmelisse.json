@@ -1,0 +1,113 @@
+{
+  "planty_profil": 2,
+  "id": "zitronenmelisse",
+  "name": "Zitronenmelisse",
+  "namen": [
+    "zitronenmelisse",
+    "melisse",
+    "lemon balm",
+    "melissa officinalis",
+    "zitronenkraut",
+    "herztrost"
+  ],
+  "beschreibung": "Pflegeleichte, winterharte Staude, mag Sonne bis Halbschatten und frischen, nicht nassen Boden. Vor der Blüte ist das Aroma am besten – dann kräftig ernten bzw. zurückschneiden, sie treibt neu aus. Sät sich gern selbst aus, Blüten bei Bedarf entfernen. In voller Mittagssonne und Trockenheit werden die Blätter gelblich. Orientierung, keine Pflicht.",
+  "kaelte": -10,
+  "hitze": 32,
+  "phasen": [
+    {
+      "id": "wachstum",
+      "name": "Wachstum & Ernte",
+      "vpd": [
+        0.45,
+        0.9
+      ],
+      "temp": [
+        15,
+        25
+      ],
+      "rlf": [
+        50,
+        70
+      ],
+      "nacht": {
+        "vpd": [
+          0.1,
+          0.4
+        ],
+        "temp": [
+          10,
+          15
+        ],
+        "rlf": [
+          60,
+          80
+        ]
+      },
+      "licht": [
+        12,
+        16
+      ]
+    },
+    {
+      "id": "bluete",
+      "name": "Blüte",
+      "vpd": [
+        0.65,
+        1.2
+      ],
+      "temp": [
+        18,
+        28
+      ],
+      "rlf": [
+        45,
+        65
+      ],
+      "nacht": {
+        "vpd": [
+          0.2,
+          0.55
+        ],
+        "temp": [
+          12,
+          17
+        ],
+        "rlf": [
+          55,
+          75
+        ]
+      },
+      "licht": [
+        14,
+        16
+      ]
+    },
+    {
+      "id": "winterruhe",
+      "name": "Winterruhe",
+      "vpd": [
+        0.0,
+        0.1
+      ],
+      "temp": [
+        -10,
+        5
+      ],
+      "rlf": [
+        70,
+        95
+      ]
+    }
+  ],
+  "uebersetzungen": {
+    "en": {
+      "name": "Lemon balm",
+      "beschreibung": "Easy-care, hardy perennial, likes sun to partial shade and moist, not wet soil. The aroma is best before flowering – harvest or cut back hard then, it regrows. Self-seeds readily, remove flowers if needed. In full midday sun and drought the leaves turn yellowish. Guidance, not a rule.",
+      "phasen": {
+        "wachstum": "Growth & harvest",
+        "bluete": "Flowering",
+        "winterruhe": "Winter dormancy"
+      }
+    }
+  }
+}

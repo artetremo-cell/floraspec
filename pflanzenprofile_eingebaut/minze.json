@@ -1,0 +1,118 @@
+{
+  "planty_profil": 2,
+  "id": "minze",
+  "name": "Minze",
+  "namen": [
+    "minze",
+    "mint",
+    "mentha",
+    "pfefferminze",
+    "nane minze",
+    "marokkanische minze",
+    "grüne minze",
+    "spearmint",
+    "peppermint",
+    "mentha piperita",
+    "mentha spicata"
+  ],
+  "beschreibung": "Für Pfeffer-, Nana- und andere Minzen. Wuchert stark über Ausläufer – im Beet mit Wurzelsperre oder im Topf halten. Mag es feucht und halbschattig, trocknet ungern aus. Regelmäßig ernten bzw. vor der Blüte kräftig zurückschneiden, dann treibt sie buschig nach. Anfällig für Minzrost (orange Pusteln) bei Nässe auf den Blättern – von unten gießen. Winterhart. Orientierung, keine Pflicht.",
+  "kaelte": -10,
+  "hitze": 32,
+  "phasen": [
+    {
+      "id": "wachstum",
+      "name": "Wachstum & Ernte",
+      "vpd": [
+        0.3,
+        0.8
+      ],
+      "temp": [
+        16,
+        25
+      ],
+      "rlf": [
+        55,
+        75
+      ],
+      "nacht": {
+        "vpd": [
+          0.05,
+          0.4
+        ],
+        "temp": [
+          10,
+          16
+        ],
+        "rlf": [
+          60,
+          85
+        ]
+      },
+      "licht": [
+        12,
+        16
+      ]
+    },
+    {
+      "id": "bluete",
+      "name": "Blüte",
+      "vpd": [
+        0.5,
+        1.05
+      ],
+      "temp": [
+        18,
+        27
+      ],
+      "rlf": [
+        50,
+        70
+      ],
+      "nacht": {
+        "vpd": [
+          0.15,
+          0.45
+        ],
+        "temp": [
+          12,
+          17
+        ],
+        "rlf": [
+          60,
+          80
+        ]
+      },
+      "licht": [
+        12,
+        16
+      ]
+    },
+    {
+      "id": "winterruhe",
+      "name": "Winterruhe",
+      "vpd": [
+        0.0,
+        0.1
+      ],
+      "temp": [
+        -10,
+        5
+      ],
+      "rlf": [
+        70,
+        95
+      ]
+    }
+  ],
+  "uebersetzungen": {
+    "en": {
+      "name": "Mint",
+      "beschreibung": "For peppermint, spearmint, Moroccan mint and other mints. Spreads vigorously via runners – keep it in a pot or use a root barrier in beds. Likes moist, partial shade, dislikes drying out. Harvest regularly or cut back hard before flowering, then it regrows bushy. Prone to mint rust (orange pustules) when the leaves stay wet – water from below. Hardy. Guidance, not a rule.",
+      "phasen": {
+        "wachstum": "Growth & harvest",
+        "bluete": "Flowering",
+        "winterruhe": "Winter dormancy"
+      }
+    }
+  }
+}

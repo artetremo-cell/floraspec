@@ -1,0 +1,149 @@
+{
+  "planty_profil": 2,
+  "id": "sonnenblume",
+  "name": "Sonnenblume",
+  "namen": [
+    "sonnenblume",
+    "sonnenblumen",
+    "sunflower",
+    "helianthus",
+    "helianthus annuus",
+    "zierssonnenblume",
+    "riesensonnenblume"
+  ],
+  "beschreibung": "Einjährige Garten-, Riesen- und Ziersonnenblumen. Ab Ende April direkt säen oder vorziehen, junge Pflanzen sind schneckengefährdet. Volle Sonne, nährstoffreicher Boden, viel Wasser in der Hauptwachstumszeit. Hohe Sorten anbinden (Windbruch). Für Kerne: Köpfe ernten, wenn die Rückseite gelb-braun ist, gegen Vögel mit Vlies umwickeln und trocken nachtrocknen. Orientierung, keine Pflicht.",
+  "kaelte": 0,
+  "hitze": 36,
+  "phasen": [
+    {
+      "id": "keimung",
+      "name": "Keimung",
+      "vpd": [
+        0.1,
+        0.45
+      ],
+      "temp": [
+        18,
+        25
+      ],
+      "rlf": [
+        70,
+        85
+      ]
+    },
+    {
+      "id": "wachstum",
+      "name": "Wachstum",
+      "vpd": [
+        0.5,
+        1.1
+      ],
+      "temp": [
+        18,
+        28
+      ],
+      "rlf": [
+        50,
+        70
+      ],
+      "nacht": {
+        "vpd": [
+          0.15,
+          0.45
+        ],
+        "temp": [
+          12,
+          17
+        ],
+        "rlf": [
+          60,
+          80
+        ]
+      },
+      "licht": [
+        14,
+        16
+      ]
+    },
+    {
+      "id": "bluete",
+      "name": "Blüte",
+      "vpd": [
+        0.75,
+        1.4
+      ],
+      "temp": [
+        20,
+        30
+      ],
+      "rlf": [
+        45,
+        65
+      ],
+      "nacht": {
+        "vpd": [
+          0.25,
+          0.6
+        ],
+        "temp": [
+          13,
+          18
+        ],
+        "rlf": [
+          55,
+          75
+        ]
+      },
+      "licht": [
+        14,
+        16
+      ]
+    },
+    {
+      "id": "samenreife",
+      "name": "Samenreife",
+      "vpd": [
+        0.8,
+        1.35
+      ],
+      "temp": [
+        18,
+        28
+      ],
+      "rlf": [
+        40,
+        60
+      ],
+      "nacht": {
+        "vpd": [
+          0.2,
+          0.55
+        ],
+        "temp": [
+          10,
+          16
+        ],
+        "rlf": [
+          50,
+          75
+        ]
+      },
+      "licht": [
+        12,
+        14
+      ]
+    }
+  ],
+  "uebersetzungen": {
+    "en": {
+      "name": "Sunflower",
+      "beschreibung": "Annual garden, giant and ornamental sunflowers. Sow directly from late April or start indoors; young plants are at risk from slugs. Full sun, rich soil, lots of water in the main growing season. Tie up tall varieties (wind breakage). For seeds: harvest the heads when the back is yellow-brown, wrap in fleece against birds and finish drying somewhere dry. Guidance, not a rule.",
+      "phasen": {
+        "keimung": "Germination",
+        "wachstum": "Growth",
+        "bluete": "Flowering",
+        "samenreife": "Seed ripening"
+      }
+    }
+  }
+}

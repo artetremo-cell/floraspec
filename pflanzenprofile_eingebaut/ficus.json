@@ -1,0 +1,103 @@
+{
+  "planty_profil": 2,
+  "id": "ficus",
+  "name": "Ficus (Birkenfeige, Gummibaum & Co.)",
+  "namen": [
+    "ficus",
+    "birkenfeige",
+    "ficus benjamina",
+    "benjamini",
+    "gummibaum",
+    "ficus elastica",
+    "geigenfeige",
+    "ficus lyrata",
+    "ficus ginseng",
+    "ficus microcarpa",
+    "weeping fig",
+    "rubber plant",
+    "fiddle leaf fig"
+  ],
+  "beschreibung": "Birkenfeige (Benjamini), Gummibaum, Geigenfeige und Ficus Ginseng. Hell, gleichmäßig warm, ohne Zugluft; Standortwechsel, Kälte am Fenster oder Lichtmangel beantworten sie mit Blattfall (besonders Benjamini). Gießen, wenn die oberen 2–3 cm trocken sind. Staub von großen Blättern abwischen. Bei trockener Heizungsluft auf Spinnmilben und Schildläuse achten. Milchsaft reizt die Haut. Orientierung, keine Pflicht.",
+  "kaelte": 12,
+  "hitze": 35,
+  "phasen": [
+    {
+      "id": "wachstum",
+      "name": "Wachstum (Frühjahr–Herbst)",
+      "vpd": [
+        0.5,
+        1.05
+      ],
+      "temp": [
+        18,
+        27
+      ],
+      "rlf": [
+        50,
+        70
+      ],
+      "nacht": {
+        "vpd": [
+          0.3,
+          0.7
+        ],
+        "temp": [
+          16,
+          21
+        ],
+        "rlf": [
+          55,
+          75
+        ]
+      },
+      "licht": [
+        12,
+        14
+      ]
+    },
+    {
+      "id": "ruhe",
+      "name": "Winter",
+      "vpd": [
+        0.5,
+        0.9
+      ],
+      "temp": [
+        16,
+        21
+      ],
+      "rlf": [
+        45,
+        65
+      ],
+      "nacht": {
+        "vpd": [
+          0.35,
+          0.7
+        ],
+        "temp": [
+          15,
+          18
+        ],
+        "rlf": [
+          50,
+          70
+        ]
+      },
+      "licht": [
+        10,
+        12
+      ]
+    }
+  ],
+  "uebersetzungen": {
+    "en": {
+      "name": "Ficus (weeping fig, rubber plant & co.)",
+      "beschreibung": "Weeping fig (benjamina), rubber plant, fiddle-leaf fig and ficus ginseng. Bright, evenly warm, no draughts; they answer a change of position, cold at the window or lack of light by dropping leaves (benjamina especially). Water when the top 2–3 cm are dry. Wipe dust off large leaves. In dry heating air watch for spider mites and scale insects. The milky sap irritates the skin. Guidance, not a rule.",
+      "phasen": {
+        "wachstum": "Growth (spring–autumn)",
+        "ruhe": "Winter"
+      }
+    }
+  }
+}

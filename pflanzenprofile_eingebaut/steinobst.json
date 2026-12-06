@@ -1,0 +1,186 @@
+{
+  "planty_profil": 2,
+  "id": "steinobst",
+  "name": "Kirsche, Pflaume & Pfirsich (Steinobst)",
+  "namen": [
+    "kirsche",
+    "kirschbaum",
+    "kirschen",
+    "süßkirsche",
+    "sauerkirsche",
+    "weichsel",
+    "cherry",
+    "prunus avium",
+    "prunus cerasus",
+    "pflaume",
+    "pflaumenbaum",
+    "zwetschge",
+    "zwetschke",
+    "zwetschgenbaum",
+    "mirabelle",
+    "reneklode",
+    "plum",
+    "prunus domestica",
+    "pfirsich",
+    "nektarine",
+    "aprikose",
+    "marille",
+    "peach",
+    "apricot",
+    "steinobst"
+  ],
+  "beschreibung": "Kirschen, Pflaumen/Zwetschgen, Mirabellen, sinngemäß Pfirsich und Aprikose (blühen sehr früh – geschützt pflanzen). Offene Blüten erfrieren je nach Sorte ab ca. -1,5 bis -2 °C. Süßkirschen brauchen meist eine Befruchtersorte. Schnitt bei Steinobst im Sommer direkt nach der Ernte, nicht im Winter (Gummifluss, Pilze). Zur Fruchtreife gleichmäßig gießen – starker Regen nach Trockenheit lässt Kirschen platzen. Pfirsich: gegen Kräuselkrankheit regengeschützt. Orientierung, keine Pflicht.",
+  "kaelte": -1.5,
+  "hitze": 35,
+  "phasen": [
+    {
+      "id": "austrieb",
+      "name": "Knospenschwellen & Austrieb",
+      "vpd": [
+        0.2,
+        0.5
+      ],
+      "temp": [
+        8,
+        18
+      ],
+      "rlf": [
+        55,
+        75
+      ],
+      "nacht": {
+        "vpd": [
+          0.0,
+          0.2
+        ],
+        "temp": [
+          2,
+          8
+        ],
+        "rlf": [
+          65,
+          90
+        ]
+      }
+    },
+    {
+      "id": "bluete",
+      "name": "Blüte",
+      "vpd": [
+        0.35,
+        0.75
+      ],
+      "temp": [
+        12,
+        22
+      ],
+      "rlf": [
+        50,
+        70
+      ],
+      "nacht": {
+        "vpd": [
+          0.0,
+          0.25
+        ],
+        "temp": [
+          4,
+          10
+        ],
+        "rlf": [
+          60,
+          85
+        ]
+      }
+    },
+    {
+      "id": "frucht",
+      "name": "Fruchtwachstum",
+      "vpd": [
+        0.45,
+        0.95
+      ],
+      "temp": [
+        16,
+        26
+      ],
+      "rlf": [
+        50,
+        70
+      ],
+      "nacht": {
+        "vpd": [
+          0.05,
+          0.4
+        ],
+        "temp": [
+          10,
+          15
+        ],
+        "rlf": [
+          60,
+          85
+        ]
+      }
+    },
+    {
+      "id": "reife",
+      "name": "Fruchtreife & Ernte",
+      "vpd": [
+        0.65,
+        1.1
+      ],
+      "temp": [
+        18,
+        28
+      ],
+      "rlf": [
+        50,
+        65
+      ],
+      "nacht": {
+        "vpd": [
+          0.1,
+          0.4
+        ],
+        "temp": [
+          10,
+          16
+        ],
+        "rlf": [
+          60,
+          80
+        ]
+      }
+    },
+    {
+      "id": "winterruhe",
+      "name": "Winterruhe (bis -20 °C ok)",
+      "vpd": [
+        0.0,
+        0.1
+      ],
+      "temp": [
+        -10,
+        5
+      ],
+      "rlf": [
+        70,
+        95
+      ]
+    }
+  ],
+  "uebersetzungen": {
+    "en": {
+      "name": "Cherry, plum & peach (stone fruit)",
+      "beschreibung": "Cherries, plums/damsons, mirabelles, similarly peach and apricot (flower very early – plant in a sheltered spot). Open blossoms freeze from about -1.5 to -2 °C depending on variety. Sweet cherries usually need a pollinator. Prune stone fruit in summer right after harvest, not in winter (gummosis, fungi). Water evenly while the fruit ripens – heavy rain after drought makes cherries split. Peach: keep out of the rain against leaf curl. Guidance, not a rule.",
+      "phasen": {
+        "austrieb": "Bud swell & budburst",
+        "bluete": "Flowering",
+        "frucht": "Fruit growth",
+        "reife": "Ripening & harvest",
+        "winterruhe": "Winter dormancy (down to -20 °C ok)"
+      }
+    }
+  }
+}

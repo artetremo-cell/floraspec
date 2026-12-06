@@ -1,0 +1,108 @@
+{
+  "planty_profil": 2,
+  "id": "einblatt",
+  "name": "Einblatt & Calathea",
+  "namen": [
+    "einblatt",
+    "spathiphyllum",
+    "friedenslilie",
+    "peace lily",
+    "scheidenblatt",
+    "calathea",
+    "korbmarante",
+    "pfeilwurz",
+    "maranta",
+    "goeppertia",
+    "anthurie",
+    "anthurium",
+    "flamingoblume",
+    "farn",
+    "zimmerfarn",
+    "nestfarn",
+    "schwertfarn",
+    "frauenhaarfarn"
+  ],
+  "beschreibung": "Einblatt, Calathea/Maranta, Anthurie und Zimmerfarne – Feuchtigkeitsliebhaber aus dem Regenwald-Unterholz. Halbschattig, keine direkte Sonne, gleichmäßig feucht (nicht nass) und kalkarmes, zimmerwarmes Wasser. Braune Blattränder und eingerollte Blätter bei Calathea = Luft zu trocken: Luftbefeuchter, Schale mit Wasser oder ins Bad. Einblatt zeigt Durst durch Schlappmachen, erholt sich nach dem Gießen schnell. Orientierung, keine Pflicht.",
+  "kaelte": 14,
+  "hitze": 32,
+  "phasen": [
+    {
+      "id": "wachstum",
+      "name": "Wachstum (Frühjahr–Herbst)",
+      "vpd": [
+        0.25,
+        0.85
+      ],
+      "temp": [
+        20,
+        27
+      ],
+      "rlf": [
+        60,
+        80
+      ],
+      "nacht": {
+        "vpd": [
+          0.1,
+          0.55
+        ],
+        "temp": [
+          18,
+          22
+        ],
+        "rlf": [
+          65,
+          85
+        ]
+      },
+      "licht": [
+        12,
+        14
+      ]
+    },
+    {
+      "id": "ruhe",
+      "name": "Winter",
+      "vpd": [
+        0.45,
+        0.8
+      ],
+      "temp": [
+        18,
+        22
+      ],
+      "rlf": [
+        55,
+        70
+      ],
+      "nacht": {
+        "vpd": [
+          0.25,
+          0.55
+        ],
+        "temp": [
+          16,
+          19
+        ],
+        "rlf": [
+          60,
+          75
+        ]
+      },
+      "licht": [
+        10,
+        12
+      ]
+    }
+  ],
+  "uebersetzungen": {
+    "en": {
+      "name": "Peace lily & calathea",
+      "beschreibung": "Peace lily, calathea/maranta, anthurium and indoor ferns – moisture lovers from the rainforest understorey. Partial shade, no direct sun, evenly moist (not wet), soft water at room temperature. Brown leaf edges and curled leaves on calathea = air too dry: humidifier, tray of water or move to the bathroom. The peace lily shows thirst by drooping and recovers quickly after watering. Guidance, not a rule.",
+      "phasen": {
+        "wachstum": "Growth (spring–autumn)",
+        "ruhe": "Winter"
+      }
+    }
+  }
+}

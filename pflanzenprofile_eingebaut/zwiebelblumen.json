@@ -1,0 +1,171 @@
+{
+  "planty_profil": 2,
+  "id": "zwiebelblumen",
+  "name": "Tulpe & Frühjahrsblüher",
+  "namen": [
+    "tulpe",
+    "tulpen",
+    "tulip",
+    "tulipa",
+    "narzisse",
+    "narzissen",
+    "osterglocke",
+    "daffodil",
+    "narcissus",
+    "krokus",
+    "krokusse",
+    "crocus",
+    "hyazinthe",
+    "hyacinth",
+    "traubenhyazinthe",
+    "schneeglöckchen",
+    "zierlauch",
+    "blumenzwiebeln",
+    "frühblüher"
+  ],
+  "beschreibung": "Tulpen, Narzissen, Krokusse, Hyazinthen und andere Frühjahrs-Zwiebelblumen. Im Herbst (Sept–Nov) 2–3× so tief stecken wie die Zwiebel hoch ist. Sie brauchen viele Wochen Kälte unter ca. 10 °C (Tulpen rund 12), sonst keine Blüte – auch beim Treiben im Topf. Keine Staunässe (Zwiebelfäule). Nach der Blüte Samenstand abknipsen, Laub aber vergilben lassen, es lädt die Zwiebel für das nächste Jahr auf. Narzissen sind giftig. Orientierung, keine Pflicht.",
+  "kaelte": -10,
+  "hitze": 28,
+  "phasen": [
+    {
+      "id": "kaelte",
+      "name": "Kältephase (Bewurzelung)",
+      "vpd": [
+        0.0,
+        0.2
+      ],
+      "temp": [
+        0,
+        9
+      ],
+      "rlf": [
+        65,
+        90
+      ],
+      "nacht": {
+        "vpd": [
+          0.0,
+          0.1
+        ],
+        "temp": [
+          -5,
+          6
+        ],
+        "rlf": [
+          70,
+          95
+        ]
+      }
+    },
+    {
+      "id": "austrieb",
+      "name": "Austrieb",
+      "vpd": [
+        0.2,
+        0.45
+      ],
+      "temp": [
+        8,
+        16
+      ],
+      "rlf": [
+        55,
+        75
+      ],
+      "nacht": {
+        "vpd": [
+          0.0,
+          0.2
+        ],
+        "temp": [
+          2,
+          8
+        ],
+        "rlf": [
+          65,
+          90
+        ]
+      },
+      "licht": [
+        10,
+        14
+      ]
+    },
+    {
+      "id": "bluete",
+      "name": "Blüte",
+      "vpd": [
+        0.3,
+        0.6
+      ],
+      "temp": [
+        10,
+        18
+      ],
+      "rlf": [
+        50,
+        70
+      ],
+      "nacht": {
+        "vpd": [
+          0.0,
+          0.25
+        ],
+        "temp": [
+          4,
+          10
+        ],
+        "rlf": [
+          60,
+          85
+        ]
+      },
+      "licht": [
+        10,
+        14
+      ]
+    },
+    {
+      "id": "einziehen",
+      "name": "Einziehen (Laub vergilbt)",
+      "vpd": [
+        0.5,
+        0.95
+      ],
+      "temp": [
+        14,
+        24
+      ],
+      "rlf": [
+        45,
+        65
+      ],
+      "nacht": {
+        "vpd": [
+          0.1,
+          0.45
+        ],
+        "temp": [
+          8,
+          14
+        ],
+        "rlf": [
+          55,
+          80
+        ]
+      }
+    }
+  ],
+  "uebersetzungen": {
+    "en": {
+      "name": "Tulip & spring bulbs",
+      "beschreibung": "Tulips, daffodils, crocuses, hyacinths and other spring-flowering bulbs. Plant in autumn (Sept–Nov) 2–3 times as deep as the bulb is tall. They need many weeks of cold below about 10 °C (tulips around 12) or they won't flower – also when forcing in pots. No waterlogging (bulb rot). After flowering pinch off the seed head but let the foliage yellow, it recharges the bulb for next year. Daffodils are toxic. Guidance, not a rule.",
+      "phasen": {
+        "kaelte": "Cold phase (rooting)",
+        "austrieb": "Budburst",
+        "bluete": "Flowering",
+        "einziehen": "Dying back (foliage yellows)"
+      }
+    }
+  }
+}

@@ -1,0 +1,125 @@
+{
+  "planty_profil": 2,
+  "id": "salat",
+  "name": "Salat",
+  "namen": [
+    "salat",
+    "kopfsalat",
+    "pflücksalat",
+    "schnittsalat",
+    "eisbergsalat",
+    "lollo rosso",
+    "lollo bionda",
+    "romanasalat",
+    "römersalat",
+    "batavia",
+    "eichblattsalat",
+    "lettuce",
+    "lactuca sativa",
+    "rucola",
+    "rauke",
+    "feldsalat",
+    "rapunzel",
+    "babyleaf"
+  ],
+  "beschreibung": "Kopf-, Pflück-, Eisberg- und Romanasalat, sinngemäß auch Rucola und Feldsalat. Mag es kühl und gleichmäßig feucht. Lichtkeimer, über ca. 22 °C keimt Kopfsalat schlecht. Bei Hitze und Langtag schießt er (wird bitter) – im Sommer schosstolerante Sorten und Halbschatten. Flach pflanzen, Herz frei lassen. Schnecken sind der Hauptfeind. Morgens gießen, damit die Blätter abends trocken sind. Orientierung, keine Pflicht.",
+  "kaelte": -2,
+  "hitze": 28,
+  "phasen": [
+    {
+      "id": "keimung",
+      "name": "Keimung",
+      "vpd": [
+        0.0,
+        0.25
+      ],
+      "temp": [
+        15,
+        20
+      ],
+      "rlf": [
+        75,
+        90
+      ]
+    },
+    {
+      "id": "jungpflanze",
+      "name": "Jungpflanze",
+      "vpd": [
+        0.25,
+        0.55
+      ],
+      "temp": [
+        15,
+        20
+      ],
+      "rlf": [
+        60,
+        75
+      ],
+      "nacht": {
+        "vpd": [
+          0.1,
+          0.3
+        ],
+        "temp": [
+          10,
+          14
+        ],
+        "rlf": [
+          65,
+          80
+        ]
+      },
+      "licht": [
+        12,
+        14
+      ]
+    },
+    {
+      "id": "wachstum",
+      "name": "Wachstum & Ernte",
+      "vpd": [
+        0.25,
+        0.7
+      ],
+      "temp": [
+        14,
+        22
+      ],
+      "rlf": [
+        55,
+        75
+      ],
+      "nacht": {
+        "vpd": [
+          0.05,
+          0.3
+        ],
+        "temp": [
+          8,
+          14
+        ],
+        "rlf": [
+          65,
+          85
+        ]
+      },
+      "licht": [
+        12,
+        16
+      ]
+    }
+  ],
+  "uebersetzungen": {
+    "en": {
+      "name": "Lettuce",
+      "beschreibung": "Butterhead, loose-leaf, iceberg and romaine lettuce, similarly rocket and lamb's lettuce. Likes it cool and evenly moist. Needs light to germinate; above about 22 °C butterhead germinates poorly. In heat and long days it bolts (turns bitter) – in summer use bolt-resistant varieties and partial shade. Plant shallow, leave the heart free. Slugs are the main enemy. Water in the morning so the leaves are dry by evening. Guidance, not a rule.",
+      "phasen": {
+        "keimung": "Germination",
+        "jungpflanze": "Young plant",
+        "wachstum": "Growth & harvest"
+      }
+    }
+  }
+}

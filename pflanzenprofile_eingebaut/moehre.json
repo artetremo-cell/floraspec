@@ -1,0 +1,119 @@
+{
+  "planty_profil": 2,
+  "id": "moehre",
+  "name": "Möhre",
+  "namen": [
+    "möhre",
+    "moehre",
+    "möhren",
+    "karotte",
+    "karotten",
+    "mohrrübe",
+    "gelbe rübe",
+    "rüebli",
+    "carrot",
+    "daucus carota",
+    "pastinake",
+    "wurzelpetersilie"
+  ],
+  "beschreibung": "Möhren, sinngemäß auch Pastinake und Wurzelpetersilie. Direkt säen, keimen langsam (2–3 Wochen) und brauchen bis dahin dauerhaft feuchte Oberfläche. Lockerer, steinfreier, nicht frisch gedüngter Boden, sonst gabelige Wurzeln. Auf 3–5 cm vereinzeln. Gegen Möhrenfliege: Kulturschutznetz, Mischkultur mit Zwiebeln. Gleichmäßig gießen – Wechsel von Trocken zu Nass lässt Möhren platzen. Orientierung, keine Pflicht.",
+  "kaelte": -4,
+  "hitze": 30,
+  "phasen": [
+    {
+      "id": "keimung",
+      "name": "Keimung",
+      "vpd": [
+        0.0,
+        0.25
+      ],
+      "temp": [
+        12,
+        22
+      ],
+      "rlf": [
+        75,
+        90
+      ]
+    },
+    {
+      "id": "jungpflanze",
+      "name": "Jungpflanze",
+      "vpd": [
+        0.25,
+        0.6
+      ],
+      "temp": [
+        14,
+        22
+      ],
+      "rlf": [
+        60,
+        75
+      ],
+      "nacht": {
+        "vpd": [
+          0.05,
+          0.3
+        ],
+        "temp": [
+          8,
+          14
+        ],
+        "rlf": [
+          65,
+          85
+        ]
+      },
+      "licht": [
+        12,
+        16
+      ]
+    },
+    {
+      "id": "wachstum",
+      "name": "Wachstum & Wurzel",
+      "vpd": [
+        0.3,
+        0.75
+      ],
+      "temp": [
+        14,
+        24
+      ],
+      "rlf": [
+        55,
+        75
+      ],
+      "nacht": {
+        "vpd": [
+          0.05,
+          0.35
+        ],
+        "temp": [
+          8,
+          15
+        ],
+        "rlf": [
+          60,
+          85
+        ]
+      },
+      "licht": [
+        12,
+        16
+      ]
+    }
+  ],
+  "uebersetzungen": {
+    "en": {
+      "name": "Carrot",
+      "beschreibung": "Carrots, similarly parsnips and parsley root. Sow directly; they germinate slowly (2–3 weeks) and need a constantly moist surface until then. Loose, stone-free soil without fresh manure, otherwise forked roots. Thin to 3–5 cm. Against carrot fly: insect netting, mixed planting with onions. Water evenly – switching from dry to wet makes carrots split. Guidance, not a rule.",
+      "phasen": {
+        "keimung": "Germination",
+        "jungpflanze": "Young plant",
+        "wachstum": "Growth & root"
+      }
+    }
+  }
+}

@@ -1,0 +1,95 @@
+{
+  "planty_profil": 2,
+  "id": "schnittlauch",
+  "name": "Schnittlauch",
+  "namen": [
+    "schnittlauch",
+    "chives",
+    "allium schoenoprasum",
+    "graslauch",
+    "binsenlauch",
+    "schnittling"
+  ],
+  "beschreibung": "Robuste Staude, treibt jedes Jahr neu aus und ist winterhart. Gleichmäßig feucht halten, sonst werden die Röhren hart und gelb. Immer bodennah büschelweise schneiden, Blüten abknipsen (oder essen) – sonst wird er zäh. Alle 3–4 Jahre teilen. Für Wintertöpfe am Fensterbrett einen Ballen im Spätherbst ein paar Wochen durchfrieren lassen, dann treibt er drinnen wieder. Orientierung, keine Pflicht.",
+  "kaelte": -10,
+  "hitze": 30,
+  "phasen": [
+    {
+      "id": "keimung",
+      "name": "Keimung",
+      "vpd": [
+        0.0,
+        0.3
+      ],
+      "temp": [
+        18,
+        22
+      ],
+      "rlf": [
+        75,
+        90
+      ]
+    },
+    {
+      "id": "wachstum",
+      "name": "Wachstum & Ernte",
+      "vpd": [
+        0.3,
+        0.75
+      ],
+      "temp": [
+        15,
+        24
+      ],
+      "rlf": [
+        55,
+        75
+      ],
+      "nacht": {
+        "vpd": [
+          0.05,
+          0.35
+        ],
+        "temp": [
+          8,
+          15
+        ],
+        "rlf": [
+          60,
+          85
+        ]
+      },
+      "licht": [
+        12,
+        16
+      ]
+    },
+    {
+      "id": "winterruhe",
+      "name": "Winterruhe (eingezogen)",
+      "vpd": [
+        0.0,
+        0.1
+      ],
+      "temp": [
+        -10,
+        5
+      ],
+      "rlf": [
+        70,
+        95
+      ]
+    }
+  ],
+  "uebersetzungen": {
+    "en": {
+      "name": "Chives",
+      "beschreibung": "Robust perennial, regrows every year and is hardy. Keep evenly moist, otherwise the tubes get hard and yellow. Always cut in bunches close to the ground, pinch off flowers (or eat them) – otherwise it gets tough. Divide every 3–4 years. For winter pots on the windowsill let a clump freeze through for a few weeks in late autumn, then it sprouts again indoors. Guidance, not a rule.",
+      "phasen": {
+        "keimung": "Germination",
+        "wachstum": "Growth & harvest",
+        "winterruhe": "Winter dormancy (died back)"
+      }
+    }
+  }
+}

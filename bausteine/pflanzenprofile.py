@@ -4,7 +4,7 @@
 
 # Ein Profil = Name, weitere Namen (für die automatische Zuordnung über die Pflanzenart), Phasen mit Richtwerten
 # (VPD, Temperatur, rLF), je Phase wahlweise eigene Nachtwerte ("nacht") und empfohlene Lichtstunden ("licht"),
-# fürs ganze Profil wahlweise eine Kälte- und Hitzegrenze (Warnung, drinnen wie draußen). Eingebaut: Cannabis (PHASEN_ZIEL). Eigene und geänderte Profile liegen als JSON in
+# fürs ganze Profil wahlweise eine Kälte- und Hitzegrenze (Warnung, drinnen wie draußen). Eingebaut: Cannabis (PHASEN_ZIEL) + PROFIL_EINGEBAUT_ORDNER. Eigene und geänderte Profile liegen als JSON in
 # PROFIL_ORDNER (gilt für alle Kameras); eine Datei mit der id eines eingebauten Profils ersetzt dieses.
 PROFIL_ORDNER = DATENORT / "pflanzenprofile"
 # Mit Planty ausgelieferte Profile (wie Cannabis eingebaut): eine JSON-Datei je Profil, Texte je Sprache unter

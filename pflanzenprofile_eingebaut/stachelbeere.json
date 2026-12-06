@@ -1,0 +1,137 @@
+{
+  "planty_profil": 2,
+  "id": "stachelbeere",
+  "name": "Stachelbeere",
+  "namen": [
+    "stachelbeere",
+    "stachelbeeren",
+    "gooseberry",
+    "ribes uva-crispa",
+    "agrasel",
+    "josta",
+    "jostabeere"
+  ],
+  "beschreibung": "Stachelbeere, sinngemäß auch Jostabeere. Winterhart, blüht früh (Spätfrost!). Luftiger, sonniger bis halbschattiger Platz – im Gedränge kommt Amerikanischer Stachelbeermehltau (weißer, später brauner Belag); Strauch licht schneiden, nicht über die Blätter gießen. Mulchen, gleichmäßig feucht halten. Zum Einkochen grün-hart, zum Naschen vollreif ernten. Orientierung, keine Pflicht.",
+  "kaelte": -2,
+  "hitze": 32,
+  "phasen": [
+    {
+      "id": "austrieb",
+      "name": "Austrieb & Blüte",
+      "vpd": [
+        0.2,
+        0.5
+      ],
+      "temp": [
+        8,
+        18
+      ],
+      "rlf": [
+        55,
+        75
+      ],
+      "nacht": {
+        "vpd": [
+          0.0,
+          0.2
+        ],
+        "temp": [
+          2,
+          8
+        ],
+        "rlf": [
+          65,
+          90
+        ]
+      }
+    },
+    {
+      "id": "frucht",
+      "name": "Fruchtbildung & Ernte",
+      "vpd": [
+        0.45,
+        0.9
+      ],
+      "temp": [
+        15,
+        25
+      ],
+      "rlf": [
+        50,
+        70
+      ],
+      "nacht": {
+        "vpd": [
+          0.1,
+          0.4
+        ],
+        "temp": [
+          10,
+          15
+        ],
+        "rlf": [
+          60,
+          80
+        ]
+      }
+    },
+    {
+      "id": "nachernte",
+      "name": "Nach der Ernte",
+      "vpd": [
+        0.45,
+        0.9
+      ],
+      "temp": [
+        15,
+        26
+      ],
+      "rlf": [
+        50,
+        70
+      ],
+      "nacht": {
+        "vpd": [
+          0.1,
+          0.4
+        ],
+        "temp": [
+          10,
+          15
+        ],
+        "rlf": [
+          60,
+          80
+        ]
+      }
+    },
+    {
+      "id": "winterruhe",
+      "name": "Winterruhe (bis -25 °C ok)",
+      "vpd": [
+        0.0,
+        0.1
+      ],
+      "temp": [
+        -10,
+        5
+      ],
+      "rlf": [
+        70,
+        95
+      ]
+    }
+  ],
+  "uebersetzungen": {
+    "en": {
+      "name": "Gooseberry",
+      "beschreibung": "Gooseberry, similarly jostaberry. Hardy, flowers early (late frost!). Airy, sunny to partly shaded spot – in crowded conditions American gooseberry mildew appears (white, later brown coating); prune the bush open, don't water over the leaves. Mulch, keep evenly moist. Pick green and firm for preserving, fully ripe for eating fresh. Guidance, not a rule.",
+      "phasen": {
+        "austrieb": "Budburst & flowering",
+        "frucht": "Fruiting & harvest",
+        "nachernte": "After harvest",
+        "winterruhe": "Winter dormancy (down to -25 °C ok)"
+      }
+    }
+  }
+}

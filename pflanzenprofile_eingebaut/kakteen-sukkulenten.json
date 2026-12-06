@@ -1,0 +1,151 @@
+{
+  "planty_profil": 2,
+  "id": "kakteen-sukkulenten",
+  "name": "Kakteen & Sukkulenten",
+  "namen": [
+    "kaktus",
+    "kakteen",
+    "cactus",
+    "cacti",
+    "sukkulente",
+    "sukkulenten",
+    "succulent",
+    "aloe vera",
+    "aloe",
+    "echeverie",
+    "echeveria",
+    "geldbaum",
+    "crassula",
+    "crassula ovata",
+    "dickblatt",
+    "haworthia",
+    "lithops",
+    "lebende steine",
+    "agave",
+    "weihnachtskaktus",
+    "osterkaktus",
+    "schlumbergera",
+    "jadebaum",
+    "hauswurz",
+    "sempervivum",
+    "fetthenne"
+  ],
+  "beschreibung": "Kakteen, Aloe, Geldbaum, Echeverien, Haworthien u. a. Hell bis sonnig (nach dem Winter langsam an Sonne gewöhnen), durchlässiges Substrat. Gießen erst, wenn die Erde ganz trocken ist; im Winter kühl (5–12 °C) und fast trocken – das fördert bei vielen Kakteen die Blüte. Weihnachtskakteen sind Ausnahmen: halbschattig, etwas feuchter, Knospen nach kurzen, kühlen Tagen. Trockene Luft ist ok, Wärme+Dunkel macht lange, dünne Triebe. Orientierung, keine Pflicht.",
+  "kaelte": 5,
+  "hitze": 42,
+  "phasen": [
+    {
+      "id": "wachstum",
+      "name": "Wachstum (Frühjahr–Herbst)",
+      "vpd": [
+        1.15,
+        1.75
+      ],
+      "temp": [
+        18,
+        30
+      ],
+      "rlf": [
+        30,
+        50
+      ],
+      "nacht": {
+        "vpd": [
+          0.5,
+          0.85
+        ],
+        "temp": [
+          12,
+          20
+        ],
+        "rlf": [
+          40,
+          60
+        ]
+      },
+      "licht": [
+        12,
+        16
+      ]
+    },
+    {
+      "id": "ruhe",
+      "name": "Winterruhe (kühl, trocken)",
+      "vpd": [
+        0.4,
+        0.65
+      ],
+      "temp": [
+        6,
+        14
+      ],
+      "rlf": [
+        35,
+        55
+      ],
+      "nacht": {
+        "vpd": [
+          0.3,
+          0.5
+        ],
+        "temp": [
+          5,
+          10
+        ],
+        "rlf": [
+          40,
+          60
+        ]
+      },
+      "licht": [
+        8,
+        12
+      ]
+    },
+    {
+      "id": "bluete",
+      "name": "Blüte",
+      "vpd": [
+        0.85,
+        1.35
+      ],
+      "temp": [
+        16,
+        26
+      ],
+      "rlf": [
+        35,
+        55
+      ],
+      "nacht": {
+        "vpd": [
+          0.4,
+          0.7
+        ],
+        "temp": [
+          10,
+          16
+        ],
+        "rlf": [
+          40,
+          60
+        ]
+      },
+      "licht": [
+        12,
+        14
+      ]
+    }
+  ],
+  "uebersetzungen": {
+    "en": {
+      "name": "Cacti & succulents",
+      "beschreibung": "Cacti, aloe, jade plant, echeverias, haworthias and others. Bright to sunny (get them used to sun slowly after winter), free-draining substrate. Water only when the soil is completely dry; in winter cool (5–12 °C) and almost dry – this encourages many cacti to flower. Christmas cacti are exceptions: partial shade, a bit moister, buds after short, cool days. Dry air is fine, warmth plus darkness makes long, thin shoots. Guidance, not a rule.",
+      "phasen": {
+        "wachstum": "Growth (spring–autumn)",
+        "ruhe": "Winter dormancy (cool, dry)",
+        "bluete": "Flowering"
+      }
+    }
+  }
+}

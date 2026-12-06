@@ -1,0 +1,136 @@
+{
+  "planty_profil": 2,
+  "id": "geranie",
+  "name": "Geranie (Pelargonie)",
+  "namen": [
+    "geranie",
+    "geranien",
+    "pelargonie",
+    "pelargonien",
+    "pelargonium",
+    "geranium",
+    "hängegeranie",
+    "stehende geranie",
+    "duftgeranie",
+    "edelgeranie",
+    "zonalpelargonie"
+  ],
+  "beschreibung": "Stehende und hängende Balkon-Geranien (botanisch Pelargonien), auch Duft- und Edelpelargonien. Sonnig, eher trocken: Erde zwischen dem Gießen antrocknen lassen, Staunässe vermeiden. Wöchentlich düngen, Verblühtes ausbrechen. Nicht winterhart: vor dem ersten Frost reinholen, um zwei Drittel zurückschneiden und hell bei 5–10 °C fast trocken überwintern. Ab Februar wärmer stellen, Stecklinge im Spätsommer. Orientierung, keine Pflicht.",
+  "kaelte": 3,
+  "hitze": 36,
+  "phasen": [
+    {
+      "id": "wachstum",
+      "name": "Wachstum",
+      "vpd": [
+        0.55,
+        1.05
+      ],
+      "temp": [
+        16,
+        25
+      ],
+      "rlf": [
+        45,
+        65
+      ],
+      "nacht": {
+        "vpd": [
+          0.2,
+          0.45
+        ],
+        "temp": [
+          10,
+          15
+        ],
+        "rlf": [
+          55,
+          75
+        ]
+      },
+      "licht": [
+        12,
+        16
+      ]
+    },
+    {
+      "id": "bluete",
+      "name": "Blüte",
+      "vpd": [
+        0.8,
+        1.35
+      ],
+      "temp": [
+        18,
+        28
+      ],
+      "rlf": [
+        40,
+        60
+      ],
+      "nacht": {
+        "vpd": [
+          0.3,
+          0.6
+        ],
+        "temp": [
+          12,
+          17
+        ],
+        "rlf": [
+          50,
+          70
+        ]
+      },
+      "licht": [
+        12,
+        16
+      ]
+    },
+    {
+      "id": "winter",
+      "name": "Überwinterung (hell, kühl)",
+      "vpd": [
+        0.25,
+        0.45
+      ],
+      "temp": [
+        5,
+        10
+      ],
+      "rlf": [
+        45,
+        65
+      ],
+      "nacht": {
+        "vpd": [
+          0.15,
+          0.35
+        ],
+        "temp": [
+          4,
+          8
+        ],
+        "rlf": [
+          50,
+          70
+        ]
+      },
+      "licht": [
+        8,
+        12
+      ]
+    }
+  ],
+  "uebersetzungen": {
+    "en": {
+      "name": "Geranium (pelargonium)",
+      "beschreibung": "Upright and trailing balcony geraniums (botanically pelargoniums), also scented and regal pelargoniums. Sunny, rather dry: let the soil dry slightly between waterings, avoid waterlogging. Feed weekly, pinch off spent flowers. Not hardy: bring in before the first frost, cut back by two thirds and overwinter bright at 5–10 °C almost dry. Move somewhere warmer from February, take cuttings in late summer. Guidance, not a rule.",
+      "phasen": {
+        "wachstum": "Growth",
+        "bluete": "Flowering",
+        "winter": "Overwintering (bright, cool)"
+      }
+    }
+  }
+}

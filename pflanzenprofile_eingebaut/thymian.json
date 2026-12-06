@@ -1,0 +1,131 @@
+{
+  "planty_profil": 2,
+  "id": "thymian",
+  "name": "Thymian",
+  "namen": [
+    "thymian",
+    "thyme",
+    "thymus vulgaris",
+    "zitronenthymian",
+    "quendel",
+    "gartenthymian",
+    "feldthymian"
+  ],
+  "beschreibung": "Echter Thymian, Zitronen- und Feldthymian. Sonne, durchlässiger, gern kalkhaltiger und magerer Boden, keine Staunässe. Kaum düngen, sparsam gießen. Nach der Blüte um ein Drittel zurückschneiden, sonst verholzt er und fällt auseinander. Im Beet meist winterhart, im Topf vor Winternässe schützen. Trockene Luft verträgt er gut. Orientierung, keine Pflicht.",
+  "kaelte": -10,
+  "hitze": 38,
+  "phasen": [
+    {
+      "id": "keimung",
+      "name": "Keimung",
+      "vpd": [
+        0.1,
+        0.45
+      ],
+      "temp": [
+        18,
+        22
+      ],
+      "rlf": [
+        70,
+        85
+      ]
+    },
+    {
+      "id": "wachstum",
+      "name": "Wachstum & Ernte",
+      "vpd": [
+        0.75,
+        1.3
+      ],
+      "temp": [
+        16,
+        28
+      ],
+      "rlf": [
+        40,
+        60
+      ],
+      "nacht": {
+        "vpd": [
+          0.25,
+          0.55
+        ],
+        "temp": [
+          10,
+          16
+        ],
+        "rlf": [
+          50,
+          70
+        ]
+      },
+      "licht": [
+        12,
+        16
+      ]
+    },
+    {
+      "id": "bluete",
+      "name": "Blüte",
+      "vpd": [
+        0.8,
+        1.35
+      ],
+      "temp": [
+        18,
+        28
+      ],
+      "rlf": [
+        40,
+        60
+      ],
+      "nacht": {
+        "vpd": [
+          0.25,
+          0.55
+        ],
+        "temp": [
+          10,
+          16
+        ],
+        "rlf": [
+          50,
+          70
+        ]
+      },
+      "licht": [
+        12,
+        16
+      ]
+    },
+    {
+      "id": "winterruhe",
+      "name": "Winterruhe",
+      "vpd": [
+        0.0,
+        0.15
+      ],
+      "temp": [
+        -10,
+        5
+      ],
+      "rlf": [
+        60,
+        90
+      ]
+    }
+  ],
+  "uebersetzungen": {
+    "en": {
+      "name": "Thyme",
+      "beschreibung": "Common thyme, lemon thyme and wild thyme. Sun, free-draining, preferably chalky and poor soil, no waterlogging. Hardly feed, water sparingly. Cut back by a third after flowering, otherwise it gets woody and falls apart. Usually hardy in beds, protect pots from winter wet. Copes well with dry air. Guidance, not a rule.",
+      "phasen": {
+        "keimung": "Germination",
+        "wachstum": "Growth & harvest",
+        "bluete": "Flowering",
+        "winterruhe": "Winter dormancy"
+      }
+    }
+  }
+}

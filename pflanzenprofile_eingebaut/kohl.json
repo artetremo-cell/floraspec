@@ -1,0 +1,162 @@
+{
+  "planty_profil": 2,
+  "id": "kohl",
+  "name": "Kohl",
+  "namen": [
+    "kohl",
+    "kohlgemüse",
+    "brassica",
+    "brassica oleracea",
+    "weißkohl",
+    "rotkohl",
+    "blaukraut",
+    "wirsing",
+    "brokkoli",
+    "broccoli",
+    "blumenkohl",
+    "karfiol",
+    "kohlrabi",
+    "rosenkohl",
+    "grünkohl",
+    "kale",
+    "spitzkohl",
+    "chinakohl",
+    "pak choi",
+    "cabbage"
+  ],
+  "beschreibung": "Alle Kohlarten: Weiß-, Rot-, Spitzkohl, Wirsing, Brokkoli, Blumenkohl, Kohlrabi, Rosen- und Grünkohl. Starkzehrer, mögen kühle Temperaturen und gleichmäßige Feuchte; über ca. 25 °C leiden Kopfbildung und Blumenkohl. Gegen Kohlweißling und Kohlfliege Kulturschutznetz. Fest anpflanzen. Kalk gegen Kohlhernie, 4 Jahre Fruchtwechsel. Rosen- und Grünkohl werden nach Frost milder. Orientierung, keine Pflicht.",
+  "kaelte": -5,
+  "hitze": 28,
+  "phasen": [
+    {
+      "id": "keimung",
+      "name": "Keimung",
+      "vpd": [
+        0.0,
+        0.3
+      ],
+      "temp": [
+        15,
+        22
+      ],
+      "rlf": [
+        75,
+        90
+      ]
+    },
+    {
+      "id": "jungpflanze",
+      "name": "Jungpflanze",
+      "vpd": [
+        0.25,
+        0.55
+      ],
+      "temp": [
+        15,
+        20
+      ],
+      "rlf": [
+        60,
+        75
+      ],
+      "nacht": {
+        "vpd": [
+          0.05,
+          0.3
+        ],
+        "temp": [
+          10,
+          14
+        ],
+        "rlf": [
+          65,
+          85
+        ]
+      },
+      "licht": [
+        12,
+        16
+      ]
+    },
+    {
+      "id": "wachstum",
+      "name": "Wachstum",
+      "vpd": [
+        0.15,
+        0.6
+      ],
+      "temp": [
+        14,
+        22
+      ],
+      "rlf": [
+        60,
+        80
+      ],
+      "nacht": {
+        "vpd": [
+          0.0,
+          0.3
+        ],
+        "temp": [
+          8,
+          14
+        ],
+        "rlf": [
+          65,
+          90
+        ]
+      },
+      "licht": [
+        12,
+        16
+      ]
+    },
+    {
+      "id": "kopf",
+      "name": "Kopf-/Röschenbildung",
+      "vpd": [
+        0.15,
+        0.5
+      ],
+      "temp": [
+        12,
+        20
+      ],
+      "rlf": [
+        60,
+        80
+      ],
+      "nacht": {
+        "vpd": [
+          0.0,
+          0.2
+        ],
+        "temp": [
+          5,
+          12
+        ],
+        "rlf": [
+          70,
+          90
+        ]
+      },
+      "licht": [
+        10,
+        14
+      ]
+    }
+  ],
+  "uebersetzungen": {
+    "en": {
+      "name": "Cabbage & brassicas",
+      "beschreibung": "All brassicas: white, red and pointed cabbage, savoy, broccoli, cauliflower, kohlrabi, Brussels sprouts and kale. Heavy feeders, like cool temperatures and even moisture; above about 25 °C heading and cauliflower suffer. Insect netting against cabbage whites and cabbage root fly. Plant firmly. Lime against clubroot, 4-year crop rotation. Brussels sprouts and kale get milder after frost. Guidance, not a rule.",
+      "phasen": {
+        "keimung": "Germination",
+        "jungpflanze": "Young plant",
+        "wachstum": "Growth",
+        "kopf": "Head/floret formation"
+      }
+    }
+  }
+}

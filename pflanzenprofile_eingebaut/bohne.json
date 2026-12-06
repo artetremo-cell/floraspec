@@ -1,0 +1,124 @@
+{
+  "planty_profil": 2,
+  "id": "bohne",
+  "name": "Bohne",
+  "namen": [
+    "bohne",
+    "bohnen",
+    "bean",
+    "beans",
+    "buschbohne",
+    "stangenbohne",
+    "gartenbohne",
+    "grüne bohnen",
+    "phaseolus vulgaris",
+    "feuerbohne",
+    "prunkbohne",
+    "dicke bohne",
+    "puffbohne",
+    "ackerbohne",
+    "vicia faba",
+    "brechbohne",
+    "wachsbohne"
+  ],
+  "beschreibung": "Busch- und Stangenbohnen (frostempfindlich, erst ab Mitte Mai säen, Boden über 12 °C), sinngemäß Feuer- und Dicke Bohnen (Dicke Bohne ist robust und schon ab März säbar, Kälteschwelle dann viel niedriger). Bohnen nur flach säen (2–3 cm), nicht in kalten, nassen Boden. Zur Blüte gleichmäßig gießen, nicht anhäufeln über die Keimblätter. Jung ernten, solange die Kerne klein sind. Roh giftig – immer kochen. Orientierung, keine Pflicht.",
+  "kaelte": 5,
+  "hitze": 32,
+  "phasen": [
+    {
+      "id": "keimung",
+      "name": "Keimung",
+      "vpd": [
+        0.1,
+        0.45
+      ],
+      "temp": [
+        18,
+        25
+      ],
+      "rlf": [
+        70,
+        85
+      ]
+    },
+    {
+      "id": "wachstum",
+      "name": "Wachstum",
+      "vpd": [
+        0.35,
+        0.9
+      ],
+      "temp": [
+        18,
+        26
+      ],
+      "rlf": [
+        55,
+        75
+      ],
+      "nacht": {
+        "vpd": [
+          0.05,
+          0.45
+        ],
+        "temp": [
+          13,
+          17
+        ],
+        "rlf": [
+          60,
+          85
+        ]
+      },
+      "licht": [
+        14,
+        16
+      ]
+    },
+    {
+      "id": "bluete",
+      "name": "Blüte & Hülsen",
+      "vpd": [
+        0.5,
+        0.9
+      ],
+      "temp": [
+        18,
+        27
+      ],
+      "rlf": [
+        55,
+        70
+      ],
+      "nacht": {
+        "vpd": [
+          0.15,
+          0.45
+        ],
+        "temp": [
+          13,
+          17
+        ],
+        "rlf": [
+          60,
+          80
+        ]
+      },
+      "licht": [
+        14,
+        16
+      ]
+    }
+  ],
+  "uebersetzungen": {
+    "en": {
+      "name": "Bean",
+      "beschreibung": "Bush and climbing beans (frost-tender, sow only from mid-May, soil above 12 °C), similarly runner and broad beans (broad beans are hardy and can be sown from March, with a much lower cold limit). Sow beans shallow (2–3 cm), not into cold, wet soil. Water evenly during flowering, don't earth up over the seed leaves. Harvest young while the seeds are small. Toxic raw – always cook. Guidance, not a rule.",
+      "phasen": {
+        "keimung": "Germination",
+        "wachstum": "Growth",
+        "bluete": "Flowering & pods"
+      }
+    }
+  }
+}

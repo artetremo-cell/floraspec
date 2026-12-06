@@ -1,0 +1,140 @@
+{
+  "planty_profil": 2,
+  "id": "zwiebel-lauch",
+  "name": "Zwiebel, Lauch & Knoblauch",
+  "namen": [
+    "zwiebel",
+    "zwiebeln",
+    "onion",
+    "allium cepa",
+    "steckzwiebel",
+    "schalotte",
+    "frühlingszwiebel",
+    "lauchzwiebel",
+    "lauch",
+    "porree",
+    "leek",
+    "allium porrum",
+    "knoblauch",
+    "garlic",
+    "allium sativum",
+    "bärlauch"
+  ],
+  "beschreibung": "Zwiebeln, Schalotten, Lauch/Porree und Knoblauch. Robust und kühltolerant, mögen sonnige, lockere Beete ohne frischen Mist. Zwiebeln brauchen in der Zwiebelbildung Langtag und gegen Ende Trockenheit – wenn das Laub umfällt, Gießen einstellen und bei trockenem Wetter ernten. Knoblauch im Herbst stecken (braucht Kälte). Lauch anhäufeln für langen weißen Schaft, winterharte Sorten bis ins Frühjahr ernten. Orientierung, keine Pflicht.",
+  "kaelte": -8,
+  "hitze": 32,
+  "phasen": [
+    {
+      "id": "keimung",
+      "name": "Keimung",
+      "vpd": [
+        0.05,
+        0.4
+      ],
+      "temp": [
+        15,
+        22
+      ],
+      "rlf": [
+        70,
+        85
+      ]
+    },
+    {
+      "id": "wachstum",
+      "name": "Blattwachstum",
+      "vpd": [
+        0.25,
+        0.7
+      ],
+      "temp": [
+        12,
+        24
+      ],
+      "rlf": [
+        55,
+        75
+      ],
+      "nacht": {
+        "vpd": [
+          0.05,
+          0.35
+        ],
+        "temp": [
+          6,
+          14
+        ],
+        "rlf": [
+          60,
+          85
+        ]
+      },
+      "licht": [
+        12,
+        16
+      ]
+    },
+    {
+      "id": "knolle",
+      "name": "Zwiebelbildung & Abreife",
+      "vpd": [
+        0.6,
+        1.15
+      ],
+      "temp": [
+        16,
+        28
+      ],
+      "rlf": [
+        45,
+        65
+      ],
+      "nacht": {
+        "vpd": [
+          0.2,
+          0.5
+        ],
+        "temp": [
+          10,
+          16
+        ],
+        "rlf": [
+          55,
+          75
+        ]
+      },
+      "licht": [
+        14,
+        16
+      ]
+    },
+    {
+      "id": "winterruhe",
+      "name": "Überwinterung (Knoblauch/Lauch)",
+      "vpd": [
+        0.0,
+        0.1
+      ],
+      "temp": [
+        -8,
+        6
+      ],
+      "rlf": [
+        70,
+        95
+      ]
+    }
+  ],
+  "uebersetzungen": {
+    "en": {
+      "name": "Onion, leek & garlic",
+      "beschreibung": "Onions, shallots, leeks and garlic. Robust and tolerant of cool weather, like sunny, loose beds without fresh manure. Onions need long days while forming bulbs and dryness towards the end – when the leaves fall over, stop watering and harvest in dry weather. Plant garlic in autumn (needs cold). Earth up leeks for a long white shaft, harvest hardy varieties into spring. Guidance, not a rule.",
+      "phasen": {
+        "keimung": "Germination",
+        "wachstum": "Leaf growth",
+        "knolle": "Bulb formation & ripening",
+        "winterruhe": "Overwintering (garlic/leek)"
+      }
+    }
+  }
+}

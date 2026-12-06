@@ -1,0 +1,101 @@
+{
+  "planty_profil": 2,
+  "id": "bogenhanf",
+  "name": "Bogenhanf & Glücksfeder",
+  "namen": [
+    "bogenhanf",
+    "sansevieria",
+    "sansevierie",
+    "schwiegermutterzunge",
+    "dracaena trifasciata",
+    "snake plant",
+    "zamioculcas",
+    "glücksfeder",
+    "zz plant",
+    "zz pflanze",
+    "zamie"
+  ],
+  "beschreibung": "Bogenhanf (Sansevieria) und Glücksfeder (Zamioculcas) – nahezu unverwüstlich, auch für dunklere Ecken (wächst dort nur langsamer). Häufigster Fehler ist zu viel Wasser: Erde komplett durchtrocknen lassen, im Winter nur alle 4–6 Wochen gießen, nie Wasser im Übertopf stehen lassen. Trockene Heizungsluft ist kein Problem. Unter ca. 12 °C und nass drohen Fäulnis. Leicht giftig. Orientierung, keine Pflicht.",
+  "kaelte": 10,
+  "hitze": 38,
+  "phasen": [
+    {
+      "id": "wachstum",
+      "name": "Wachstum (Frühjahr–Herbst)",
+      "vpd": [
+        0.85,
+        1.6
+      ],
+      "temp": [
+        18,
+        30
+      ],
+      "rlf": [
+        35,
+        60
+      ],
+      "nacht": {
+        "vpd": [
+          0.5,
+          1.05
+        ],
+        "temp": [
+          15,
+          22
+        ],
+        "rlf": [
+          40,
+          65
+        ]
+      },
+      "licht": [
+        10,
+        14
+      ]
+    },
+    {
+      "id": "ruhe",
+      "name": "Winter (sehr trocken)",
+      "vpd": [
+        0.7,
+        1.15
+      ],
+      "temp": [
+        15,
+        22
+      ],
+      "rlf": [
+        35,
+        55
+      ],
+      "nacht": {
+        "vpd": [
+          0.5,
+          0.85
+        ],
+        "temp": [
+          14,
+          18
+        ],
+        "rlf": [
+          40,
+          60
+        ]
+      },
+      "licht": [
+        8,
+        12
+      ]
+    }
+  ],
+  "uebersetzungen": {
+    "en": {
+      "name": "Snake plant & ZZ plant",
+      "beschreibung": "Snake plant (Sansevieria) and ZZ plant (Zamioculcas) – nearly indestructible, also for darker corners (they just grow more slowly there). The most common mistake is too much water: let the soil dry out completely, in winter water only every 4–6 weeks, never leave water in the outer pot. Dry heating air is no problem. Below about 12 °C and wet, rot threatens. Mildly toxic. Guidance, not a rule.",
+      "phasen": {
+        "wachstum": "Growth (spring–autumn)",
+        "ruhe": "Winter (very dry)"
+      }
+    }
+  }
+}

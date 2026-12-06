@@ -1,0 +1,187 @@
+{
+  "planty_profil": 2,
+  "id": "erdbeere",
+  "name": "Erdbeere",
+  "namen": [
+    "erdbeere",
+    "erdbeeren",
+    "strawberry",
+    "fragaria",
+    "fragaria x ananassa",
+    "gartenerdbeere",
+    "monatserdbeere",
+    "walderdbeere",
+    "hängeerdbeere",
+    "immertragende erdbeere"
+  ],
+  "beschreibung": "Garten-, Monats- und Walderdbeeren. Sonnig, humos, leicht sauer. Stroh unter die Früchte gegen Fäulnis, morgens nur an den Boden gießen. Ausläufer entfernen (oder zur Vermehrung nutzen). Für den Blütenansatz im Herbst brauchen die meisten Sorten kürzere Tage und einige Wochen Kälte. Blüten sind frostempfindlich (Vlies bei Spätfrost), die Pflanze selbst ist winterhart. Alle 3–4 Jahre an neuer Stelle neu pflanzen. Orientierung, keine Pflicht.",
+  "kaelte": -2,
+  "hitze": 32,
+  "phasen": [
+    {
+      "id": "austrieb",
+      "name": "Austrieb",
+      "vpd": [
+        0.25,
+        0.5
+      ],
+      "temp": [
+        12,
+        20
+      ],
+      "rlf": [
+        60,
+        75
+      ],
+      "nacht": {
+        "vpd": [
+          0.0,
+          0.25
+        ],
+        "temp": [
+          5,
+          12
+        ],
+        "rlf": [
+          65,
+          85
+        ]
+      },
+      "licht": [
+        12,
+        14
+      ]
+    },
+    {
+      "id": "bluete",
+      "name": "Blüte",
+      "vpd": [
+        0.4,
+        0.7
+      ],
+      "temp": [
+        15,
+        22
+      ],
+      "rlf": [
+        55,
+        70
+      ],
+      "nacht": {
+        "vpd": [
+          0.1,
+          0.35
+        ],
+        "temp": [
+          8,
+          13
+        ],
+        "rlf": [
+          60,
+          80
+        ]
+      },
+      "licht": [
+        12,
+        16
+      ]
+    },
+    {
+      "id": "frucht",
+      "name": "Fruchtbildung & Ernte",
+      "vpd": [
+        0.45,
+        0.85
+      ],
+      "temp": [
+        17,
+        25
+      ],
+      "rlf": [
+        55,
+        70
+      ],
+      "nacht": {
+        "vpd": [
+          0.1,
+          0.4
+        ],
+        "temp": [
+          10,
+          15
+        ],
+        "rlf": [
+          60,
+          80
+        ]
+      },
+      "licht": [
+        14,
+        16
+      ]
+    },
+    {
+      "id": "knospen",
+      "name": "Blütenansatz (Herbst)",
+      "vpd": [
+        0.1,
+        0.45
+      ],
+      "temp": [
+        10,
+        18
+      ],
+      "rlf": [
+        60,
+        80
+      ],
+      "nacht": {
+        "vpd": [
+          0.0,
+          0.2
+        ],
+        "temp": [
+          5,
+          10
+        ],
+        "rlf": [
+          70,
+          90
+        ]
+      },
+      "licht": [
+        8,
+        12
+      ]
+    },
+    {
+      "id": "winterruhe",
+      "name": "Winterruhe",
+      "vpd": [
+        0.0,
+        0.1
+      ],
+      "temp": [
+        -10,
+        5
+      ],
+      "rlf": [
+        70,
+        95
+      ]
+    }
+  ],
+  "uebersetzungen": {
+    "en": {
+      "name": "Strawberry",
+      "beschreibung": "Garden, everbearing and wild strawberries. Sunny, humus-rich, slightly acidic. Straw under the fruits against rot, water only at the base in the morning. Remove runners (or use them to propagate). To set flower buds in autumn most varieties need shorter days and a few weeks of cold. Flowers are frost-tender (fleece for late frosts), the plant itself is hardy. Replant in a new spot every 3–4 years. Guidance, not a rule.",
+      "phasen": {
+        "austrieb": "Budburst",
+        "bluete": "Flowering",
+        "frucht": "Fruiting & harvest",
+        "knospen": "Flower bud set (autumn)",
+        "winterruhe": "Winter dormancy"
+      }
+    }
+  }
+}

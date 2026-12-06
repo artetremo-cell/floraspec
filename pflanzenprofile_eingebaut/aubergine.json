@@ -1,0 +1,150 @@
+{
+  "planty_profil": 2,
+  "id": "aubergine",
+  "name": "Aubergine",
+  "namen": [
+    "aubergine",
+    "auberginen",
+    "eggplant",
+    "melanzani",
+    "melanzane",
+    "eierfrucht",
+    "solanum melongena",
+    "brinjal"
+  ],
+  "beschreibung": "Noch wärmebedürftiger als Tomate und Paprika: Keimung bei 25–28 °C, früh vorziehen (Feb). Am besten im Gewächshaus oder an einer warmen, geschützten Südwand; unter 15 °C nachts stockt alles. Pro Pflanze 4–6 Früchte stehen lassen. Ernten, solange die Schale glänzt – matte Früchte sind überreif und haben harte Samen. Gleichmäßig gießen, Spinnmilben bei trockener Hitze im Auge behalten. Orientierung, keine Pflicht.",
+  "kaelte": 12,
+  "hitze": 35,
+  "phasen": [
+    {
+      "id": "keimung",
+      "name": "Keimung",
+      "vpd": [
+        0.0,
+        0.5
+      ],
+      "temp": [
+        25,
+        28
+      ],
+      "rlf": [
+        75,
+        90
+      ]
+    },
+    {
+      "id": "jungpflanze",
+      "name": "Jungpflanze",
+      "vpd": [
+        0.4,
+        0.9
+      ],
+      "temp": [
+        22,
+        27
+      ],
+      "rlf": [
+        60,
+        75
+      ],
+      "nacht": {
+        "vpd": [
+          0.2,
+          0.55
+        ],
+        "temp": [
+          18,
+          21
+        ],
+        "rlf": [
+          65,
+          80
+        ]
+      },
+      "licht": [
+        14,
+        16
+      ]
+    },
+    {
+      "id": "wachstum",
+      "name": "Wachstum",
+      "vpd": [
+        0.65,
+        1.15
+      ],
+      "temp": [
+        23,
+        29
+      ],
+      "rlf": [
+        55,
+        70
+      ],
+      "nacht": {
+        "vpd": [
+          0.2,
+          0.65
+        ],
+        "temp": [
+          18,
+          21
+        ],
+        "rlf": [
+          60,
+          80
+        ]
+      },
+      "licht": [
+        14,
+        16
+      ]
+    },
+    {
+      "id": "ernte",
+      "name": "Blüte & Fruchtbildung",
+      "vpd": [
+        0.6,
+        1.1
+      ],
+      "temp": [
+        22,
+        29
+      ],
+      "rlf": [
+        55,
+        70
+      ],
+      "nacht": {
+        "vpd": [
+          0.3,
+          0.6
+        ],
+        "temp": [
+          17,
+          21
+        ],
+        "rlf": [
+          60,
+          75
+        ]
+      },
+      "licht": [
+        12,
+        16
+      ]
+    }
+  ],
+  "uebersetzungen": {
+    "en": {
+      "name": "Aubergine (eggplant)",
+      "beschreibung": "Needs even more warmth than tomato and pepper: germinates at 25–28 °C, start early (Feb). Best in a greenhouse or against a warm, sheltered south wall; below 15 °C at night everything stalls. Leave 4–6 fruits per plant. Harvest while the skin is glossy – dull fruits are overripe with hard seeds. Water evenly, watch for spider mites in dry heat. Guidance, not a rule.",
+      "phasen": {
+        "keimung": "Germination",
+        "jungpflanze": "Young plant",
+        "wachstum": "Growth",
+        "ernte": "Flowering & fruit set"
+      }
+    }
+  }
+}

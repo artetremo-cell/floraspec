@@ -1,0 +1,130 @@
+{
+  "planty_profil": 2,
+  "id": "rosmarin",
+  "name": "Rosmarin",
+  "namen": [
+    "rosmarin",
+    "rosemary",
+    "salvia rosmarinus",
+    "rosmarinus officinalis",
+    "meertau"
+  ],
+  "beschreibung": "Mittelmeerstrauch: viel Sonne, durchlässige, eher magere Erde, lieber zu trocken als zu nass – Staunässe ist der häufigste Tod. Nur mäßig winterhart (je nach Lage bis ca. -10 °C); im Kübel hell und kühl bei 5–10 °C überwintern und dann nur wenig gießen. Nicht ins alte, kahle Holz schneiden. Trockene Luft ist ok, hohe Luftfeuchte begünstigt Mehltau. Orientierung, keine Pflicht.",
+  "kaelte": -6,
+  "hitze": 38,
+  "phasen": [
+    {
+      "id": "wachstum",
+      "name": "Wachstum & Ernte",
+      "vpd": [
+        0.75,
+        1.3
+      ],
+      "temp": [
+        16,
+        28
+      ],
+      "rlf": [
+        40,
+        60
+      ],
+      "nacht": {
+        "vpd": [
+          0.25,
+          0.55
+        ],
+        "temp": [
+          10,
+          16
+        ],
+        "rlf": [
+          50,
+          70
+        ]
+      },
+      "licht": [
+        12,
+        16
+      ]
+    },
+    {
+      "id": "bluete",
+      "name": "Blüte",
+      "vpd": [
+        0.6,
+        1.05
+      ],
+      "temp": [
+        14,
+        24
+      ],
+      "rlf": [
+        40,
+        60
+      ],
+      "nacht": {
+        "vpd": [
+          0.2,
+          0.45
+        ],
+        "temp": [
+          6,
+          14
+        ],
+        "rlf": [
+          50,
+          70
+        ]
+      },
+      "licht": [
+        10,
+        14
+      ]
+    },
+    {
+      "id": "winter",
+      "name": "Überwinterung (hell, kühl)",
+      "vpd": [
+        0.2,
+        0.45
+      ],
+      "temp": [
+        4,
+        12
+      ],
+      "rlf": [
+        45,
+        70
+      ],
+      "nacht": {
+        "vpd": [
+          0.1,
+          0.3
+        ],
+        "temp": [
+          2,
+          8
+        ],
+        "rlf": [
+          50,
+          75
+        ]
+      },
+      "licht": [
+        8,
+        12
+      ]
+    }
+  ],
+  "uebersetzungen": {
+    "en": {
+      "name": "Rosemary",
+      "beschreibung": "Mediterranean shrub: lots of sun, free-draining, rather poor soil, better too dry than too wet – waterlogging is the most common killer. Only moderately hardy (down to about -10 °C depending on site); in pots overwinter bright and cool at 5–10 °C and then water only a little. Don't cut into old, bare wood. Dry air is fine, high humidity encourages mildew. Guidance, not a rule.",
+      "phasen": {
+        "wachstum": "Growth & harvest",
+        "bluete": "Flowering",
+        "winter": "Overwintering (bright, cool)"
+      }
+    }
+  }
+}

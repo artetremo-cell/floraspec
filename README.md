@@ -49,7 +49,7 @@ Everything runs on your own computer or Raspberry Pi. No cloud, no account with 
 
 **🌡 Climate, sensors and plant profiles**
 - Temperature, humidity and **VPD** with target values per phase and for day and night, cold and heat warnings
-- Plant profiles with guide values per phase – built in for tomato, basil, orchid and cannabis, create your own for any plant, import, export
+- Plant profiles with guide values per phase – 57 built in (herbs, vegetables, berries, fruit trees, flowers, houseplants, cacti, collective profiles for windowsill, balcony and garden) plus cannabis, create your own for any plant, import, export
 - Read a hygrometer in the camera picture automatically, substrate moist or dry, sticky trap tracker for pests
 
 **🔔 Warnings – on the desktop and via Telegram**

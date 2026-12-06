@@ -1,0 +1,120 @@
+{
+  "planty_profil": 2,
+  "id": "kartoffel",
+  "name": "Kartoffel",
+  "namen": [
+    "kartoffel",
+    "kartoffeln",
+    "erdapfel",
+    "erdäpfel",
+    "grumbeere",
+    "potato",
+    "solanum tuberosum",
+    "frühkartoffel",
+    "pellkartoffel"
+  ],
+  "beschreibung": "Pflanzkartoffeln ab April, wenn der Boden ca. 8–10 °C hat; vorkeimen (hell, 10–15 °C, 4 Wochen) bringt 2–3 Wochen Vorsprung. Austrieb ist frostempfindlich. Anhäufeln, sobald das Kraut 15–20 cm hoch ist – grüne Knollen sind giftig. Zur Blüte (Knollenbildung) gleichmäßig gießen. Kraut- und Knollenfäule bei feuchter Wärme: Laub trocken halten. Ernte 2 Wochen nach dem Absterben des Krauts. Knollen dunkel lagern. Orientierung, keine Pflicht.",
+  "kaelte": -1,
+  "hitze": 30,
+  "phasen": [
+    {
+      "id": "vorkeimen",
+      "name": "Vorkeimen",
+      "vpd": [
+        0.05,
+        0.25
+      ],
+      "temp": [
+        10,
+        15
+      ],
+      "rlf": [
+        70,
+        85
+      ],
+      "licht": [
+        10,
+        12
+      ]
+    },
+    {
+      "id": "wachstum",
+      "name": "Krautwachstum",
+      "vpd": [
+        0.15,
+        0.6
+      ],
+      "temp": [
+        14,
+        22
+      ],
+      "rlf": [
+        60,
+        80
+      ],
+      "nacht": {
+        "vpd": [
+          0.05,
+          0.3
+        ],
+        "temp": [
+          8,
+          14
+        ],
+        "rlf": [
+          65,
+          85
+        ]
+      },
+      "licht": [
+        14,
+        16
+      ]
+    },
+    {
+      "id": "knolle",
+      "name": "Blüte & Knollenbildung",
+      "vpd": [
+        0.15,
+        0.6
+      ],
+      "temp": [
+        15,
+        21
+      ],
+      "rlf": [
+        60,
+        80
+      ],
+      "nacht": {
+        "vpd": [
+          0.05,
+          0.3
+        ],
+        "temp": [
+          10,
+          14
+        ],
+        "rlf": [
+          65,
+          85
+        ]
+      },
+      "licht": [
+        12,
+        16
+      ]
+    }
+  ],
+  "uebersetzungen": {
+    "en": {
+      "name": "Potato",
+      "beschreibung": "Plant seed potatoes from April when the soil is about 8–10 °C; chitting (bright, 10–15 °C, 4 weeks) gives a 2–3 week head start. New shoots are frost-tender. Earth up as soon as the foliage is 15–20 cm tall – green tubers are toxic. Water evenly at flowering (tuber formation). Late blight in warm, damp weather: keep the foliage dry. Harvest 2 weeks after the foliage has died. Store tubers in the dark. Guidance, not a rule.",
+      "phasen": {
+        "vorkeimen": "Chitting",
+        "wachstum": "Foliage growth",
+        "knolle": "Flowering & tuber formation"
+      }
+    }
+  }
+}

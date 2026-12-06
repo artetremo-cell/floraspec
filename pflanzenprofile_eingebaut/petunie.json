@@ -1,0 +1,129 @@
+{
+  "planty_profil": 2,
+  "id": "petunie",
+  "name": "Petunie & Sommerblumen",
+  "namen": [
+    "petunie",
+    "petunien",
+    "petunia",
+    "surfinie",
+    "surfinia",
+    "zauberglöckchen",
+    "calibrachoa",
+    "million bells",
+    "fleißiges lieschen",
+    "impatiens",
+    "begonie",
+    "eisbegonie",
+    "verbene",
+    "männertreu",
+    "lobelie",
+    "studentenblume",
+    "tagetes",
+    "ringelblume",
+    "kapuzinerkresse",
+    "zinnie",
+    "sommerblumen",
+    "beet- und balkonpflanzen"
+  ],
+  "beschreibung": "Petunien, Surfinien, Zauberglöckchen und die meisten einjährigen Balkon- und Beetblumen (Tagetes, Verbenen, Begonien, Lobelien …). Hohe Nährstoffgier: wöchentlich düngen, sonst gelbe Blätter (Petunien/Zauberglöckchen mit Eisendünger und kalkarmem Wasser). Im Sommer täglich gießen, aber nicht in nassen Kästen stehen lassen. Verblühtes regelmäßig entfernen. Nicht frostfest – erst nach den Eisheiligen raus. Orientierung, keine Pflicht.",
+  "kaelte": 5,
+  "hitze": 35,
+  "phasen": [
+    {
+      "id": "keimung",
+      "name": "Keimung",
+      "vpd": [
+        0.0,
+        0.35
+      ],
+      "temp": [
+        20,
+        24
+      ],
+      "rlf": [
+        75,
+        90
+      ]
+    },
+    {
+      "id": "jungpflanze",
+      "name": "Jungpflanze",
+      "vpd": [
+        0.3,
+        0.65
+      ],
+      "temp": [
+        18,
+        22
+      ],
+      "rlf": [
+        60,
+        75
+      ],
+      "nacht": {
+        "vpd": [
+          0.15,
+          0.4
+        ],
+        "temp": [
+          14,
+          17
+        ],
+        "rlf": [
+          65,
+          80
+        ]
+      },
+      "licht": [
+        14,
+        16
+      ]
+    },
+    {
+      "id": "bluete",
+      "name": "Wachstum & Blüte",
+      "vpd": [
+        0.65,
+        1.2
+      ],
+      "temp": [
+        18,
+        28
+      ],
+      "rlf": [
+        45,
+        65
+      ],
+      "nacht": {
+        "vpd": [
+          0.15,
+          0.55
+        ],
+        "temp": [
+          12,
+          17
+        ],
+        "rlf": [
+          55,
+          80
+        ]
+      },
+      "licht": [
+        14,
+        16
+      ]
+    }
+  ],
+  "uebersetzungen": {
+    "en": {
+      "name": "Petunia & summer flowers",
+      "beschreibung": "Petunias, surfinias, million bells and most annual balcony and bedding flowers (marigolds, verbenas, begonias, lobelias …). Very hungry: feed weekly, otherwise yellow leaves (petunias/million bells with iron fertiliser and soft water). Water daily in summer, but don't leave them standing in wet boxes. Remove spent flowers regularly. Not frost-hardy – put out only after the last frosts (mid-May). Guidance, not a rule.",
+      "phasen": {
+        "keimung": "Germination",
+        "jungpflanze": "Young plant",
+        "bluete": "Growth & flowering"
+      }
+    }
+  }
+}

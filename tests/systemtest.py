@@ -114,6 +114,17 @@ def testbild_hand():
     return puffer.getvalue()
 
 
+def testbild_verschoben(dx=80, dy=40):
+    """Dasselbe Bild, aber die Kamera ist verrutscht (Inhalt um dx/dy Pixel verschoben)."""
+    from PIL import Image
+    b = Image.open(io.BytesIO(testbild())).convert("RGB")
+    neu = Image.new("RGB", b.size, (120, 85, 60))
+    neu.paste(b, (dx, dy))
+    puffer = io.BytesIO()
+    neu.save(puffer, "JPEG", quality=85)
+    return puffer.getvalue()
+
+
 def testbild_flamme():
     """Testbild mit einer hellen orange-gelben „Flamme“ oben rechts."""
     from PIL import Image, ImageDraw, ImageFilter
@@ -983,6 +994,25 @@ def main():
         ok(not any(w.get("art") == "sprung" for w in json.loads((daten / "daten" / "kameras" / "kamera-1" / "warnungen.json")
                                                                   .read_text(encoding="utf-8")).get("liste", [])
                    if w.get("foto_zeit") == a_["zeit"]), "kein Sprung-Alarm für den Ausreißer")
+
+        # Kamera bewegt: Bild verschoben → Verdacht → Kontrollfoto auch verschoben → neue Position, kein Sprung-Alarm
+        kj = lambda: json.loads((daten / "daten" / "kameras" / "kamera-1" / "kamera.json").read_text(encoding="utf-8"))
+        warn1 = lambda: json.loads((daten / "daten" / "kameras" / "kamera-1" / "warnungen.json").read_text(encoding="utf-8"))["liste"]
+        b.post("/k/kamera-1/jetzt", {})                 # frisches unauffälliges Foto als Referenz
+        time.sleep(3)
+        vorher_pos = len(kj().get("positionen", []))
+        FAKE["bild"] = testbild_verschoben()
+        b.post("/k/kamera-1/jetzt", {})
+        ok(warten(lambda: len(kj().get("positionen", [])) == vorher_pos + 1, 60), "verschobene Kamera: neue Position nach dem Kontrollfoto")
+        neu_pos = kj()["positionen"][-1]
+        ok(neu_pos.get("automatisch") == "bewegung" and any(w["art"] == "kamera_bewegt" for w in warn1())
+           and not any(w["art"] == "sprung" and w.get("offen") for w in warn1()), "Hinweis „Kamera bewegt?“, kein Sprung-Alarm")
+        FAKE["bild"] = normal
+        b.post("/k/kamera-1/jetzt", {})
+        ok(warten(lambda: len(kj().get("positionen", [])) == vorher_pos + 2, 60), "zurückgeschoben: wieder neue Position")
+        for w in warn1():
+            if w["art"] == "kamera_bewegt" and w.get("offen"):
+                b.post("/k/kamera-1/warnung/ok", {"id": str(w["id"])})
 
         # WLAN der Kameras: Netze suchen (JSON, je nach Rechner auch leer/Fehler) und Schlüssel sichtbar schalten
         code, _, t = b.get("/wlan/netze.json")

@@ -439,6 +439,17 @@ Springt die Blattfläche plötzlich (ab der eingestellten Sprung-Grenze, sonst a
 - **Kontrolle sieht aus wie vorher**: Der Wert war ein Ausreißer, zum Beispiel eine Hand im Bild, ein Blatt vor der Linse oder ein Lesefehler. Planty vermerkt ihn mit Zeitstempel in der Karte **🧐 Ausreißer** auf der Übersicht und im Protokoll. In Tageswerte, Diagramme und Warnungen geht er nicht ein. Ein Foto lässt sich trotzdem jederzeit wieder werten.
 - **Kontrolle bestätigt den Sprung**: Der Wert ist echt. Erst jetzt kommen Sprung-, Kälte- oder Hitzewarnung, damit nicht jeder Ausreißer einen Telegram-Alarm auslöst.
 
+### Kamera aus Versehen bewegt?
+
+Wird die Kamera angestoßen, stimmt der Maßstab nicht mehr. Ohne Gegenmaßnahme springt dann die Blattfläche und es kommen Fehlalarme. Planty vergleicht darum jedes helle Foto mit dem Foto davor. Dabei zählen nur die Kanten im Hintergrund wie Topfrand, Zeltwand, Hygrometer oder eine Marke auf der Erde. Alles Grüne wird ausgeblendet, weil die Pflanze ja wächst. Langsame Änderungen über den Tag fallen so nicht auf, plötzliche Sprünge schon.
+
+Sieht ein Foto plötzlich anders aus, macht Planty nach 10 Minuten ein Kontrollfoto. Bis dahin gibt es keinen Sprung-Alarm.
+
+- **Kontrollfoto passt wieder**: Es war nur kurz etwas im Bild, Planty macht nichts.
+- **Kontrollfoto bleibt verändert**: Die Kamera wurde verschoben, näher oder weiter weg gehängt, oder im Zelt wurde etwas umgestellt. Planty beginnt dann automatisch eine neue Kamera-Position wie beim Umhängen und misst den Maßstab neu ein. Die Markierungen der Pflanzen verschiebt Planty mit, und die Kurve läuft ohne Sprung weiter. Dazu kommt ein Hinweis **Kamera bewegt?** in der App, aber nicht per Telegram.
+
+Am zuverlässigsten klappt das, wenn neben der Pflanze etwas Festes im Bild ist. Im Zweifel hilft eine kleine bunte Marke (ein Stück Plastik), die auf der Erde liegt. Abschalten lässt sich die Prüfung unter **Einstellungen → Grow → Messung**.
+
 ### Rauch und Flammen
 
 > [!CAUTION]

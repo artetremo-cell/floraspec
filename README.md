@@ -441,6 +441,17 @@ If the leaf area suddenly jumps (from the configured jump limit, otherwise from 
 - **The check looks like before**: the value was an outlier, for example a hand in the picture, a leaf in front of the lens or a misreading. Planty notes it with a timestamp in the **🧐 Outliers** card on the overview and in the log. It doesn't go into daily values, charts or warnings. A photo can still be counted again at any time.
 - **The check confirms the jump**: the value is real. Only then do jump, cold or heat warnings go out, so that not every outlier triggers a Telegram alarm.
 
+### Camera moved by accident?
+
+If the camera gets bumped, the scale no longer fits. Without a countermeasure the leaf area jumps and false alarms follow. Planty therefore compares every bright photo with the photo before. Only edges in the background count, such as the pot rim, tent wall, hygrometer or a marker on the soil. Everything green is masked out, because the plant is growing. Slow changes over the day don't stand out this way, sudden jumps do.
+
+If a photo suddenly looks different, Planty takes a check photo 10 minutes later. Until then there is no jump alarm.
+
+- **The check photo fits again**: something was only briefly in the picture, and Planty does nothing.
+- **The check photo stays changed**: the camera was shifted, hung closer or further away, or something in the tent was rearranged. Planty then automatically starts a new camera position as when moving the camera, and recalibrates the scale. It shifts the plant markers along, and the curve continues without a jump. You also get a **Camera moved?** notice in the app, but not via Telegram.
+
+It works most reliably when something fixed is in the picture next to the plant. If in doubt, a small coloured marker (a piece of plastic) lying on the soil helps. The check can be switched off under **Settings → Grow → Measurement**.
+
 ### Smoke and flames
 
 > [!CAUTION]

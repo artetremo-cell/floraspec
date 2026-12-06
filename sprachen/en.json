@@ -1517,5 +1517,12 @@
   "ausreisser.titel": "Outliers (not counted)",
   "ausreisser.text": "These values were out of line. The check {min} min later looked like before again, so they don't count for daily values, charts and warnings.",
   "ausreisser.flaeche": "Leaf area {wert} % (before {vorher} %, check {nachher} %)",
-  "ausreisser.klima": "Climate {wert} (before {vorher}, check {nachher})"
+  "ausreisser.klima": "Climate {wert} (before {vorher}, check {nachher})",
+  "form.bewegung_pruefen": "Detect when the camera was moved (recalibrate automatically)",
+  "form.bewegung_hilfe": "Planty compares the background of every photo with the photo before. A marker on the soil (e.g. a coloured piece of plastic) or the pot rim in the picture help. If the picture changes suddenly and stays that way in the check photo, a new camera position starts automatically – without a jump alarm.",
+  "bewegung.notiz": "Camera moved (detected automatically)",
+  "bewegung.verschoben": "shifted by {x} % horizontally / {y} % vertically",
+  "bewegung.verdreht": "picture changed (closer, further away, tilted or something rearranged)",
+  "warn.kamera_bewegt.titel": "Camera moved?",
+  "warn.kamera_bewegt.text": "Since {zeit} the picture looks different – {richtung}. Planty recalibrated automatically (position {nr}), the curve continues without a jump. Please check briefly whether the plant markers still fit."
 }

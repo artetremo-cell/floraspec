@@ -1517,5 +1517,12 @@
   "ausreisser.titel": "Ausreißer (nicht gewertet)",
   "ausreisser.text": "Diese Werte fielen aus dem Rahmen. Die Kontrollmessung {min} Min. später sah wieder aus wie vorher, darum zählen sie nicht für Tageswerte, Diagramme und Warnungen.",
   "ausreisser.flaeche": "Blattfläche {wert} % (vorher {vorher} %, Kontrolle {nachher} %)",
-  "ausreisser.klima": "Klima {wert} (vorher {vorher}, Kontrolle {nachher})"
+  "ausreisser.klima": "Klima {wert} (vorher {vorher}, Kontrolle {nachher})",
+  "form.bewegung_pruefen": "Erkennen, wenn die Kamera bewegt wurde (automatisch neu einmessen)",
+  "form.bewegung_hilfe": "Planty vergleicht den Hintergrund jedes Fotos mit dem Foto davor. Eine Marke auf der Erde (z. B. ein buntes Stück Plastik) oder der Topfrand im Bild helfen dabei. Verändert sich das Bild plötzlich und bleibt es auch beim Kontrollfoto so, beginnt automatisch eine neue Kamera-Position – ohne Sprung-Alarm.",
+  "bewegung.notiz": "Kamera bewegt (automatisch erkannt)",
+  "bewegung.verschoben": "verschoben um {x} % waagrecht / {y} % senkrecht",
+  "bewegung.verdreht": "Bild verändert (näher, weiter weg, gekippt oder etwas umgestellt)",
+  "warn.kamera_bewegt.titel": "Kamera bewegt?",
+  "warn.kamera_bewegt.text": "Seit {zeit} sieht das Bild anders aus – {richtung}. Planty hat automatisch neu eingemessen (Position {nr}), die Kurve läuft ohne Sprung weiter. Bitte kurz prüfen, ob die Markierungen der Pflanzen noch passen."
 }

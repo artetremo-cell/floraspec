@@ -151,6 +151,7 @@ STANDARD = {
     "puffer_an": True,              # Kamera (ab planty-7) fotografiert selbst weiter, wenn Planty nicht erreichbar ist
     "puffer_behalten": False,       # abgeholte Fotos auf der SD-Karte der Kamera lassen (sonst dort löschen)
     "kamera_immer": False,          # Kamera fotografiert immer selbst auf die SD-Karte, Planty holt nur ab
+    "bewegung_pruefen": True,       # jedes Foto mit der Referenz vergleichen: Kamera verrutscht → automatisch neu einmessen
 }
 FREI_INTERVALLE = (0, 1, 2, 5, 10, 15, 30, 60, 120, 180, 240, 360, 480, 720, 1440)
 FREI_DATEI = re.compile(r"\d{2}-\d{2}-\d{2}(?: \(\d+\))?\.jpg")     # von der Freecam gemachte Fotos
@@ -1751,6 +1752,10 @@ def auswerten(cfg, zeit, daten, nachtrag=False):
             anzeige_auswerten(cfg, zeit, daten)
         except Exception as e:
             melde(f"Anzeige ablesen fehlgeschlagen: {e}")
+        try:
+            kamera_bewegung_pruefen(cfg, zeit, bild)
+        except Exception as e:
+            melde(f"Prüfung „Kamera bewegt“ fehlgeschlagen: {e!r}")
     if gemessen:
         einzeln = ""
         if len(cfg["pflanzen"]) > 1:
@@ -2390,6 +2395,8 @@ def pruefen(cfg):
         # 1. Sprung: Vergleich mit den letzten Fotos derselben Kamera-Position (höchstens 3 Std. alt). Ein Sprung
         # wird erst geglaubt, wenn ein Kontrollfoto 10 Min. später ihn bestätigt – sonst war es ein Ausreißer
         # (Hand im Bild, Blatt bewegt, Lichtblitz): vermerkt, aber nicht gewertet.
+        if bewegung_offen():
+            return                      # Kamera bewegt? Erst das Kontrollfoto abwarten – kein Sprung-Alarm
         if flaeche_ausreisser_pruefen(cfg, messungen, neu, jetzt):
             return
         # 2. Gelb: Median der letzten 3 Fotos, damit ein einzelnes Foto keinen Alarm macht
@@ -2440,6 +2447,147 @@ KLIMA_SPRUNG = {"temp": 5.0, "rlf": 15.0}   # größere Sprünge von Messung zu 
 
 def nachmessen_text():
     return f"{NACHMESSEN_MIN:g} Min." if NACHMESSEN_MIN >= 1 else f"{NACHMESSEN_MIN * 60:.0f} s"
+
+
+# ---------------------------------------------------------------- Kamera bewegt?
+# Wird die Kamera aus Versehen angestoßen, stimmt der Maßstab nicht mehr – die Blattfläche springt und es kämen
+# Fehlalarme. Planty vergleicht darum jedes helle Foto mit einem Referenzbild derselben Kamera-Position: nur die
+# Kanten des Hintergrunds (Topfrand, Zeltwand, Erde, eine Marke auf der Erde), alles Grüne wird ausgeblendet,
+# weil die Pflanze ja wächst. Liegt das Bild verschoben, misst Planty 10 Min. später nach; bleibt es verschoben,
+# beginnt automatisch eine neue Kamera-Position (wie beim Umhängen: neu einmessen, Markierungen mitverschoben).
+BEWEGUNG_GROESSE = (160, 120)
+BEWEGUNG_SUCHE = 12                     # Pixel in BEWEGUNG_GROESSE (±7,5 % der Bildbreite)
+BEWEGUNG_MIN_PX = 3                     # ab dieser Verschiebung (≈ 2 %) gilt die Kamera als bewegt
+BEWEGUNG_BESSER = 0.8                   # verschoben passt deutlich besser als unverschoben
+BEWEGUNG_ANDERS = 2.5                   # ohne passende Verschiebung: so viel schlechter als üblich = verdreht/gekippt
+BEWEGUNG_MIN_FLAECHE = 0.25             # so viel des Bildes muss Hintergrund (nicht grün) sein, sonst kein Urteil
+
+
+def bewegung_bild(bild):
+    """Kantenbild (L) und Maske (L, 255 = ignorieren: Grünes und Rand) in BEWEGUNG_GROESSE."""
+    klein = bild.convert("RGB").resize(BEWEGUNG_GROESSE, Image.BILINEAR)
+    grau = klein.convert("L").filter(ImageFilter.GaussianBlur(1))
+    kanten = ImageOps.autocontrast(grau.filter(ImageFilter.FIND_EDGES), cutoff=1)
+    w, h = BEWEGUNG_GROESSE
+    m = bytearray(w * h)
+    for i, (r, g, b) in enumerate(klein.getdata()):
+        su = r + g + b
+        if su > 60 and (2 * g - r - b) > 0.04 * su:
+            m[i] = 255
+    maske = Image.frombytes("L", (w, h), bytes(m)).filter(ImageFilter.MaxFilter(5))
+    rand = Image.new("L", (w, h), 255)
+    rand.paste(0, (2, 2, w - 2, h - 2))
+    return kanten, ImageChops.lighter(maske, rand)
+
+
+def bewegung_vergleich(ref, ref_m, akt, akt_m):
+    """Beste Verschiebung (dx, dy) des aktuellen Bildes gegenüber der Referenz: akt(x + dx, y + dy) ≈ ref(x, y).
+    Liefert (dx, dy, Abweichung bei bester Verschiebung, Abweichung unverschoben, Anteil Hintergrund)."""
+    w, h = ref.size
+    gueltig_anteil = 1 - ImageChops.lighter(ref_m, akt_m).histogram()[255] / (w * h)
+
+    def abw(dx, dy):
+        a = (max(0, -dx), max(0, -dy), w - max(0, dx), h - max(0, dy))       # Bereich in ref
+        b = (a[0] + dx, a[1] + dy, a[2] + dx, a[3] + dy)                     # derselbe Bereich in akt
+        d = ImageChops.difference(ref.crop(a), akt.crop(b))
+        gueltig = ImageOps.invert(ImageChops.lighter(ref_m.crop(a), akt_m.crop(b)))
+        if gueltig.histogram()[255] < 0.1 * w * h:
+            return 1e9
+        return ImageStat.Stat(d, mask=gueltig.point(lambda v: 255 if v == 255 else 0)).mean[0]
+    werte = {}
+    for schritt, um, mitte in ((3, BEWEGUNG_SUCHE, (0, 0)), (1, 2, None)):
+        if mitte is None:
+            mitte = min(werte, key=werte.get)
+        for dy in range(mitte[1] - um, mitte[1] + um + 1, schritt):
+            for dx in range(mitte[0] - um, mitte[0] + um + 1, schritt):
+                if (dx, dy) not in werte and abs(dx) <= BEWEGUNG_SUCHE and abs(dy) <= BEWEGUNG_SUCHE:
+                    werte[(dx, dy)] = abw(dx, dy)
+    werte.setdefault((0, 0), abw(0, 0))
+    dx, dy = min(werte, key=werte.get)
+    return dx, dy, werte[(dx, dy)], werte[(0, 0)], gueltig_anteil
+
+
+def bewegung_zustand():
+    return json_lesen(P().ordner / "bewegung.json", {})
+
+
+def bewegung_referenz_setzen(kanten, maske, zeit, position, z=None):
+    """Referenz = das letzte unauffällige Foto. Verglichen wird immer damit: Langsame Änderungen (Pflanze, Licht
+    im Tagesverlauf, ein Topf rutscht millimeterweise) ziehen die Referenz mit, nur plötzliche Sprünge fallen auf."""
+    kanten.save(P().ordner / "bewegung_ref.png")
+    maske.save(P().ordner / "bewegung_maske.png")
+    z = z if z is not None else bewegung_zustand()
+    if z.get("position") != position:
+        z["basis"] = []
+    z.update(referenz=zeit.isoformat(), position=position)
+    z.pop("verdacht", None)
+    json_schreiben(P().ordner / "bewegung.json", z)
+
+
+def kamera_bewegung_pruefen(cfg, zeit, bild):
+    """Nach jedem hellen Foto eines laufenden Grows. Liefert "ok", "verdacht" (Kontrollfoto geplant) oder "bewegt"."""
+    if not cfg.get("bewegung_pruefen", True):
+        return "ok"
+    with P().sperre:
+        position = 1 + len(lade_positionen())
+    kanten, maske = bewegung_bild(bild)
+    z = bewegung_zustand()
+    try:
+        ref = Image.open(P().ordner / "bewegung_ref.png").convert("L")
+        ref_m = Image.open(P().ordner / "bewegung_maske.png").convert("L")
+        if ref.size != BEWEGUNG_GROESSE or ref_m.size != BEWEGUNG_GROESSE:
+            raise OSError
+    except OSError:
+        ref = None
+    if ref is None or z.get("position") != position:
+        bewegung_referenz_setzen(kanten, maske, zeit, position, z)
+        return "ok"
+    dx, dy, best, null, anteil = bewegung_vergleich(ref, ref_m, kanten, maske)
+    if anteil < BEWEGUNG_MIN_FLAECHE or null >= 1e9:
+        return "ok"                                 # kaum Hintergrund zu sehen – kein Urteil, Referenz bleibt
+    basis = z.get("basis", [])
+    ueblich = statistics.median(basis) if len(basis) >= 3 else None
+    verschoben = max(abs(dx), abs(dy)) >= BEWEGUNG_MIN_PX and best < null * BEWEGUNG_BESSER
+    anders = ueblich is not None and null > max(ueblich * BEWEGUNG_ANDERS, ueblich + 10) and best > ueblich * BEWEGUNG_ANDERS
+    if not (verschoben or anders):
+        z["basis"] = (basis + [round(null, 2)])[-30:]
+        if z.get("verdacht"):
+            melde("Kamera doch nicht bewegt – das Kontrollfoto passt wieder zum Foto davor")
+        bewegung_referenz_setzen(kanten, maske, zeit, position, z)
+        return "ok"
+    v = z.get("verdacht")
+    frisch = v and zeit - datetime.fromisoformat(v["zeit"]) <= timedelta(hours=AUSREISSER_MAX_STD)
+    if not frisch:
+        z["verdacht"] = {"zeit": zeit.isoformat(), "dx": dx, "dy": dy, "verschoben": verschoben}
+        json_schreiben(P().ordner / "bewegung.json", z)
+        melde(f"Bild weicht plötzlich vom Foto davor ab (Abweichung {null:.1f}, üblich {ueblich or 0:.1f}; verschoben "
+              f"{dx * 100 / BEWEGUNG_GROESSE[0]:+.1f} % / {dy * 100 / BEWEGUNG_GROESSE[1]:+.1f} %) – Kamera bewegt? "
+              f"Kontrollfoto in {nachmessen_text()}")
+        nachmessen_planen(P(), "bewegung")
+        return "verdacht"
+    # bestätigt: neue Kamera-Position ab dem ersten veränderten Foto, Markierungen mitverschieben
+    fx, fy = dx / BEWEGUNG_GROESSE[0], dy / BEWEGUNG_GROESSE[1]
+    with P().sperre:
+        pos = lade_positionen()
+        alte = punkte_fuer(v["zeit"]) or []
+        neue = ([[round(min(1, max(0, q[0] + fx)), 4), round(min(1, max(0, q[1] + fy)), 4)] if q else q for q in alte]
+                if verschoben else alte)
+        pos.append({"seit": v["zeit"], "notiz": T("bewegung.notiz"), "punkte": neue, "automatisch": "bewegung"})
+        speichere_positionen(pos)
+    ausreisser_offen("flaeche", loeschen=True)
+    bewegung_referenz_setzen(kanten, maske, zeit, position + 1)
+    richtung = (T("bewegung.verschoben", x=f"{fx * 100:+.0f}", y=f"{fy * 100:+.0f}") if verschoben
+                else T("bewegung.verdreht"))
+    warnen("kamera_bewegt", "warn.kamera_bewegt", {"zeit": v["zeit"][11:16], "richtung": richtung, "nr": position + 1})
+    return "bewegt"
+
+
+def bewegung_offen():
+    try:
+        v = bewegung_zustand().get("verdacht")
+        return bool(v) and datetime.now() - datetime.fromisoformat(v["zeit"]) <= timedelta(hours=AUSREISSER_MAX_STD)
+    except (KeyError, ValueError):
+        return False
 
 
 def lade_ausreisser():
@@ -8926,7 +9074,9 @@ lichtInfo()</script>""")
                              'required min="0" max="255"')
                       + feld("roi", T("form.roi"), roi, extra="required")
                       + haken("nur_groesste_pflanze", T("form.nur_groesste"), c["nur_groesste_pflanze"])
-                      + haken("gelb_ausblenden", T("form.gelb_ausblenden"), c["gelb_ausblenden"])))
+                      + haken("gelb_ausblenden", T("form.gelb_ausblenden"), c["gelb_ausblenden"])
+                      + haken("bewegung_pruefen", T("form.bewegung_pruefen"), c.get("bewegung_pruefen", True))
+                      + f'<div class="klein">{T("form.bewegung_hilfe")}</div>'))
     themen = {T("form.kamera"): "kamera", T("form.pflanzen"): "pflanzen", T("form.licht"): "licht",
               T("form.fotos"): "fotos", T("form.belichtung"): "bild", T("form.aufbewahrung"): "aufbewahrung",
               T("form.warnungen"): "warnungen", T("form.erkennung"): "erkennung"}
@@ -9085,6 +9235,7 @@ def formular_lesen(form, c, abschnitte, anzahl_waehlbar=False, kamera_id=None):
         neu["roi"] = roi
         neu["nur_groesste_pflanze"] = "nur_groesste_pflanze" in form
         neu["gelb_ausblenden"] = "gelb_ausblenden" in form
+        neu["bewegung_pruefen"] = "bewegung_pruefen" in form
     return neu
 
 
@@ -9118,6 +9269,7 @@ def form_werte(c, form):
     if "min_helligkeit" in form:
         c["nur_groesste_pflanze"] = "nur_groesste_pflanze" in form
         c["gelb_ausblenden"] = "gelb_ausblenden" in form
+        c["bewegung_pruefen"] = "bewegung_pruefen" in form
     if "belichtung" in form:
         for k, _, art, _, _ in BILD:
             if art == "schalter":

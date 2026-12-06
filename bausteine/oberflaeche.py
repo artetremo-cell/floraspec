@@ -161,6 +161,10 @@ KACHEL_CSS = (".kacheln{display:grid;grid-template-columns:repeat(auto-fill,minm
               "margin-bottom:-2px;border-bottom:3px solid transparent}"
               ".reiter-knopf:hover{color:var(--text);background:var(--chip)}"
               ".reiter-knopf.aktiv{color:var(--akzent);border-bottom-color:var(--akzent)}"
+              # Gerätestatus
+              ".geraet-tabelle th{width:34%;padding-right:12px}.geraet-tabelle td,.geraet-tabelle th{padding:6px 8px}"
+              "button.klein-knopf{padding:4px 10px;font-size:13px;margin-left:8px;vertical-align:middle}"
+              ".geraet-zeile{display:flex;gap:14px;flex-wrap:wrap;align-items:center}"
               ".themen{display:flex;gap:6px;flex-wrap:wrap}.themen[hidden]{display:none}"
               ".themen a{padding:5px 12px;border-radius:999px;background:var(--chip);color:var(--text);text-decoration:none;font-size:14px}"
               ".themen a:hover{background:var(--akzent);color:#fff}"
@@ -180,7 +184,7 @@ def thema_wahl():
 
 # Hilfe zur gerade offenen Seite (im Menü „Hilfe“), je hervorgehobenem Menüpunkt
 SEITEN_HILFE = {"start": "uebersicht", "tagebuch": "tagebuch", "klima": "klima", "grows": "grows", "alle": "alle",
-                "einstellungen": "einstellungen", "system": "einstellungen", "konto": "konten", "kalender": "kalender"}
+                "einstellungen": "einstellungen", "system": "einstellungen", "konto": "konten", "kalender": "kalender", "geraete": "geraete"}
 
 
 def menue_html(kam, aktiv):
@@ -190,7 +194,7 @@ def menue_html(kam, aktiv):
     kams = list(KAMERAS.values())
     knopf = {"uebersicht": hilfe_knopf("uebersicht"), "tagebuch": hilfe_knopf("tagebuch"), "klima": hilfe_knopf("klima"),
              "grows": hilfe_knopf("grows"), "alle": hilfe_knopf("alle"), "einstellungen": hilfe_knopf("einstellungen"),
-             "konten": hilfe_knopf("konten"), "kalender": hilfe_knopf("kalender")}
+             "konten": hilfe_knopf("konten"), "kalender": hilfe_knopf("kalender"), "geraete": hilfe_knopf("geraete")}
     basis = kam.basis if kam else (kams[0].basis if kams else "")
 
     def link(href, text, an=False, kamera=False):
@@ -237,6 +241,8 @@ def menue_html(kam, aktiv):
                          + link("/einstellungen#puffer", T("nav.speicherkarte"), kamera=True)
                          + link("/einstellungen#firmware", T("nav.firmware"), kamera=True)
                          + link("/einstellungen#tauschen", T("nav.tauschen"), kamera=True))
+            if darf_pfad("GET", "/geraete") and darf("kameras"):
+                eintraege += link(f"/geraete#{kam.id}" if kam else "/geraete", T("nav.geraete"), aktiv == "geraete")
             teile.append(klapp("kamera", T("nav.kamera"), eintraege, an=aktiv in ("einstellungen", "schaerfe", "tracker")))
     # 4) System: gilt für ganz Planty
     if darf_pfad("GET", "/system"):
@@ -246,7 +252,9 @@ def menue_html(kam, aktiv):
             eintraege += link("/profile", T("nav.profile"), kamera=True)
         if darf("system"):
             eintraege += "<hr>" + link("/update", T("nav.update"), aktiv == "update") + link("/aenderungen", T("nav.protokoll"), aktiv == "aenderungen")
-        teile.append(klapp("system", T("nav.system"), eintraege, an=aktiv in ("system", "update", "aenderungen")))
+        if darf_pfad("GET", "/geraete"):
+            eintraege += link("/geraete", T("nav.geraete"), aktiv == "geraete")
+        teile.append(klapp("system", T("nav.system"), eintraege, an=aktiv in ("system", "update", "aenderungen", "geraete")))
     # 5) Suche
     teile.append(f'<div class="suche"><input type="search" id="suche" autocomplete="off" placeholder="{e(T("suche.platzhalter"))}" '
                  f'aria-label="{e(T("suche.titel"))}"><div id="suche-liste" hidden></div></div>')
@@ -318,7 +326,7 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
                       + warn_hinweis() + firmware_hinweis() + inhalt)
         # /usb, /wlan, /werksreset, /system und /konto gibt es nur einmal (nicht je Kamera): nicht mit dem Kamera-Präfix versehen
         # nur echte HTML-Attribute (mit Leerraum davor) – nicht location.href="/…" oder bild.src="/…" im JavaScript
-        inhalt = re.sub(r'(?<=\s)(href|formaction|action|src)="/(?!/|usb\b|wlan\b|werksreset\b|hintergrund/|konto\b|fehlerbericht\b|update\b|sicherung\.zip|aenderungen\b|profil\b|logo/|marke/|faq\b|anleitungen\b|system\b|suche\b|kamera_verwalten\b|profilbild/|kalender\b|kamera_zuordnen\b|kamera_loeschen\b|planty_dienst\b|zertifikat\b|planty-ca\.crt|verbund\b|k/)', lambda m: f'{m.group(1)}="{kam.basis}/', inhalt)
+        inhalt = re.sub(r'(?<=\s)(href|formaction|action|src)="/(?!/|usb\b|wlan\b|werksreset\b|hintergrund/|konto\b|fehlerbericht\b|update\b|sicherung\.zip|aenderungen\b|profil\b|logo/|marke/|faq\b|anleitungen\b|system\b|suche\b|kamera_verwalten\b|profilbild/|kalender\b|kamera_zuordnen\b|kamera_loeschen\b|planty_dienst\b|zertifikat\b|planty-ca\.crt|verbund\b|geraete\b|k/)', lambda m: f'{m.group(1)}="{kam.basis}/', inhalt)
         titel = f"{html.escape(kc['name'])} – {titel}"
         inhalt = effekt_css(kc) + inhalt
     elif hinweise and not oeffentlich:

@@ -75,6 +75,7 @@ BAUSTEINE = (
     "verbund",
     "kamera_ota",
     "kameras_verwalten",
+    "geraete",
     "webserver",
     "start",
 )

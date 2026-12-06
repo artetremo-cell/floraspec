@@ -16,6 +16,7 @@
 #include <ESPmDNS.h>
 #include "konfig.h"
 #include "SHA2Builder.h"
+#include "diagnose.h"
 
 // diymore/Freenove ESP32-S3 CAM: microSD-Steckplatz im 1-Bit-Modus
 #define SD_CLK 39
@@ -57,6 +58,7 @@ static char zeitQ = 'u';                 // p = von Planty, e = nach Neustart ge
 static volatile int64_t kontaktUs = 0;   // letzte Anfrage von Planty (esp_timer)
 static bool voll = false;
 static uint32_t fotosSeitStart = 0;
+static bool selbst = false;              // fotografiert gerade selbst (Planty fehlt oder Modus „immer“)
 
 // Kamera-Verbund (planty-8): eine Kamera mit SD-Karte sammelt („Server“), die anderen schicken ihr im Notfall
 // ihre Fotos und holen sich dort die Uhrzeit. Siehe unten „Kamera-Verbund“.
@@ -133,6 +135,7 @@ static void speicherOeffnen() {
     speicherArt = "intern";
   } else {
     Serial.println("Fotospeicher: weder SD-Karte noch interner Speicher nutzbar");
+    diagFehler("speicher_fehlt");
     return;
   }
   if (!speicher->exists(ORDNER)) speicher->mkdir(ORDNER);
@@ -231,7 +234,10 @@ static void fotoSpeichern(bool notfall) {
     altesteLoeschen();
     uint64_t reserve = speicher == &SD_MMC ? RESERVE_SD : RESERVE_INTERN;
     if (freiBytes() < reserve + 600 * 1024) {
-      if (!voll) Serial.println("Fotospeicher voll – keine weiteren Fotos, bis Planty sie abholt");
+      if (!voll) {
+        Serial.println("Fotospeicher voll – keine weiteren Fotos, bis Planty sie abholt");
+        diagFehler("speicher_voll");
+      }
       voll = true;
       return;
     }
@@ -264,7 +270,7 @@ static void fotoSpeichern(bool notfall) {
   if (alt != plan.framesize) s->set_framesize(s, (framesize_t)alt);
   xSemaphoreGive(kameraSperre);
   if (!bild) {
-    Serial.println("Foto fehlgeschlagen");
+    diagFehler("foto_fehler", "puffer");
     return;
   }
   fotosSeitStart++;
@@ -300,13 +306,12 @@ static void fotoSpeichern(bool notfall) {
     pufferZeitSichern();
     Serial.printf("Foto gespeichert: %s\n", name);
   } else {
-    Serial.println("Foto speichern fehlgeschlagen");
+    diagFehler("speichern_fehler", speicherArt);
   }
 }
 
 static void pufferAufgabe(void *) {
   uint32_t naechste = 0, zeitGesichert = uptimeS(), zeitGeholt = 0;
-  bool selbst = false;
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(1000));
     uint32_t u = uptimeS();
@@ -404,6 +409,27 @@ static int zustandJson(char *p, size_t n) {
                   (unsigned long)bootNr, (unsigned long)uptimeS(), (unsigned long)jetzt(), zeitQ, plan.an ? 1 : 0, plan.immer ? 1 : 0,
                   plan.behalten ? 1 : 0, (unsigned long)plan.intervall, (unsigned long)plan.warten, (unsigned long)seq,
                   (unsigned long)fotosSeitStart, INTERN_RING_PROZENT, NOTFALL_INTERVALL_MIN);
+}
+
+// Für /diagnose: Speicher, Plan und Verbund
+int pufferDiagnoseJson(char *p, size_t n) {
+  const char *typ = "";
+  if (speicher == &SD_MMC) {
+    switch (SD_MMC.cardType()) {
+      case CARD_MMC: typ = "MMC"; break;
+      case CARD_SD: typ = "SDSC"; break;
+      case CARD_SDHC: typ = "SDHC/SDXC"; break;
+      default: typ = "?"; break;
+    }
+  }
+  return snprintf(p, n,
+                  "\"speicher\":\"%s\",\"sd_typ\":\"%s\",\"speicher_gesamt\":%llu,\"speicher_frei\":%llu,\"voll\":%d,"
+                  "\"plan_an\":%d,\"immer\":%d,\"intervall\":%lu,\"selbst\":%d,\"fotos_seit_start\":%lu,\"zeit_q\":\"%c\","
+                  "\"verbund\":%d,\"v_gesendet\":%lu,\"v_fehler\":%lu,\"v_empfangen\":%lu",
+                  speicherArt, typ, (unsigned long long)gesamtBytes(), (unsigned long long)freiBytes(), voll ? 1 : 0,
+                  plan.an ? 1 : 0, plan.immer ? 1 : 0, (unsigned long)plan.intervall, selbst ? 1 : 0,
+                  (unsigned long)fotosSeitStart, zeitQ, verbund.rolle, (unsigned long)vGesendet, (unsigned long)vFehler,
+                  (unsigned long)vEmpfangen);
 }
 
 // /puffer/plan?zeit=<Unix>&tz=<s>&an=0|1&iv=<min>&warten=<min>&fs=<framesize>&dvon=<min>&dbis=<min>&beh=0|1
@@ -641,7 +667,7 @@ static void uhrVomServer(uint32_t t, char q) {
 static void vFehlerMerken(const char *text) {
   vFehler++;
   strncpy(vLetzterFehler, text, sizeof(vLetzterFehler) - 1);
-  Serial.printf("Verbund: %s\n", text);
+  diagFehler("verbund", text);
 }
 
 // Ausweis im Verbund: HMAC-SHA256 mit dem Verbund-Schlüssel (der Schlüssel selbst geht nie über die Leitung).

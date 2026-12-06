@@ -130,7 +130,7 @@ def suchindex():
             _aktuell.set(None)
             themen_eintraege(seite_system(), "/system", "⚙ " + T("nav.system"),
                              [x for b in SYSTEM_BEREICHE for x in SYSTEM_THEMEN[b] if darf_recht(SYSTEM_RECHT[x[0]])])
-        for schluessel, pfad in (("nav.update", "/update"), ("nav.protokoll", "/aenderungen"), ("nav.neue_kamera", "/usb")):
+        for schluessel, pfad in (("nav.update", "/update"), ("nav.protokoll", "/aenderungen"), ("nav.neue_kamera", "/usb"), ("nav.geraete", "/geraete")):
             if darf_pfad("GET", pfad):
                 neu(T("suche.g_seiten"), T(schluessel), pfad)
     finally:

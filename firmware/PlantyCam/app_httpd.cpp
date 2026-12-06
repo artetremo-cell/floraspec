@@ -27,6 +27,7 @@
 //     kameraSperre, damit eigene Fotos und Anfragen von Planty sich nicht in die Quere kommen; /status meldet "puffer"
 //   - planty-7: Firmware-Update über WLAN (ota.cpp, POST /ota)
 //   - planty-8: Kamera-Verbund (puffer.cpp): Server-Kamera sammelt Notfall-Fotos der anderen, Uhrzeit-Abgleich
+//   - planty-9: Diagnose (diagnose.cpp): GET /diagnose – Temperatur, WLAN, Speicher, Fehlerliste, optional INA219
 
 #include "Arduino.h"
 #include "esp_https_server.h"
@@ -38,9 +39,13 @@
 #include "SHA2Builder.h"
 #include "konfig.h"          // Name, Zertifikat, Schlüssel, Passwort-Hash – von Planty beim Einbinden geschrieben
 #include "puffer.h"
+#include "diagnose.h"
+#include <sys/socket.h>
+#include <arpa/inet.h>
 void otaHandlerRegistrieren(httpd_handle_t server);   // ota.cpp
 
-#define PLANTY_FIRMWARE "planty-8"
+#define PLANTY_FIRMWARE "planty-9"
+const char *plantyFirmware = PLANTY_FIRMWARE;
 
 extern int letzterResetGrund;
 static httpd_handle_t planty_httpd = NULL;
@@ -78,6 +83,18 @@ bool plantyErlaubt(httpd_req_t *req) {
     pufferKontakt();              // Planty ist da: die Kamera muss nicht selbst fotografieren
     return true;
   }
+  char ip[48] = "";                       // Diagnose: von wo kam die falsche Anfrage?
+  struct sockaddr_in6 adr;
+  socklen_t l = sizeof(adr);
+  if (getpeername(httpd_req_to_sockfd(req), (struct sockaddr *)&adr, &l) == 0) {
+    if (adr.sin6_family == AF_INET6 && IN6_IS_ADDR_V4MAPPED(&adr.sin6_addr))
+      inet_ntop(AF_INET, &adr.sin6_addr.un.u32_addr[3], ip, sizeof(ip));
+    else if (adr.sin6_family == AF_INET6)
+      inet_ntop(AF_INET6, &adr.sin6_addr, ip, sizeof(ip));
+    else if (adr.sin6_family == AF_INET)
+      inet_ntop(AF_INET, &((struct sockaddr_in *)&adr)->sin_addr, ip, sizeof(ip));
+  }
+  diagFehler("passwort_falsch", ip);
   vTaskDelay(700 / portTICK_PERIOD_MS);   // Passwörter durchprobieren wird langsam
   httpd_resp_set_status(req, "401 Unauthorized");
   httpd_resp_send(req, "Passwort fehlt oder falsch", HTTPD_RESP_USE_STRLEN);
@@ -90,7 +107,7 @@ static esp_err_t capture_handler(httpd_req_t *req) {
   camera_fb_t *fb = esp_camera_fb_get();
   if (!fb) {
     xSemaphoreGive(kameraSperre);
-    log_e("Camera capture failed");
+    diagFehler("foto_fehler", "capture");
     httpd_resp_send_500(req);
     return ESP_FAIL;
   }
@@ -182,7 +199,7 @@ void startCameraServer() {
   conf.httpd.stack_size = 12288;          // TLS braucht mehr Stapel als einfaches HTTP
   conf.httpd.max_open_sockets = 3;
   conf.httpd.lru_purge_enable = true;     // hängende Verbindungen machen Platz für neue
-  conf.httpd.max_uri_handlers = 16;
+  conf.httpd.max_uri_handlers = 24;
 
   httpd_uri_t status_uri = {.uri = "/status", .method = HTTP_GET, .handler = status_handler, .user_ctx = NULL};
   httpd_uri_t cmd_uri = {.uri = "/control", .method = HTTP_GET, .handler = cmd_handler, .user_ctx = NULL};
@@ -195,8 +212,9 @@ void startCameraServer() {
     httpd_register_uri_handler(planty_httpd, &capture_uri);
     pufferHandlerRegistrieren(planty_httpd);
     otaHandlerRegistrieren(planty_httpd);
+    diagHandlerRegistrieren(planty_httpd);
   } else {
-    log_e("HTTPS-Server startet nicht");
+    diagFehler("server_start");
   }
 }
 

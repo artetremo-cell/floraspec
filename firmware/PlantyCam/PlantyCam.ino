@@ -14,6 +14,7 @@
 //   - planty-7: Fotospeicher (puffer.cpp): ohne Planty selbst weiterfotografieren (SD-Karte oder interner Flash).
 //     Ist er eingeschaltet, startet die Kamera auch ohne WLAN und startet bei WLAN-Ausfall erst nach
 //     WLAN_NEUSTART_PUFFER_MS neu (dazwischen nur neu verbinden) – sonst ginge die Uhrzeit verloren
+//   - planty-9: Diagnose (diagnose.cpp) – Temperatur, WLAN-Abbrüche, Speicher, letzte 20 Fehler für Planty
 
 #include <Arduino.h>
 #include "esp_camera.h"
@@ -28,6 +29,7 @@
 // Partition „planty“ – siehe konfig.cpp. In der Firmware selbst steht nichts davon.
 #include "konfig.h"
 #include "puffer.h"
+#include "diagnose.h"
 #include <ESPmDNS.h>
 #include "esp_system.h"
 
@@ -57,6 +59,7 @@ void setup() {
   Serial.println();
   letzterResetGrund = (int)esp_reset_reason();
   Serial.printf("Neustart-Grund: %d\n", letzterResetGrund);
+  diagStart(letzterResetGrund);
   if (!konfigLaden()) {
     // Noch nicht über Planty eingebunden: nichts starten (kein WLAN, kein Server)
     while (true) {
@@ -126,6 +129,10 @@ void setup() {
     // Selbstheilung: meist nur ein kurzer Spannungseinbruch oder Wackelkontakt am Kamerakabel.
     // Ohne Neustart bliebe die Kamera bis zum Abstecken offline (kein WLAN, kein Server).
     Serial.printf("Kamera-Start fehlgeschlagen (0x%x) – Neustart in 10 s\n", err);
+    char code[12];
+    snprintf(code, sizeof(code), "0x%x", err);
+    diagFehler("kamera_start", code);
+    diagSichern();
     delay(10000);
     ESP.restart();
   }
@@ -175,6 +182,8 @@ void setup() {
         break;
       }
       Serial.println("\nWLAN nicht erreichbar – Neustart");
+      diagFehler("wlan_start");
+      diagSichern();
       ESP.restart();
     }
   }
@@ -207,6 +216,8 @@ void loop() {
     if (millis() - wlanWegSeit > grenze) {
       Serial.println("WLAN zu lange weg – Neustart");
       pufferZeitSichern();        // genaue Uhrzeit fürs Weiterfotografieren nach dem Neustart
+      diagFehler("wlan_neustart");
+      diagSichern();
       ESP.restart();
     }
     if (millis() - verbindenVersucht > WLAN_NEU_VERBINDEN_MS) {
@@ -221,5 +232,6 @@ void loop() {
       mdnsLaeuft = true;
     }
   }
+  diagLoop();
   delay(1000);
 }

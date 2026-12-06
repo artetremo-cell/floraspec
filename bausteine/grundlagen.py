@@ -12,6 +12,7 @@ import io
 import json
 import math
 import os
+import platform
 import shutil
 import statistics
 import struct

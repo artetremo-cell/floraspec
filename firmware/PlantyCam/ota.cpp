@@ -7,10 +7,12 @@
 #include "esp_ota_ops.h"
 #include "SHA2Builder.h"
 #include "puffer.h"
+#include "diagnose.h"
 
 bool plantyErlaubt(httpd_req_t *req);
 
 static esp_err_t ota_fehler(httpd_req_t *req, const char *text) {
+  diagFehler("ota", text);
   httpd_resp_set_status(req, "400 Bad Request");
   return httpd_resp_send(req, text, HTTPD_RESP_USE_STRLEN);
 }
@@ -60,6 +62,7 @@ static esp_err_t ota_handler(httpd_req_t *req) {
   httpd_resp_send(req, "{\"ok\":1,\"neustart\":1}", HTTPD_RESP_USE_STRLEN);
   Serial.println("Firmware-Update übernommen – Neustart");
   pufferZeitSichern();
+  diagSichern();
   delay(1500);
   ESP.restart();
   return ESP_OK;

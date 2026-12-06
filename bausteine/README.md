@@ -97,5 +97,6 @@ Themen aufgeteilt:
 | `verbund.py` | Kamera-Verbund (ab planty-8) | 197 |
 | `kamera_ota.py` | Kamera-Firmware über WLAN aktualisieren | 132 |
 | `kameras_verwalten.py` | Kameras zuordnen und löschen | 336 |
+| `geraete.py` | Gerätestatus: Diagnose der Kameras (Temperatur, WLAN, Speicher, Fehlerliste, Strom/INA219) und des Planty-Rechners | 412 |
 | `webserver.py` | Webserver: Sicherheits-Kopfzeilen und Handler (alle Routen) | 1133 |
 | `start.py` | Start: alte Daten umziehen, main() | 132 |

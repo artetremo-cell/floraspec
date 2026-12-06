@@ -143,7 +143,11 @@ FAKE = {"bild": None, "abrufe": 0,      # Fake-Kamera: aktuelles Bild und Zahl d
         "firmware": "planty-5",
         # Fotospeicher (planty-7): Fotos {Name: Bytes}, Neustart-Nr., Startzeit (→ uptime), letzter Plan, Aufrufe
         "puffer": {}, "verbund": {}, "boot": 3, "start": time.time() - 7200, "speicher": "intern", "plan": None, "zeit_aufrufe": [],
-        "naechste_nr": 1, "ota_neu": ""}
+        "naechste_nr": 1, "ota_neu": "",
+        # Diagnose (planty-9): INA219-Pins und Fehlerliste
+        "ina": {"sda": -1, "scl": -1}, "diag_fehler": [
+            {"zeit": int(time.time()) - 3600, "up": 120, "boot": 3, "anzahl": 1, "code": "neustart", "detail": "9"},
+            {"zeit": int(time.time()) - 600, "up": 4000, "boot": 3, "anzahl": 4, "code": "passwort_falsch", "detail": "192.0.2.7"}]}
 FAKE_SCHARF_BEI = 600
 
 
@@ -311,6 +315,29 @@ def fake_kamera(port):
                         return
                     FAKE["fokus"] = int(q["val"][0])
                 daten, typ = b"", "text/plain"
+            elif pfad.startswith("/diagnose") and FAKE["firmware"] == FAKE["ota_neu"]:
+                q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+                if pfad == "/diagnose/ina":
+                    FAKE["ina"] = {"sda": int(q["sda"][0]), "scl": int(q["scl"][0])}
+                    daten = json.dumps(dict(FAKE["ina"], adr=64 if FAKE["ina"]["sda"] >= 0 else 0)).encode()
+                elif pfad == "/diagnose/leeren":
+                    FAKE["diag_fehler"] = []
+                    daten = b'{"ok":1}'
+                else:
+                    d = {"firmware": FAKE["firmware"], "chip": "ESP32-S3", "kerne": 2, "mhz": 240, "sensor": "OV3660",
+                         "uptime_s": fake_uptime(), "boot": FAKE["boot"], "reset_grund": 9, "temp": 47.25,
+                         "temp_max_24h": 52.0, "temp_max_start": 49.5, "wlan": 1, "rssi": -61, "kanal": 6,
+                         "wlan_abbrueche": 2, "wlan_abbrueche_gesamt": 5, "wlan_letzter_grund": 200, "wlan_verbunden_s": 3000,
+                         "heap_frei": 150000, "heap_min": 90000, "heap_block": 60000, "psram_frei": 7000000,
+                         "psram_gesamt": 8388608, "speicher": FAKE["speicher"], "sd_typ": "SDHC/SDXC",
+                         "speicher_gesamt": 4000000000, "speicher_frei": 3000000000, "voll": 0, "plan_an": 1, "immer": 0,
+                         "intervall": 30, "selbst": 0, "fotos_seit_start": 3, "zeit_q": "p", "verbund": 0,
+                         "fehler": FAKE["diag_fehler"]}
+                    if FAKE["ina"]["sda"] >= 0:
+                        d["ina"] = dict(FAKE["ina"], adr=64, ok=1, spannung_mv=5080, strom_ma=231.4, leistung_mw=1175,
+                                        shunt_mohm=100, ueberlauf=0)
+                    daten = json.dumps(d).encode()
+                typ = "application/json"
             elif pfad.startswith("/verbund/") and FAKE["firmware"] == FAKE["ota_neu"]:
                 erg = fake_verbund(pfad, urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query))
                 if erg is None:
@@ -1221,6 +1248,14 @@ def main():
         ok(code == 200 and not FAKE["puffer"], "„Alle Fotos auf der Kamera löschen“")
         b.post("/k/kamera-1/puffer", {"aktion": "speichern", "puffer_an": "on"})
 
+        # Gerätestatus mit alter Firmware: nur /status, Hinweis aufs Update
+        t = b.get("/geraete")[2].decode("utf-8", "replace")
+        ok('data-reiter="planty"' in t and 'id="geraet-kamera-1"' in t and "plantyTeil(" in t and "Python" in t,
+           "Gerätestatus: Reiter Planty + Kamera, Kamera wird im Hintergrund abgefragt")
+        t = b.get("/geraete?holen=kamera-1")[2].decode("utf-8", "replace")
+        ok("/k/kamera-1/einstellungen#firmware" in teil(t, 'id="geraet-kamera-1"', 4000) and "-55 dBm" in t,
+           "Gerätestatus mit alter Firmware: Werte aus /status + Hinweis aufs Update")
+
         # Kamera-Firmware über WLAN aktualisieren
         t = b.get("/k/kamera-1/")[2].decode("utf-8", "replace")
         ok("#firmware" in t and FAKE["ota_neu"] in t, "Hinweis auf neue Kamera-Firmware auf der Übersicht")
@@ -1232,6 +1267,21 @@ def main():
         ok(warten(lambda: FAKE["firmware"] == FAKE["ota_neu"], 60), "Firmware per WLAN zur Kamera übertragen (Prüfsumme stimmt)")
         ok(warten(lambda: "✅" in teil(b.get("/k/kamera-1/einstellungen")[2].decode("utf-8", "replace"), 'id="kamera-firmware"', 3000), 60),
            "Kamera meldet sich mit neuer Firmware zurück")
+
+        # Gerätestatus mit planty-9: Diagnose, Fehlerliste, INA219
+        t = teil(b.get("/geraete?holen=kamera-1")[2].decode("utf-8", "replace"), 'id="geraet-kamera-1"', 20000)
+        ok("47.2 °C" in t and "52.0 °C" in t and "-61 dBm" in t and "192.0.2.7" in t and "🔴" in t and 'data-laeuft="0"' in t,
+           "Gerätestatus: Temperatur mit 24-h-Spitze, WLAN, Fehlerliste, ungewollter Neustart rot")
+        ok("mA" in t and "W" in t and 'action="/geraete/ina"' in t, "Gerätestatus: Strom geschätzt + INA219-Formular")
+        b.post("/geraete/ina", {"kamera": "kamera-1", "sda": "4", "scl": "5", "mohm": "100"})
+        ok(FAKE["ina"]["sda"] == -1, "INA219: Kamera-Pins (4/5) werden abgelehnt")
+        code, _, t = b.post("/geraete/ina", {"kamera": "kamera-1", "sda": "41", "scl": "42", "mohm": "100"})
+        t = t.decode("utf-8", "replace")
+        ok(FAKE["ina"] == {"sda": 41, "scl": 42} and "0x40" in t and "231 mA" in t, "INA219 an GPIO 41/42: gefunden und gemessen")
+        b.post("/geraete/ina", {"kamera": "kamera-1", "sda": "-1", "scl": "-1", "mohm": "100"})
+        ok(FAKE["ina"]["sda"] == -1, "INA219 ausschalten")
+        b.post("/geraete/leeren", {"kamera": "kamera-1"})
+        ok(FAKE["diag_fehler"] == [], "Fehlerliste der Kamera leeren")
 
         # Modus „Kamera fotografiert immer selbst“ (nur mit SD-Karte): Planty holt nur ab
         FAKE["speicher"] = "sd"

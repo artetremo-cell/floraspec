@@ -106,6 +106,9 @@ def sprachen_pruefen():
     benutzt |= {f"fokus.modus_{m}" for m in FOKUS_MODI}
     benutzt |= {f"te.werkzeug_{w}" for w, _, _ in TRACKER_WERKZEUGE} | {f"te.{a}" for a, _ in TRACKER_ARTEN_EIN}
     benutzt |= {f"usb.verwendung_{v}" for v in USB_VERWENDUNGEN}
+    benutzt |= ({f"geraet.reset.{g}" for g in NEUSTART_TEXTE} | {f"geraet.f.{c}" for c in FEHLER_CODES}
+                | {f"geraet.wlan_grund.{g}" for g in WLAN_GRUENDE} | {f"geraet.aufgabe_{a}" for a in GERAET_AUFGABEN}
+                | {f"geraet.teil_{t}" for t in ("cpu", "wlan", "kamera", "psram", "sd")})
     benutzt = {k for k in benutzt if not k.endswith((".", "_"))}
     fehlende_knoepfe = [k for k in HILFE_THEMEN if f'hilfe_knopf("{k}")' not in quelle]
     if fehlende_knoepfe:

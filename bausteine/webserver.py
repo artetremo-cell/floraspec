@@ -533,6 +533,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.senden(json.dumps(suchindex(), ensure_ascii=False), "application/json; charset=utf-8")
             if u.path == "/system":
                 return self.senden(seite_system()) if KAMERAS else self.weiter("/einrichten")
+            if u.path == "/geraete":
+                return self.senden(seite_geraete(urllib.parse.parse_qs(u.query).get("holen", [""])[0]))
             if u.path in ("/update", "/update/status"):
                 if u.path == "/update/status":
                     return self.senden(update_status(), "application/json; charset=utf-8")
@@ -949,6 +951,12 @@ class Handler(BaseHTTPRequestHandler):
                 if pause_info_von(kam):
                     return self.weiter(kam.basis + "/umhaengen")
                 return self.weiter(kam.basis + "/")
+            if roh_pfad in ("/geraete/ina", "/geraete/leeren"):
+                try:
+                    kam, text = (ina_speichern if roh_pfad == "/geraete/ina" else fehler_leeren)(form)
+                    return self.senden(seite_geraete(holen=kam.id, meldung=text, zeige=kam.id))
+                except ValueError as e:
+                    return self.senden(seite_geraete(meldung=str(e), fehler=True, zeige=wert("kamera")))
             if roh_pfad == "/kamera_loeschen":
                 kid = wert("kamera")
                 try:

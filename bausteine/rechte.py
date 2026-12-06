@@ -12,7 +12,7 @@ GET_GLOBAL = {
     "/fehlerbericht": "system", "/aenderungen": "system", "/update": "system", "/update/status": "system",
     "/system": ("system", "kameras", "einstellungen"),
     "/einrichten": "kameras", "/usb": "kameras", "/usb/geraete": "kameras", "/wlan/netze.json": "kameras",
-    "/kamera_verwalten": "kameras",
+    "/kamera_verwalten": "kameras", "/geraete": ("kameras", "system"),
 }
 GET_GLOBAL_PRAEFIX = ("/profilbild/", "/logo/", "/hintergrund/", "/p/")
 GET_KAMERA = {
@@ -32,7 +32,7 @@ POST_SYSTEM = {"/telegram": "system", "/netzwerk": "system", "/hintergrund": "sy
 POST_GLOBAL = dict(POST_SYSTEM, **{
     "/abmelden": ALLE, "/sprache": "system", "/ort": "einstellungen", "/einrichten": "kameras",
     "/usb/pruefen": "kameras", "/usb/einbinden": "kameras", "/usb/fertig": "kameras", "/wlan": "kameras",
-    "/verbund": "kameras", "/kamera_zuordnen": "kameras", "/kamera_loeschen": "kameras",
+    "/verbund": "kameras", "/kamera_zuordnen": "kameras", "/geraete/ina": "kameras", "/geraete/leeren": "kameras", "/kamera_loeschen": "kameras",
     "/update/suchen": "system", "/update/installieren": "system", "/sicherung.zip": "system",
     "/planty_dienst": "system", "/zertifikat/eintragen": "system", "/werksreset": CHEF,
 })

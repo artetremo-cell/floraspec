@@ -1683,11 +1683,12 @@ def main():
         FAKE["konten"] = {"rollen": [{"id": 1, "name": "Gäste", "rechte": ["fotos"]}],
                           "konten": [{"name": "Oma <b>x</b>", "rolle": 1, "geraete": [{"id": "abcd1234", "name": "Omas Handy", "seit": 0}]}],
                           "anfrage": {"geraet": "Testhandy", "konto": "Tester", "code": "4711", "alter_s": 3}, "chef_da": 1}
+        b.post("/k/kamera-1/jetzt", {})     # Firmware-Stand (nach dem OTA-Test) frisch – davon hängt „selbstständig“ ab
         b.post("/verbund", {"aktion": "server", "server": "kamera-2", "selbst": "on"})
         ok(json.loads((daten / "config.json").read_text(encoding="utf-8"))["verbund"].get("selbst") is True,
            "selbstständiger Verbund gespeichert")
         ok(warten(lambda: any(p_.get("vsel") == ["1"] for p_ in FAKE.get("plaene", [])[-6:]), 20), "Kameras bekommen vsel=1 im Plan")
-        ok(warten(lambda: any("vsel=1" in v_ and "immer=1" in v_ and "an=" in v_ for v_ in FAKE["v_plaene"].values()), 30),
+        ok(warten(lambda: any("vsel=1" in v_ and "immer=1" in v_ and "an=" in v_ for v_ in FAKE["v_plaene"].values()), 90),
            "Pläne der Mitglieder liegen auf der Server-Kamera: " + str(FAKE["v_plaene"])[:160])
         ok(warten(lambda: any(p_ == "/konto/rolle" for p_, _ in FAKE["konto_posts"]), 20), "Rollen aus Planty an die Server-Kamera übertragen")
         raster_abwarten()

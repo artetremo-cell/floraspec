@@ -524,6 +524,26 @@ def warten(bedingung, sekunden, schritt=0.5):
     return False
 
 
+def raster_abwarten(vorlauf=90, nachlauf=20, intervall_min=30):
+    """Zur vollen/halben Stunde (Raster des Standard-Intervalls) macht Planty sein reguläres Foto. Prüfungen, die
+    Zeilen der Messreihe zählen, würden dieses zusätzliche Foto mitzählen (so wackelte die CI). Darum vor solchen
+    Prüfungen: ist der nächste Rasterzeitpunkt nah, bis kurz danach warten."""
+    iv = intervall_min * 60
+    t = time.time()
+    lokal = t - time.mktime(time.localtime(t)[:3] + (0, 0, 0, 0, 0, -1))    # Sekunden seit lokaler Mitternacht
+    bis = iv - lokal % iv
+    if bis < vorlauf or iv - bis < nachlauf:
+        rest = (bis if bis < vorlauf else 0) + nachlauf
+        print(f"  …   warte {rest:.0f} s auf das reguläre Rasterfoto", flush=True)
+        time.sleep(rest)
+
+
+def teil(text, marke, laenge):
+    """Abschnitt nach einer Marke in einer Seite ("" wenn die Marke fehlt – dann zeigt ok() den Fehler statt IndexError)."""
+    stuecke = text.split(marke, 1)
+    return stuecke[1][:laenge] if len(stuecke) == 2 else ""
+
+
 def zertifikat_pruefen(port):
     """Safari auf iPhone/iPad verweigert Server-Zertifikate, die länger als 825 Tage gelten, keinen Zweck „Server“
     haben oder als Zertifizierungsstelle markiert sind – dann gibt es nicht einmal „Trotzdem öffnen“."""
@@ -1162,6 +1182,7 @@ def main():
         b.post("/k/kamera-1/puffer", {"aktion": "speichern", "puffer_an": "on"})
         warten(lambda: "SD" in b.get("/k/kamera-1/einstellungen")[2].decode("utf-8", "replace"), 20)
         b.post("/k/kamera-1/puffer", {"aktion": "speichern", "puffer_an": "on", "puffer_behalten": "on"})
+        raster_abwarten()
         vorher = len(zeilen())
         name = puffer_foto(FAKE["boot"], fake_uptime() - 20, 1000000000 + 7, "e")
         b.post("/k/kamera-1/puffer", {"aktion": "abholen"})
@@ -1183,15 +1204,18 @@ def main():
         ok(FAKE["firmware"] == "planty-7" and "minus" in t.decode("utf-8", "replace"), "Firmware-Update nur mit Planty-Passwort")
         b.post("/k/kamera-1/kamera_update", {"login_passwort": pw})
         ok(warten(lambda: FAKE["firmware"] == FAKE["ota_neu"], 60), "Firmware per WLAN zur Kamera übertragen (Prüfsumme stimmt)")
-        ok(warten(lambda: "✅" in b.get("/k/kamera-1/einstellungen")[2].decode("utf-8", "replace").split('id="kamera-firmware"')[1][:3000], 60),
+        ok(warten(lambda: "✅" in teil(b.get("/k/kamera-1/einstellungen")[2].decode("utf-8", "replace"), 'id="kamera-firmware"', 3000), 60),
            "Kamera meldet sich mit neuer Firmware zurück")
 
         # Modus „Kamera fotografiert immer selbst“ (nur mit SD-Karte): Planty holt nur ab
         FAKE["speicher"] = "sd"
         b.post("/k/kamera-1/puffer", {"aktion": "speichern", "puffer_an": "on", "kamera_immer": "on"})
         ok(warten(lambda: (FAKE["plan"] or {}).get("immer") == ["1"], 30), "Plan an die Kamera: immer selbst fotografieren")
-        t = b.get("/k/kamera-1/einstellungen")[2].decode("utf-8", "replace")
-        ok("📷" in t.split('data-bereich="puffer"')[1][:6000] and 'name="kamera_immer" checked' in t, "Immer-Modus als aktiv angezeigt")
+        code, _, t = b.get("/k/kamera-1/einstellungen")
+        t = t.decode("utf-8", "replace")
+        ok("📷" in teil(t, 'data-bereich="puffer"', 6000) and 'name="kamera_immer" checked' in t,
+           f"Immer-Modus als aktiv angezeigt (HTTP {code}, {len(t)} Zeichen)")
+        raster_abwarten()
         vorher = len(zeilen())
         # eine Sekunde ohne eigenes Planty-Foto wählen, sonst gilt das Kamerafoto zu Recht als doppelt
         belegt, jetzt = {z[:19] for z in zeilen()}, int(time.time())
@@ -1211,7 +1235,8 @@ def main():
         t = b.get("/k/kamera-1/")[2].decode("utf-8", "replace")
         ok("filter:grayscale(1)" in t, "Effekt als Filter über den Fotos der Übersicht")
         abschicken(b, "/k/kamera-1/einstellungen", "/einstellungen", {"bild_effekt": "0"})
-        ok("filter:" not in b.get("/k/kamera-1/")[2].decode("utf-8", "replace").split("<main>")[1][:300], "ohne Effekt kein Filter")
+        ok("<main>" in (t := b.get("/k/kamera-1/")[2].decode("utf-8", "replace")) and "filter:" not in teil(t, "<main>", 300),
+           "ohne Effekt kein Filter")
 
         # Ausreißer: Blattfläche springt → Kontrollfoto nach (im Test) 4 s → sieht aus wie vorher → nicht gewertet
         ausr = daten / "daten" / "kameras" / "kamera-1" / "ausreisser.json"
@@ -1240,9 +1265,11 @@ def main():
         FAKE["bild"] = testbild_verschoben()
         b.post("/k/kamera-1/jetzt", {})
         ok(warten(lambda: len(kj().get("positionen", [])) == vorher_pos + 1, 60), "verschobene Kamera: neue Position nach dem Kontrollfoto")
-        neu_pos = kj()["positionen"][-1]
-        ok(neu_pos.get("automatisch") == "bewegung" and any(w["art"] == "kamera_bewegt" for w in warn1())
-           and not any(w["art"] == "sprung" and w.get("offen") for w in warn1()), "Hinweis „Kamera bewegt?“, kein Sprung-Alarm")
+        # Planty speichert erst die Position, dann die Referenz, dann die Warnung – also kurz auf alles warten
+        ok(warten(lambda: kj()["positionen"][-1].get("automatisch") == "bewegung"
+                  and any(w["art"] == "kamera_bewegt" for w in warn1()), 30)
+           and not any(w["art"] == "sprung" and w.get("offen") for w in warn1()),
+           f"Hinweis „Kamera bewegt?“, kein Sprung-Alarm ({[(w['art'], w.get('offen')) for w in warn1()][-4:]})")
         FAKE["bild"] = normal
         b.post("/k/kamera-1/jetzt", {})
         ok(warten(lambda: len(kj().get("positionen", [])) == vorher_pos + 2, 60), "zurückgeschoben: wieder neue Position")
@@ -1419,6 +1446,7 @@ def main():
         ok(schl_ not in (daten / "daten" / "aenderungen.jsonl").read_text(encoding="utf-8"),
            "Verbund-Schlüssel steht nicht im Änderungsprotokoll")
         host1 = urllib.parse.urlsplit(url_von("kamera-1")).hostname.split(".")[0]
+        raster_abwarten()
         n1 = len(lese_csv(daten / "daten" / "kameras" / "kamera-1" / "messungen.csv"))
         start_ = lade_kamera("kamera-1").get("grow_start") or ""
         t_v = int(time.time()) - 20                           # nach dem Grow-Start und nicht gleichzeitig mit einem anderen Foto

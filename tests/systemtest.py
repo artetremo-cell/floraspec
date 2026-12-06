@@ -898,6 +898,28 @@ def main():
         ok(code == 200 and url.endswith("/faq") and 'id="autofokus"' in t and "/schaerfe" not in t, "FAQ für Wächter (ohne Admin-Links)")
         ok('href="/faq"' in b.get("/k/kamera-1/")[2].decode("utf-8", "replace"), "FAQ im Menü (ohne Kamera-Präfix)")
 
+        # Steckbrief: Profilbild und Aufgabe
+        puffer = io.BytesIO()
+        bild = Image.new("RGB", (640, 400), (200, 60, 90))
+        exif = Image.Exif()
+        exif[0x010E] = "GEHEIM-ORT"
+        bild.save(puffer, "JPEG", exif=exif)
+        t = b.post_datei("/konto/steckbrief", {"aktion": "speichern", "job": "Gießdienst <b>Raum 2</b>"}, "bild", "ich.jpg",
+                         puffer.getvalue())[2].decode("utf-8", "replace")
+        m = re.search(r'src="(/profilbild/p-[0-9a-f]{12}\.jpg)"', t)
+        ok(m and "Gießdienst &lt;b&gt;Raum 2&lt;/b&gt;" in t, "Steckbrief: Bild und Aufgabe gespeichert (Text maskiert)")
+        code, _, roh = b.get(m.group(1)) if m else (0, "", b"")
+        ok(code == 200 and Image.open(io.BytesIO(roh)).size == (256, 256) and b"GEHEIM-ORT" not in roh,
+           "Steckbrief: Bild quadratisch 256 px, ohne Metadaten")
+        ok(m and not anon.get(m.group(1))[2].startswith(b"\xff\xd8") and w.get(m.group(1))[2].startswith(b"\xff\xd8")
+           and b.get("/profilbild/p-000000000000.jpg")[0] == 404,
+           "Steckbrief: Bild nur nach Anmeldung")
+        ok("Gießdienst" not in (daten / "config.json").read_text(encoding="utf-8"), "Steckbrief: Aufgabe verschlüsselt gespeichert")
+        t = b.post_datei("/konto/steckbrief", {"aktion": "speichern"}, "bild", "x.jpg", b"kein bild")[2].decode("utf-8", "replace")
+        ok("class=\"karte\" id=\"steckbrief\"" in t and m and m.group(1) in t, "Steckbrief: kaputtes Bild abgelehnt, altes bleibt")
+        b.post("/konto/steckbrief", {"aktion": "bild_weg"})
+        ok(m and b.get(m.group(1))[0] == 404, "Steckbrief: Bild entfernt")
+
         # Übersicht anpassen (je Konto, auch Wächter)
         t = b.get("/k/kamera-1/")[2].decode("utf-8", "replace")
         ok('data-liste="bloecke"' in t and 'data-ub="kacheln"' in t and 'data-ub="vpd"' in t, "Übersicht: anordenbare Teile")

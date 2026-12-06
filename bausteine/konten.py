@@ -510,6 +510,8 @@ def konten_karte(meldung="", fehler=False, neu=None):
                           if ein.get("bis", 0) > time.time() else T("konten.status_abgelaufen"))
         name = e(konto_name(k)) + (f' <span class="klein">({e(k["bezeichnung"])})</span>'
                                     if k["name"] and k["bezeichnung"] and k["bezeichnung"] != k["name"] else "")
+        if job_text(k):
+            name += f'<br><span class="klein">{e(job_text(k))}</span>'
         if k["id"] == ich:
             aktion = f'<span class="klein">{T("konten.du")}</span>'
         else:
@@ -521,10 +523,14 @@ def konten_karte(meldung="", fehler=False, neu=None):
                       f'<input type="password" name="aktuell" autocomplete="current-password" required>'
                       f'<p style="display:flex;gap:6px;flex-wrap:wrap"><button name="aktion" value="code">🔑 {T("konten.neuer_code")}</button>'
                       f'<button name="aktion" value="rolle">{wechsel}</button>'
+                      f'</p><label>{T("steckbrief.job")}</label><span style="display:flex;gap:6px">'
+                      f'<input type="text" name="job" maxlength="{JOB_MAX}" value="{e(job_text(k))}">'
+                      f'<button name="aktion" value="job">{T("knopf.speichern")}</button></span><p>'
                       f'<button name="aktion" value="loeschen" class="gefahr" '
                       f'onclick="return confirm({e(json.dumps(T("konten.loeschen_frage")))})">🗑 {T("konten.loeschen")}</button></p>'
                       f'</form></details>')
-        zeilen += (f'<tr><td>{"🛡" if k.get("rolle") == "admin" else "👁"} {name}</td><td style="text-align:left">'
+        zeilen += (f'<tr><td><span class="steckbrief" style="gap:8px;flex-wrap:nowrap">{avatar_html(k, 34)}<span>'
+                   f'{"🛡" if k.get("rolle") == "admin" else "👁"} {name}</span></span></td><td style="text-align:left">'
                    f'{e(rolle_text(k.get("rolle")))}</td><td style="text-align:left">{" · ".join(status)}</td>'
                    f'<td style="text-align:left">{telegram_konto_html(k, bot) if bot else "–"}</td>'
                    f'<td style="text-align:left">{aktion}</td></tr>')
@@ -543,13 +549,13 @@ def konten_karte(meldung="", fehler=False, neu=None):
 <p><button>➕ {T("konten.neu_knopf")}</button></p></form></div>"""
 
 
-def seite_konto(zugang=("", False), konten=("", False), neu=None, telegram=("", False)):
+def seite_konto(zugang=("", False), konten=("", False), neu=None, telegram=("", False), steckbrief=("", False)):
     einzeln = lade_profil() == "einzel" and len(lade_konten()) <= 1
     verwaltung = ("" if not ist_admin() else
                   f'<div class="karte"><p>{T("profil.einzel_konten", profil=profil_text("einzel"))}</p>'
                   f'{f"<p><b>{html.escape(konten[0])}</b></p>" if konten[0] else ""}</div>' if einzeln
                   else konten_karte(*konten, neu=neu))
-    inhalt = zugang_karte(*zugang) + telegram_eigen_karte(*telegram) + verwaltung
+    inhalt = steckbrief_karte(*steckbrief) + zugang_karte(*zugang) + telegram_eigen_karte(*telegram) + verwaltung
     return seite(T("seite.konto"), inhalt, aktiv="konto")
 
 
@@ -566,7 +572,7 @@ WAECHTER_SEITEN = {"/", "/foto", "/substrat", "/overlay", "/live.jpg", "/freifot
 def waechter_darf(pfad, roh_pfad):
     """Was ein Wächter abrufen darf: Bilder und Infos – keine Einstellungen, Einrichtung, Downloads."""
     if pfad is None:
-        return roh_pfad == "/" or roh_pfad.startswith(("/hintergrund/", "/logo/"))
+        return roh_pfad == "/" or roh_pfad.startswith(("/hintergrund/", "/logo/", "/profilbild/"))
     return pfad in WAECHTER_SEITEN
 
 

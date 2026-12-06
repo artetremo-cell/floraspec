@@ -258,7 +258,7 @@ def menue_html(kam, aktiv, waechter):
     eintraege += (f'<label class="dd-zeile">🌓 {thema_wahl()}</label>'
                   f'<form method="post" action="/abmelden" class="dd-zeile"><button class="dd-abmelden">'
                   f'🚪 {T("zugang.abmelden")}</button></form>')
-    teile.append(klapp("konto", f'{"👁" if waechter else "🛡"} {e(konto_name(k))}', eintraege,
+    teile.append(klapp("konto", f'{avatar_html(k, 22)} {e(konto_name(k))}', eintraege,
                        an=aktiv in ("konto", "faq"), rechts=True))
     skript = (f'<script>(function(){{var b=localStorage.getItem("planty-kamera"),basen={json.dumps([x.basis for x in kams])};'
               + (f'localStorage.setItem("planty-kamera","{kam.basis}");' if kam else
@@ -312,7 +312,7 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
                       + warn_hinweis() + firmware_hinweis() + inhalt)
         # /usb, /wlan, /werksreset, /system und /konto gibt es nur einmal (nicht je Kamera): nicht mit dem Kamera-Präfix versehen
         # nur echte HTML-Attribute (mit Leerraum davor) – nicht location.href="/…" oder bild.src="/…" im JavaScript
-        inhalt = re.sub(r'(?<=\s)(href|formaction|action|src)="/(?!/|usb\b|wlan\b|werksreset\b|hintergrund/|konto\b|fehlerbericht\b|update\b|sicherung\.zip|aenderungen\b|profil\b|logo/|marke/|faq\b|system\b|suche\b|kamera_verwalten\b|kamera_zuordnen\b|kamera_loeschen\b|planty_dienst\b|verbund\b|k/)', lambda m: f'{m.group(1)}="{kam.basis}/', inhalt)
+        inhalt = re.sub(r'(?<=\s)(href|formaction|action|src)="/(?!/|usb\b|wlan\b|werksreset\b|hintergrund/|konto\b|fehlerbericht\b|update\b|sicherung\.zip|aenderungen\b|profil\b|logo/|marke/|faq\b|system\b|suche\b|kamera_verwalten\b|profilbild/|kalender\b|kamera_zuordnen\b|kamera_loeschen\b|planty_dienst\b|verbund\b|k/)', lambda m: f'{m.group(1)}="{kam.basis}/', inhalt)
         titel = f"{html.escape(kc['name'])} – {titel}"
         inhalt = effekt_css(kc) + inhalt
     elif hinweise and not oeffentlich:
@@ -329,7 +329,7 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
 <script>document.documentElement.dataset.thema=localStorage.getItem("planty-thema")||"auto"</script>
 <title>{titel}</title><link rel="icon" href="/marke/planty-app-icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/marke/planty-app-icon-180.png">
-<style>{CSS}{KACHEL_CSS}{LOGO_CSS}{hintergrund_css(oeffentlich)}</style></head><body{' class="mit-logo"' if rahmen else ''}>
+<style>{CSS}{KACHEL_CSS}{LOGO_CSS}{AVATAR_CSS}{hintergrund_css(oeffentlich)}</style></head><body{' class="mit-logo"' if rahmen else ''}>
 {rahmen}<header><h1><a href="/" style="color:inherit;text-decoration:none">{titel_zeichen}Planty healthcare</a></h1>{menue}</header>
 <script>var th=document.getElementById("thema");if(th)th.value=document.documentElement.dataset.thema</script>
 <main>{inhalt}</main>{marke_html()}{hilfe_rahmen()}{neu}{muster_js(oeffentlich)}</body></html>"""

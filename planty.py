@@ -46,6 +46,7 @@ BAUSTEINE = (
     "tracker",
     "zugang",
     "konten",
+    "steckbrief",
     "tls",
     "werksreset",
     "usb",

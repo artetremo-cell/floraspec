@@ -1668,5 +1668,15 @@
   "ub.infos.lampe": "Lampe",
   "ub.infos.licht": "Licht",
   "ub.infos.intervall": "Foto-Abstand",
-  "ub.infos.letztes_foto": "Letztes Foto"
+  "ub.infos.letztes_foto": "Letztes Foto",
+  "steckbrief.titel": "Profil",
+  "steckbrief.bild": "Profilbild",
+  "steckbrief.bild_hilfe": "JPG, PNG, WebP oder GIF. Wird quadratisch zugeschnitten, verkleinert und ohne Metadaten (Ort, Kamera …) gespeichert. Sehen können es nur angemeldete Konten dieses Plantys.",
+  "steckbrief.bild_weg": "Bild entfernen",
+  "steckbrief.bild_geloescht": "Profilbild entfernt.",
+  "steckbrief.job": "Aufgabe / Jobbeschreibung",
+  "steckbrief.job_beispiel": "z. B. Gießdienst Raum 2, Vorstand, Technik",
+  "steckbrief.kein_job": "Noch keine Aufgabe eingetragen.",
+  "steckbrief.gespeichert": "Profil gespeichert.",
+  "steckbrief.job_gespeichert": "Aufgabe von {name} gespeichert."
 }

@@ -1668,5 +1668,15 @@
   "ub.infos.lampe": "Lamp",
   "ub.infos.licht": "Light",
   "ub.infos.intervall": "Photo interval",
-  "ub.infos.letztes_foto": "Latest photo"
+  "ub.infos.letztes_foto": "Latest photo",
+  "steckbrief.titel": "Profile",
+  "steckbrief.bild": "Profile picture",
+  "steckbrief.bild_hilfe": "JPG, PNG, WebP or GIF. Cropped to a square, shrunk and saved without metadata (location, camera …). Only accounts logged in to this Planty can see it.",
+  "steckbrief.bild_weg": "Remove picture",
+  "steckbrief.bild_geloescht": "Profile picture removed.",
+  "steckbrief.job": "Role / job description",
+  "steckbrief.job_beispiel": "e.g. watering room 2, board, tech",
+  "steckbrief.kein_job": "No role entered yet.",
+  "steckbrief.gespeichert": "Profile saved.",
+  "steckbrief.job_gespeichert": "Role of {name} saved."
 }

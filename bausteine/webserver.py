@@ -261,7 +261,7 @@ class Handler(BaseHTTPRequestHandler):
         melde(f"Erstanmeldung mit admin/admin von {ip} – jetzt eigene Zugangsdaten festlegen")
         return self.umleiten("/zugang-einrichten", cookie_text(token))
 
-    def konto_post(self, pfad, form):
+    def konto_post(self, pfad, form, dateien=()):
         """Eigenes Konto (alle) und Kontenverwaltung (nur Admins) – Seite /konto."""
         ich = _konto.get()
         ip = self.client_address[0]
@@ -272,6 +272,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.senden(seite_konto(zugang=(T("zugang.alle_abgemeldet", n=weg), False)))
         if pfad.startswith("/konto/telegram/"):
             return self.telegram_post(pfad[len("/konto/telegram/"):], form, ich)
+        if pfad == "/konto/steckbrief":
+            try:
+                antwort = steckbrief_post(form, dateien)
+                _konto.set(next(x for x in lade_konten() if x["id"] == ich["id"]))
+                return self.senden(seite_konto(steckbrief=antwort))
+            except ValueError as e:
+                return self.senden(seite_konto(steckbrief=(str(e), True)))
         if pfad == "/konto/uebersicht":
             try:
                 ub_speichern(wert("anordnung"))
@@ -335,8 +342,12 @@ class Handler(BaseHTTPRequestHandler):
             melde(f"Konto {k['id']} ist jetzt {rolle_text(rolle)}")
             return self.senden(seite_konto(konten=(T("konten.rolle_geaendert", name=konto_name(k),
                                                      rolle=rolle_text(rolle)), False)))
+        if aktion == "job":
+            job_setzen(k["id"], wert("job"))
+            return self.senden(seite_konto(konten=(T("steckbrief.job_gespeichert", name=konto_name(k)), False)))
         if aktion == "loeschen":
             konto_aendern(k["id"], None)
+            profilbild_weg(k.get("bild") or "")
             weg = sitzungen_beenden(k["id"])
             melde(f"Konto {k['id']} gelöscht ({weg} Gerät(e) abgemeldet)")
             return self.senden(seite_konto(konten=(T("konten.geloescht", name=konto_name(k)), False)))
@@ -496,6 +507,18 @@ class Handler(BaseHTTPRequestHandler):
                     if inhalt is None:
                         return self.senden(T("http.kamera_unbekannt"), "text/plain; charset=utf-8", 404)
                     return self.senden(inhalt)
+                if u.path.startswith("/profilbild/"):
+                    name = u.path[len("/profilbild/"):]
+                    if not any(profilbild_name(k) == name for k in lade_konten()) or not name:
+                        return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
+                    daten = (PROFILBILD_ORDNER / name).read_bytes()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "image/jpeg")
+                    self.send_header("Content-Length", str(len(daten)))
+                    self.send_header("Cache-Control", "private, max-age=31536000, immutable")
+                    self.end_headers()
+                    self.wfile.write(daten)
+                    return
                 if u.path.startswith("/logo/"):
                     d = lade_darstellung()
                     if not d["logo_bild"] or u.path != f"/logo/{d['logo_bild']}":
@@ -716,7 +739,7 @@ class Handler(BaseHTTPRequestHandler):
             melde("Abgemeldet")
             return self.umleiten("/login", cookie_text(""))
         if roh_pfad.startswith("/konto/"):
-            return self.konto_post(roh_pfad, form)
+            return self.konto_post(roh_pfad, form, dateien)
         pfad = self.kamera_waehlen()
         if pfad is False:
             return self.senden(T("http.kamera_unbekannt"), "text/plain; charset=utf-8", 404)

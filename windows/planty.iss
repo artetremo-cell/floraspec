@@ -63,7 +63,7 @@ de.AufgabeZertifikat=Planty-Zertifikat eintragen (keine Browser-Warnung; Windows
 de.Zertifikat=Planty – Zertifikat eintragen (keine Browser-Warnung)
 de.Zuruecksetzen=Planty – Zugang zurücksetzen (Passwort vergessen)
 de.Starten=Planty jetzt starten
-de.DatenLoeschen=Sollen auch alle Daten von Planty gelöscht werden?%n%nEinstellungen, Zugang, Messwerte, Messbilder, Grows und Tagebuch in:%n%1%n%nDie Tagesfotos im Bilder-Ordner bleiben in jedem Fall erhalten.%n%nNein = Daten behalten (z. B. für eine spätere Neuinstallation).
+de.DatenLoeschen=Sollen auch alle Daten von Planty gelöscht werden?%n%nEinstellungen, Zugang, Messwerte, Messbilder, Durchgänge und Tagebuch in:%n%1%n%nDie Tagesfotos im Bilder-Ordner bleiben in jedem Fall erhalten.%n%nNein = Daten behalten (z. B. für eine spätere Neuinstallation).
 en.AufgabeDesktop=Desktop shortcut
 en.AufgabeAutostart=Start Planty automatically when you sign in (recommended – otherwise Planty takes no photos)
 en.Zusaetzlich=Additional:
@@ -73,7 +73,7 @@ en.AufgabeZertifikat=Install Planty's certificate (no browser warning; Windows a
 en.Zertifikat=Planty – install certificate (no browser warning)
 en.Zuruecksetzen=Planty – reset login (forgot password)
 en.Starten=Start Planty now
-en.DatenLoeschen=Also delete all Planty data?%n%nSettings, login, measurements, working photos, grows and diary in:%n%1%n%nThe daily photos in your Pictures folder are kept in any case.%n%nNo = keep the data (e.g. for a later reinstall).
+en.DatenLoeschen=Also delete all Planty data?%n%nSettings, login, measurements, working photos, cycles and diary in:%n%1%n%nThe daily photos in your Pictures folder are kept in any case.%n%nNo = keep the data (e.g. for a later reinstall).
 
 [Tasks]
 Name: "desktop"; Description: "{cm:AufgabeDesktop}"; GroupDescription: "{cm:Zusaetzlich}"

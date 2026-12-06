@@ -164,8 +164,8 @@ def profil_kern(p):
 
 
 def lade_profile():
-    """{id: Profil} – eingebaute zuerst (Cannabis, dann PROFIL_EINGEBAUT_ORDNER), dann eigene (gleiche id = eingebautes
-    geändert, "geaendert": True; eine unveränderte Kopie wird übergangen)."""
+    """{id: Profil} – eingebaute (Cannabis + PROFIL_EINGEBAUT_ORDNER) und eigene (gleiche id = eingebautes
+    geändert, "geaendert": True; eine unveränderte Kopie wird übergangen), alphabetisch nach Name – keine Pflanze vorn."""
     alle = {p["id"]: p for p in [profil_eingebaut()] + profile_mitgeliefert()}
     if PROFIL_ORDNER.is_dir():
         for datei in sorted(PROFIL_ORDNER.glob("*.json")):
@@ -181,7 +181,7 @@ def lade_profile():
                     continue
                 p["geaendert"] = True
             alle[p["id"]] = p
-    return alle
+    return dict(sorted(alle.items(), key=lambda kv: kv[1]["name"].casefold()))
 
 
 def profil_speichern(p):

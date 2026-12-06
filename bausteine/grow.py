@@ -254,7 +254,7 @@ def grow_abschliessen(name="", datumsformat=None):
     if datumsformat in DATUMSFORMATE and datumsformat != cfg["datumsformat"]:
         cfg["datumsformat"] = datumsformat
     fmt = cfg["datumsformat"]
-    name = ordnername(name) or cfg["grow_name"] or "Grow"
+    name = ordnername(name) or cfg["grow_name"] or T("start.grow")
     tagesfotos, messungen = [], []
     with P().sperre:
         messungen = lese_messungen()

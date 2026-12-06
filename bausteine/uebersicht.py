@@ -278,7 +278,7 @@ def typ_text(typ, leer=False):
 
 
 def sorte_text(pflanze):
-    """„Cannabis (Autoflower) · AK-48 Auto (Zamnesia)“ – ohne eingetragene Art: Cannabis."""
+    """„Tomate · San Marzano“, bei Cannabis mit Typ „Cannabis (Autoflower) · …“ – ohne eingetragene Art nur die Sorte."""
     art = pflanze.get("art") or ART_STANDARD
     typ = typ_text(pflanze.get("typ", "")) if ist_cannabis(art) else ""
     return " · ".join(filter(None, (f"{art} ({typ})" if typ else art, pflanze.get("sorte", ""))))

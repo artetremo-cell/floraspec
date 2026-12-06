@@ -15,7 +15,7 @@ MELDEWEGE = [
 FB_SYSTEME = ("Windows (Installer)", "Linux", "Raspberry Pi", "Anderes / Other")
 FB_BEREICHE = ("Installation / Start", "Weboberfläche / Web interface", "Kamera / Camera (USB, WLAN, Firmware)",
                "Messung / Measurement", "Warnungen, Telegram / Warnings, Telegram", "Konten, Login / Accounts, login",
-               "Grows, Tagebuch / Grows, diary", "Anderes / Other")
+               "Durchgänge, Tagebuch / Cycles, diary", "Anderes / Other")
 FB_ZEILEN = 150                  # je Protokolldatei
 _FB_MUSTER = [
     (re.compile(r"\b\d{5,}:[A-Za-z0-9_-]{30,}"), "<token>"),                              # Telegram-Bot-Token

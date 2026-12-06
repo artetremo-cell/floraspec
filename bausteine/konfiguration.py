@@ -114,6 +114,9 @@ def lade_gesamt():
         return {"kameras": []}
     roh = json.loads(text_lesen(CONFIG))
     for e in roh.get("kameras", []):
+        for pflanze in e.get("pflanzen", []):   # bis 1.6: ohne Art galt die Pflanze als Cannabis – so bleibt es für alte Einträge
+            if isinstance(pflanze, dict) and "art" not in pflanze:
+                pflanze["art"] = "Cannabis"
         if "kamera_passwort" in e:
             e["kamera_passwort"] = entschluesseln(e["kamera_passwort"])
     if isinstance(roh.get("telegram"), dict) and "token" in roh["telegram"]:

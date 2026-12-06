@@ -55,7 +55,7 @@ body:
         - "Messung / Measurement"
         - "Warnungen, Telegram / Warnings, Telegram"
         - "Konten, Login / Accounts, login"
-        - "Grows, Tagebuch / Grows, diary"
+        - "Durchgänge, Tagebuch / Cycles, diary"
         - "Anderes / Other"
     validations:
       required: true

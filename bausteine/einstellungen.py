@@ -70,7 +70,7 @@ def formular(c, abschnitte, anzahl_waehlbar=False, schritte=False, loeschen=Fals
                               "date", f'max="{date.today().isoformat()}"', hilfe=T("form.keimung_hilfe")) + '</div>'
                        + '<div class="zwei" style="gap:0 10px"><div>'
                        + feld(f"art{i}", T("form.art"), c["pflanzen"][i - 1].get("art", "") if i <= n else "",
-                              extra=f'maxlength="40" list="arten" placeholder="{ART_STANDARD}" oninput="pflanzeExtras({i})"')
+                              extra=f'maxlength="40" list="arten" placeholder="{html.escape(T("form.art_bsp"))}" oninput="pflanzeExtras({i})"')
                        + f'<div class="klein" id="artprofil{i}"></div>'
                        + '</div><div>'
                        + feld(f"sorte{i}", T("form.sorte"), c["pflanzen"][i - 1].get("sorte", "") if i <= n else "",
@@ -114,7 +114,7 @@ def formular(c, abschnitte, anzahl_waehlbar=False, schritte=False, loeschen=Fals
 function ppFuer(art){const a=(art.trim()||ppStandard).toLowerCase();return ppDaten.find(p=>p.namen.includes(a))}
 function ppAnzeigen(){const s=document.querySelector('[name=anzahl]'),n=s?+s.value:document.querySelectorAll('.pfl').length;
 let auto=null;for(let i=1;i<=ppMax;i++){const a=document.querySelector('[name=art'+i+']'),d=document.getElementById('artprofil'+i);
-if(!a||!d)continue;const p=ppFuer(a.value);if(i<=n&&p&&!auto)auto=p;d.replaceChildren();
+if(!a||!d)continue;if(!(a.value.trim()||ppStandard)){d.replaceChildren();continue}const p=ppFuer(a.value);if(i<=n&&p&&!auto)auto=p;d.replaceChildren();
 const z=document.getElementById('pp-anlegen');if(p){d.textContent='📚 '+ppTexte.passt.replace('{name}',p.name)}else{
 d.append(ppTexte.keins.replace('{art}',a.value.trim()||ppStandard)+' ');if(!z)continue;const l=document.createElement('a');
 l.href=z.href+'&name='+encodeURIComponent(a.value.trim()||ppStandard)+'#editor';

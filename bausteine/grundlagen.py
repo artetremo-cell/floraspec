@@ -96,7 +96,7 @@ STANDARD = {
     "helligkeit_korrektur": 0,      # Automatik: -5 (dunkler) … +5 (heller)
     "belichtungszeit": 300,         # manuell: 0–1536 (Belichtungszeit der Kamera)
     "verstaerkung": 0,              # manuell: 0–64 (Verstärkung, macht heller, aber körniger)
-    "pflanzen": [{"name": "Pflanze 1"}],   # 1–16 Pflanzen im Bild dieser Kamera (je Grow)
+    "pflanzen": [{"name": "Pflanze 1", "art": ""}], # 1–16 Pflanzen im Bild dieser Kamera (je Grow)
     "grow_laeuft": False,           # False = kein Grow eingerichtet → keine Fotos
     "einrichtung": "",              # "ausrichten" = Einrichtung fast fertig, Pflanzen noch markieren
     "grow_name": "",
@@ -167,7 +167,7 @@ MAX_PFLANZEN = 16                       # mehr lassen sich auf einem Foto kaum n
 STANDORTE = ("innen", "gewaechshaus", "aussen")
 LICHTARTEN = ("kunstlicht", "tageslicht", "beides")
 HERKUNFT = ("", "samen", "steckling")   # je Pflanze: "" = keine Angabe
-ART_STANDARD = "Cannabis"               # Pflanzenart, wenn nichts eingetragen ist
+ART_STANDARD = ""                       # Pflanzenart, wenn nichts eingetragen ist (früher "Cannabis", siehe lade_gesamt)
 CANNABIS_NAMEN = ("cannabis", "hanf", "hemp", "marihuana", "marijuana")   # dann: Photo oder Auto wählbar
 CANNABIS_TYPEN = ("", "photo", "auto")
 KEIMUNG_MAX_TAGE = 365                  # Saatdatum höchstens so lange zurück

@@ -854,7 +854,7 @@ def main():
         t = t.decode("utf-8", "replace")
         ok(code == 200 and ("25,5 °C" in t or "25.5 °C" in t) and "kPa" in t and ("Sensor (Kamera)" in t or "sensor (camera)" in t),
            "Klima: Wert von Hand und vom Sensor der Kamera, VPD berechnet")
-        b.post("/k/kamera-1/klima/einstellung", {"phase": "bluete", "klima_vergleich": "on", "blatt_abweichung": "2"})
+        b.post("/k/kamera-1/klima/einstellung", {"profil": "cannabis", "phase": "bluete", "klima_vergleich": "on", "blatt_abweichung": "2"})
         t = b.get("/k/kamera-1/")[2].decode("utf-8", "replace")
         ok("🎯" in b.get("/k/kamera-1/klima")[2].decode("utf-8", "replace") and "VPD" in t, "Klima: Phase mit Richtwerten, Karte in der Übersicht")
         ok(b.post("/k/kamera-1/klima", {"temp": "99", "rlf": "60"})[0] == 200 and
@@ -922,7 +922,7 @@ def main():
         b.post("/k/kamera-1/klima", {"temp": "5", "rlf": "60", "pflanze": "0"})
         t = b.get("/k/kamera-1/")[2].decode("utf-8", "replace")
         ok("Zu kalt" in t or "Too cold" in t, "Klima: Kältewarnung nach der Profil-Grenze")
-        b.post("/k/kamera-1/klima/einstellung", {"profil": "", "phase": "bluete", "klima_vergleich": "on", "blatt_abweichung": "2"})
+        b.post("/k/kamera-1/klima/einstellung", {"profil": "cannabis", "phase": "bluete", "klima_vergleich": "on", "blatt_abweichung": "2"})
         # Einstellungen/Grow-Einrichtung: Art ↔ Profil, Profil und Startphase direkt wählbar
         t = b.get("/k/kamera-1/einstellungen")[2].decode("utf-8", "replace")
         ok('id="pp-wahl"' in t and '<option value="testtomate"' in t and ('<option value="Tomate">' in t or '<option value="Tomato">' in t)
@@ -934,7 +934,7 @@ def main():
         abschicken(b, "/k/kamera-1/einstellungen", "/einstellungen", {"profil": "", "phase": "gibtsnicht"})
         t = b.get("/k/kamera-1/klima")[2].decode("utf-8", "replace")
         ok("🎯" not in t, "Einstellungen: unbekannte Phase wird verworfen")
-        b.post("/k/kamera-1/klima/einstellung", {"profil": "", "phase": "bluete", "klima_vergleich": "on", "blatt_abweichung": "2"})
+        b.post("/k/kamera-1/klima/einstellung", {"profil": "cannabis", "phase": "bluete", "klima_vergleich": "on", "blatt_abweichung": "2"})
         t = b.get("/k/kamera-1/profile?bearbeiten=&name=Gurke")[2].decode("utf-8", "replace")
         ok('name="name" value="Gurke"' in t, "Profile: „Profil anlegen“ aus der Einrichtung übernimmt den Namen der Art")
         b.post("/k/kamera-1/profile/loeschen", {"id": "testtomate-2"})

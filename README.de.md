@@ -1,17 +1,26 @@
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="marke/planty-logo-quer-hell.svg"><img src="marke/planty-logo-quer.svg" alt="Planty healthcare" width="420"></picture></p>
 
-<p align="center"><b>Deine Pflanzen im Blick – mit Kameras, Sensoren und deinem Team.<br>Lokal, ohne Cloud, ohne Abo.</b></p>
+<p align="center"><b>Messen statt raten: Planty behält deine Pflanzen im Blick – von der Fensterbank bis zum Gewächshaus.<br>Mit Kameras, Sensoren und deinem Team. Lokal, ohne Cloud, ohne Abo.</b></p>
 
 <p align="center"><a href="README.md">🇬🇧 English</a> · <a href="docs/HANDBUCH.md">📖 Handbuch</a> · <a href="https://github.com/artetremo-cell/planty-healthcare/releases">⬇ Download</a> · <a href="https://github.com/artetremo-cell/planty-healthcare/issues">🐞 Problem melden</a></p>
 
 > [!WARNING]
 > **Beta – work in progress.** Planty healthcare ist ein Hobbyprojekt, an dem noch fleißig gearbeitet wird. Es läuft bei mir jeden Tag, ist aber **keine fertige Software**: Rechne mit Fehlern und Änderungen von Version zu Version. Bitte verlass dich bei nichts Wichtigem darauf, sichere Fotos, die dir wichtig sind, und [melde Probleme](https://github.com/artetremo-cell/planty-healthcare/issues) – das hilft sehr.
 
-<p align="center"><img src="marke/demo/uebersicht.jpg" alt="Übersicht eines Grows: Wachstum, Blattfläche, VPD und Diagramme" width="860"></p>
+<p align="center"><img src="marke/demo/uebersicht.jpg" alt="Übersicht eines Pflanzenplatzes: Wachstum, Blattfläche, Klima und Diagramme" width="860"></p>
 
 ## Was ist Planty?
 
-Planty healthcare überwacht deine Pflanzen und sagt dir, wie es ihnen geht – ob Zelt im Keller, Gewächshaus, Balkon voller Tomaten oder die Grow-Räume eines Vereins.
+Planty healthcare ist ein Überwachungswerkzeug für **Pflanzen aller Art**. Es misst alles, was sich an und um eine Pflanze messen lässt – Wachstum, Blattfarbe, Licht, Temperatur, Luftfeuchte, Bodenfeuchte – und sagt dir rechtzeitig, wenn etwas nicht stimmt. Du musst kein Profi sein: Planty ist genauso für Menschen gedacht, deren Daumen nicht ganz so grün ist.
+
+**Für wen?**
+- 🪴 **Zuhause** – die Orchidee auf der Fensterbank, Monstera, Kakteen, Kräuter in der Küche
+- 🍅 **Balkon, Garten und Gewächshaus** – Hobbygärtner, Selbstversorger, Permakultur
+- 🌹 **Züchter und Sammler** – Rosen, Orchideen, Chilis, Bonsai, Raritäten
+- 🏡 **Vereine und Gemeinschaftsgärten** – Kleingarten-, Züchter- und Anbauvereine aller Art, mit Rollen, Kalender und Aufgaben
+- 🔬 **Profis und Indoor-Anbau** – Kunstlicht, Klimasteuerung, viele Plätze gleichzeitig, egal welche Pflanze
+
+**Wie?**
 
 - **📷 Kameras** messen von oben die Blattfläche und zeigen das **Wachstum pro Tag in %**. Sie warnen bei gelben Blättern, ausgefallenem Licht oder Rauch und machen nebenbei einen Zeitraffer.
 - **🌡 Sensoren und Werte**: Temperatur, Luftfeuchte, VPD mit Richtwerten je Phase, Substrat. Heute kommen die Werte von Hand, vom Hygrometer im Kamerabild oder vom Sensor an der Kamera; **eigene Sensor-ESP32s** (Temperatur, Luftfeuchte, Bodenfeuchte …) sind in Arbeit. Damit ist Planty dann **auch ganz ohne Kamera** nutzbar – Tagebuch, Klima und Kalender gehen jetzt schon ohne.
@@ -23,7 +32,7 @@ Alles läuft auf deinem eigenen Rechner oder Raspberry Pi. Keine Cloud, kein Kon
 
 | | |
 |:---:|:---:|
-| <img src="marke/demo/alle.jpg" alt="Alle Kameras" width="420"><br>**Alle Grows auf einen Blick** | <img src="marke/demo/klima.jpg" alt="Klima und VPD" width="420"><br>**Klima & VPD mit Richtwerten** |
+| <img src="marke/demo/alle.jpg" alt="Alle Kameras" width="420"><br>**Alle Pflanzenplätze auf einen Blick** | <img src="marke/demo/klima.jpg" alt="Klima und VPD" width="420"><br>**Klima & VPD mit Richtwerten** |
 | <img src="marke/demo/kalender.jpg" alt="Kalender" width="420"><br>**Kalender mit Aufträgen und Erinnerungen** | <img src="marke/demo/tagebuch.jpg" alt="Tagebuch" width="420"><br>**Tagebuch mit Fotos** |
 | <img src="marke/demo/telegram.jpg" alt="Konten" width="420"><br>**Team: Chef und Rollen** | <img src="marke/demo/handy.jpg" alt="Auf dem Handy" width="200"><br>**Auch auf dem Handy** |
 
@@ -38,7 +47,7 @@ Alles läuft auf deinem eigenen Rechner oder Raspberry Pi. Keine Cloud, kein Kon
 
 **🌡 Klima, Sensoren und Pflanzenprofile**
 - Temperatur, Luftfeuchte und **VPD** mit Richtwerten je Phase und für Tag und Nacht, Kälte- und Hitzewarnung
-- Pflanzenprofile für Cannabis, Tomate, Basilikum und Orchidee – eigene anlegen, importieren, exportieren
+- Pflanzenprofile mit Richtwerten je Phase – eingebaut für Tomate, Basilikum, Orchidee und Cannabis, eigene für jede Pflanze anlegen, importieren, exportieren
 - Hygrometer im Kamerabild automatisch ablesen, Substrat feucht oder trocken, Gelbtafel-Tracker für Schädlinge
 
 **🔔 Warnungen – auf dem Desktop und per Telegram**
@@ -51,10 +60,10 @@ Alles läuft auf deinem eigenen Rechner oder Raspberry Pi. Keine Cloud, kein Kon
 - **📅 Kalender**: Aufträge vergeben und bestätigen lassen, offene Einträge zum Eintragen, Erinnerung 15, 30 oder 60 Minuten vorher – bestätigen geht auch direkt in Telegram
 - Profilbild und Aufgabe für jede Person, Änderungsprotokoll
 
-**🌱 Grows und Tagebuch**
-- **Mehrere Grows gleichzeitig**: je Raum, Zelt oder Beet eigene Einstellungen, eigenes Tagebuch, eigenes Archiv – auch ohne Kamera
-- Tagebuch mit Fotos, Suche und Notizen für den nächsten Grow
-- Abgeschlossene Grows als ZIP herunterladen, fortsetzen oder löschen
+**🌱 Durchgänge und Tagebuch**
+- **Mehrere Pflanzenplätze gleichzeitig**: je Fensterbank, Beet, Gewächshaus oder Raum eigene Einstellungen, eigenes Tagebuch, eigenes Archiv – auch ohne Kamera
+- Tagebuch mit Fotos, Suche und Notizen für den nächsten Durchgang (z. B. die nächste Saison)
+- Abgeschlossene Durchgänge als ZIP herunterladen, fortsetzen oder löschen
 
 **🧩 Einfach zu bedienen**
 - Einrichtungsassistent, Suche über alle Einstellungen (Strg+K), ein **?** an jeder Einstellung, FAQ und Schritt-für-Schritt-Anleitungen in der App

@@ -26,7 +26,7 @@ def seite_einrichten(meldung="", form=None):
     if kam is None:
         c = copy.deepcopy(STANDARD)
         c["name"] = T("kamera.standardname", nr=len(KAMERAS) + 1)
-        c["pflanzen"] = [{"name": T("pflanze.standardname", nr=1)}]
+        c["pflanzen"] = [{"name": T("pflanze.standardname", nr=1), "art": ""}]
         c["archiv_ordner"] = ""
         if KAMERAS:
             c["kamera_url"] = f"https://planty-cam{len(KAMERAS) + 1}.local"

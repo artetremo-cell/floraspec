@@ -2,7 +2,7 @@
 """Demo-Bilder für die Anmeldeseite („Demo ansehen“) neu aufnehmen: marke/demo/*.jpg
 
 Startet eine Test-Instanz von Planty mit Beispieldaten (Fake-Kamera aus dem Systemtest, ein gezeichnetes
-Pflanzenfoto, ein Grow über 5 Wochen, Klima, Tagebuch, Kalender, Konten mit Profilbild) und fotografiert die Seiten
+Pflanzenfoto, ein Durchgang über 5 Wochen, Klima, Tagebuch, Kalender, Konten mit Profilbild) und fotografiert die Seiten
 mit Firefox im Headless-Modus. Die echten Daten werden nicht angefasst (eigener, temporärer Datenordner).
 
 Nach jeder spürbaren Änderung am Aussehen neu ausführen:
@@ -23,36 +23,37 @@ from PIL import Image, ImageDraw, ImageFilter             # noqa: E402
 
 ZIEL = REPO / "marke" / "demo"
 SPRACHE = sys.argv[sys.argv.index("--sprache") + 1] if "--sprache" in sys.argv else "de"
-TAGE = 36                                                 # so lange läuft der Beispiel-Grow schon
+TAGE = 36                                                 # so lange läuft der Beispiel-Durchgang schon
 rnd = random.Random(7)
 
 
 # ---------- ein gezeichnetes Pflanzenfoto von oben ----------
-def blatt(d, cx, cy, winkel, laenge, farbe, finger=7):
-    """Ein gefingertes Blatt (von oben): finger schmale Blättchen, fächerförmig um winkel."""
-    for i in range(finger):
-        m = (i - (finger - 1) / 2) / ((finger - 1) / 2)          # −1 … 1
-        w = winkel + m * 1.25
-        l = laenge * (1 - 0.55 * abs(m) ** 1.6)
-        breite = l * 0.13
-        rechts, links = [], []
-        for k in range(15):
-            t = k / 14
-            r = breite * math.sin(math.pi * t) ** 0.8 * (1 - 0.3 * t)
-            x, y = cx + math.cos(w) * l * t, cy + math.sin(w) * l * t
-            nx, ny = -math.sin(w), math.cos(w)
-            zack = (1 + 0.12 * math.sin(t * 60))
-            rechts.append((x + nx * r * zack, y + ny * r * zack))
-            links.append((x - nx * r * zack, y - ny * r * zack))
-        punkte = rechts + links[::-1]
-        f = tuple(max(0, min(255, c + rnd.randint(-12, 12))) for c in farbe)
-        d.polygon(punkte, fill=f)
-        d.line([(cx, cy), (cx + math.cos(w) * l * 0.95, cy + math.sin(w) * l * 0.95)], fill=tuple(min(255, c + 45) for c in f), width=2)
+def blatt(d, cx, cy, winkel, laenge, farbe):
+    """Ein breites, glattrandiges Blatt (von oben) mit Mittelrippe und Seitenadern – neutral, keine bestimmte Pflanze."""
+    breite = laenge * 0.36
+    nx, ny = -math.sin(winkel), math.cos(winkel)
+    rechts, links = [], []
+    for k in range(25):
+        t = k / 24
+        r = breite * math.sin(math.pi * t) ** 0.75 * (1 - 0.35 * t)
+        x, y = cx + math.cos(winkel) * laenge * t, cy + math.sin(winkel) * laenge * t
+        rechts.append((x + nx * r, y + ny * r))
+        links.append((x - nx * r, y - ny * r))
+    f = tuple(max(0, min(255, c + rnd.randint(-12, 12))) for c in farbe)
+    d.polygon(rechts + links[::-1], fill=f)
+    ader = tuple(min(255, c + 40) for c in f)
+    d.line([(cx, cy), (cx + math.cos(winkel) * laenge * 0.9, cy + math.sin(winkel) * laenge * 0.9)], fill=ader, width=3)
+    for t in (0.3, 0.5, 0.7):                                # Seitenadern
+        x, y = cx + math.cos(winkel) * laenge * t, cy + math.sin(winkel) * laenge * t
+        r = breite * math.sin(math.pi * t) ** 0.75 * (1 - 0.35 * t) * 0.75
+        for sgn in (1, -1):
+            d.line([(x, y), (x + math.cos(winkel) * r * 0.7 + sgn * nx * r, y + math.sin(winkel) * r * 0.7 + sgn * ny * r)],
+                   fill=ader, width=1)
 
 
 def pflanze(d, cx, cy, groesse):
     gruene = [(46, 125, 50), (56, 142, 60), (67, 160, 71), (40, 110, 45), (76, 175, 80)]
-    for ring, (anzahl, abstand, laenge) in enumerate(((6, 0.62, 0.42), (6, 0.38, 0.36), (5, 0.16, 0.28), (4, 0.0, 0.18))):
+    for ring, (anzahl, abstand, laenge) in enumerate(((8, 0.30, 0.70), (7, 0.18, 0.55), (5, 0.08, 0.40), (3, 0.0, 0.25))):
         for i in range(anzahl):
             w = i * 2 * math.pi / anzahl + ring * 0.5 + rnd.uniform(-0.15, 0.15)
             x, y = cx + math.cos(w) * groesse * abstand, cy + math.sin(w) * groesse * abstand
@@ -66,7 +67,7 @@ def demo_foto():
         x, y = rnd.randrange(1600), rnd.randrange(1200)
         c = rnd.randint(35, 80)
         d.ellipse([x, y, x + rnd.randint(2, 6), y + rnd.randint(2, 6)], fill=(c, int(c * 0.72), int(c * 0.5)))
-    for x0 in (60, 820):                                     # zwei Stofftöpfe
+    for x0 in (60, 820):                                     # zwei Töpfe
         d.rounded_rectangle([x0, 140, x0 + 720, 1060], radius=60, outline=(28, 28, 30), width=34)
     pflanze(d, 420, 600, 255)
     pflanze(d, 1180, 590, 235)
@@ -143,16 +144,16 @@ def klima_schreiben(ordner, start, licht_an, stunden=18):
 def tagebuch_schreiben(ordner, start, foto):
     de = SPRACHE == "de"
     eintraege = [
-        (0, 10, "notiz", "Grow gestartet. Zwei Pflanzen in 25-l-Stofftöpfen, Lichtplan 18/6." if de else
-         "Grow started. Two plants in 25 l fabric pots, light schedule 18/6.", [], True),
-        (9, 18, "pflege", "Erstes Mal leicht gedüngt (EC 0,8)." if de else "First light feeding (EC 0.8).", [1, 2], False),
-        (16, 9, "beobachtung", "Lucy legt richtig los – neue Triebe an allen Seiten." if de else
-         "Lucy is taking off – new shoots on all sides.", [1], False),
-        (22, 19, "pflege", "LST: Haupttrieb vorsichtig zur Seite gebunden." if de else "LST: main stem gently tied to the side.", [2], False),
+        (0, 10, "notiz", "Start im Gewächshaus: zwei Tomaten in 25-l-Töpfen, Zusatzlicht 18 h." if de else
+         "Started in the greenhouse: two tomatoes in 25 l pots, extra light 18 h.", [], True),
+        (9, 18, "pflege", "Erstes Mal leicht gedüngt (Tomatendünger, halbe Dosis)." if de else "First light feeding (tomato fertiliser, half dose).", [1, 2], False),
+        (16, 9, "beobachtung", "Lucy legt richtig los – erste Blütenstände sichtbar." if de else
+         "Lucy is taking off – first flower trusses visible.", [1], False),
+        (22, 19, "pflege", "Ausgegeizt und Haupttrieb am Stab hochgebunden." if de else "Removed side shoots and tied the main stem to the stake.", [2], False),
         (29, 8, "problem", "Leicht gelbe Spitzen an den unteren Blättern – Düngung etwas reduziert." if de else
          "Slightly yellow tips on the lower leaves – reduced feeding a bit.", [1], False),
-        (TAGE - 1, 12, "beobachtung", "Kronendach schön gleichmäßig. Nächste Woche auf 12/12 umstellen?" if de else
-         "Nice even canopy. Switch to 12/12 next week?", [1, 2], False),
+        (TAGE - 1, 12, "beobachtung", "Beide kräftig und gleichmäßig. Nächste Woche ins Freiland umziehen?" if de else
+         "Both strong and even. Move them outdoors next week?", [1, 2], False),
     ]
     (ordner / "tagebuch").mkdir(exist_ok=True)
     liste = []
@@ -197,11 +198,13 @@ def main():
         pw = "Grüne Wiese #13"
         b.post("/zugang-einrichten", {"benutzer": "Sam", "passwort": pw, "passwort2": pw})
         de = SPRACHE == "de"
-        st.abschicken(b, "/einrichten", "/einrichten", {"kamera_url": f"http://127.0.0.1:{kamport}", "name": "Zelt 1" if de else "Tent 1",
-                      "licht_an": f"{licht_an:02d}:00", "licht_stunden": "18", "anzahl": "2", "pflanze1": "Lucy", "pflanze2": "Mo"})
+        st.abschicken(b, "/einrichten", "/einrichten", {"kamera_url": f"http://127.0.0.1:{kamport}", "name": "Gewächshaus" if de else "Greenhouse",
+                      "licht_an": f"{licht_an:02d}:00", "licht_stunden": "18", "anzahl": "2", "pflanze1": "Lucy", "pflanze2": "Mo",
+                      "art1": "Tomate" if de else "Tomato", "art2": "Tomate" if de else "Tomato", "sorte1": "San Marzano", "sorte2": "Harzfeuer"})
         b.post("/k/kamera-1/ausrichten", {"punkte": "0.26,0.5;0.74,0.49"})
-        st.abschicken(b, "/einrichten", "/einrichten", {"kamera_url": f"http://127.0.0.1:{kamport}", "name": "Zelt 2" if de else "Tent 2",
-                      "licht_an": f"{licht_an:02d}:00", "licht_stunden": "18", "anzahl": "2", "pflanze1": "Gelato", "pflanze2": "Kush"})
+        st.abschicken(b, "/einrichten", "/einrichten", {"kamera_url": f"http://127.0.0.1:{kamport}", "name": "Fensterbank Wohnzimmer" if de else "Living room windowsill",
+                      "licht_an": f"{licht_an:02d}:00", "licht_stunden": "12", "anzahl": "2", "pflanze1": "Rosalie", "pflanze2": "Fritz",
+                      "art1": "Orchidee" if de else "Orchid", "art2": "Orchidee" if de else "Orchid"})
         b.post("/k/kamera-2/ausrichten", {"punkte": "0.26,0.5;0.74,0.49"})
         st.abschicken(b, "/einrichten", "/einrichten", {"name": "Kräuterbeet" if de else "Herb bed", "ohne_kamera": "on",
                                                        "licht_an": "06:00", "licht_stunden": "12", "anzahl": "1",
@@ -210,8 +213,8 @@ def main():
         b.post("/konto/rolle", {"aktion": "neu", "name": "Gärtner" if de else "Gardener", "aktuell": pw,
                                 "recht": ["tagebuch", "klima", "warnungen", "fotos", "kalender"]})
         rolle = json.loads((daten / "config.json").read_text(encoding="utf-8"))["rollen"][0]["id"]
-        leute = (("Jörg", "Gießdienst" if de else "Watering", (90, 140, 200)), ("Martin", "Training & LST" if de else "Training & LST", (200, 140, 80)),
-                 ("Ana", "Ernte & Trocknung" if de else "Harvest & drying", (170, 110, 190)))
+        leute = (("Jörg", "Gießdienst" if de else "Watering", (90, 140, 200)), ("Martin", "Pflanzenschutz" if de else "Plant protection", (200, 140, 80)),
+                 ("Ana", "Ernte & Aussaat" if de else "Harvest & sowing", (170, 110, 190)))
         wb = {}
         for name, job, farbe in leute:
             t = b.post("/konto/neu", {"rolle": rolle, "bezeichnung": name, "aktuell": pw})[2].decode("utf-8", "replace")
@@ -262,11 +265,11 @@ def main():
         neu = lambda felder: b.post("/kalender/neu", felder)
         neu([("titel", "gießen" if de else "watering"), ("datum", tag(0)), ("uhrzeit", "18:00"), ("art", "auftrag"),
              ("wiederholung", "woechentlich"), ("kamera", "kamera-1")] + an("Jörg"))
-        neu([("titel", "LST" if de else "LST"), ("datum", tag(1)), ("uhrzeit", "18:00"), ("art", "auftrag"), ("kamera", "kamera-1")] + an("Martin"))
+        neu([("titel", "Gelbtafeln wechseln" if de else "Change sticky traps"), ("datum", tag(1)), ("uhrzeit", "18:00"), ("art", "auftrag"), ("kamera", "kamera-1")] + an("Martin"))
         neu([("titel", "Düngen" if de else "Feeding"), ("datum", tag(2)), ("uhrzeit", "16:00"), ("art", "auftrag"), ("kamera", "kamera-2")] + an("Ana"))
-        neu([("titel", "Ernte Zelt 2" if de else "Harvest tent 2"), ("datum", tag(5)), ("uhrzeit", "10:00"), ("art", "offen"),
+        neu([("titel", "Ernte Kräuterbeet" if de else "Harvest herb bed"), ("datum", tag(5)), ("uhrzeit", "10:00"), ("art", "offen"),
              ("plaetze", "3"), ("kamera", "kamera-2"), ("text", "Scheren und Handschuhe mitbringen" if de else "Bring scissors and gloves")])
-        neu([("titel", "Zelt putzen" if de else "Clean tent"), ("datum", tag(9)), ("uhrzeit", "11:00"), ("art", "offen")])
+        neu([("titel", "Gewächshaus putzen" if de else "Clean greenhouse"), ("datum", tag(9)), ("uhrzeit", "11:00"), ("art", "offen")])
         kal = json.loads((daten / "daten" / "kalender.json").read_text())["eintraege"]
         for e in kal:
             for name, w in wb.items():

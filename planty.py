@@ -56,6 +56,8 @@ BAUSTEINE = (
     "oberflaeche",
     "suche",
     "uebersicht",
+    "anordnung",
+    "kalender",
     "pflanzenprofile",
     "klima",
     "anzeige",

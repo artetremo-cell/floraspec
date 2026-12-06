@@ -272,6 +272,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.senden(seite_konto(zugang=(T("zugang.alle_abgemeldet", n=weg), False)))
         if pfad.startswith("/konto/telegram/"):
             return self.telegram_post(pfad[len("/konto/telegram/"):], form, ich)
+        if pfad == "/konto/uebersicht":
+            try:
+                ub_speichern(wert("anordnung"))
+            except ValueError as e:
+                return self.senden(str(e), "text/plain; charset=utf-8", 400)
+            return self.umleiten(sicheres_ziel(wert("weiter")))
         if pfad not in ("/konto/zugang", "/konto/neu", "/konto/aendern"):
             return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
         bereich = "zugang" if pfad == "/konto/zugang" else "konten"

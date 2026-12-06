@@ -387,32 +387,33 @@ def seite_start(tag=""):
          T("start.umgerechnet", nr=len(infos)) if len(infos) > 1 else T("start.anteil")),
     ]
     symbole = ["📈", "📅", "🏁", "🍃"]
-    k_html = "".join(f'<div class="kachel"><div class="titel">{s} {a}</div><div class="zahl">{b}</div>'
-                     f'<div class="klein">{c}</div></div>' for s, (a, b, c) in zip(symbole, kacheln))
+    k_teile = {i: f'<div class="kachel"><div class="titel">{s} {a}</div><div class="zahl">{b}</div><div class="klein">{c}</div></div>'
+               for i, s, (a, b, c) in zip(("wachstum", "schnitt", "gesamt", "flaeche"), symbole, kacheln)}
+    k_teile.update(vpd=vpd_kachel(cfg), substrat=substrat_kachel(cfg))
     tag, seit = grow_tag(cfg, messungen)
-    infos_k = []
+    infos_k = {}
     if tag:
-        infos_k.append(T("start.tag", tag=tag, seit=f"{seit:%d.%m.%Y}"))
+        infos_k["tag"] = T("start.tag", tag=tag, seit=f"{seit:%d.%m.%Y}")
     beginn, kamera = grow_beginn(cfg["pflanzen"], cfg.get("grow_start") or (messungen[0]["zeit"] if messungen else ""))
     keim_tage = (kamera - beginn).days if beginn and kamera else 0
     if keim_tage > 0:
-        infos_k.append(T("start.keimphase", n=keim_tage))
-    infos_k.append(standort_text(cfg))
+        infos_k["keimphase"] = T("start.keimphase", n=keim_tage)
+    infos_k["standort"] = standort_text(cfg)
     if lampe_text(cfg):
-        infos_k.append(lampe_text(cfg))
+        infos_k["lampe"] = lampe_text(cfg)
     if not cfg["grow_laeuft"]:
-        infos_k.append(T("start.kein_grow_aktiv"))
+        infos_k["licht"] = T("start.kein_grow_aktiv")
     elif licht_plan(cfg) or sonnenzeiten(cfg) is not None or cfg.get("licht_art", "kunstlicht") == "kunstlicht":
-        infos_k.append(licht_jetzt(cfg))      # Tageslicht ohne Lichtplan steht schon beim Standort
-    infos_k.append(T("start.intervall", n=cfg["intervall_minuten"]))
+        infos_k["licht"] = licht_jetzt(cfg)      # Tageslicht ohne Lichtplan steht schon beim Standort
+    infos_k["intervall"] = T("start.intervall", n=cfg["intervall_minuten"])
     if letzte:
-        infos_k.append(T("start.letztes_foto_um", zeit=letzte["zeit"][11:16]))
+        infos_k["letztes_foto"] = T("start.letztes_foto_um", zeit=letzte["zeit"][11:16])
     vorschau = (f'<img src="/foto?f={urllib.parse.quote(letzte["datei"])}" alt="">' if letzte else "")
     grow_name = html.escape(cfg["grow_name"]) or (T("start.mein_grow") if n == 1 else T("start.n_pflanzen", n=n))
     held = f"""<div class="held"><div class="text">
 <div class="oben">📷 {html.escape(cfg["name"])} · {T("start.grow") if cfg["grow_laeuft"] else T("start.grow_abgeschlossen")}</div>
-<h2>{grow_name}{hilfe_knopf("uebersicht")}</h2>
-<div class="infos">{"".join(f'<span class="info">{html.escape(t)}</span>' for t in infos_k)}</div>
+<h2>{grow_name}{hilfe_knopf("uebersicht")} {ub_knopf()}</h2>
+{ub_anordnen("infos", {i: f'<span class="info">{html.escape(t)}</span>' for i, t in infos_k.items()}, "infos infos-liste", "span")}
 {pflanzen_chips(cfg, messungen, tage)}</div>{vorschau}</div>"""
 
     pflanzen_html = ""
@@ -471,24 +472,22 @@ def seite_start(tag=""):
 <form method="post" action="/tauschen" style="margin:0" onsubmit="return confirm({html.escape(json.dumps(T("start.tauschen_frage")))})">
 <button title="{html.escape(T("start.tauschen_hilfe"))}">{T("start.tauschen")}</button></form>
 <span class="klein">{T("start.foto_licht", n=cfg["intervall_minuten"], licht=html.escape(licht_text(cfg)))}</span></div>"""
-    return seite(T("seite.uebersicht"), f"""
-{held}
-{netz_status()}
-<div class="kacheln">{k_html}{vpd_kachel(cfg)}{substrat_kachel(cfg)}</div>
-<div class="karte">{svg_diagramme(tage, messungen, infos)}</div>
-{pflanzen_html}
-<div class="karte">{foto}{knoepfe}</div>
-{zusatz_karte()}
-{ausreisser_karte()}
-{tagebuch_karte()}
-{klima_karte()}
-<div class="karte"><h3 style="margin-top:0">{T("start.tage")}{zusammen}{hilfe_knopf("werte")}</h3><table><tr><th>{T("start.tage.tag")}</th><th>{T("start.tage.flaeche")}</th>
-<th>{T("start.tage.wachstum")}</th><th>{T("start.tage.fotos")}</th></tr>{zeilen}</table></div>
-<div class="karte"><h3 style="margin-top:0">{T("start.protokoll")}{hilfe_knopf("protokoll")}</h3>
-<p class="klein">{T("start.protokoll_hilfe", pfad=f"daten/kameras/{P().id}/planty.log")}
-<a href="/daten.csv" download="planty-messungen.csv">{T("start.csv")}</a></p>
-<p><a href="/fehlerbericht"><button type="button">{T("fb.knopf")}</button></a></p><pre>{html.escape(chr(10).join(reversed(P().log)))}</pre></div>
-""", nachladen=True, aktiv="start")
+    protokoll = (f'<div class="karte"><h3 style="margin-top:0">{T("start.protokoll")}{hilfe_knopf("protokoll")}</h3>'
+                 f'<p class="klein">{T("start.protokoll_hilfe", pfad=f"daten/kameras/{P().id}/planty.log")} '
+                 f'<a href="/daten.csv" download="planty-messungen.csv">{T("start.csv")}</a></p>'
+                 f'<p><a href="/fehlerbericht"><button type="button">{T("fb.knopf")}</button></a></p>'
+                 f'<pre>{html.escape(chr(10).join(reversed(P().log)))}</pre></div>')
+    tage_html = (f'<div class="karte"><h3 style="margin-top:0">{T("start.tage")}{zusammen}{hilfe_knopf("werte")}</h3><table><tr>'
+                 f'<th>{T("start.tage.tag")}</th><th>{T("start.tage.flaeche")}</th><th>{T("start.tage.wachstum")}</th>'
+                 f'<th>{T("start.tage.fotos")}</th></tr>{zeilen}</table></div>')
+    bloecke = {
+        "kopf": held, "netz": netz_status(), "kacheln": ub_anordnen("kacheln", k_teile, "kacheln"),
+        "diagramme": f'<div class="karte">{svg_diagramme(tage, messungen, infos)}</div>', "pflanzen": pflanzen_html,
+        "foto": f'<div class="karte">{foto}{knoepfe}</div>' if foto or knoepfe else "", "zusatz": zusatz_karte(),
+        "ausreisser": ausreisser_karte(), "tagebuch": tagebuch_karte(), "klima": klima_karte(),
+        "kalender": kalender_karte(), "tage": tage_html, "protokoll": protokoll,
+    }
+    return seite(T("seite.uebersicht"), ub_anordnen("bloecke", bloecke) + ub_js(), nachladen=True, aktiv="start")
 
 
 def kamera_kurz(kam):

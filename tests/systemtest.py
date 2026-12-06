@@ -885,7 +885,7 @@ def main():
 
         # VPD gut sichtbar in der Übersicht (Klimawert wurde oben eingetragen)
         t = b.get("/k/kamera-1/")[2].decode("utf-8", "replace")
-        kacheln = t.split('class="kacheln"', 1)[-1].split('class="karte"', 1)[0]
+        kacheln = t.split('data-liste="kacheln"', 1)[-1].split('class="karte"', 1)[0]
         ok('class="kachel" href="/k/kamera-1/klima"' in kacheln and "kPa" in kacheln, "VPD-Kachel in der Übersicht")
 
         # FAQ für alle Konten, Anleitung zeigt die eigenen Kameras
@@ -897,6 +897,28 @@ def main():
         t = t.decode("utf-8", "replace")
         ok(code == 200 and url.endswith("/faq") and 'id="autofokus"' in t and "/schaerfe" not in t, "FAQ für Wächter (ohne Admin-Links)")
         ok('href="/faq"' in b.get("/k/kamera-1/")[2].decode("utf-8", "replace"), "FAQ im Menü (ohne Kamera-Präfix)")
+
+        # Übersicht anpassen (je Konto, auch Wächter)
+        t = b.get("/k/kamera-1/")[2].decode("utf-8", "replace")
+        ok('data-liste="bloecke"' in t and 'data-ub="kacheln"' in t and 'data-ub="vpd"' in t, "Übersicht: anordenbare Teile")
+        reihe = {"bloecke": {"reihe": ["kopf", "protokoll", "diagramme"], "aus": ["tage", "kopf"]},
+                 "kacheln": {"reihe": ["flaeche", "wachstum"], "aus": ["gesamt"]}, "boese": {"reihe": ["<x>"]}}
+        code, url, t = b.post("/konto/uebersicht", {"anordnung": json.dumps(reihe), "weiter": "/k/kamera-1/"})
+        t = t.decode("utf-8", "replace")
+        ok(code == 200 and url.endswith("/k/kamera-1/") and t.index('data-ub="protokoll"') < t.index('data-ub="diagramme"')
+           and t.index('data-ub="flaeche"') < t.index('data-ub="wachstum"') and 'data-ub="tage" data-ub-name' in t
+           and re.search(r'class="ub-teil ub-aus" data-ub="tage"[^>]* hidden', t) and 'class="ub-teil" data-ub="kopf"' in t
+           and re.search(r'class="ub-teil ub-aus" data-ub="gesamt"', t) and "boese" not in json.dumps(json.loads((daten / "config.json").read_text(encoding="utf-8"))),
+           "Übersicht: Reihenfolge/Ausblenden gespeichert (Kopf bleibt, Unbekanntes verworfen)")
+        tw = w.get("/k/kamera-1/")[2].decode("utf-8", "replace")
+        ok(tw.index('data-ub="diagramme"') < tw.index('data-ub="protokoll"') or 'data-ub="protokoll"' not in tw,
+           "Übersicht: Anordnung gilt nur für das eigene Konto")
+        code, url, _ = w.post("/konto/uebersicht", {"anordnung": json.dumps({"bloecke": {"reihe": ["klima"], "aus": []}}),
+                                                     "weiter": "//boese.example/"})
+        ok(code == 200 and "boese" not in url, "Übersicht: Wächter darf anpassen, Weiterleitung nur auf Planty")
+        b.post("/konto/uebersicht", {"anordnung": "", "weiter": "/"})
+        t = b.get("/k/kamera-1/")[2].decode("utf-8", "replace")
+        ok(t.index('data-ub="diagramme"') < t.index('data-ub="protokoll"') and " ub-aus" not in t, "Übersicht: zurück auf Standard")
 
         # Schärfe-Assistent (feste Linse) und Autofokus (Fake-Kamera mit Fokusmotor)
         code, _, t = b.get("/k/kamera-1/schaerfe")

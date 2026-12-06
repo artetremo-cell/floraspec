@@ -297,7 +297,8 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
     sprachen_laden()
     # Alle 5 Min. neu laden – aber nicht, während jemand tippt, ein Klappmenü offen ist oder der Tab im Hintergrund liegt
     neu = ("<script>setInterval(function(){var a=document.activeElement;if(document.hidden||(a&&/^(INPUT|TEXTAREA|SELECT)$/"
-           ".test(a.tagName))||document.querySelector('details[open]'))return;location.reload()},300000)</script>"
+           ".test(a.tagName))||document.querySelector('details[open]')||document.body.classList.contains('ub-an'))return;"
+           "location.reload()},300000)</script>"
            if nachladen else "") + TEIL_JS
     kam = _aktuell.get()
     if not TLS["an"]:

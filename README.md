@@ -441,6 +441,10 @@ If the leaf area suddenly jumps (from the configured jump limit, otherwise from 
 - **The check looks like before**: the value was an outlier, for example a hand in the picture, a leaf in front of the lens or a misreading. Planty notes it with a timestamp in the **🧐 Outliers** card on the overview and in the log. It doesn't go into daily values, charts or warnings. A photo can still be counted again at any time.
 - **The check confirms the jump**: the value is real. Only then do jump, cold or heat warnings go out, so that not every outlier triggers a Telegram alarm.
 
+### Substrate moist or dry
+
+Under **🌱 Grow → 🟫 Substrate** you mark a patch of bare soil in the photo. From then on Planty measures how dark the surface is in every bright photo. Wet soil is darker, and the brightest spots in the picture (perlite, pot rim, labels) serve as reference, so lamp and exposure don't interfere. To classify, you calibrate: right after watering press **is moist now**, shortly before the next watering press **is dry now**. Pressing several times makes it more accurate. After that the overview shows a **moist / medium / dry** tile with a percentage, and the substrate page shows the last 3 days. Optionally you get a notice in the app (not via Telegram) when the surface gets dry. This only covers the top layer; deeper down the soil may still be moist.
+
 ### Camera moved by accident?
 
 If the camera gets bumped, the scale no longer fits. Without a countermeasure the leaf area jumps and false alarms follow. Planty therefore compares every bright photo with the photo before. Only edges in the background count, such as the pot rim, tent wall, hygrometer or a marker on the soil. Everything green is masked out, because the plant is growing. Slow changes over the day don't stand out this way, sudden jumps do.

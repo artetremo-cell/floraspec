@@ -439,6 +439,10 @@ Springt die Blattfläche plötzlich (ab der eingestellten Sprung-Grenze, sonst a
 - **Kontrolle sieht aus wie vorher**: Der Wert war ein Ausreißer, zum Beispiel eine Hand im Bild, ein Blatt vor der Linse oder ein Lesefehler. Planty vermerkt ihn mit Zeitstempel in der Karte **🧐 Ausreißer** auf der Übersicht und im Protokoll. In Tageswerte, Diagramme und Warnungen geht er nicht ein. Ein Foto lässt sich trotzdem jederzeit wieder werten.
 - **Kontrolle bestätigt den Sprung**: Der Wert ist echt. Erst jetzt kommen Sprung-, Kälte- oder Hitzewarnung, damit nicht jeder Ausreißer einen Telegram-Alarm auslöst.
 
+### Substrat feucht oder trocken
+
+Unter **🌱 Grow → 🟫 Substrat** markierst du im Foto ein Stück freie Erde. Ab dann misst Planty bei jedem hellen Foto, wie dunkel die Oberfläche ist. Nasse Erde ist dunkler, und als Bezug dienen die hellsten Stellen im Bild (Perlite, Topfrand, Etiketten), damit Lampe und Belichtung nicht stören. Zum Einordnen misst du ein: direkt nach dem Gießen **ist gerade feucht** drücken, kurz vor dem nächsten Gießen **ist gerade trocken**. Mehrmals drücken macht es genauer. Danach zeigt die Übersicht eine Kachel **feucht / mittel / trocken** mit Prozentwert, und die Substrat-Seite zeigt den Verlauf der letzten 3 Tage. Auf Wunsch kommt ein Hinweis in der App (nicht per Telegram), wenn die Oberfläche trocken wird. Das gilt nur für die oberste Schicht, tiefer kann die Erde noch feucht sein.
+
 ### Kamera aus Versehen bewegt?
 
 Wird die Kamera angestoßen, stimmt der Maßstab nicht mehr. Ohne Gegenmaßnahme springt dann die Blattfläche und es kommen Fehlalarme. Planty vergleicht darum jedes helle Foto mit dem Foto davor. Dabei zählen nur die Kanten im Hintergrund wie Topfrand, Zeltwand, Hygrometer oder eine Marke auf der Erde. Alles Grüne wird ausgeblendet, weil die Pflanze ja wächst. Langsame Änderungen über den Tag fallen so nicht auf, plötzliche Sprünge schon.

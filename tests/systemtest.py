@@ -1014,6 +1014,36 @@ def main():
             if w["art"] == "kamera_bewegt" and w.get("offen"):
                 b.post("/k/kamera-1/warnung/ok", {"id": str(w["id"])})
 
+        # Substrat feucht/trocken: Bereich markieren, einmessen (Test: dunkle Erde = feucht, helle = trocken)
+        t = b.get("/k/kamera-1/substrat")[2].decode("utf-8", "replace")
+        ok('id="sub-bild"' in t and 'name="substrat_rechteck"' in t, "Seite Substrat mit Foto zum Markieren")
+        code, _, t = b.post("/k/kamera-1/substrat", {"aktion": "speichern", "substrat_rechteck": "0.05,0.05,0.3,0.3"})
+        sub = lambda: json.loads((daten / "daten" / "kameras" / "kamera-1" / "substrat.json").read_text(encoding="utf-8"))
+        ok(lade_kamera("kamera-1")["substrat_rechteck"] == [0.05, 0.05, 0.3, 0.3] and sub(), "Erdbereich gespeichert, erster Wert vom letzten Foto")
+        b.post("/k/kamera-1/substrat", {"aktion": "speichern", "substrat_rechteck": "0.9,0.9,0.91,0.91"})
+        ok(lade_kamera("kamera-1")["substrat_rechteck"] == [0.05, 0.05, 0.3, 0.3], "zu kleiner Erdbereich abgelehnt")
+        b.post("/k/kamera-1/substrat", {"aktion": "nass"})
+        k1 = lade_kamera("kamera-1")
+        ok(len(k1["substrat_nass"]) == 1, "„ist gerade feucht“ gemerkt")
+        from PIL import Image as _I
+        hell = _I.open(io.BytesIO(normal)).convert("RGB")
+        hell.paste((175, 140, 110), (0, 0, 600, 450))           # Erde oben links trocken (heller), ein paar helle Krümel bleiben
+        for x_ in range(20, 580, 40):
+            hell.paste((235, 235, 230), (x_, 200, x_ + 6, 206))
+        pu = io.BytesIO(); hell.save(pu, "JPEG", quality=90)
+        FAKE["bild"] = pu.getvalue()
+        n_ = len(sub())
+        b.post("/k/kamera-1/jetzt", {})
+        ok(warten(lambda: len(sub()) > n_, 30), "Substratwert mit dem nächsten Foto")
+        b.post("/k/kamera-1/substrat", {"aktion": "trocken"})
+        k1 = lade_kamera("kamera-1")
+        ok(len(k1["substrat_trocken"]) == 1 and k1["substrat_trocken"][0] != k1["substrat_nass"][0], f"„ist gerade trocken“ gemerkt ({k1['substrat_nass']} / {k1['substrat_trocken']})")
+        t = b.get("/k/kamera-1/")[2].decode("utf-8", "replace")
+        ok("🟫" in t, "Kachel Substrat in der Übersicht")
+        FAKE["bild"] = normal
+        b.post("/k/kamera-1/jetzt", {})
+        time.sleep(8)                                        # Bewegungs-/Ausreißer-Kontrolle des veränderten Bildes abklingen lassen
+
         # WLAN der Kameras: Netze suchen (JSON, je nach Rechner auch leer/Fehler) und Schlüssel sichtbar schalten
         code, _, t = b.get("/wlan/netze.json")
         d = json.loads(t)

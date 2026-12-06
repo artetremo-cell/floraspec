@@ -240,6 +240,16 @@ def puffer_abgleich(cfg, an=None):
         raise
     if immer:
         erreichbarkeit_merken(True)
+    if not immer and antwort.get("boot") is not None and antwort.get("boot") != puffer_zustand().get("info_boot"):
+        # Kamera neu gestartet (z. B. Firmware-Update per WLAN): Firmware-Stand neu lesen – sonst bliebe er bei
+        # Kameras, bei denen Planty selten selbst fotografiert (Tracker, Freecam), veraltet, und der selbstständige
+        # Verbund (ab planty-11) würde nicht erkannt
+        try:
+            with P().foto_sperre:
+                kamera_info_merken(json.loads(kamera_anfrage(cfg, "/status", 5)))
+            puffer_zustand_merken(info_boot=antwort.get("boot"))
+        except (OSError, http.client.HTTPException, KameraHttpFehler, ValueError):
+            pass
     z = puffer_zustand_merken(speicher=antwort.get("speicher"), frei=antwort.get("frei"), gesamt=antwort.get("gesamt"),
                               voll=antwort.get("voll"), an=antwort.get("an"), behalten=antwort.get("behalten"),
                               immer=antwort.get("immer", 0), verbund=antwort.get("verbund"),

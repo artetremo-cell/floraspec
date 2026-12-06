@@ -41,7 +41,9 @@ def hilfe_rahmen():
             'var x=document.getElementById("hilfe-text");x.innerHTML=j.text;x.scrollTop=0;if(!d.open)d.showModal()})}</script>')
 
 
-FAQ_THEMEN = ["esp32", "kameras", "linse", "autofokus"]      # Reihenfolge = Reihenfolge auf der Seite
+FAQ_THEMEN = ["einstellen", "esp32", "module", "kameras", "linse", "autofokus", "pins", "verbindungen", "dupont", "anbringen"]
+# Anleitungen (Seite /anleitungen): Sensoren an einen ESP32 anschließen. Reihenfolge = Reihenfolge auf der Seite.
+ANLEITUNGEN = ["pinbelegung", "i2c_klima", "ds18b20", "bodenfeuchte", "dht22"]      # Reihenfolge = Reihenfolge auf der Seite
 
 
 def faq_kameras_html():
@@ -62,6 +64,14 @@ def faq_kameras_html():
     return f'<div style="background:var(--bg);border-radius:8px;padding:8px 12px;margin:8px 0"><b>{T("faq.deine_kameras")}</b><ul style="margin:4px 0">{"".join(zeilen)}</ul></div>'
 
 
+FAQ_STIL = ('<style>details.faq summary{cursor:pointer;font-size:17px}details.faq[open] summary{margin-bottom:10px}'
+            '.faq-text{overflow-x:auto}.faq-text table{border-collapse:collapse;width:100%}.faq-text td,.faq-text th{border-bottom:1px solid var(--linie);'
+            'padding:6px;text-align:left;vertical-align:top}.faq-text li{margin:4px 0}</style>')
+FAQ_JS = ('<script>function faqAuf(k){const d=document.getElementById(k);if(d)d.open=true}'
+          'if(location.hash)faqAuf(location.hash.slice(1));'
+          'addEventListener("hashchange",function(){faqAuf(location.hash.slice(1))})</script>')
+
+
 def seite_faq():
     teile = []
     for k in FAQ_THEMEN:
@@ -71,10 +81,17 @@ def seite_faq():
     inhalt = (f'<div class="karte"><h2 style="margin-top:0">❓ {T("faq.titel")}</h2><p>{T("faq.intro")}</p>'
               f'<p>' + " · ".join(f'<a href="#{k}" onclick="faqAuf(\'{k}\')">{T(f"faq.{k}.frage")}</a>' for k in FAQ_THEMEN) + '</p></div>'
               + "".join(teile)
-              + '<style>details.faq summary{cursor:pointer;font-size:17px}details.faq[open] summary{margin-bottom:10px}'
-                '.faq-text table{border-collapse:collapse;width:100%}.faq-text td,.faq-text th{border-bottom:1px solid var(--linie);'
-                'padding:6px;text-align:left;vertical-align:top}.faq-text li{margin:4px 0}</style>'
-              '<script>function faqAuf(k){const d=document.getElementById(k);if(d)d.open=true}'
-              'if(location.hash)faqAuf(location.hash.slice(1));'
-              'addEventListener("hashchange",function(){faqAuf(location.hash.slice(1))})</script>')
+              + FAQ_STIL + FAQ_JS)
     return seite(T("faq.titel"), inhalt, aktiv="faq")
+
+
+def seite_anleitungen():
+    """Schritt-für-Schritt-Anleitungen (für alle Konten). Texte: anl.<thema>.titel/text im Sprachpaket."""
+    teile = [f'<details class="karte faq" id="{k}"><summary><b>{T(f"anl.{k}.titel")}</b></summary>'
+             f'<div class="faq-text">{T(f"anl.{k}.text")}</div></details>' for k in ANLEITUNGEN]
+    inhalt = (f'<div class="karte"><h2 style="margin-top:0">📘 {T("anl.titel")}</h2><p>{T("anl.intro")}</p>'
+              f'<p class="klein">⚠️ {T("anl.hinweis")}</p><p>'
+              + " · ".join(f'<a href="#{k}" onclick="faqAuf(\'{k}\')">{T(f"anl.{k}.titel")}</a>' for k in ANLEITUNGEN)
+              + f'</p><p class="klein"><a href="/faq">❓ {T("faq.titel")}</a></p></div>' + "".join(teile)
+              + FAQ_STIL + FAQ_JS)
+    return seite(T("anl.titel"), inhalt, aktiv="anleitungen")

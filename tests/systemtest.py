@@ -937,6 +937,14 @@ def main():
         t = t.decode("utf-8", "replace")
         ok(code == 200 and url.endswith("/faq") and 'id="autofokus"' in t and "/schaerfe" not in t, "FAQ für Wächter (ohne Admin-Links)")
         ok('href="/faq"' in b.get("/k/kamera-1/")[2].decode("utf-8", "replace"), "FAQ im Menü (ohne Kamera-Präfix)")
+        ok(all(f'id="{k}"' in t for k in ("einstellen", "dupont", "pins", "module", "verbindungen", "anbringen")),
+           "FAQ: Einstellungen, Dupont, Pins, Module, Anschlussarten, Anbringen")
+        for wer in (b, w):
+            code, url, t = wer.get("/anleitungen")
+            t = t.decode("utf-8", "replace")
+            ok(code == 200 and url.endswith("/anleitungen") and all(f'id="{k}"' in t for k in ("pinbelegung", "i2c_klima", "ds18b20", "bodenfeuchte"))
+               and "GPIO 21" in t, "Anleitungen erreichbar" + (" (Wächter)" if wer is w else ""))
+        ok('href="/anleitungen"' in b.get("/k/kamera-1/")[2].decode("utf-8", "replace"), "Anleitungen im Menü (ohne Kamera-Präfix)")
 
         # Steckbrief: Profilbild und Aufgabe
         puffer = io.BytesIO()

@@ -461,6 +461,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.senden(seite_konto())
             if u.path == "/faq":
                 return self.senden(seite_faq())
+            if u.path == "/anleitungen":
+                return self.senden(seite_anleitungen())
             if u.path == "/fehlerbericht":
                 return self.senden(seite_fehlerbericht()) if ist_admin() else self.umleiten("/")
             if u.path == "/aenderungen":

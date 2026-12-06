@@ -1,5 +1,5 @@
 {
-  "version": "planty-10",
+  "version": "planty-11",
   "chip": "esp32s3",
   "flash_groesse": "16MB",
   "flash_modus": "dio",

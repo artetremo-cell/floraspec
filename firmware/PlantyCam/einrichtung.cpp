@@ -38,6 +38,7 @@ static volatile uint32_t kurzZuletzt = 0;
 static volatile bool kurzNeu = false;
 
 uint32_t tasterKurzZuletzt() { return kurzZuletzt; }
+void tasterLedAnfrage(bool an) { ledArt = an ? LED_ANFRAGE : LED_AUS; }
 
 static void led(uint8_t r, uint8_t g, uint8_t b) { rgbLedWrite(LED_PIN, r, g, b); }
 

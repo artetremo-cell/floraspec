@@ -20,6 +20,7 @@
 
 void tasterStart();             // ganz am Anfang von setup(): Taster + Status-LED überwachen
 uint32_t tasterKurzZuletzt();   // millis() des letzten kurzen Drucks (0 = noch nie)
+void tasterLedAnfrage(bool an); // LED blinkt grün: eine Anfrage wartet auf kurzen Druck (z. B. Handy koppeln)
 #include "esp_http_server.h"
 void werkresetHandlerRegistrieren(httpd_handle_t server);   // POST /werkreset (mit Kamera-Passwort)
 void einrichtungLaufen();       // ohne Konfiguration statt des normalen Starts – kehrt nie zurück

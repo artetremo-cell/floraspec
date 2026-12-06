@@ -17,6 +17,10 @@
 #include "konfig.h"
 #include "SHA2Builder.h"
 #include "diagnose.h"
+#include "verbund_intern.h"
+#include "esp_sntp.h"
+
+extern const char *plantyFirmware;              // app_httpd.cpp
 
 // diymore/Freenove ESP32-S3 CAM: microSD-Steckplatz im 1-Bit-Modus
 #define SD_CLK 39
@@ -67,11 +71,20 @@ static struct {
   char host[64] = "";           // Server-Kamera, z. B. planty-cam1.local (optional mit :Port, sonst 443)
   char fp[65] = "";             // SHA-256 ihres Zertifikats (hex) – nur mit diesem Zertifikat wird gesendet
   char schluessel[65] = "";     // gemeinsamer Verbund-Schlüssel (von Planty erzeugt)
+  bool sel = false;             // planty-11 „selbstständiger Verbund“: Mitglieder fotografieren immer selbst und schicken
+                                // jedes Foto an den Server (eigener Speicher = Puffer, wird nachgeliefert)
 } verbund;
 static uint32_t vGesendet = 0, vFehler = 0, vEmpfangen = 0, vSeq = 1;
+static uint32_t vNach = 0;               // selbstständig: erstes eigenes Foto, das noch an den Server muss
+static uint32_t vPlanZeit = 0, vServerOk = 0;   // uptime: Plan zuletzt geholt / Server zuletzt erreicht
+static volatile bool ntpNeu = false;     // NTP hat die Uhr gestellt (Rückruf aus dem lwIP-Task)
+static volatile bool vPlanJetzt = false; // Verbund gerade (neu) eingestellt: Plan sofort beim Server holen
 static char vLetzterFehler[40] = "";
-static bool verbundSenden(const uint8_t *kopf, const uint8_t *bild, size_t laenge);
+static bool verbundSenden(const uint8_t *kopf, const uint8_t *bild, size_t laenge, bool frisch);
 static void verbundZeitHolen();
+static bool verbundPlanHolen();
+static bool vNameGueltig(const char *n);
+static void serverPlatzSchaffen(size_t brauche);
 static struct { char n[33]; uint32_t u; } vNonces[8];   // Server: ausgegebene Einmal-Zahlen (je Foto eine)
 static int vNonceNr = 0;
 
@@ -81,6 +94,25 @@ static uint32_t jetzt() { return zeitQ == 'u' ? 0 : (uint32_t)time(nullptr); }
 const char *pufferSpeicherArt() { return speicherArt; }
 bool pufferAktiv() { return plan.an && speicher; }
 void pufferKontakt() { kontaktUs = esp_timer_get_time(); }
+fs::FS *pufferSpeicherFs() { return speicher; }
+bool pufferHatSd() { return speicher == &SD_MMC; }
+void dateiSperren() { xSemaphoreTake(dateiSperre, portMAX_DELAY); }
+void dateiFreigeben() { xSemaphoreGive(dateiSperre); }
+uint32_t pufferUptime() { return uptimeS(); }
+uint32_t pufferJetzt() { return jetzt(); }
+char pufferZeitQ() { return zeitQ; }
+bool verbundIstServer() { return verbund.rolle == 1 && strlen(verbund.schluessel) >= 32 && speicher == &SD_MMC; }
+static bool verbundSelbst() { return verbund.rolle == 2 && verbund.sel; }
+
+// NTP (planty-11): Uhrzeit aus dem Internet bzw. vom Router – auch ohne Planty, Handy und Server-Kamera genau
+static void ntpGestellt(struct timeval *) { ntpNeu = true; }
+void pufferNtpStart() {
+  static bool laeuft = false;
+  if (laeuft) return;
+  laeuft = true;
+  sntp_set_time_sync_notification_cb(ntpGestellt);
+  configTime(0, 0, "fritz.box", "pool.ntp.org");
+}
 
 static void planLaden() {
   plan.an = prefs.getBool("an", false);
@@ -96,6 +128,8 @@ static void planLaden() {
   if (prefs.isKey("vhost")) prefs.getString("vhost", verbund.host, sizeof(verbund.host));
   if (prefs.isKey("vfp")) prefs.getString("vfp", verbund.fp, sizeof(verbund.fp));
   if (prefs.isKey("vkey")) prefs.getString("vkey", verbund.schluessel, sizeof(verbund.schluessel));
+  verbund.sel = prefs.getBool("vsel", false);
+  vNach = prefs.getUInt("vnach", 0);
 }
 
 static void planSpeichern() {
@@ -112,15 +146,22 @@ static void planSpeichern() {
   prefs.putString("vhost", verbund.host);
   prefs.putString("vfp", verbund.fp);
   prefs.putString("vkey", verbund.schluessel);
+  if (prefs.getBool("vsel", false) != verbund.sel) {
+    // Selbstständig gerade eingeschaltet: alte Fotos im eigenen Speicher (Archiv bei „behalten“) nicht nachschicken
+    if (verbund.sel) prefs.putUInt("vnach", vNach = seq);
+    prefs.putBool("vsel", verbund.sel);
+  }
 }
 
 void pufferWerkReset() {
   Preferences p;
   if (!p.begin("puffer", false)) return;
   static const char *schluessel[] = {"an", "beh", "immer", "iv", "warten", "fs", "dvon", "dbis", "tz",
-                                     "vrol", "vhost", "vfp", "vkey"};
+                                     "vrol", "vhost", "vfp", "vkey", "vsel", "vnach", "vplan"};
   for (const char *k : schluessel) p.remove(k);
   p.end();
+  zentraleWerkReset();
+  kontenWerkReset();
 }
 
 void pufferZeitSichern() {
@@ -197,7 +238,8 @@ static bool imDunkeln(uint32_t t) {
 // ohne Uhrzeit einfach alle intervall Minuten ab jetzt. Rückgabe: Sekunden seit Start (uptime).
 static uint32_t naechsteAufnahme() {
   uint32_t minuten = plan.intervall ? plan.intervall : 30;
-  if (speicher == &LittleFS && minuten < NOTFALL_INTERVALL_MIN) minuten = NOTFALL_INTERVALL_MIN;
+  // Ohne SD-Karte höchstens 1 Foto/h – außer im selbstständigen Verbund: dort ist der eigene Speicher nur Puffer
+  if (speicher == &LittleFS && minuten < NOTFALL_INTERVALL_MIN && !verbundSelbst()) minuten = NOTFALL_INTERVALL_MIN;
   uint32_t iv = minuten * 60;
   uint32_t t = jetzt();
   if (!t) return uptimeS() + iv;
@@ -236,12 +278,15 @@ static void altesteLoeschen() {
 // Foto machen und ablegen: als Verbund-Kamera erst an die Server-Kamera schicken, sonst (oder wenn das nicht
 // klappt) in den eigenen Speicher – das ist der Notfallmodus des Verbunds. Gesendet wird nur, solange sich Planty
 // nicht meldet (notfall) – sonst holt Planty die Fotos ohnehin direkt ab.
+// Selbstständiger Verbund: immer erst in den eigenen Speicher, verbundNachliefern() schickt es Sekunden später an den
+// Server (dieselbe Strecke für frische und liegengebliebene Fotos).
 static void fotoSpeichern(bool notfall) {
   if (!speicher) return;
-  bool senden = notfall && verbund.rolle == 2 && verbund.host[0] && WiFi.status() == WL_CONNECTED;
+  bool senden = notfall && !verbundSelbst() && verbund.rolle == 2 && verbund.host[0] && WiFi.status() == WL_CONNECTED;
   if (!senden) {
     altesteLoeschen();
     uint64_t reserve = speicher == &SD_MMC ? RESERVE_SD : RESERVE_INTERN;
+    if (verbund.rolle == 1 && freiBytes() < reserve + 600 * 1024) serverPlatzSchaffen(600 * 1024);
     if (freiBytes() < reserve + 600 * 1024) {
       if (!voll) {
         Serial.println("Fotospeicher voll – keine weiteren Fotos, bis Planty sie abholt");
@@ -283,7 +328,7 @@ static void fotoSpeichern(bool notfall) {
     return;
   }
   fotosSeitStart++;
-  if (senden && verbundSenden(kopf, bild, laenge)) {
+  if (senden && verbundSenden(kopf, bild, laenge, true)) {
     free(bild);
     Serial.println("Foto an die Server-Kamera geschickt");
     return;
@@ -319,30 +364,102 @@ static void fotoSpeichern(bool notfall) {
   }
 }
 
+// Selbstständiger Verbund: ältestes noch nicht gesendetes eigenes Foto an den Server schicken. true = eins geschickt.
+static bool verbundNachliefern() {
+  uint32_t nr = UINT32_MAX;
+  xSemaphoreTake(dateiSperre, portMAX_DELAY);
+  File d = speicher->open(ORDNER);
+  for (File f = d ? d.openNextFile() : File(); f; f = d.openNextFile()) {
+    const char *n = strrchr(f.name(), '/') ? strrchr(f.name(), '/') + 1 : f.name();
+    if (nameGueltig(n) && nameNr(n) >= vNach && nameNr(n) < nr) nr = nameNr(n);
+    f.close();
+  }
+  if (d) d.close();
+  uint8_t *daten = nullptr;
+  size_t laenge = 0;
+  char pfad[40];
+  if (nr != UINT32_MAX) {
+    snprintf(pfad, sizeof(pfad), ORDNER "/F%08lu.jpg", (unsigned long)nr);
+    File f = speicher->open(pfad, "r");
+    laenge = f ? f.size() : 0;
+    if (laenge > PUFFER_EXIF_LAENGE + 100 && laenge < 6 * 1024 * 1024 && (daten = (uint8_t *)ps_malloc(laenge)))
+      if (f.read(daten, laenge) != laenge) free(daten), daten = nullptr;
+    if (f) f.close();
+  }
+  xSemaphoreGive(dateiSperre);
+  if (nr == UINT32_MAX) {                        // nichts mehr da (z. B. von Planty schon abgeholt)
+    if (vNach != seq) prefs.putUInt("vnach", vNach = seq);
+    return false;
+  }
+  if (!daten) {                                  // kaputt/leer: überspringen, sonst hängt alles daran fest
+    diagFehler("verbund", "Foto nicht lesbar");
+    prefs.putUInt("vnach", vNach = nr + 1);
+    return false;
+  }
+  uint32_t b = 0, u = 0, t = 0;
+  char q = 'u';
+  puffer_exif_lesen(daten, laenge, &b, &u, &t, &q);
+  bool frisch = b == bootNr && uptimeS() - u < 180;    // gerade entstanden (sonst nimmt der Server nicht seine Zeit)
+  bool ok = verbundSenden(daten, daten + PUFFER_EXIF_LAENGE, laenge - PUFFER_EXIF_LAENGE, frisch);
+  free(daten);
+  if (!ok) return false;
+  vServerOk = uptimeS();
+  prefs.putUInt("vnach", vNach = nr + 1);
+  if (!plan.behalten || speicher != &SD_MMC) {    // Archiv nur auf einer SD-Karte, sonst Platz für den Puffer
+    xSemaphoreTake(dateiSperre, portMAX_DELAY);
+    speicher->remove(pfad);
+    xSemaphoreGive(dateiSperre);
+  }
+  Serial.printf("Verbund: %s an die Server-Kamera geliefert%s\n", pfad, frisch ? "" : " (nachgeliefert)");
+  return true;
+}
+
 static void pufferAufgabe(void *) {
-  uint32_t naechste = 0, zeitGesichert = uptimeS(), zeitGeholt = 0;
+  uint32_t naechste = 0, zeitGesichert = uptimeS(), zeitGeholt = 0, nachVersuch = 0;
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(1000));
     uint32_t u = uptimeS();
+    if (ntpNeu) {                                // Uhr per NTP gestellt: so genau wie von Planty
+      ntpNeu = false;
+      if (zeitQ != 'p') Serial.println("Uhrzeit per NTP gestellt");
+      zeitQ = 'p';
+      pufferZeitSichern();
+    }
     if (u - zeitGesichert >= ZEIT_SICHERN_S) {
       pufferZeitSichern();
       zeitGesichert = u;
     }
-    // Verbund: ohne genaue Uhrzeit (Neustart ohne Planty) sie bei der Server-Kamera holen
-    if (verbund.rolle == 2 && zeitQ != 'p' && (!zeitGeholt || u - zeitGeholt >= 600) && WiFi.status() == WL_CONNECTED) {
+    bool wlan = WiFi.status() == WL_CONNECTED;
+    // Verbund-Mitglied: alle 10 Min. Plan beim Server holen (= Lebenszeichen, dazu die Uhrzeit); ältere Server
+    // (bis planty-10) kennen /verbund/plan nicht – dann wenigstens die Uhrzeit, solange sie nicht genau ist
+    if (verbund.rolle == 2 && wlan && (!zeitGeholt || u - zeitGeholt >= 600 || vPlanJetzt)) {
+      vPlanJetzt = false;
       zeitGeholt = u ? u : 1;
-      verbundZeitHolen();
+      if (verbundPlanHolen()) vServerOk = vPlanZeit = u;
+      else if (zeitQ != 'p') verbundZeitHolen();
+    }
+    // Selbstständig: Fotos aus dem eigenen Speicher an den Server (nach einem Fehler erst 60 s später wieder)
+    if (verbundSelbst() && wlan && speicher && vNach < seq && (!nachVersuch || u - nachVersuch >= 60)) {
+      for (int i = 0; i < 5; i++) {
+        if (!verbundNachliefern()) {
+          if (vLetzterFehler[0]) nachVersuch = u ? u : 1;
+          break;
+        }
+        nachVersuch = 0;
+        vLetzterFehler[0] = 0;
+      }
     }
     bool ohnePlanty = (esp_timer_get_time() - kontaktUs) / 1000000LL > (int64_t)plan.warten * 60;
-    if (!pufferAktiv() || !(ohnePlanty || plan.immer)) {
+    if (!pufferAktiv() || !(ohnePlanty || plan.immer || verbundSelbst())) {
       selbst = false;
       continue;
     }
     if (!selbst) {                               // Planty ist gerade weggefallen: ab dem nächsten Rasterpunkt
       selbst = true;
       naechste = naechsteAufnahme();
-      Serial.println(plan.immer ? "Kamera fotografiert selbst (Modus „immer“)"
-                                : "Planty meldet sich nicht – Kamera fotografiert selbst weiter");
+      Serial.println(verbundSelbst() ? "Kamera fotografiert selbst (selbstständiger Verbund)"
+                     : plan.immer ? "Kamera fotografiert selbst (Modus „immer“)"
+                                  : "Planty meldet sich nicht – Kamera fotografiert selbst weiter");
     }
     if (u >= naechste) {
       if (!imDunkeln(jetzt())) fotoSpeichern(ohnePlanty);
@@ -431,26 +548,23 @@ int pufferDiagnoseJson(char *p, size_t n) {
       default: typ = "?"; break;
     }
   }
-  return snprintf(p, n,
+  int m = snprintf(p, n,
                   "\"speicher\":\"%s\",\"sd_typ\":\"%s\",\"speicher_gesamt\":%llu,\"speicher_frei\":%llu,\"voll\":%d,"
                   "\"plan_an\":%d,\"immer\":%d,\"intervall\":%lu,\"selbst\":%d,\"fotos_seit_start\":%lu,\"zeit_q\":\"%c\","
-                  "\"verbund\":%d,\"v_gesendet\":%lu,\"v_fehler\":%lu,\"v_empfangen\":%lu",
+                  "\"verbund\":%d,\"v_gesendet\":%lu,\"v_fehler\":%lu,\"v_empfangen\":%lu,\"vsel\":%d,\"v_offen\":%lu,",
                   speicherArt, typ, (unsigned long long)gesamtBytes(), (unsigned long long)freiBytes(), voll ? 1 : 0,
                   plan.an ? 1 : 0, plan.immer ? 1 : 0, (unsigned long)plan.intervall, selbst ? 1 : 0,
                   (unsigned long)fotosSeitStart, zeitQ, verbund.rolle, (unsigned long)vGesendet, (unsigned long)vFehler,
-                  (unsigned long)vEmpfangen);
+                  (unsigned long)vEmpfangen, verbund.sel ? 1 : 0,
+                  (unsigned long)(seq > vNach && verbund.sel && verbund.rolle == 2 ? seq - vNach : 0));
+  if (m < 0 || (size_t)m >= n) return m;
+  return m + zentraleDiagnoseJson(p + m, n - m);
 }
 
-// /puffer/plan?zeit=<Unix>&tz=<s>&an=0|1&iv=<min>&warten=<min>&fs=<framesize>&dvon=<min>&dbis=<min>&beh=0|1
-static esp_err_t plan_handler(httpd_req_t *req) {
-  if (!plantyErlaubt(req)) return ESP_OK;
-  char q[480];
-  if (httpd_req_get_url_query_str(req, q, sizeof(q)) != ESP_OK) q[0] = 0;
+// Plan-Werte übernehmen – von Planty (/puffer/plan) oder vom Server des Verbunds (/verbund/plan). Uhr und
+// Verbund-Schlüssel gehören nicht dazu. vsel (selbstständiger Verbund) nur, wenn die Kamera Mitglied ist.
+static void planWerte(const char *q) {
   long v;
-  if (zahl(q, "zeit", &v) && v > 1700000000L) {
-    uhrStellen((uint32_t)v);
-    zeitQ = 'p';
-  }
   if (zahl(q, "tz", &v) && v >= -14 * 3600 && v <= 14 * 3600) plan.tz = v;
   if (zahl(q, "an", &v)) plan.an = v != 0;
   if (zahl(q, "beh", &v)) plan.behalten = v != 0;
@@ -460,22 +574,47 @@ static esp_err_t plan_handler(httpd_req_t *req) {
   if (zahl(q, "fs", &v) && v >= 0 && v < FRAMESIZE_INVALID) plan.framesize = v;
   if (zahl(q, "dvon", &v) && v >= -1 && v < 1440) plan.dunkelVon = v;
   if (zahl(q, "dbis", &v) && v >= -1 && v < 1440) plan.dunkelBis = v;
+  if (zahl(q, "vsel", &v)) verbund.sel = v != 0;
+}
+
+bool pufferPlanAnwenden(const char *plan) {
+  if (strlen(plan) > 400) return false;
+  planWerte(plan);
+  planSpeichern();
+  return true;
+}
+
+// /puffer/plan?zeit=<Unix>&tz=<s>&an=0|1&iv=<min>&warten=<min>&fs=<framesize>&dvon=<min>&dbis=<min>&beh=0|1
+//   &immer=0|1&vrol=…&vhost=…&vfp=…&vkey=…&vsel=0|1
+static esp_err_t plan_handler(httpd_req_t *req) {
+  if (!plantyErlaubt(req)) return ESP_OK;
+  char q[480];
+  if (httpd_req_get_url_query_str(req, q, sizeof(q)) != ESP_OK) q[0] = 0;
+  long v;
+  if (zahl(q, "zeit", &v) && v > 1700000000L) {
+    uhrStellen((uint32_t)v);
+    zeitQ = 'p';
+  }
+  planWerte(q);
   verbundPlan(q);
   planSpeichern();
   pufferZeitSichern();
-  char json[800];
+  char json[900];
   json[0] = '{';
   int n = zustandJson(json + 1, sizeof(json) - 3);
   n += snprintf(json + 1 + n, sizeof(json) - 3 - n,
-                ",\"verbund\":%d,\"v_gesendet\":%lu,\"v_fehler\":%lu,\"v_empfangen\":%lu,\"v_letzter_fehler\":\"%s\"",
-                verbund.rolle, (unsigned long)vGesendet, (unsigned long)vFehler, (unsigned long)vEmpfangen, vLetzterFehler);
+                ",\"verbund\":%d,\"v_gesendet\":%lu,\"v_fehler\":%lu,\"v_empfangen\":%lu,\"v_letzter_fehler\":\"%s\","
+                "\"vsel\":%d,\"v_offen\":%lu,\"v_server_ok_s\":%ld,\"v_plan_s\":%ld",
+                verbund.rolle, (unsigned long)vGesendet, (unsigned long)vFehler, (unsigned long)vEmpfangen, vLetzterFehler,
+                verbund.sel ? 1 : 0, (unsigned long)(seq > vNach && verbund.sel ? seq - vNach : 0),
+                vServerOk ? (long)(uptimeS() - vServerOk) : -1L, vPlanZeit ? (long)(uptimeS() - vPlanZeit) : -1L);
   strcpy(json + 1 + n, "}");
   return json_senden(req, json);
 }
 
 // /puffer/liste?ab=<Nr>&max=<n>: gespeicherte Fotos ab Nummer ab, älteste zuerst, höchstens LISTE_MAX
 static esp_err_t liste_handler(httpd_req_t *req) {
-  if (!plantyErlaubt(req)) return ESP_OK;
+  if (!erlaubt(req, "fotos")) return ESP_OK;
   char q[64];
   long ab = 0, max = LISTE_MAX;
   if (httpd_req_get_url_query_str(req, q, sizeof(q)) == ESP_OK) {
@@ -550,7 +689,7 @@ static bool nameAusAnfrage(httpd_req_t *req, char *pfad, size_t platz, char *zus
 
 // /puffer/foto?n=F00000012.jpg
 static esp_err_t foto_handler(httpd_req_t *req) {
-  if (!plantyErlaubt(req)) return ESP_OK;
+  if (!erlaubt(req, "fotos")) return ESP_OK;
   char pfad[40];
   if (!speicher || !nameAusAnfrage(req, pfad, sizeof(pfad)) || !strcmp(pfad, "alle")) return httpd_resp_send_404(req);
   uint8_t *puffer = (uint8_t *)malloc(8192);
@@ -578,7 +717,7 @@ static esp_err_t foto_handler(httpd_req_t *req) {
 
 // /puffer/loeschen?n=F00000012.jpg oder n=alle
 static esp_err_t loeschen_handler(httpd_req_t *req) {
-  if (!plantyErlaubt(req)) return ESP_OK;
+  if (!erlaubt(req, "kameras")) return ESP_OK;
   char pfad[40];
   if (!speicher || !nameAusAnfrage(req, pfad, sizeof(pfad))) return httpd_resp_send_404(req);
   unsigned geloescht = 0;
@@ -605,7 +744,7 @@ static esp_err_t loeschen_handler(httpd_req_t *req) {
 
 // /puffer/zeit?n=F00000012.jpg&t=<Unix>&q=p|e: Aufnahmezeit im Foto berichtigen (an Ort und Stelle)
 static esp_err_t zeit_handler(httpd_req_t *req) {
-  if (!plantyErlaubt(req)) return ESP_OK;
+  if (!erlaubt(req, "kameras")) return ESP_OK;
   char pfad[40], q[96], qq[4];
   long t;
   if (!speicher || !nameAusAnfrage(req, pfad, sizeof(pfad), q, sizeof(q)) || !strcmp(pfad, "alle")
@@ -661,6 +800,7 @@ void verbundPlan(const char *q) {
     strcpy(verbund.schluessel, text);
   if (verbund.rolle == 2 && (strlen(verbund.fp) != 64 || strlen(verbund.schluessel) < 32 || !verbund.host[0]))
     verbund.rolle = 0;
+  if (verbund.rolle == 2) vPlanJetzt = true;
 }
 
 static void uhrVomServer(uint32_t t, char q) {
@@ -711,6 +851,20 @@ static bool gleichZeitkonstant(const char *a, const char *b) {
 
 static void zufallHex(char *aus, int bytes) {
   for (int i = 0; i < bytes; i++) sprintf(aus + 2 * i, "%02x", (unsigned)(esp_random() & 0xFF));
+}
+
+void verbundHmac(const char *text, char *aus) { hmacHex(text, aus); }
+bool verbundGleich(const char *a, const char *b) { return gleichZeitkonstant(a, b); }
+bool verbundNameGueltig(const char *k) { return zeichenGueltig(k, "-", 1, 32); }
+
+bool verbundNonceEinloesen(const char *s) {       // höchstens 2 Min. alt, nur einmal gültig
+  bool bekannt = false;
+  for (auto &n : vNonces)
+    if (n.n[0] && gleichZeitkonstant(s, n.n) && uptimeS() - n.u <= 120) {
+      bekannt = true;
+      n.n[0] = 0;
+    }
+  return bekannt;
 }
 
 static bool jsonText(const String &j, const char *feld, char *aus, size_t platz) {
@@ -775,12 +929,41 @@ static bool verbundVerbinden(NetworkClientSecure &c) {
   return true;
 }
 
+// Antwort lesen: Statuszeile, Kopf (Content-Length), Inhalt – ohne auf das Schließen der Verbindung zu warten (der
+// Webserver der Kamera lässt sie offen; readString() hinge sonst bis zur Zeitgrenze und hielte so lange TLS-Speicher)
+static void antwortHolen(NetworkClientSecure &c, String &status, String &rest) {
+  status = c.readStringUntil('\n');
+  int laenge = -1;
+  for (int i = 0; i < 40; i++) {
+    String z = c.readStringUntil('\n');
+    z.trim();
+    if (!z.length()) break;
+    if (z.length() > 15 && z.substring(0, 15).equalsIgnoreCase("content-length:")) laenge = z.substring(15).toInt();
+  }
+  rest = "";
+  if (laenge >= 0 && laenge <= 4096) {
+    rest.reserve(laenge);
+    unsigned long start = millis();
+    while ((int)rest.length() < laenge && millis() - start < 10000) {
+      int b = c.read();
+      if (b < 0) {
+        if (!c.connected()) break;
+        delay(5);
+        continue;
+      }
+      rest += (char)b;
+    }
+  } else {
+    rest = c.readString();
+  }
+  c.stop();
+}
+
 // Antwort lesen: true bei „200“, Inhalt (JSON) in rest
 static bool verbundAntwort(NetworkClientSecure &c, String &rest) {
-  String status = c.readStringUntil('\n');
+  String status;
+  antwortHolen(c, status, rest);
   bool ok = status.startsWith("HTTP/1.1 200");
-  rest = c.readString();
-  c.stop();
   if (!ok) {
     status.trim();
     vFehlerMerken(status.length() ? status.c_str() : "keine Antwort");
@@ -812,7 +995,8 @@ static bool verbundHallo(char *s, size_t platz) {
   return true;
 }
 
-static bool verbundSenden(const uint8_t *kopf, const uint8_t *bild, size_t laenge) {
+// frisch: gerade aufgenommen – dann darf der Server seine genaue Uhrzeit eintragen, falls die eigene ungenau ist
+static bool verbundSenden(const uint8_t *kopf, const uint8_t *bild, size_t laenge, bool frisch) {
   char s[40], pruef[65], h[65], text[200];
   SHA256Builder sha;
   sha.begin();
@@ -822,13 +1006,13 @@ static bool verbundSenden(const uint8_t *kopf, const uint8_t *bild, size_t laeng
   sha.getChars(pruef);
   for (int i = 0; pruef[i]; i++) pruef[i] = tolower((unsigned char)pruef[i]);
   if (!verbundHallo(s, sizeof(s))) return false;
-  snprintf(text, sizeof(text), "C|%s|%s|%s", s, konfig.name, pruef);
+  snprintf(text, sizeof(text), "C|%s|%s|%s|%d", s, konfig.name, pruef, frisch ? 1 : 0);
   hmacHex(text, h);
   NetworkClientSecure c;
   if (!verbundVerbinden(c)) return false;
-  c.printf("POST /verbund/foto?k=%s&s=%s&h=%s HTTP/1.1\r\nHost: %s\r\nContent-Type: image/jpeg\r\n"
+  c.printf("POST /verbund/foto?k=%s&s=%s&h=%s&frisch=%d&fw=%s HTTP/1.1\r\nHost: %s\r\nContent-Type: image/jpeg\r\n"
            "Content-Length: %u\r\nConnection: close\r\n\r\n",
-           konfig.name, s, h, verbund.host, (unsigned)(PUFFER_EXIF_LAENGE + laenge));
+           konfig.name, s, h, frisch ? 1 : 0, plantyFirmware, verbund.host, (unsigned)(PUFFER_EXIF_LAENGE + laenge));
   bool ok = c.write(kopf, PUFFER_EXIF_LAENGE) == PUFFER_EXIF_LAENGE;
   for (size_t pos = 0; ok && pos < laenge; pos += 4096) {
     size_t n = laenge - pos < 4096 ? laenge - pos : 4096;
@@ -857,12 +1041,94 @@ static void verbundZeitHolen() {
   verbundHallo(s, sizeof(s));
 }
 
+// Plan beim Server holen (planty-11): GET /verbund/plan?k=<Name>&s=<Einmal-Zahl>&h=HMAC("G|s|k|fw")&fw=<Firmware>.
+// Antwort {"plan":"an=1&iv=30…","beweis":HMAC("P|s|k|plan")}. Leerer Plan = der Server hat keinen (dann bleibt der
+// eigene). Zählt beim Server zugleich als Lebenszeichen. 404 = älterer Server ohne Plan-Verteilung.
+static bool verbundPlanHolen() {
+  char s[40], text[560], h[65];
+  if (!verbundHallo(s, sizeof(s))) return false;
+  snprintf(text, sizeof(text), "G|%s|%s|%s", s, konfig.name, plantyFirmware);
+  hmacHex(text, h);
+  NetworkClientSecure c;
+  if (!verbundVerbinden(c)) return false;
+  c.printf("GET /verbund/plan?k=%s&s=%s&h=%s&fw=%s HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n", konfig.name, s,
+           h, plantyFirmware, verbund.host);
+  String status, rest;
+  antwortHolen(c, status, rest);
+  if (status.startsWith("HTTP/1.1 404")) return false;        // alter Server: kein Fehler
+  if (!status.startsWith("HTTP/1.1 200")) {
+    status.trim();
+    vFehlerMerken(status.length() ? status.c_str() : "keine Antwort");
+    return false;
+  }
+  char neu[420], beweis[65], soll[65];
+  if (!jsonText(rest, "plan", neu, sizeof(neu)) || !jsonText(rest, "beweis", beweis, sizeof(beweis))) {
+    vFehlerMerken("Plan unvollständig");
+    return false;
+  }
+  snprintf(text, sizeof(text), "P|%s|%s|%s", s, konfig.name, neu);
+  hmacHex(text, soll);
+  if (!gleichZeitkonstant(beweis, soll)) {
+    vFehlerMerken("Plan nicht vom Server");
+    return false;
+  }
+  if (neu[0] && prefs.getString("vplan", "") != neu) {      // nur bei Änderung in den Flash schreiben
+    pufferPlanAnwenden(neu);
+    prefs.putString("vplan", neu);
+    Serial.printf("Verbund: neuer Plan vom Server: %s\n", neu);
+  }
+  return true;
+}
+
 // --- Server-Seite
-static bool verbundAbweisen(httpd_req_t *req, const char *grund) {
+esp_err_t verbundAbweisen(httpd_req_t *req, const char *grund) {
   vTaskDelay(700 / portTICK_PERIOD_MS);          // Durchprobieren wird langsam
   httpd_resp_set_status(req, "401 Unauthorized");
   httpd_resp_send(req, grund, HTTPD_RESP_USE_STRLEN);
-  return false;
+  return ESP_OK;
+}
+
+esp_err_t jsonSenden(httpd_req_t *req, const char *json) { return json_senden(req, json); }
+
+// Server-Kamera fast voll: älteste Fotos löschen (gesammelte V… und eigene F…), bis wieder Platz für ein Foto plus
+// 5 % der Karte frei ist. Im selbstständigen Verbund ist die SD-Karte ein rollendes Archiv – Planty und App holen
+// ab, ohne zu löschen (sonst fehlten die Fotos dem jeweils anderen).
+static void serverPlatzSchaffen(size_t brauche) {
+  if (speicher != &SD_MMC || !verbund.sel) return;       // sonst holt Planty ab und löscht selbst
+  uint64_t ziel = RESERVE_SD + brauche + 600 * 1024 + gesamtBytes() / 20;
+  for (int runde = 0; runde < 50 && freiBytes() < ziel; runde++) {
+    // Ein Durchgang über die Karte sammelt die 40 ältesten Fotos (nach Änderungszeit), dann werden sie gelöscht
+    struct Alt { uint32_t t; char p[64]; };
+    std::vector<Alt> alt;
+    xSemaphoreTake(dateiSperre, portMAX_DELAY);
+    const char *ordner[] = {ORDNER, ORDNER "/v"};
+    for (const char *o : ordner) {
+      File d = speicher->open(o);
+      for (File f = d ? d.openNextFile() : File(); f; f = d.openNextFile()) {
+        const char *n = strrchr(f.name(), '/') ? strrchr(f.name(), '/') + 1 : f.name();
+        if (!f.isDirectory() && (nameGueltig(n) || vNameGueltig(n))) {
+          Alt a;
+          a.t = (uint32_t)f.getLastWrite();
+          snprintf(a.p, sizeof(a.p), "%s/%s", o, n);
+          if (alt.size() < 40 || a.t < alt.back().t) {
+            auto pos = std::upper_bound(alt.begin(), alt.end(), a, [](const Alt &x, const Alt &y) { return x.t < y.t; });
+            alt.insert(pos, a);
+            if (alt.size() > 40) alt.pop_back();
+          }
+        }
+        f.close();
+      }
+      if (d) d.close();
+    }
+    int weg = 0;
+    for (auto &a : alt) {
+      if (freiBytes() >= ziel) break;
+      weg += speicher->remove(a.p) ? 1 : 0;
+    }
+    xSemaphoreGive(dateiSperre);
+    if (!weg) break;
+    Serial.printf("Server-Kamera fast voll – %d älteste Fotos gelöscht\n", weg);
+  }
 }
 
 // GET /verbund/hallo?c=<Einmal-Zahl der Kamera> – Einmal-Zahl s für das nächste Foto, Uhrzeit, Beweis des Servers
@@ -892,18 +1158,18 @@ static esp_err_t vannehmen_handler(httpd_req_t *req) {
       || httpd_query_key_value(q, "s", s, sizeof(s)) != ESP_OK || httpd_query_key_value(q, "h", h, sizeof(h)) != ESP_OK
       || !zeichenGueltig(k, "-", 1, 32))
     return httpd_resp_send_404(req);
-  bool bekannt = false;                          // Einmal-Zahl: höchstens 2 Min. alt, nur einmal gültig
-  for (auto &n : vNonces)
-    if (n.n[0] && gleichZeitkonstant(s, n.n) && uptimeS() - n.u <= 120) {
-      bekannt = true;
-      n.n[0] = 0;
-    }
-  if (!bekannt) return verbundAbweisen(req, "Einmal-Zahl unbekannt"), ESP_OK;
+  if (!verbundNonceEinloesen(s)) return verbundAbweisen(req, "Einmal-Zahl unbekannt");
+  // ab planty-11 schickt die Kamera mit, ob das Foto gerade entstanden ist (steckt mit im HMAC); ältere: immer frisch
+  char fr[4] = "", fw[20] = "";
+  bool neuesFormat = httpd_query_key_value(q, "frisch", fr, sizeof(fr)) == ESP_OK;
+  bool frisch = !neuesFormat || !strcmp(fr, "1");
+  if (httpd_query_key_value(q, "fw", fw, sizeof(fw)) != ESP_OK || !zeichenGueltig(fw, "-.", 1, 19)) fw[0] = 0;
   size_t gesamt = req->content_len;
   if (gesamt < PUFFER_EXIF_LAENGE + 100 || gesamt > 6 * 1024 * 1024) {
     httpd_resp_set_status(req, "400 Bad Request");
     return httpd_resp_send(req, "Groesse passt nicht", HTTPD_RESP_USE_STRLEN);
   }
+  if (speicher == &SD_MMC && freiBytes() < RESERVE_SD + gesamt + 600 * 1024) serverPlatzSchaffen(gesamt);
   if (speicher != &SD_MMC || freiBytes() < RESERVE_SD + gesamt + 600 * 1024) {
     httpd_resp_set_status(req, "507 Insufficient Storage");
     return httpd_resp_send(req, "Server-Kamera voll", HTTPD_RESP_USE_STRLEN);
@@ -927,8 +1193,8 @@ static esp_err_t vannehmen_handler(httpd_req_t *req) {
     httpd_resp_set_status(req, "400 Bad Request");
     return httpd_resp_send(req, "kein Planty-Foto", HTTPD_RESP_USE_STRLEN);
   }
-  // Hat die sendende Kamera keine genaue Zeit, gilt die des Servers (das Foto ist gerade entstanden)
-  if (zq != 'p' && zeitQ == 'p') puffer_exif_zeit(puffer, b, u, jetzt(), 'p', plan.tz);
+  // Hat die sendende Kamera keine genaue Zeit, gilt die des Servers (wenn das Foto gerade entstanden ist)
+  if (frisch && zq != 'p' && zeitQ == 'p') puffer_exif_zeit(puffer, b, u, jetzt(), 'p', plan.tz);
   char pfad[64], tmp[40];
   snprintf(pfad, sizeof(pfad), ORDNER "/v/V%08lu-%s.jpg", (unsigned long)vSeq, k);
   snprintf(tmp, sizeof(tmp), ORDNER "/v/neu.tmp");
@@ -951,16 +1217,18 @@ static esp_err_t vannehmen_handler(httpd_req_t *req) {
   sha.calculate();
   sha.getChars(pruef);
   for (int i = 0; pruef[i]; i++) pruef[i] = tolower((unsigned char)pruef[i]);
-  snprintf(text, sizeof(text), "C|%s|%s|%s", s, k, pruef);
+  if (neuesFormat) snprintf(text, sizeof(text), "C|%s|%s|%s|%d", s, k, pruef, frisch ? 1 : 0);
+  else snprintf(text, sizeof(text), "C|%s|%s|%s", s, k, pruef);
   hmacHex(text, soll);
   bool echt = gleichZeitkonstant(h, soll);
   ok = ok && echt && speicher->rename(tmp, pfad);
   if (!ok) speicher->remove(tmp);
   xSemaphoreGive(dateiSperre);
-  if (!echt) return verbundAbweisen(req, "Pruefsumme/Schluessel falsch"), ESP_OK;
+  if (!echt) return verbundAbweisen(req, "Pruefsumme/Schluessel falsch");
   if (!ok) return httpd_resp_send_500(req);
   vSeq++;
   vEmpfangen++;
+  zentraleGesehen(k, 1, fw);
   Serial.printf("Verbund: Foto von %s angenommen (%s)\n", k, pfad);
   char beweis[65], json[160];
   snprintf(text, sizeof(text), "OK|%s|%s", s, pruef);
@@ -988,16 +1256,20 @@ static bool vPfad(httpd_req_t *req, char *pfad, size_t platz) {
   return true;
 }
 
-// GET /verbund/liste – für Planty: gesammelte Fotos (älteste zuerst, höchstens LISTE_MAX)
+// GET /verbund/liste[?ab=<Nr>] – für Planty und die App: gesammelte Fotos (älteste zuerst, höchstens LISTE_MAX).
+// Mit ab nur Fotos ab dieser Nummer (selbstständiger Verbund: Abholer merken sich die Nummer, statt zu löschen).
 static esp_err_t vliste_handler(httpd_req_t *req) {
-  if (!plantyErlaubt(req)) return ESP_OK;
+  if (!erlaubt(req, "fotos")) return ESP_OK;
+  char aq[48];
+  long ab = 0;
+  if (httpd_req_get_url_query_str(req, aq, sizeof(aq)) == ESP_OK) zahl(aq, "ab", &ab);
   std::vector<String> namen;
   if (speicher == &SD_MMC) {
     xSemaphoreTake(dateiSperre, portMAX_DELAY);
     File d = speicher->open(ORDNER "/v");
     for (File f = d ? d.openNextFile() : File(); f; f = d.openNextFile()) {
       const char *n = strrchr(f.name(), '/') ? strrchr(f.name(), '/') + 1 : f.name();
-      if (vNameGueltig(n)) namen.push_back(n);
+      if (vNameGueltig(n) && strtoul(n + 1, nullptr, 10) >= (unsigned long)ab) namen.push_back(n);
       f.close();
     }
     if (d) d.close();
@@ -1006,9 +1278,10 @@ static esp_err_t vliste_handler(httpd_req_t *req) {
   std::sort(namen.begin(), namen.end());
   size_t anzahl = namen.size();
   if (namen.size() > LISTE_MAX) namen.resize(LISTE_MAX);
-  char teil[200];
-  snprintf(teil, sizeof(teil), "{\"verbund\":%d,\"anzahl\":%u,\"empfangen\":%lu,\"fotos\":[", verbund.rolle,
-           (unsigned)anzahl, (unsigned long)vEmpfangen);
+  char teil[260];
+  snprintf(teil, sizeof(teil), "{\"verbund\":%d,\"anzahl\":%u,\"empfangen\":%lu,\"naechste_nr\":%lu,\"id\":\"%s\",\"vsel\":%d,"
+           "\"fotos\":[", verbund.rolle, (unsigned)anzahl, (unsigned long)vEmpfangen, (unsigned long)vSeq, speicherId,
+           verbund.sel ? 1 : 0);
   httpd_resp_set_type(req, "application/json");
   httpd_resp_send_chunk(req, teil, HTTPD_RESP_USE_STRLEN);
   bool erstes = true;
@@ -1036,9 +1309,9 @@ static esp_err_t vliste_handler(httpd_req_t *req) {
   return httpd_resp_send_chunk(req, NULL, 0);
 }
 
-// GET /verbund/foto?n=… – für Planty
+// GET /verbund/foto?n=… – für Planty und die App
 static esp_err_t vfoto_handler(httpd_req_t *req) {
-  if (!plantyErlaubt(req)) return ESP_OK;
+  if (!erlaubt(req, "fotos")) return ESP_OK;
   char pfad[80];
   if (speicher != &SD_MMC || !vPfad(req, pfad, sizeof(pfad))) return httpd_resp_send_404(req);
   uint8_t *puffer = (uint8_t *)malloc(8192);
@@ -1061,9 +1334,9 @@ static esp_err_t vfoto_handler(httpd_req_t *req) {
   return res;
 }
 
-// GET /verbund/loeschen?n=… – für Planty, nach dem Abholen
+// GET /verbund/loeschen?n=… – nach dem Abholen (nicht im selbstständigen Verbund, dort bleibt die Karte Archiv)
 static esp_err_t vloeschen_handler(httpd_req_t *req) {
-  if (!plantyErlaubt(req)) return ESP_OK;
+  if (!erlaubt(req, "kameras")) return ESP_OK;
   char pfad[80];
   if (speicher != &SD_MMC || !vPfad(req, pfad, sizeof(pfad))) return httpd_resp_send_404(req);
   xSemaphoreTake(dateiSperre, portMAX_DELAY);

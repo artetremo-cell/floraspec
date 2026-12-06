@@ -9,6 +9,7 @@
 #include <arpa/inet.h>
 
 bool plantyErlaubt(httpd_req_t *req);   // app_httpd.cpp
+#include "verbund_intern.h"
 extern const char *plantyFirmware;      // app_httpd.cpp
 
 #define FEHLER_MAX 20
@@ -296,7 +297,7 @@ static void jsonText(String &s, const char *t) {   // Text als JSON-String (Steu
 
 // GET /diagnose
 static esp_err_t diagnose_handler(httpd_req_t *req) {
-  if (!plantyErlaubt(req)) return ESP_OK;
+  if (!erlaubt(req, "system")) return ESP_OK;
   char t1[12], t2[12], t3[12], teil[700];
   zahlOderNull(t1, sizeof(t1), tempJetzt);
   zahlOderNull(t2, sizeof(t2), tempMax24());
@@ -367,7 +368,7 @@ static esp_err_t diagnose_handler(httpd_req_t *req) {
 
 // GET /diagnose/ina?sda=<pin>&scl=<pin>[&mohm=<Shunt in mΩ>] – sda=-1 schaltet aus. Nur sichere Pins.
 static esp_err_t ina_handler(httpd_req_t *req) {
-  if (!plantyErlaubt(req)) return ESP_OK;
+  if (!erlaubt(req, "system")) return ESP_OK;
   char q[64], v[12];
   int sda = -1, scl = -1, mohm = ina.shuntMilliOhm;
   if (httpd_req_get_url_query_str(req, q, sizeof(q)) == ESP_OK) {
@@ -399,7 +400,7 @@ static esp_err_t ina_handler(httpd_req_t *req) {
 
 // GET /diagnose/leeren – Fehlerliste löschen (nach dem Lesen, auf Wunsch in Planty)
 static esp_err_t leeren_handler(httpd_req_t *req) {
-  if (!plantyErlaubt(req)) return ESP_OK;
+  if (!erlaubt(req, "system")) return ESP_OK;
   xSemaphoreTake(sperre, portMAX_DELAY);
   fehlerAnzahl = 0;
   fehlerSpeichern();

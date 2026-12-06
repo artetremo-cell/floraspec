@@ -17,6 +17,9 @@
 //   - planty-9: Diagnose (diagnose.cpp) – Temperatur, WLAN-Abbrüche, Speicher, letzte 20 Fehler für Planty
 //   - planty-10: BOOT-Taster + Einrichtungsmodus (einrichtung.cpp) – 7 s = Werkseinstellungen, kurz = bestätigen;
 //     ohne Konfiguration WLAN per WPS/Bluetooth, dann Einbinden übers WLAN mit Tastendruck als Bestätigung
+//   - planty-11: selbstständiger Verbund – NTP-Uhr, Mitglieder schicken jedes Foto an die Server-Kamera und holen
+//     dort ihren Plan, Sensor-Messwerte, Warnungen direkt von der Server-Kamera, Konten für die App (zentrale.cpp,
+//     konten.cpp)
 
 #include <Arduino.h>
 #include "esp_camera.h"
@@ -33,6 +36,7 @@
 #include "puffer.h"
 #include "diagnose.h"
 #include "einrichtung.h"
+#include "verbund_intern.h"
 #include <ESPmDNS.h>
 #include "esp_system.h"
 
@@ -153,6 +157,8 @@ void setup() {
 
   // Fotospeicher (SD-Karte oder intern) und eigener Aufnahme-Plan – läuft auch ohne WLAN
   pufferStart();
+  zentraleStart();                // Server des Verbunds: Pläne, Mitglieder, Messwerte, Warnungen (nur mit SD-Karte)
+  kontenStart();                  // Konten/Geräte für die App (nur mit SD-Karte)
 
 #if defined(CAMERA_MODEL_M5STACK_WIDE) || defined(CAMERA_MODEL_M5STACK_ESP32CAM)
   s->set_vflip(s, 1);
@@ -172,6 +178,7 @@ void setup() {
   WiFi.setAutoReconnect(true);
   WiFi.begin(konfig.ssid, konfig.wlanPasswort);
   WiFi.setSleep(false);
+  pufferNtpStart();               // Uhrzeit per NTP, sobald WLAN da ist (auch ohne Planty)
 
   Serial.print("WiFi connecting");
   unsigned long wlanStart = millis();

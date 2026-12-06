@@ -29,6 +29,8 @@
 //   - planty-8: Kamera-Verbund (puffer.cpp): Server-Kamera sammelt Notfall-Fotos der anderen, Uhrzeit-Abgleich
 //   - planty-9: Diagnose (diagnose.cpp): GET /diagnose – Temperatur, WLAN, Speicher, Fehlerliste, optional INA219
 //   - planty-10: POST /werkreset (einrichtung.cpp) – Werkseinstellungen wie 7 s BOOT-Taster
+//   - planty-11: selbstständiger Verbund (zentrale.cpp) und Konten für die App (konten.cpp): außer dem
+//     Kamera-Passwort (Planty, darf alles) gibt es Geräte-Schlüssel (Authorization: Token …) mit Rechten je Rolle
 
 #include "Arduino.h"
 #include "esp_https_server.h"
@@ -42,11 +44,12 @@
 #include "puffer.h"
 #include "diagnose.h"
 #include "einrichtung.h"
+#include "verbund_intern.h"
 #include <sys/socket.h>
 #include <arpa/inet.h>
 void otaHandlerRegistrieren(httpd_handle_t server);   // ota.cpp
 
-#define PLANTY_FIRMWARE "planty-10"
+#define PLANTY_FIRMWARE "planty-11"
 const char *plantyFirmware = PLANTY_FIRMWARE;
 
 extern int letzterResetGrund;
@@ -104,7 +107,7 @@ bool plantyErlaubt(httpd_req_t *req) {
 }
 
 static esp_err_t capture_handler(httpd_req_t *req) {
-  if (!plantyErlaubt(req)) return ESP_OK;
+  if (!erlaubt(req, "fotos")) return ESP_OK;
   if (xSemaphoreTake(kameraSperre, pdMS_TO_TICKS(20000)) != pdTRUE) return httpd_resp_send_500(req);
   camera_fb_t *fb = esp_camera_fb_get();
   if (!fb) {
@@ -121,7 +124,7 @@ static esp_err_t capture_handler(httpd_req_t *req) {
 }
 
 static esp_err_t cmd_handler(httpd_req_t *req) {
-  if (!plantyErlaubt(req)) return ESP_OK;
+  if (!erlaubt(req, "kameras")) return ESP_OK;
   char buf[96], variable[32], value[16];
   if (httpd_req_get_url_query_str(req, buf, sizeof(buf)) != ESP_OK
       || httpd_query_key_value(buf, "var", variable, sizeof(variable)) != ESP_OK
@@ -167,7 +170,7 @@ static esp_err_t cmd_handler(httpd_req_t *req) {
 }
 
 static esp_err_t status_handler(httpd_req_t *req) {
-  if (!plantyErlaubt(req)) return ESP_OK;
+  if (!erlaubt(req, "")) return ESP_OK;
   char json[1150];
   sensor_t *s = esp_camera_sensor_get();
   camera_sensor_info_t *info = esp_camera_sensor_get_info(&s->id);
@@ -201,7 +204,8 @@ void startCameraServer() {
   conf.httpd.stack_size = 12288;          // TLS braucht mehr Stapel als einfaches HTTP
   conf.httpd.max_open_sockets = 3;
   conf.httpd.lru_purge_enable = true;     // hängende Verbindungen machen Platz für neue
-  conf.httpd.max_uri_handlers = 24;
+  conf.httpd.max_uri_handlers = 40;
+  conf.httpd.uri_match_fn = httpd_uri_match_wildcard;   // für /konto/*
 
   httpd_uri_t status_uri = {.uri = "/status", .method = HTTP_GET, .handler = status_handler, .user_ctx = NULL};
   httpd_uri_t cmd_uri = {.uri = "/control", .method = HTTP_GET, .handler = cmd_handler, .user_ctx = NULL};
@@ -216,6 +220,8 @@ void startCameraServer() {
     otaHandlerRegistrieren(planty_httpd);
     diagHandlerRegistrieren(planty_httpd);
     werkresetHandlerRegistrieren(planty_httpd);
+    zentraleHandlerRegistrieren(planty_httpd);
+    kontenHandlerRegistrieren(planty_httpd);
   } else {
     diagFehler("server_start");
   }

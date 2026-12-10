@@ -1870,6 +1870,28 @@ def main():
         ok(code == 200 and "nicht gespeichert" not in text and "not saved" not in text, "Einstellungen gespeichert")
         code, url, text = abschicken(b, "/k/kamera-1/tagebuch", "/tagebuch", {"text": "Gegossen – 1 Liter, pH 6,2 üöä"})
         ok(code == 200 and "Gegossen" in b.get("/k/kamera-1/tagebuch")[2].decode("utf-8"), "Tagebucheintrag")
+        # 6 große Fotos (36 MP, als PNG nur wenige KB) in einem Eintrag: werden einzeln verkleinert, nicht alle auf einmal im Speicher
+        from PIL import Image
+        puffer = io.BytesIO()
+        Image.new("RGB", (6000, 6000), (40, 160, 40)).save(puffer, "PNG")
+        grenze = "----floraspec-test-grenze"
+        koerper = (f'--{grenze}\r\nContent-Disposition: form-data; name="text"\r\n\r\nGroße Fotos\r\n'.encode()
+                   + b"".join(f'--{grenze}\r\nContent-Disposition: form-data; name="foto"; filename="g{i}.png"\r\n'
+                              f'Content-Type: image/png\r\n\r\n'.encode() + puffer.getvalue() + b"\r\n" for i in range(6))
+                   + f"--{grenze}--\r\n".encode())
+        status = Path(f"/proc/{proc.pid}/status")
+        speicher = lambda feld: int(next(z.split()[1] for z in status.read_text().splitlines() if z.startswith(feld))) // 1024
+        if status.exists():
+            Path(f"/proc/{proc.pid}/clear_refs").write_text("5")          # Spitzenwert (VmHWM) zurücksetzen
+            vorher = speicher("VmRSS")
+        code, url, _ = b._auf(urllib.request.Request(b.basis + "/k/kamera-1/tagebuch", koerper,
+                                                     headers={"Content-Type": f"multipart/form-data; boundary={grenze}"}))
+        tb = json.loads((daten / "daten" / "kameras" / "kamera-1" / "tagebuch.json").read_text(encoding="utf-8"))["eintraege"]
+        groesse = [Image.open(daten / "daten" / "kameras" / "kamera-1" / "tagebuch" / f).size for e in tb if e["text"] == "Große Fotos"
+                   for f in e["fotos"]]
+        ok(code == 200 and len(groesse) == 6 and all(max(g) <= 1600 for g in groesse), "Tagebuch: 6 große Fotos verkleinert gespeichert")
+        if status.exists():
+            ok(speicher("VmHWM") - vorher < 600, f"Tagebuch: 6 große Fotos ohne Speicherspitze ({speicher('VmHWM') - vorher} MB mehr)")
         code, url, text = b.post("/k/kamera-1/jetzt", {})
         ok(code == 200, "Foto jetzt")
         code, url, inhalt = b.get("/k/kamera-1/grow.zip?name=")

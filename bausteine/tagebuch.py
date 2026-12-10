@@ -38,6 +38,10 @@ def tagebuch_bild_lesen(daten):
         bild = Image.open(io.BytesIO(daten))
         if bild.width * bild.height > 60_000_000:     # > 60 Megapixel: kein Handyfoto, würde den Pi lahmlegen
             raise ValueError
+        # Gleich hier verkleinern (JPEG schon beim Dekodieren): Bis zu 6 Fotos je Eintrag werden erst alle geprüft –
+        # in voller Größe lagen sonst bis zu 6 × 180 MB gleichzeitig im Speicher (im Test 2 GB für 1 MB PNGs).
+        bild.draft("RGB", (TAGEBUCH_FOTO_PIXEL, TAGEBUCH_FOTO_PIXEL))
+        bild.thumbnail((TAGEBUCH_FOTO_PIXEL, TAGEBUCH_FOTO_PIXEL), Image.LANCZOS)
         return ImageOps.exif_transpose(bild).convert("RGB")
     except Exception:
         raise ValueError(T("fehler.tagebuch_bild")) from None

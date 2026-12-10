@@ -49,7 +49,7 @@ def substrat_kachel(c):
     if anteil is None:
         zahl, unter = "?", T("substrat.einmessen") if x else T("substrat.noch_kein_wert")
     else:
-        farbe = {"feucht": "var(--plus)", "mittel": "var(--akzent)", "trocken": "var(--gefahr)"}[stufe]
+        farbe = {"feucht": "var(--plus)", "mittel": "var(--warnung)", "trocken": "var(--gefahr)"}[stufe]
         zahl = f'<span style="color:{farbe}">{T("substrat.stufe_" + stufe)}</span>'
         unter = T("substrat.anteil", prozent=f"{anteil * 100:.0f}", zeit=html.escape(datum_zeit_kurz(x["zeit"])))
     return (f'<a class="kachel" href="/substrat" style="text-decoration:none;color:inherit"><div class="titel">🟫 {T("substrat.titel")}</div>'

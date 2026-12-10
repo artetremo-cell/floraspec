@@ -186,18 +186,18 @@ def boden_karte(c):
     mv = jetzt_mv if jetzt_mv is not None else (letzter["mv"] if letzter else None)
     p = boden_prozent(c, mv)
     if mv is None:
-        gross = f'<div class="zahl">–</div><p class="klein" style="color:var(--akzent)">{T("boden.fehlt")}</p>'
+        gross = f'<div class="zahl">–</div><p class="klein" style="color:var(--warnung)">{T("boden.fehlt")}</p>'
     else:
         gross = (f'<div style="font-size:28px;font-weight:700">{f"{p:.0f} %" if p is not None else f"{mv} mV"}</div>'
                  f'<div class="klein">{T("boden.roh", mv=mv)}'
                  + (f' · {e(datum_zeit_kurz(info["zeit"]))}' if jetzt_mv is not None and info.get("zeit")
                     else f' · {e(datum_zeit_kurz(letzter["zeit"]))}' if letzter else "") + '</div>')
         if p is None:
-            gross += f'<p class="klein" style="color:var(--akzent)">{T("boden.nicht_eingemessen")}</p>'
+            gross += f'<p class="klein" style="color:var(--warnung)">{T("boden.nicht_eingemessen")}</p>'
         if info.get("boden_mv") is not None and not info.get("boden_da"):
-            gross += f'<p class="klein" style="color:var(--akzent)">{T("boden.fehlt")}</p>'
+            gross += f'<p class="klein" style="color:var(--warnung)">{T("boden.fehlt")}</p>'
         if letzter and jetzt_mv is None and datetime.now() - datetime.fromisoformat(letzter["zeit"]) > timedelta(hours=BODEN_ALT_STD):
-            gross += f'<p class="klein" style="color:var(--akzent)">⏱ {T("vpd.alt", n=BODEN_ALT_STD)}</p>'
+            gross += f'<p class="klein" style="color:var(--warnung)">⏱ {T("vpd.alt", n=BODEN_ALT_STD)}</p>'
     einmessen = ""
     if darf("einstellungen"):
         tr, na = c.get("boden_trocken_mv") or "", c.get("boden_nass_mv") or ""

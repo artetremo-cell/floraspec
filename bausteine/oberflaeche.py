@@ -30,10 +30,10 @@ def multipart_lesen(typ, daten):
 
 HELL = ("--bg:#e4eedd;--karte:#f2f7ec;--text:#1d2a1d;--leise:#667;--linie:#d3dfca;--kopf:#2f5d34;"
         "--kopf2:#4f8a3c;--kopf-link:#d9efd9;--held1:#d6e8cb;--held2:#edf5e6;--chip:#e3edda;--akzent:#2f5d34;--punkt:#9cc79f;--plus:#23802f;--minus:#b3261e;"
-        "--balken:#3f8f47;--balken-neg:#c0504d;--achse:#999;--feld:#f9fcf5;--schatten:#0002;--gefahr:#b3261e;--muster:#2f5d34")
+        "--balken:#3f8f47;--balken-neg:#c0504d;--achse:#999;--feld:#f9fcf5;--schatten:#0002;--gefahr:#b3261e;--muster:#2f5d34;--warnung:#b86e00")
 DUNKEL = ("--bg:#111611;--karte:#1b221b;--text:#e2ece2;--leise:#9aa89a;--linie:#2c372c;--kopf:#1d3a21;"
           "--kopf2:#2c5a2a;--kopf-link:#b9e2bc;--held1:#1f3320;--held2:#1a231a;--chip:#243024;--akzent:#4f9a57;--punkt:#62a069;--plus:#72d27d;--minus:#ff8a80;"
-          "--balken:#58b062;--balken-neg:#e07470;--achse:#5c6b5c;--feld:#232c23;--schatten:#0008;--gefahr:#d9534f;--muster:#8fbf93")
+          "--balken:#58b062;--balken-neg:#e07470;--achse:#5c6b5c;--feld:#232c23;--schatten:#0008;--gefahr:#d9534f;--muster:#8fbf93;--warnung:#f0b429")
 CSS = f"""
 :root{{{HELL};color-scheme:light}}
 html[data-thema=dunkel]{{{DUNKEL};color-scheme:dark}}

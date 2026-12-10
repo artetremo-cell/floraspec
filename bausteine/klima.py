@@ -246,9 +246,19 @@ def klima_wert_html(wert, einheit, ziel=None, nachkomma=1):
     if not ziel:
         return text
     stufe = klima_stufe(wert, ziel)
-    farbe = {"ok": "var(--plus)", "niedrig": "var(--akzent)", "hoch": "var(--gefahr)"}[stufe]
+    farbe = klima_farbe(wert, ziel, DISPLAY_NAH_KPA if einheit == "kPa" else None)
     zeichen = {"ok": "✓", "niedrig": "↓", "hoch": "↑"}[stufe]
     return f'<span style="color:{farbe};font-weight:600" title="{T("klima.stufe_" + stufe)}">{text} {zeichen}</span>'
+
+
+def klima_farbe(wert, ziel, nah=None):
+    """Grün im Richtwert, Orange knapp daneben (bis nah, sonst halbe Breite des Bereichs), Rot weiter daneben –
+    wie auf dem Display. Zu niedrig ist genauso falsch wie zu hoch."""
+    lo, hi = ziel
+    if lo <= wert <= hi:
+        return "var(--plus)"
+    nah = nah if nah is not None else (hi - lo) / 2
+    return "var(--warnung)" if min(abs(wert - lo), abs(wert - hi)) <= nah else "var(--gefahr)"
 
 
 def klima_fuer_text(c, nr):
@@ -326,7 +336,7 @@ def vpd_kachel(c):
     zahl = f'{zahl_t(vpd, 2)} <span style="font-size:.55em">kPa</span>'
     if ziel:
         stufe = klima_stufe(vpd, ziel["vpd"])
-        farbe = {"ok": "var(--plus)", "niedrig": "var(--akzent)", "hoch": "var(--gefahr)"}[stufe]
+        farbe = klima_farbe(vpd, ziel["vpd"], DISPLAY_NAH_KPA)
         zeichen = {"ok": "✓", "niedrig": "↓", "hoch": "↑"}[stufe]
         zahl = (f'<span style="color:{farbe};white-space:nowrap">{zahl}</span>'
                 f'<div style="font-size:15px;font-weight:600;color:{farbe}">{zeichen} {T("klima.stufe_" + stufe)}</div>')
@@ -337,7 +347,7 @@ def vpd_kachel(c):
         unter += "<br>" + ("🌙 " if ziel.get("ist_nacht") else "") + T("vpd.ziel", von=zahl_t(ziel["vpd"][0], 1), bis=zahl_t(ziel["vpd"][1], 1))
     try:
         if datetime.now() - datetime.fromisoformat(x["zeit"]) > timedelta(hours=VPD_ALT_STD):
-            unter += f'<br><span style="color:var(--akzent)">⏱ {T("vpd.alt", n=VPD_ALT_STD)}</span>'
+            unter += f'<br><span style="color:var(--warnung)">⏱ {T("vpd.alt", n=VPD_ALT_STD)}</span>'
     except ValueError:
         pass
     return (f'<a class="kachel" href="/klima" style="text-decoration:none;color:inherit" title="{html.escape(T("vpd.erklaerung"))}">'
@@ -357,7 +367,7 @@ def klima_karte():
     ph = grow_phase(c)
     phase = f' <span class="klein">· {html.escape(ph["name"])}</span>' if ph else ""
     hinweis = licht_hinweis(c, ph)
-    hinweis = f'<div class="klein" style="margin-top:6px;color:var(--akzent)">💡 {html.escape(hinweis)}</div>' if hinweis else ""
+    hinweis = f'<div class="klein" style="margin-top:6px;color:var(--warnung)">💡 {html.escape(hinweis)}</div>' if hinweis else ""
     return (f'<div class="karte"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">'
             f'<h3 style="margin:0">🌡 {T("klima.titel")}{phase}{hilfe_knopf("klima")}</h3>'
             f'<a href="/klima#formular"><button type="button">{T("klima.eintragen_kurz")}</button></a></div>'
@@ -441,12 +451,12 @@ def seite_klima(meldung="", fehler=False):
             soll += (f'<br>🌙 {T("klima.soll_nacht", temp=z(nacht["temp"]), rlf=z(nacht["rlf"]), vpd=z(nacht["vpd"], 2))}'
                      f'{jetzt if jetzt_nacht else ""}')
             if tageszeit(c, datetime.now()) is None:
-                soll += f'<br><span style="color:var(--akzent)">{T("klima.nacht_unbekannt")}</span>'
+                soll += f'<br><span style="color:var(--warnung)">{T("klima.nacht_unbekannt")}</span>'
         if phase_ziel.get("licht"):
             soll += "<br>💡 " + T("klima.soll_licht", von=zahl_text(phase_ziel["licht"][0]), bis=zahl_text(phase_ziel["licht"][1]))
         hinweis = licht_hinweis(c, phase_ziel)
         if hinweis:
-            soll += f' <span style="color:var(--akzent)">– {e(hinweis)}</span>'
+            soll += f' <span style="color:var(--warnung)">– {e(hinweis)}</span>'
         soll += "</p>"
     uebersicht = f"""<div class="karte"><h3 style="margin-top:0">📊 {T("klima.aktuell")}</h3>{soll}
 {f'<div style="overflow-x:auto"><table>{kopf}{aktuell}</table></div>' if aktuell else f'<p class="klein">{T("klima.leer")}</p>'}

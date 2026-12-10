@@ -48,6 +48,16 @@ def nachmessen_planen(kam, art):
                 melde(f"Nachmessen (Sensor) nicht möglich: {e}")
             finally:
                 _aktuell.reset(token)
+        elif mit_kamera(kam, lade_config).get("modus") == "frei":
+            # Freecam/Trackercam (liest die Anzeige): Geweckt plant ihr Aufnahme-Faden nur neu, ohne Foto –
+            # das Kontrollfoto darum hier selbst machen (wie „Foto jetzt“)
+            token = _aktuell.set(kam)
+            try:
+                frei_foto()
+            except Exception as e:
+                melde(f"Nachmessen (Foto) nicht möglich: {e}")
+            finally:
+                _aktuell.reset(token)
         else:
             kam.jetzt_foto.set()            # Aufnahme-Faden macht sofort ein Foto (auch für die Anzeige)
     t = threading.Timer(NACHMESSEN_MIN * 60, los)

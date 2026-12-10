@@ -32,19 +32,21 @@ def anzeige_auswerten(cfg, zeit, daten):
     json_schreiben(P().ordner / "anzeige.json", zustand)
     haupt = zusatz_haupt(cfg)          # Trackercam als Zusatzkamera: Werte gehören zum Klima dieses Grows
     if haupt:
-        mit_kamera(haupt, anzeige_eintragen, werte, zeit, cfg.get("anzeige_fuer", 0))
+        # Kontrollfoto nach einem Ausreißer-Verdacht macht diese Kamera (sie sieht die Anzeige), nicht die des Grows
+        mit_kamera(haupt, anzeige_eintragen, werte, zeit, cfg.get("anzeige_fuer", 0), foto_kam=P())
     else:
         anzeige_eintragen(werte, zeit, cfg.get("anzeige_fuer", 0))
 
 
-def anzeige_eintragen(werte, zeit, fuer):
-    """Abgelesene Werte ins Klima der aktuellen Kamera – höchstens alle KLIMA_SENSOR_MIN Minuten."""
+def anzeige_eintragen(werte, zeit, fuer, foto_kam=None):
+    """Abgelesene Werte ins Klima der aktuellen Kamera – höchstens alle KLIMA_SENSOR_MIN Minuten.
+    foto_kam: Kamera, die die Anzeige fotografiert (Zusatzkamera), falls nicht die aktuelle."""
     vorher = next((x for x in reversed(lade_klima()) if x.get("quelle") == "anzeige"), None)
     if (not ausreisser_offen("klima_anzeige") and vorher
             and datetime.now() - datetime.fromisoformat(vorher["zeit"]) < timedelta(minutes=KLIMA_SENSOR_MIN - 5)):
         return
     # unglaubwürdiger Sprung? Erst glauben, wenn die Kontrollmessung (Foto 10 Min. später) ihn bestätigt
-    for w in klima_plausibel(werte, "anzeige", zeit.replace(microsecond=0)):
+    for w in klima_plausibel(werte, "anzeige", zeit.replace(microsecond=0), foto_kam):
         try:
             klima_eintragen(w["temp"], w["rlf"], fuer, zeit=w["zeit"], quelle="anzeige")
         except ValueError as e:

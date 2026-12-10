@@ -343,12 +343,14 @@ def sensoren_karte(c):
             rolle = f'<span class="klein">{T("sensoren.nur_vergleich")}</span>'
         name = e(sensor_einstellung(c, s["id"], haupt_art, "name") or "")
         feld = (f'<input type="text" name="name_{e(s["id"])}" maxlength="{SENSOR_NAME_MAX}" value="{name}" '
-                f'placeholder="{e(sensor_typ_text(s))}" style="min-width:120px">' if darf_aendern else (name or "–"))
-        zeilen.append(f'<tr><td>{feld}<div class="klein">{e(sensor_typ_text(s))}</div></td>'
-                      f'<td>{sensor_werte_text(c, s)}</td><td>{rolle}</td></tr>')
-    tabelle = (f'<div style="overflow-x:auto"><table><tr><th>{T("sensor.name")}</th><th>{T("sensoren.wert")}</th>'
-               f'<th>{T("sensoren.rolle")}</th></tr>{"".join(zeilen)}</table></div>' if zeilen
-               else f'<p>{T("sensoren.kamera_keine")}</p>')
+                f'placeholder="{e(sensor_typ_text(s))}" style="width:100%;box-sizing:border-box">' if darf_aendern else (name or "–"))
+        # Eine Zeile je Sensor, die auf schmalen Bildschirmen umbricht (statt einer Tabelle, die überläuft)
+        zeilen.append(f'<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;padding:8px 0;'
+                      f'border-bottom:1px solid var(--linie)"><div style="flex:1 1 200px;min-width:0">{feld}'
+                      f'<div class="klein">{e(sensor_typ_text(s))}</div></div>'
+                      f'<div style="flex:0 0 auto;white-space:nowrap;font-weight:600">{sensor_werte_text(c, s)}</div>'
+                      f'<div style="flex:0 0 auto">{rolle}</div></div>')
+    tabelle = "".join(zeilen) if zeilen else f'<p>{T("sensoren.kamera_keine")}</p>'
     pflanzen = ""
     if darf_aendern and liste:
         def wahl(art, keine):

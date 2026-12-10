@@ -333,6 +333,9 @@ def lade_config():
     cfg = copy.deepcopy(STANDARD)
     cfg.update(web_config())
     cfg.update(copy.deepcopy(next((e for e in roh["kameras"] if e["id"] == kam.id), {})))
+    cfg = KameraConfig(cfg)
+    # Stand beim Laden: speichere_config schreibt nur, was sich seitdem geändert hat (siehe dort)
+    cfg.basis = {k: copy.deepcopy(v) for k, v in cfg.items() if k not in STANDARD_GLOBAL and k != "id"}
     if not cfg["archiv_ordner"]:
         cfg["archiv_ordner"] = str(standard_archiv(cfg["name"]))
     return cfg
@@ -343,14 +346,35 @@ def standard_archiv(name):
     return alt_oder_neu(bilder_ordner() / "FloraSpec", bilder_ordner() / "Planty healthcare") / ordnername(name)  # ALT_PLANTY
 
 
+class KameraConfig(dict):
+    """Ergebnis von lade_config: ein normales dict, das sich zusätzlich den Stand beim Laden merkt (basis)."""
+    basis = None
+
+
 def speichere_config(cfg):
+    """Schreibt die Kamera-Einstellungen zurück. Hat cfg einen Ladestand (aus lade_config), werden nur die Werte
+    übernommen, die sich seitdem geändert haben (oder in der Datei noch fehlen) – so überschreibt ein Faden, der
+    die Einstellungen länger offen hat, keine Änderung, die ein anderer inzwischen gespeichert hat."""
     kam = P()
+    werte = {k: v for k, v in cfg.items() if k not in STANDARD_GLOBAL and k != "id"}
+    basis = getattr(cfg, "basis", None)
     with config_sperre:
         roh = lade_gesamt()
-        eintrag = {"id": kam.id}
-        eintrag.update({k: v for k, v in cfg.items() if k not in STANDARD_GLOBAL and k != "id"})
+        alt = next((e for e in roh["kameras"] if e["id"] == kam.id), None)
+        if basis is None or alt is None:
+            eintrag = {"id": kam.id, **werte}
+        else:
+            eintrag = dict(alt)
+            for k, v in werte.items():
+                if k not in alt or k not in basis or basis[k] != v:
+                    eintrag[k] = v
+            for k in basis:
+                if k not in werte:
+                    eintrag.pop(k, None)
         roh["kameras"] = [eintrag if e["id"] == kam.id else e for e in roh["kameras"]]
         speichere_gesamt(roh)
+    if basis is not None:
+        cfg.basis = {k: copy.deepcopy(v) for k, v in werte.items()}
 
 
 def lade_status():

@@ -210,7 +210,7 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
         # /usb, /wlan, /werksreset, /system und /konto gibt es nur einmal (nicht je Kamera): nicht mit dem Kamera-Präfix versehen
         # nur echte HTML-Attribute (mit Leerraum davor) – nicht location.href="/…" oder bild.src="/…" im JavaScript
         inhalt = re.sub(r'(?<=\s)(href|formaction|action|src)="/(?!/|usb\b|wlan\b|werksreset\b|hintergrund/|konto\b|fehlerbericht\b|update\b|sicherung\.zip|aenderungen\b|profil\b|logo/|marke/|faq\b|anleitungen\b|system\b|suche\b|kamera_verwalten\b|profilbild/|kalender\b|kamera_zuordnen\b|kamera_loeschen\b|floraspec_dienst\b|zertifikat\b|floraspec-ca\.crt|verbund\b|geraete\b|display\b|sensoren\b|k/)', lambda m: f'{m.group(1)}="{kam.basis}/', inhalt)
-        titel = f"{html.escape(kc['name'])} – {titel}"
+        titel = f"{kc['name']} – {titel}"      # Klartext – maskiert wird erst im <title> unten (auch Platznamen im Titel)
         inhalt = effekt_css(kc) + inhalt
     elif hinweise and not oeffentlich:
         inhalt = speicher_hinweis() + inhalt
@@ -224,7 +224,7 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
     return f"""<!DOCTYPE html><html lang="{html.escape(SPRACHE["code"])}" data-thema="auto"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <script>document.documentElement.dataset.thema=localStorage.getItem("floraspec-thema")||"auto"</script>
-<title>{titel}</title><link rel="icon" href="/marke/floraspec-app-icon.svg" type="image/svg+xml">
+<title>{html.escape(titel)}</title><link rel="icon" href="/marke/floraspec-app-icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/marke/floraspec-app-icon-180.png">
 <style>{CSS}{NAV_CSS}{EINST_CSS}{KACHEL_CSS}{LOGO_CSS}{AVATAR_CSS}{hintergrund_css(oeffentlich)}</style></head><body{' class="mit-logo"' if rahmen else ''}>
 {rahmen}<header><h1><a href="/" style="color:inherit;text-decoration:none">{titel_zeichen}FloraSpec</a></h1>{menue}</header>

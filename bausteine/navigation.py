@@ -419,7 +419,7 @@ def einst_rahmen(inhalt, meldung="", formular_ziel="", umleiten=None):
 <div class="einst-inhalt">{kopf}{meldung}{start}{inhalt}{speichern}</div></div>
 <script>(function(){{
 var formular={json.dumps(list(FORM_BEREICHE))},umleiten={json.dumps(umleiten or {})},alt={json.dumps(ALTE_ANKER)},
-kamName={json.dumps(lade_config()["name"] if kam else "")};
+kamName={js_wert(lade_config()["name"] if kam else "")};
 var lokal={{}};document.querySelectorAll("[data-bereich]").forEach(function(x){{lokal[x.dataset.bereich]=1}});
 function link(t){{return document.querySelector('#einst-leiste a[data-thema="'+CSS.escape(t)+'"]')}}
 function themaVon(h){{

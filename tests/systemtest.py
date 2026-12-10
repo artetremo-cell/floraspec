@@ -875,6 +875,15 @@ def main():
         ok(code == 200 and 'id="einst-leiste"' in t and k1.get("klima_sensor_name") == "Zelt oben",
            "Sensor benennen aus den Einstellungen, danach zurück in den Einstellungen")
         ok("Zelt oben" in b.get("/sensoren")[2].decode("utf-8", "replace"), "Alle Sensoren zeigt den neuen Namen")
+        # Kameraname mit HTML/Skript (darf jedes Konto mit Recht „Einstellungen“ setzen): nirgends roh auf der Seite
+        boese = '</title></script><img src=x onerror=alert(1)>'
+        abschicken(b, "/k/kamera-2/einstellungen", "/einstellungen", {"name": boese})
+        k2 = next(e for e in json.loads((daten / "config.json").read_text(encoding="utf-8"))["kameras"] if e["id"] == "kamera-2")
+        roh = [b.get(p)[2].decode("utf-8", "replace") for p in ("/k/kamera-2/einstellungen", "/kamera_verwalten?kamera=kamera-2",
+                                                                "/k/kamera-2/", "/system", "/")]
+        ok(k2.get("name") == boese and all("<img src=x" not in t for t in roh),
+           "Kameraname mit HTML wird überall maskiert (Seitentitel, Skript der Einstellungen)")
+        abschicken(b, "/k/kamera-2/einstellungen", "/einstellungen", {"name": "Aussaat"})
         k = b.get("/konto")[2].decode("utf-8", "replace")
         ok('data-kam="/einstellungen#kamera"' in k and 'href="/system#warnungen"' in k and 'id="suche"' in k,
            "Menü auf der Konto-Seite: Kamera-Einstellungen, System, Suche")

@@ -46,12 +46,12 @@ def gruen_maske(bild, cfg):
     for i, (r, g, b) in enumerate(px):
         s = r + g + b
         summe += s
-        if s > 60 and (2 * g - r - b) > ths * s and b < g:
+        if s > 60 and (2 * g - r - b) > ths * s:
             y, x = divmod(i, w)
             if rx1 <= x < rx2 and ry1 <= y < ry2:
                 if (2 * g - r - b) > th * s and g > r * gr:
                     werte[i] = 255
-                elif not gr or (g >= 0.97 * r and not ist_gelb(r, g, b)):
+                elif b < g and (not gr or (g >= 0.97 * r and not ist_gelb(r, g, b))):
                     schwach[i] = 255
     helligkeit = summe / (3 * w * h)
     maske = Image.frombytes("L", (w, h), bytes(werte))

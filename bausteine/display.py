@@ -25,6 +25,7 @@ DISPLAY_UPDATE = {}                           # id → {laeuft, schritt, fehler,
 DISPLAY_OTA_WARTEN_S = 90                     # so lange auf das neu gestartete Display warten
 _display_bilder = {}                          # Bild-id → JPEG (zuletzt benutzte)
 _display_sperre = threading.Lock()
+_display_zeit_sperre = threading.Lock()
 
 
 def display_firmware_info():
@@ -179,9 +180,10 @@ def display_inhalt(d):
 # ------------------------------------------------------------------ Senden
 def _display_post(d, pfad, inhalt, typ, timeout=10):
     """Signiert senden. Gibt (Status, Antwort-JSON) zurück."""
-    st = DISPLAY_STATUS.setdefault(d["id"], {})
-    zeit = max(int(time.time()), st.get("letzte_zeit", 0) + 1)       # streng steigend (das Display lehnt Älteres ab)
-    st["letzte_zeit"] = zeit
+    with _display_zeit_sperre:             # Display-Faden und „Jetzt senden“ gleichzeitig: nie zweimal dieselbe Zeit
+        st = DISPLAY_STATUS.setdefault(d["id"], {})
+        zeit = max(int(time.time()), st.get("letzte_zeit", 0) + 1)   # streng steigend (das Display lehnt Älteres ab)
+        st["letzte_zeit"] = zeit
     pruef = hashlib.sha256(inhalt).hexdigest()
     sig = hmac.new(bytes.fromhex(d["schluessel"]), f"POST {pfad}\n{zeit}\n{pruef}".encode(), hashlib.sha256).hexdigest()
     v = http.client.HTTPConnection(d["adresse"], timeout=timeout)     # „name.local“ oder „ip:port“ (Port 80 sonst)

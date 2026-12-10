@@ -16,22 +16,27 @@ def lade_ausreisser():
     return json_lesen(P().ordner / "ausreisser.json", {"liste": [], "offen": {}})
 
 
+AUSREISSER_SPERRE = threading.Lock()    # Aufnahme-Faden und Nachmess-Timer schreiben dieselbe Datei
+
+
 def ausreisser_merken(art, zeit, text_werte):
     """Atypischen Wert mit Zeitstempel vermerken (er fließt nicht in Tageswerte und Diagramme ein)."""
-    d = lade_ausreisser()
-    d["liste"] = (d["liste"] + [{"art": art, "zeit": zeit, **text_werte}])[-200:]
-    json_schreiben(P().ordner / "ausreisser.json", d)
+    with AUSREISSER_SPERRE:
+        d = lade_ausreisser()
+        d["liste"] = (d["liste"] + [{"art": art, "zeit": zeit, **text_werte}])[-200:]
+        json_schreiben(P().ordner / "ausreisser.json", d)
 
 
 def ausreisser_offen(art, wert=None, loeschen=False):
-    d = lade_ausreisser()
-    if loeschen:
-        d["offen"].pop(art, None)
-    elif wert is not None:
-        d["offen"][art] = wert
-    else:
-        return d["offen"].get(art)
-    json_schreiben(P().ordner / "ausreisser.json", d)
+    with AUSREISSER_SPERRE:
+        d = lade_ausreisser()
+        if loeschen:
+            d["offen"].pop(art, None)
+        elif wert is not None:
+            d["offen"][art] = wert
+        else:
+            return d["offen"].get(art)
+        json_schreiben(P().ordner / "ausreisser.json", d)
 
 
 def nachmessen_planen(kam, art):

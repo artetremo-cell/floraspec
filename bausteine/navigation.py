@@ -81,7 +81,6 @@ def einst_kategorien(kam=None):
         modi = {"frei" if lade_config().get("modus") == "frei" else "grow"}
     else:
         modi = {"frei" if _kam_cfg(x).get("modus") == "frei" else "grow" for x in KAMERAS.values()} or {"grow"}
-    basis = k.basis if k else ""
     system_seite = darf_pfad("GET", "/system") and bool(KAMERAS)
     ergebnis = []
     for kat, sym, themen in EINST_KATEGORIEN:
@@ -91,7 +90,12 @@ def einst_kategorien(kam=None):
                 continue
             if not thema_passt(th, modi):
                 continue
-            href, rel = thema_ort_link(ort, th, basis)
+            tk = k
+            if not kam and (th in NUR_FREI or th in NUR_GROW):
+                # ohne gewählte Kamera: die erste Kamera, zu deren Modus das Thema passt (Pflanzen nie bei einer Freecam)
+                tk = next((x for x in [k] + list(KAMERAS.values()) if x and thema_passt(
+                    th, {"frei" if _kam_cfg(x).get("modus") == "frei" else "grow"})), k)
+            href, rel = thema_ort_link(ort, th, tk.basis if tk else "")
             if not darf_recht(link_recht(href)) or (ort == "s" and not system_seite):
                 continue
             liste.append((th, tsym, href, None if kam else rel))
@@ -198,7 +202,8 @@ def menue_html(kam, aktiv):
     s_eintraege = _a("/sensoren", "📋 " + T("nav.alle_sensoren_alle"), aktiv == "sensoren")
     for s in sens:
         k = s["kam"]
-        unter = (_a(f"{k.basis}/klima", "👁 " + T("nav.ansicht"))
+        ansicht = f"{k.basis}/" if cfgs[k.id].get("modus") == "frei" else f"{k.basis}/klima"   # Freecam: keine Klimaseite
+        unter = (_a(ansicht, "👁 " + T("nav.ansicht"))
                  + (_a(f"{k.basis}/einstellungen#{s['anker']}", "⚙ " + T("nav.einstellungen_kurz"))
                     if _darf(f"{k.basis}/einstellungen") else ""))
         name = e(s["name"]) + (f' <span class="mi-neben">{e(cfgs[k.id]["name"])}</span>' if len(kams) > 1 else "")
@@ -567,7 +572,8 @@ def seite_sensoren():
                     wert = (f'<b>{zahl(z["temp"])} °C</b> · <b>{zahl(z["rlf"], 0)} %</b>' if "temp" in z and "rlf" in z else "–")
                     zeit = z.get("zeit", "")
                     pflanze = "–"
-                links = f'<a href="{k.basis}/klima">👁 {T("nav.ansicht")}</a>'
+                ansicht = f"{k.basis}/" if c.get("modus") == "frei" else f"{k.basis}/klima"
+                links = f'<a href="{ansicht}">👁 {T("nav.ansicht")}</a>'
                 if einst:
                     links += f' · <a href="{k.basis}/einstellungen#{s["anker"]}">⚙ {T("nav.einstellungen_kurz")}</a>'
                 zeilen += (f'<tr id="{e(k.id)}-{s["art"]}"><td><b>{s["sym"]} {e(s["name"])}</b>'

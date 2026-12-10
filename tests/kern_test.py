@@ -129,6 +129,17 @@ ok(m is None or 0 <= m <= 1, f"Substrat-Kennzahl {m}")
 bm = brand.brand_merkmale(jpeg(hintergrund))
 ok(bm is not None, "Brand-Merkmale berechnet")
 
+# Blattfläche: bläulich-grünes Blatt zählt, schwach grüner Rand nur an sicherem Grün, grünlicher Krümel allein nicht
+bb = Image.new("RGB", (800, 600), (90, 70, 55))
+dd = ImageDraw.Draw(bb)
+dd.rectangle((100, 100, 199, 199), fill=(20, 100, 110))           # bläulich-grün (Blau > Grün)
+dd.rectangle((300, 100, 399, 199), fill=(40, 150, 50))            # sicher grün …
+dd.rectangle((400, 100, 402, 199), fill=(100, 106, 92))           # … mit schwach grünem Rand (3 px)
+dd.rectangle((600, 400, 605, 405), fill=(100, 106, 92))           # schwach grüner Krümel allein
+gm, _, _ = bild.gruen_maske(bb, {"gruen_schwelle": 0.06, "gelb_ausblenden": True, "roi": [0, 0, 1, 1]})
+ok(gm.getpixel((150, 150)) == 255, "bläulich-grünes Blatt zählt")
+ok(gm.getpixel((401, 150)) == 255 and gm.getpixel((602, 402)) == 0, "schwacher Rand nur an sicherem Grün")
+
 print()
 print("ALLES OK" if not FEHLER else f"{len(FEHLER)} FEHLER")
 sys.exit(1 if FEHLER else 0)

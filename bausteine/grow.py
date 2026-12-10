@@ -97,6 +97,9 @@ def punkte_korrigieren(punkte):
           "„Alle Fotos neu messen“ in den Einstellungen")
 
 
+GROW_WARN_MERKER = ("gelb_gewarnt", "licht_gewarnt", "verbunden_gemeldet", "boden_trocken", "substrat_trocken")
+
+
 def grow_starten(punkte):
     """Letzter Schritt der Einrichtung: Pflanzen sind markiert → Grow läuft, erstes Foto."""
     cfg = lade_config()
@@ -106,6 +109,11 @@ def grow_starten(punkte):
         for n in GROW_DATEIEN:              # Reste eines Grows, der nicht abgeschlossen wurde (z. B. alte Version)
             if n in ("ausreisser.json", "anzeige.json"):
                 (P().ordner / n).unlink(missing_ok=True)
+    with P().warn_sperre:                   # „nur einmal warnen“-Merker gehören zum alten Grow (Abschluss ohne Messungen
+        w = lade_warnungen()                # verschiebt warnungen.json nicht)
+        if any(k in w["zustand"] for k in GROW_WARN_MERKER):
+            w["zustand"] = {k: v for k, v in w["zustand"].items() if k not in GROW_WARN_MERKER}
+            speichere_warnungen(w)
     cfg.update(grow_laeuft=True, einrichtung="", grow_start=datetime.now().replace(microsecond=0).isoformat())
     speichere_config(cfg)
     P().pause.unlink(missing_ok=True)
@@ -155,6 +163,7 @@ def neu_berechnen():
         grow = (cfg["grow_laeuft"], cfg["grow_start"])   # wird der Grow inzwischen abgeschlossen: Ergebnis verwerfen
         melde(f"Neu messen gestartet: {len(alle)} Fotos")
         P().rechnet_stand = (0, len(alle))
+        defekt = 0
         for i, z in enumerate(alle, 1):
             P().rechnet_stand = (i, len(alle))
             if i % 50 == 0:
@@ -163,7 +172,13 @@ def neu_berechnen():
                     break
             pfad = P().fotos / z["datei"]
             if pfad.exists():
-                bild = Image.open(pfad).convert("RGB")
+                try:
+                    bild = Image.open(pfad).convert("RGB")
+                except OSError as e:               # ein kaputtes Foto: alter Wert bleibt, der Rest wird neu gemessen
+                    defekt += 1
+                    if defekt <= 3:
+                        melde(f"Neu messen: Foto {z['datei']} nicht lesbar ({e}) – alter Wert bleibt")
+                    continue
                 erg = messen(bild, cfg, punkte_fuer(z["zeit"], kj))
                 gemessen = erg["helligkeit"] >= cfg["min_helligkeit"]
                 werte = {"flaeche_prozent": f"{erg['flaeche']:.4f}", "helligkeit": f"{erg['helligkeit']:.1f}",

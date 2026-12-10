@@ -73,7 +73,7 @@ def zip_teile(name=""):
     if not name:
         quelle = P().ordner
         for n in ("messungen.csv", "kamera.json", "ausgeschlossen.json", "warnungen.json", "tagebuch.json", "klima.json",
-                  "status.json"):
+                  "status.json", *GROW_DATEIEN):     # wie im Archiv eines abgeschlossenen Grows
             if (quelle / n).is_file():
                 teile.append((n, quelle / n))
         ordner_dazu(P().fotos, "fotos")

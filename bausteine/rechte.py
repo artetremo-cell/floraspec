@@ -12,7 +12,7 @@ GET_GLOBAL = {
     "/fehlerbericht": "system", "/aenderungen": "system", "/update": "system", "/update/status": "system",
     "/system": ("system", "kameras", "einstellungen"),
     "/einrichten": "kameras", "/usb": "kameras", "/usb/geraete": "kameras", "/usb/wlan_geraete": "kameras", "/wlan/netze.json": "kameras",
-    "/kamera_verwalten": "kameras", "/geraete": ("kameras", "system"),
+    "/kamera_verwalten": "kameras", "/geraete": ("kameras", "system"), "/display": "kameras",
 }
 GET_GLOBAL_PRAEFIX = ("/profilbild/", "/logo/", "/hintergrund/", "/p/")
 GET_KAMERA = {
@@ -35,6 +35,8 @@ POST_GLOBAL = dict(POST_SYSTEM, **{
     "/verbund": "kameras", "/kamera_zuordnen": "kameras", "/geraete/ina": "kameras", "/geraete/leeren": "kameras", "/kamera_loeschen": "kameras",
     "/update/suchen": "system", "/update/installieren": "system", "/sicherung.zip": "system",
     "/floraspec_dienst": "system", "/zertifikat/eintragen": "system", "/werksreset": CHEF,
+    "/display/pruefen": "kameras", "/display/einbinden": "kameras", "/display/fertig": "kameras",
+    "/display/speichern": "kameras", "/display/senden": "kameras", "/display/loeschen": "kameras",
 })
 POST_PRAEFIX_ALLE = ("/konto/", "/kalender/")       # prüfen selbst genauer (eigenes Konto, Kalender-Aufträge)
 POST_KAMERA = dict(POST_SYSTEM, **{
@@ -46,7 +48,7 @@ POST_KAMERA = dict(POST_SYSTEM, **{
     "/einstellungen": "einstellungen", "/modus": "einstellungen", "/fokus": "einstellungen",
     "/puffer": "einstellungen", "/brand": "einstellungen", "/warnungen": "einstellungen",
     "/substrat": "einstellungen", "/tracker_einrichten": "einstellungen", "/klima/einstellung": "einstellungen",
-    "/klima/boden": "einstellungen", "/klima/sensor": "einstellungen",
+    "/klima/boden": "einstellungen", "/klima/sensor": "einstellungen", "/klima/sensornamen": "einstellungen",
     "/profile/speichern": "einstellungen", "/profile/import": "einstellungen", "/profile/loeschen": "einstellungen",
     "/messbilder_loeschen": "einstellungen", "/neuberechnen": "einstellungen",
     "/umhaengen/start": "grow", "/umhaengen/abbrechen": "grow", "/einrichten": "grow", "/ausrichten": "grow",
@@ -54,7 +56,7 @@ POST_KAMERA = dict(POST_SYSTEM, **{
     "/tauschen": "kameras", "/kamera_update": "kameras", "/kamera_vertrauen": "kameras",
 })
 # Kacheln der System-Seite
-SYSTEM_RECHT = {"kameraliste": "kameras", "usb": "kameras", "kamera_wlan": "kameras", "verbund": "kameras",
+SYSTEM_RECHT = {"kameraliste": "kameras", "usb": "kameras", "kamera_wlan": "kameras", "verbund": "kameras", "display": "kameras",
                 "warnungen": "einstellungen", "brand": "einstellungen", "telegram": "system", "speicher": "system",
                 "konten": ALLE, "netz": "system", "hintergrund": "system", "update": "system", "protokoll": "system",
                 "dienst": "system", "werksreset": CHEF}

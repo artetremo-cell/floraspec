@@ -168,7 +168,8 @@ def klima_aus_status(status, nachpruefen=False):
     werte = dict(zip(("temp", "rlf"), sensor_abgleich(lade_config(), *roh)), roh=roh)
     for w in klima_plausibel(werte, "kamera", datetime.now().replace(microsecond=0)):
         try:
-            klima_eintragen(w["temp"], w["rlf"], 0, zeit=w["zeit"], quelle="kamera", roh=w.get("roh"))
+            klima_eintragen(w["temp"], w["rlf"], sensor_pflanze(lade_config(), "klima"), zeit=w["zeit"], quelle="kamera",
+                            roh=w.get("roh"))
         except ValueError as e:
             melde(f"Sensorwert verworfen ({w['temp']} °C, {w['rlf']} %): {e}")
 
@@ -456,7 +457,7 @@ def seite_klima(meldung="", fehler=False):
                f'<div style="overflow-x:auto"><table><tr><th>{T("klima.zeit")}</th><th style="text-align:left">{T("klima.fuer")}</th>'
                f'<th>{T("klima.temp_kurz")}</th><th>{T("klima.rlf_kurz")}</th><th>VPD</th><th style="text-align:left">{T("klima.quelle")}</th><th></th></tr>'
                f'{zeilen}</table></div></div>') if liste else ""
-    return seite(T("klima.titel"), eintragen + uebersicht + boden_karte(c) + (sensor_abgleich_karte(c) if darf("einstellungen") or c.get("sensor_ref") else "") + (anzeige_karte() if darf("einstellungen") else "") + einstellung + verlauf,
+    return seite(T("klima.titel"), eintragen + uebersicht + boden_karte(c) + sensor_namen_karte(c) + (sensor_abgleich_karte(c) if darf("einstellungen") or c.get("sensor_ref") else "") + (anzeige_karte() if darf("einstellungen") else "") + einstellung + verlauf,
                  aktiv="klima")
 
 

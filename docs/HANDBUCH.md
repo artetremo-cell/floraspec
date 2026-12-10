@@ -488,6 +488,18 @@ Ab Kamera-Firmware **floraspec-14** liest die Kamera selbst zwei Sensoren aus (E
 - Die **Bodenfeuchte** hat auf der Klima-Seite eine eigene Karte mit Verlauf. Einmessen: Sensor in die Luft halten → **Ist gerade trocken**, dann ins Wasserglas (nur bis zur Linie) oder in frisch gegossene Erde → **Ist gerade nass**. Danach zeigt FloraSpec Prozent statt mV und warnt auf Wunsch, wenn die Erde trocken wird. Ein nicht gesteckter Sensor (rauschender oder fehlender Wert) wird erkannt und nicht eingetragen.
 - **Mit Fotospeicher** (Einstellungen → 📷 Kamera → Fotospeicher) schreibt die Kamera die Messwerte alle 10 Minuten auch auf ihre SD-Karte (bzw. den internen Speicher). FloraSpec holt sie mit den Fotos nach – Lücken, in denen der PC aus war, füllen sich so von selbst. Die Datei bleibt auf der Kamera (auf SD rund zwei Jahre, dann rollt sie).
 
+- **Namen und Pflanze**: Karte **🏷 Sensoren benennen** auf der Klima-Seite. Name (z. B. „Zelt oben“) und Pflanze je Sensor erscheinen auf dem Display; die Werte des Klima-Sensors gelten danach für die gewählte Pflanze (sonst für den ganzen Durchgang).
+
+### Display (Touch-Display mit Klima und Vorschaubild)
+
+Ein **ESP32-2432S028R** („Cheap Yellow Display“, 2,8″ Touch, ca. 10 €) zeigt je Kamera eine Seite: Vorschaubild (etwa 40 % der Anzeige), **Temperatur**, **Luftfeuchte** und **VPD** – farbig hinterlegt wie in FloraSpec (grün = im Richtwert der Phase, gelb = bis 0,2 kPa daneben, rot = weiter daneben, grau = kein Richtwert) – und darunter die übrigen Sensoren dieser Kamera (Bodenfeuchte, Werte je Pflanze). **Antippen** = nächste Kamera; nach der letzten Kamera kommt **Alle Sensoren**, dann wieder die erste Kamera.
+
+- **Einrichten:** System → 🖥 Display → Display per USB-Datenkabel an den FloraSpec-Rechner → **Prüfen** → Name, Bestätigung, eigenes Passwort → **Display einrichten**. FloraSpec spielt die mitgelieferte Firmware auf und gibt dem Display das WLAN der Kameras und einen neuen Schlüssel.
+- **Ablauf:** FloraSpec schickt jede Minute die Werte und bei neuen Fotos das Vorschaubild ans Display (nur von FloraSpec zum Display, signiert; „Zugriff im WLAN“ muss nicht an sein). Kommt 5 Minuten nichts, steht oben rot „offline“.
+- **Anzeige aus:** nach der eingestellten Zeit ohne Berührung (Standard 5 Min., 0 = bleibt an). **BOOT-Knopf** kurz drücken = aus/an, Antippen weckt.
+- Pro Display einstellbar: Helligkeit, Aus-Zeit, welche Kameras, Adresse (normalerweise `<name>.local`, sonst die IP, die das Display beim Warten anzeigt).
+- Firmware selbst bauen (nur Entwickler): `python3 firmware/display.py bauen`.
+
 ### Hygrometer im Bild ablesen
 
 Liegt ein Thermo-/Hygrometer mit Ziffernanzeige (LCD, 7-Segment) im Kamerabild, liest FloraSpec es bei jedem Foto ab. Unter **🔎 Tracker einrichten** je ein Rechteck nur um die Ziffern der Temperatur und der Luftfeuchte ziehen (ohne % und °C), **Testen** – FloraSpec zeigt, was es erkennt, und findet die Drehung (0/90/180/270°) selbst; ergeben mehrere Drehungen gültige Zahlen (z. B. 52 und auf dem Kopf 25), fragt FloraSpec nach. Dann speichern („Hygrometer ablesen“ ist durchs Markieren schon angehakt).

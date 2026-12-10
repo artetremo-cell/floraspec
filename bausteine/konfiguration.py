@@ -125,6 +125,9 @@ def lade_gesamt():
         roh["wlan"]["passwort"] = entschluesseln(roh["wlan"]["passwort"])
     if isinstance(roh.get("verbund"), dict) and roh["verbund"].get("schluessel"):
         roh["verbund"]["schluessel"] = entschluesseln(roh["verbund"]["schluessel"])
+    for d in roh.get("displays") or []:
+        if isinstance(d, dict) and d.get("schluessel"):
+            d["schluessel"] = entschluesseln(d["schluessel"])
     return roh
 
 
@@ -143,6 +146,9 @@ def speichere_gesamt(roh):
         roh["wlan"]["passwort"] = verschluesseln(roh["wlan"]["passwort"])
     if isinstance(roh.get("verbund"), dict) and roh["verbund"].get("schluessel"):
         roh["verbund"]["schluessel"] = verschluesseln(roh["verbund"]["schluessel"])
+    for d in roh.get("displays") or []:
+        if isinstance(d, dict) and d.get("schluessel"):
+            d["schluessel"] = verschluesseln(d["schluessel"])
     json_schreiben(CONFIG, roh, geheim=True)
 
 

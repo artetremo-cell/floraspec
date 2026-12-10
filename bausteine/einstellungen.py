@@ -481,7 +481,7 @@ REITER_KAMERA = (("kamera", "📡"), ("tauschen", "🔁"), ("fotos", "📸"), ("
 REITER_FREI = (("frei", "📹"), ("tracker", "🔎"), ("kamera", "📡"), ("bild", "🎨"), ("puffer", "💾"), ("firmware", "🔄"), ("modus", "🌱"))
 SYSTEM_BEREICHE = ("kameras", "warnungen", "zugang", "aussehen", "wartung")
 SYSTEM_POSTS = ("/telegram", "/netzwerk", "/hintergrund", "/logo", "/speicher")   # gehen auch ohne /k/<id>/
-SYSTEM_THEMEN = {"kameras": (("kameraliste", "📷"), ("usb", "🔌"), ("kamera_wlan", "📡"), ("verbund", "🔗")),
+SYSTEM_THEMEN = {"kameras": (("kameraliste", "📷"), ("usb", "🔌"), ("kamera_wlan", "📡"), ("verbund", "🔗"), ("display", "🖥")),
                  "warnungen": (("warnungen", "⚠"), ("telegram", "📨"), ("brand", "🔥"), ("speicher", "💾")),
                  "zugang": (("konten", "👥"), ("netz", "📶")),
                  "aussehen": (("hintergrund", "🖼"),),
@@ -714,6 +714,7 @@ def seite_system(meldung="", telegram=("", False), speicher=("", False), netz=""
     warn, brand = warnungen_karten(meldungen or {}) if darf("einstellungen") else ("", "")
     inhalt = (th("kameraliste", kameras_liste_karte) + th("usb", usb_karte)
               + th("kamera_wlan", lambda: wlan_karte(*wlan, zurueck="/system")) + th("verbund", lambda: verbund_karte(*verbund))
+              + th("display", display_karte)
               + warn + th("telegram", lambda: telegram_karte(*telegram)) + brand + th("speicher", lambda: speicher_karte(*speicher))
               + th("konten", konto_verweis) + th("netz", lambda: netz_karte(netz), zertifikat_karte)
               + th("hintergrund", lambda: logo_karte(*logo), lambda: hintergrund_karte(*hintergrund))

@@ -104,5 +104,6 @@ Themen aufgeteilt:
 | `kamera_ota.py` | Kamera-Firmware über WLAN aktualisieren | 132 |
 | `kameras_verwalten.py` | Kameras zuordnen und löschen | 336 |
 | `geraete.py` | Gerätestatus: Diagnose der Kameras (Temperatur, WLAN, Speicher, Fehlerliste, Strom/INA219) und des FloraSpec-Rechners | 412 |
+| `display.py` | Display (CYD): per USB einrichten, Werte und Vorschaubild signiert ans Display schicken, Seite /display | 595 |
 | `webserver.py` | Webserver: Sicherheits-Kopfzeilen und Handler (alle Routen) | 1133 |
 | `start.py` | Start: alte Daten umziehen, main() | 132 |

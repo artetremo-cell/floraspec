@@ -488,6 +488,18 @@ From camera firmware **floraspec-14** on, the camera reads two sensors itself (E
 - **Soil moisture** has its own card with history on the climate page. Calibrate: hold the sensor in the air → **Is dry now**, then into a glass of water (only up to the line) or freshly watered soil → **Is wet now**. FloraSpec then shows percent instead of mV and, if you like, warns when the soil gets dry. An unplugged sensor (noisy or missing value) is detected and not recorded.
 - **With the photo buffer** (Settings → 📷 Camera → photo buffer) the camera also writes the values to its SD card (or internal storage) every 10 minutes. FloraSpec fetches them together with the photos – gaps while the PC was off fill themselves. The file stays on the camera (about two years on SD, then it rolls over).
 
+- **Names and plant**: card **🏷 Name the sensors** on the climate page. Name (e.g. “Tent top”) and plant of each sensor appear on the display; the climate sensor's values then count for the chosen plant (otherwise for the whole cycle).
+
+### Display (touch display with climate and preview)
+
+An **ESP32-2432S028R** (“Cheap Yellow Display”, 2.8″ touch, about €10) shows one page per camera: preview picture (about 40 % of the screen), **temperature**, **humidity** and **VPD** – coloured like in FloraSpec (green = within the phase's target, yellow = up to 0.2 kPa off, red = further off, grey = no target) – and below that the camera's other sensors (soil moisture, values per plant). **Tap** = next camera; after the last camera comes **All sensors**, then the first camera again.
+
+- **Setup:** System → 🖥 Display → plug the display into the FloraSpec computer with a USB data cable → **Check** → name, confirmation, your password → **Set up display**. FloraSpec flashes the bundled firmware and gives the display the cameras' WiFi and a new key.
+- **How it works:** every minute FloraSpec sends the values, and on new photos the preview, to the display (only from FloraSpec to the display, signed; “Access over WiFi” does not need to be on). If nothing arrives for 5 minutes, the top bar shows “offline” in red.
+- **Screen off:** after the set time without touch (default 5 min, 0 = stays on). Press the **BOOT button** briefly = off/on, a tap wakes it.
+- Per display: brightness, off time, which cameras, address (usually `<name>.local`, otherwise the IP the display shows while waiting).
+- Build the firmware yourself (developers only): `python3 firmware/display.py bauen`.
+
 ### Reading a hygrometer in the picture
 
 If a thermo-/hygrometer with a digital display (LCD, 7-segment) is in the camera picture, FloraSpec reads it with every photo. Under **🔎 Set up trackers** drag one rectangle around just the digits of the temperature and one around the humidity (without % and °C), **Test** – FloraSpec shows what it recognises and finds the rotation (0/90/180/270°) itself; if several rotations give valid numbers (e.g. 52 and upside down 25), FloraSpec asks. Then save (“Read the hygrometer” is already ticked by marking).

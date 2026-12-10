@@ -1,0 +1,28 @@
+{
+  "version": "display-1",
+  "chip": "esp32",
+  "flash_groesse": "4MB",
+  "flash_modus": "dio",
+  "flash_takt": "40m",
+  "teile": [
+    {
+      "adresse": "0x1000",
+      "datei": "bootloader.bin"
+    },
+    {
+      "adresse": "0x8000",
+      "datei": "partitionen.bin"
+    },
+    {
+      "adresse": "0xe000",
+      "datei": "boot_app0.bin"
+    },
+    {
+      "adresse": "0x10000",
+      "datei": "firmware.bin"
+    }
+  ],
+  "konfig_adresse": "0x3d0000",
+  "konfig_groesse": 65536,
+  "board": "ESP32-2432S028R (\u201eCheap Yellow Display\u201c, ILI9341 320x240, XPT2046-Touch)"
+}

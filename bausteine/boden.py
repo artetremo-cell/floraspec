@@ -117,7 +117,7 @@ def messwerte_abholen(cfg, nur_alle_min=0):
                 if teile[4] and teile[5] and frei(klima_zeiten, zeit):
                     roh = [float(teile[4]), float(teile[5])]
                     temp, rlf = sensor_abgleich(cfg, *roh)
-                    klima_eintragen(temp, rlf, 0, zeit=zeit.isoformat(), quelle="kamera", roh=roh)
+                    klima_eintragen(temp, rlf, sensor_pflanze(cfg, "klima"), zeit=zeit.isoformat(), quelle="kamera", roh=roh)
                     klima_zeiten.append(zeit)
                     neu += 1
             except ValueError as e:
@@ -386,3 +386,61 @@ def sensor_post(form):
     n = sensor_neu_berechnen(cfg)
     melde(f"Sensor-Abgleich geändert ({len(pkt)} Referenzpunkt(e)), {n} Sensorwert(e) neu berechnet")
     return meldung + (" " + T("sensor.neu_berechnet", n=n) if n else "")
+
+
+# ------------------------------------------------------------------ Namen der Sensoren und ihre Pflanze
+# Jeder Sensor an der Kamera bekommt einen Namen (z. B. „Zelt oben“) und eine Pflanze. Die Werte des Klima-Sensors
+# gelten dann für diese Pflanze (sonst für den ganzen Grow); Name und Pflanze erscheinen auch auf dem Display.
+SENSOR_NAME_MAX = 24
+
+
+def sensor_pflanze(c, art):
+    """Pflanze Nr. (1…), der der Sensor „klima“ oder „boden“ zugeordnet ist – 0 = ganzer Grow / keine Angabe."""
+    try:
+        nr = int(c.get(f"{art}_sensor_pflanze") or 0)
+    except (TypeError, ValueError):
+        return 0
+    return nr if 0 <= nr <= len(c.get("pflanzen") or []) else 0
+
+
+def sensor_namen_karte(c):
+    """Karte auf der Klima-Seite – nur wenn die Kamera Sensoren meldet (oder schon benannt sind)."""
+    info = kamera_info()
+    klima_da = "temperatur" in info or bool(c.get("klima_sensor_name"))
+    boden_da = "boden_mv" in info or bool(c.get("boden_sensor_name"))
+    if not klima_da and not boden_da:
+        return ""
+    e = html.escape
+
+    def zeile(art, titel, keine):
+        nr = sensor_pflanze(c, art)
+        optionen = f'<option value="0">{e(keine)}</option>' + "".join(
+            f'<option value="{i}"{" selected" if i == nr else ""}>{e(p.get("name") or T("pflanze.standardname", nr=i))}</option>'
+            for i, p in enumerate(c.get("pflanzen") or [], 1))
+        return (f'<h4 style="margin:12px 0 4px">{titel}</h4><div class="zwei" style="gap:0 12px"><div><label>{T("sensor.name")}</label>'
+                f'<input type="text" name="{art}_sensor_name" maxlength="{SENSOR_NAME_MAX}" value="{e(c.get(art + "_sensor_name") or "")}" '
+                f'placeholder="{e(T("display.sensor_klima") if art == "klima" else T("display.sensor_boden"))}"></div>'
+                f'<div><label>{T("sensor.pflanze")}</label><select name="{art}_sensor_pflanze">{optionen}</select></div></div>')
+    felder = ((zeile("klima", "🌡 " + T("sensor.klima_sensor"), T("klima.ganzer_grow")) if klima_da else "")
+              + (zeile("boden", "🟫 " + T("boden.titel"), T("sensor.keine_pflanze")) if boden_da else ""))
+    knopf = f'<p><button>{T("knopf.speichern")}</button></p>' if darf("einstellungen") else ""
+    return (f'<div class="karte" id="sensor-namen"><h3 style="margin-top:0">🏷 {T("sensor.namen_titel")}</h3>'
+            f'<p class="klein">{T("sensor.namen_hilfe")}</p><form method="post" action="/klima/sensornamen">{felder}{knopf}</form></div>')
+
+
+def sensor_namen_post(form):
+    wert = lambda k: form.get(k, [""])[0].strip()
+    cfg = lade_config()
+    for art in ("klima", "boden"):
+        if f"{art}_sensor_name" in form or f"{art}_sensor_pflanze" in form:
+            name = re.sub(r"[\x00-\x1f\x7f]", "", wert(f"{art}_sensor_name"))[:SENSOR_NAME_MAX].strip()
+            try:
+                nr = int(wert(f"{art}_sensor_pflanze") or 0)
+            except ValueError:
+                raise ValueError(T("klima.fehler_pflanze")) from None
+            if not 0 <= nr <= len(cfg["pflanzen"]):
+                raise ValueError(T("klima.fehler_pflanze"))
+            cfg[f"{art}_sensor_name"], cfg[f"{art}_sensor_pflanze"] = name, nr
+    speichere_config(cfg)
+    DISPLAY_WECKEN.set()
+    return T("meldung.gespeichert")

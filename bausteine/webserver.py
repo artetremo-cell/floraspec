@@ -555,6 +555,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self.senden(seite_usb(kamera_id=q.get("kamera", [""])[0], verwendung=q.get("verwendung", [None])[0]))
                 if u.path == "/usb/geraete":
                     return self.senden(usb_geraete_html())
+                if u.path == "/display":
+                    return self.senden(seite_display())
                 if u.path == "/usb/wlan_geraete":
                     return self.senden(kwlan_html())
                 if u.path == "/wlan/netze.json":
@@ -822,6 +824,8 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError as e:
                     antwort = {"fehler": str(e)}
                 return self.senden(json.dumps(antwort), "application/json; charset=utf-8")
+            if roh_pfad.startswith("/display/"):
+                return display_post(self, roh_pfad, form)
             if roh_pfad == "/usb/pruefen":
                 try:
                     with flash_sperre:
@@ -1107,6 +1111,12 @@ class Handler(BaseHTTPRequestHandler):
         if pfad == "/klima/boden":
             try:
                 meldung = boden_post(form)
+            except ValueError as e:
+                return self.senden(seite_klima(str(e), True))
+            return self.senden(seite_klima(meldung))
+        if pfad == "/klima/sensornamen":
+            try:
+                meldung = sensor_namen_post(form)
             except ValueError as e:
                 return self.senden(seite_klima(str(e), True))
             return self.senden(seite_klima(meldung))

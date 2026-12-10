@@ -83,6 +83,7 @@ BAUSTEINE = (
     "kamera_ota",
     "kameras_verwalten",
     "geraete",
+    "display",
     "webserver",
     "start",
 )

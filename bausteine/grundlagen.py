@@ -154,6 +154,10 @@ STANDARD = {
     "boden_nass_mv": 0,             # … „nass“
     "boden_warnen": False,          # Warnung, wenn die Erde laut Bodensensor trocken wird
     "boden_warn_prozent": 25,       # … unter so viel %
+    "klima_sensor_name": "",        # Name des Temperatur-/Luftfeuchte-Sensors an der Kamera (Display, Klima-Seite)
+    "klima_sensor_pflanze": 0,      # seine Werte gelten für: 0 = ganzer Grow, sonst Pflanze Nr.
+    "boden_sensor_name": "",        # Name des Bodensensors an der Kamera
+    "boden_sensor_pflanze": 0,      # er steckt bei: 0 = keine Angabe, sonst Pflanze Nr.
     "sensor_ref": [],               # Abgleich Temperatur/Luftfeuchte des Sensors an der Kamera: [{zeit, roh:[t,h], ref:[t,h]}]
     "anzeige_an": False,            # Hygrometer-Anzeige im Bild bei jedem Foto ablesen
     "anzeige_temp": [],             # Rechteck x1,y1,x2,y2 (Anteil des Bildes) um die Temperatur-Ziffern

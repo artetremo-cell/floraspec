@@ -1877,9 +1877,14 @@ def main():
         ok(code == 200 and ("zuerst nach Updates" in text or "check for updates first" in text),
            "Update installiert nichts, ohne vorher gesucht zu haben")
         k1 = daten / "daten" / "kameras" / "kamera-1"
+        # wie nach einem Update, dessen „neu messen“ noch nicht fertig ist: die Fotos sind mit Messversion 1 gemessen
+        (k1 / "messversion.json").write_text('{"version": 1}', encoding="utf-8")
         code, url, text = b.post("/k/kamera-1/abschliessen", {"name": "Test-Grow"})
         ok(code == 200 and "/einrichten" in url, "Grow abgeschlossen")
         archiv1 = next((d for d in (k1 / "grows").iterdir() if d.name.startswith("Test-Grow")), None)
+        ok(archiv1 is not None and json.loads((archiv1 / "grow.json").read_text(encoding="utf-8")).get("mess_version") == 1
+           and json.loads((k1 / "messversion.json").read_text(encoding="utf-8")).get("version") != 1,
+           "Grow abgeschlossen: Archiv merkt die Messversion, mit der wirklich gemessen wurde")
         if archiv1 is not None:             # Verlauf in tracker.json: beim Fortsetzen zusammenführen, nicht wegwerfen
             (archiv1 / "tracker.json").write_text(json.dumps({"liste": [{"zeit": "2026-01-01T10:00:00", "n": 2}],
                                                               "basis": 2, "alarm": None, "ruhe_bis": ""}), encoding="utf-8")
@@ -1898,6 +1903,9 @@ def main():
             ok([x.get("n") for x in tj.get("liste", [])] == [2, 4] and tj.get("basis") == 4,
                "Grow fortgesetzt: Tracker-Verlauf zusammengeführt, Zustand von jetzt")
             (k1 / "tracker.json").unlink(missing_ok=True)
+            ok(any("älteren Messung" in z or "older measurement" in z for z in
+                   (daten / "daten" / "kameras" / "kamera-1" / "floraspec.log").read_text(encoding="utf-8").splitlines()[-30:]),
+               "Grow fortgesetzt: mit älterer Messversion gemessen → wird neu gemessen")
             t = b.get("/k/kamera-1/klima")[2].decode("utf-8", "replace")
             ok("25,5 °C" in t or "25.5 °C" in t, "Grow fortgesetzt, Klimawerte zurück")
 

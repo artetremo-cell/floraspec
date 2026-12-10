@@ -310,7 +310,10 @@ def grow_abschliessen(name="", datumsformat=None):
             # Einstellungen des Grows mitsichern (Pflanzen, Lichtplan …) – für „Fortsetzen“
             schnappschuss = {k: v for k, v in cfg.items() if k not in STANDARD_GLOBAL and k not in GEHEIME_FELDER}
             schnappschuss["grow_ende"] = datetime.now().replace(microsecond=0).isoformat()
-            schnappschuss["mess_version"] = MESS_VERSION
+            # Stand, mit dem die Fotos dieses Grows wirklich gemessen sind – läuft „neu messen“ nach einem Update noch
+            # (bricht beim Abschließen ab), ist es der alte, und „Fortsetzen“ misst dann neu
+            schnappschuss["mess_version"] = json_lesen(P().ordner / "messversion.json", {}).get("version", MESS_VERSION)
+            json_schreiben(P().ordner / "messversion.json", {"version": MESS_VERSION})   # keine Fotos mehr da
             json_schreiben(ziel / "grow.json", schnappschuss)
             P().fotos.mkdir(parents=True, exist_ok=True)
             # Tagesfotos im Archivordner in einen Unterordner verschieben

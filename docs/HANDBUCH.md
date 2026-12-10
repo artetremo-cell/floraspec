@@ -371,7 +371,7 @@ Unter **Einstellungen → 📷 Kamera → Bild & Belichtung** gibt es alle Regle
 - **Farbe:** automatischer Weißabgleich, Weißabgleich-Modus (hilft unter lila LED-Licht), Effekte (nur in der Anzeige: FloraSpec legt sie als Filter über Fotos und Livebild, das Foto selbst und die Messung bleiben unverändert)
 - **Für Fortgeschrittene:** Spiegeln, Drehen, Linsen- und Gamma-Korrektur, Pixelfehler-Korrektur, DCW
 
-Oben steht, welche Kamera angeschlossen ist (Name, Sensor, Chip, WLAN-Stärke, Firmware). Regler und Bereiche passen sich dem Sensor an (OV2640, OV3660, OV5640). **📷 Testfoto mit diesen Werten** zeigt das Ergebnis vor dem Speichern, **↺ Alle auf Standard** stellt die Startwerte der Kamera wieder her.
+Oben steht, welche Kamera angeschlossen ist (Name, Sensor, Chip, WLAN-Stärke, Firmware). Regler und Bereiche passen sich dem Sensor an (OV2640, OV3660, OV5640). **📷 Testfoto mit diesen Werten** zeigt das Ergebnis vor dem Speichern, **↺ Alle auf Standard** stellt die Startwerte der Kamera wieder her. Bei einer **OV5640** startet die Sättigung auf **+2** (mit dem allgemeinen −2 ist ihr Bild so blass, dass helle Blattstellen nicht als grün erkannt werden); das gilt für neu erkannte Kameras, selbst gespeicherte Werte bleiben.
 
 ### Schärfe & Fokus
 

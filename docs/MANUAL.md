@@ -371,7 +371,7 @@ Under **Settings → 📷 Camera → Image & exposure** you find all the sliders
 - **Colour:** automatic white balance, white balance mode (helps under purple LED light), effects (display only: FloraSpec lays them as a filter over photos and the live image; the photo itself and the measurement stay unchanged)
 - **Advanced:** mirror, flip, lens and gamma correction, pixel defect correction, DCW
 
-At the top it shows which camera is connected (name, sensor, chip, Wi-Fi strength, firmware). Sliders and ranges adapt to the sensor (OV2640, OV3660, OV5640). **📷 Test photo with these values** shows the result before saving, **↺ All to default** restores the camera's start values.
+At the top it shows which camera is connected (name, sensor, chip, Wi-Fi strength, firmware). Sliders and ranges adapt to the sensor (OV2640, OV3660, OV5640). **📷 Test photo with these values** shows the result before saving, **↺ All to default** restores the camera's start values. On an **OV5640** saturation starts at **+2** (with the general −2 its picture is so pale that bright leaf spots aren't recognised as green); this applies to newly detected cameras, values you saved yourself stay.
 
 ### Sharpness & focus
 

@@ -231,6 +231,15 @@ SENSOREN = {
                "ae_level": (-5, 5), "aec_value": (0, 1920), "agc_gain": (0, 64), "gainceiling": (0, 511)},
 }
 BELICHTUNG_VAR = {"helligkeit_korrektur": "ae_level", "belichtungszeit": "aec_value", "verstaerkung": "agc_gain"}
+# Abweichende Startwerte je Sensor (sonst die aus BILD). OV5640: mit Sättigung −2 (Standard aus dem OV3660-Beispiel)
+# ist das Bild so blass, dass helle Blattstellen nicht mehr als grün gelten – mit +2 wird die Blattfläche lückenlos
+# erkannt (getestet 12/2026 mit OV5640 ohne AF im Zelt).
+SENSOR_STANDARD = {"OV5640": {"bild_saettigung": 2}}
+
+
+def bild_standard(k, sensor):
+    """Startwert einer Bildeinstellung für diesen Sensor."""
+    return SENSOR_STANDARD.get((sensor or "").upper(), {}).get(k, STANDARD[k])
 
 
 def sensor_bereiche(sensor):

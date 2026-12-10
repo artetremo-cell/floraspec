@@ -99,7 +99,28 @@ def kamera_info_merken(status):
                                    "temperatur", "luftfeuchte", "boden_mv", "boden_da")
             if k in status}
     info["zeit"] = datetime.now().replace(microsecond=0).isoformat()
+    alt = kamera_info().get("sensor")
     json_schreiben(P().ordner / "kamera_info.json", info)
+    if info.get("sensor") and info["sensor"] != alt:
+        sensor_standard_uebernehmen(info["sensor"])
+
+
+def sensor_standard_uebernehmen(sensor):
+    """Neu erkannter Sensor: seine abweichenden Startwerte (SENSOR_STANDARD) für Bildeinstellungen eintragen, die bei
+    dieser Kamera noch nie gespeichert wurden – selbst gewählte Werte bleiben."""
+    neu = {k: v for k, v in SENSOR_STANDARD.get(sensor.upper(), {}).items()}
+    if not neu:
+        return
+    with config_sperre:
+        roh = lade_gesamt()
+        for e in roh["kameras"]:
+            if e["id"] == P().id:
+                fehlt = {k: v for k, v in neu.items() if k not in e}
+                if not fehlt:
+                    return
+                e.update(fehlt)
+        speichere_gesamt(roh)
+    melde(f"Sensor {sensor} erkannt – Startwerte übernommen: " + ", ".join(f"{k}={v}" for k, v in fehlt.items()))
 
 
 def kamera_info():
@@ -386,7 +407,8 @@ def bild_formular(c, testfoto=False):
             + "".join(schalter(k) for k in ("bild_spiegeln", "bild_kopfueber", "bild_linse", "bild_gamma",
                                              "bild_bpc", "bild_wpc", "bild_dcw"))
             + "</details>")
-    standard = {k: STANDARD[k] for k in [b[0] for b in BILD] + list(BELICHTUNG_BEREICH) + ["foto_aufloesung"]}
+    standard = {k: STANDARD[k] for k in list(BELICHTUNG_BEREICH) + ["foto_aufloesung"]}
+    standard.update({b[0]: bild_standard(b[0], sensor) for b in BILD})
     standard["belichtung"] = "auto"
     namen = json.dumps(["belichtung", "foto_aufloesung"] + list(BELICHTUNG_BEREICH) + [b[0] for b in BILD])
     js = ('<script>function belichtungZeigen(m){document.getElementById("bel-auto").style.display=m=="auto"?"":"none";'

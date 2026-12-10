@@ -1498,6 +1498,9 @@ def main():
         b.post("/k/kamera-1/puffer", {"aktion": "speichern", "puffer_an": "on"})
         warten(lambda: "SD" in b.get("/k/kamera-1/einstellungen")[2].decode("utf-8", "replace"), 20)
         b.post("/k/kamera-1/puffer", {"aktion": "speichern", "puffer_an": "on", "puffer_behalten": "on"})
+        # Der Hintergrund-Abgleich kann noch mit der alten Einstellung laufen und würde das Foto abholen und löschen:
+        # erst weiter, wenn die Kamera den Plan mit „behalten“ bekommen hat (langsame Windows-Läufer)
+        ok(warten(lambda: (FAKE["plan"] or {}).get("beh") == ["1"], 30), "Plan mit „behalten“ an die Kamera geschickt")
         raster_abwarten()
         vorher = len(zeilen())
         name = puffer_foto(FAKE["boot"], fake_uptime() - 20, 1000000000 + 7, "e")

@@ -252,7 +252,8 @@ def freier_name(pfad):
 
 
 # Daten, die zu einem Grow gehören (außer Messungen, Fotos, Tagebuch, Klima): beim Abschließen mitsichern, beim
-# Fortsetzen zurückholen. Listen mit "zeit" werden zusammengeführt, alles andere nur zurückgelegt, wenn nichts Neues da ist.
+# Fortsetzen zurückholen. Listen mit "zeit" (auch die "liste" in tracker.json/ausreisser.json) werden zusammengeführt,
+# alles andere nur zurückgelegt, wenn nichts Neues da ist.
 GROW_DATEIEN = ("boden.json", "substrat.json", "schaedlinge.json", "tracker.json", "anzeige.json", "ausreisser.json")
 
 
@@ -263,6 +264,9 @@ def bewegung_zuruecksetzen():
 
 
 def grow_dateien_zurueckholen(quelle):
+    def zusammen(a, b):                     # nach Zeit sortiert, doppelte Zeiten nur einmal (die neuere Datei gewinnt)
+        zeilen = {str(x.get("zeit")): x for x in a + b if isinstance(x, dict)}
+        return [zeilen[k] for k in sorted(zeilen)]
     for n in GROW_DATEIEN:
         alt_pfad, jetzt_pfad = quelle / n, P().ordner / n
         if not alt_pfad.is_file():
@@ -270,8 +274,11 @@ def grow_dateien_zurueckholen(quelle):
         alt = json_lesen(alt_pfad, None)
         jetzt = json_lesen(jetzt_pfad, None) if jetzt_pfad.is_file() else None
         if isinstance(alt, list) and isinstance(jetzt, list):
-            zeilen = {str(x.get("zeit")): x for x in alt + jetzt if isinstance(x, dict)}
-            json_schreiben(jetzt_pfad, [zeilen[k] for k in sorted(zeilen)])
+            json_schreiben(jetzt_pfad, zusammen(alt, jetzt))
+        elif (isinstance(alt, dict) and isinstance(jetzt, dict) and isinstance(alt.get("liste"), list)
+              and isinstance(jetzt.get("liste"), list)):
+            # Zustand mit Verlauf (tracker.json, ausreisser.json): Zustand von jetzt, Verlauf von beiden
+            json_schreiben(jetzt_pfad, {**jetzt, "liste": zusammen(alt["liste"], jetzt["liste"])})
         elif jetzt is None and alt is not None:
             json_schreiben(jetzt_pfad, alt)
         alt_pfad.unlink()
@@ -402,7 +409,8 @@ def grow_fortsetzen(name):
         # Tagebuch zurückholen bzw. mit dem aktuellen zusammenführen
         tagebuch_zurueckholen(quelle)
         klima_zurueckholen(quelle)
-        grow_dateien_zurueckholen(quelle)
+        with P().klima_sperre:              # boden.json schreibt der Sensor unter dieser Sperre
+            grow_dateien_zurueckholen(quelle)
         # Kamera-Umhängungen und Markierungen zusammenführen
         kj_alt = lade_kamera_json(quelle / "kamera.json")
         kj = lade_kamera_json()

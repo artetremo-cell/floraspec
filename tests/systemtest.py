@@ -1876,10 +1876,15 @@ def main():
         text = text.decode("utf-8", "replace")
         ok(code == 200 and ("zuerst nach Updates" in text or "check for updates first" in text),
            "Update installiert nichts, ohne vorher gesucht zu haben")
+        k1 = daten / "daten" / "kameras" / "kamera-1"
         code, url, text = b.post("/k/kamera-1/abschliessen", {"name": "Test-Grow"})
         ok(code == 200 and "/einrichten" in url, "Grow abgeschlossen")
-        k1 = daten / "daten" / "kameras" / "kamera-1"
         archiv1 = next((d for d in (k1 / "grows").iterdir() if d.name.startswith("Test-Grow")), None)
+        if archiv1 is not None:             # Verlauf in tracker.json: beim Fortsetzen zusammenführen, nicht wegwerfen
+            (archiv1 / "tracker.json").write_text(json.dumps({"liste": [{"zeit": "2026-01-01T10:00:00", "n": 2}],
+                                                              "basis": 2, "alarm": None, "ruhe_bis": ""}), encoding="utf-8")
+            (k1 / "tracker.json").write_text(json.dumps({"liste": [{"zeit": "2026-01-02T10:00:00", "n": 4}],
+                                                         "basis": 4, "alarm": None, "ruhe_bis": ""}), encoding="utf-8")
         ok(not any((k1 / n).exists() for n in ("bewegung.json", "bewegung_ref.png", "ausreisser.json", "boden.json",
                                                  "anzeige.json", "substrat.json"))
            and archiv1 is not None and (archiv1 / "boden.json").exists(),
@@ -1889,6 +1894,10 @@ def main():
             code, url, text = b.post(ziel, felder)
             ok(code == 200 and b.get("/k/kamera-1/daten.csv")[2].count(b"\n") >= 2, "Grow fortgesetzt, Messwerte zurück")
             ok((k1 / "boden.json").exists(), "Grow fortgesetzt, Bodenwerte zurück")
+            tj = json.loads((k1 / "tracker.json").read_text(encoding="utf-8")) if (k1 / "tracker.json").exists() else {}
+            ok([x.get("n") for x in tj.get("liste", [])] == [2, 4] and tj.get("basis") == 4,
+               "Grow fortgesetzt: Tracker-Verlauf zusammengeführt, Zustand von jetzt")
+            (k1 / "tracker.json").unlink(missing_ok=True)
             t = b.get("/k/kamera-1/klima")[2].decode("utf-8", "replace")
             ok("25,5 °C" in t or "25.5 °C" in t, "Grow fortgesetzt, Klimawerte zurück")
 

@@ -54,7 +54,7 @@
 #include <arpa/inet.h>
 void otaHandlerRegistrieren(httpd_handle_t server);   // ota.cpp
 
-#define FLORASPEC_FIRMWARE "floraspec-14"
+#define FLORASPEC_FIRMWARE "floraspec-15"
 const char *floraspecFirmware = FLORASPEC_FIRMWARE;
 
 extern int letzterResetGrund;

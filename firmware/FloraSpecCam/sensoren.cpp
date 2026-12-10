@@ -8,7 +8,9 @@
 #define DHT_ALLE_MS 30000         // DHT22 höchstens alle 2 s; alle 30 s reicht für FloraSpec
 #define DHT_GUELTIG_MS 120000     // ältere Werte meldet /status nicht mehr
 #define BODEN_PROBEN 32
-#define BODEN_MAX_STREUUNG 60     // mV – darüber rauscht ein offener Eingang (Sensor nicht gesteckt)
+#define BODEN_MAX_STREUUNG 150    // mV – darüber rauscht ein offener Eingang (Sensor nicht gesteckt, ±300 mV und mehr).
+                                  // Ein gesteckter Sensor streut am Tisch ~15 mV, im Zelt bei schwachem WLAN (volle
+                                  // Sendeleistung stört den ADC) 70–100 mV – darum robust gemessen, siehe bodenMessen()
 #define BODEN_MIN_MV 500          // darunter: kein Signal (Sensor fehlt oder Kabel ab)
 
 static DHT dht(SENSOR_DHT_PIN, DHT22);
@@ -37,17 +39,20 @@ static void dhtMessen() {
   }
 }
 
+// Robust gegen Funk-Spitzen: Proben sortieren, Mittel nur über die mittlere Hälfte, Streuung aus dem Quartilsabstand
+// (IQR / 1,35 entspricht bei normalem Rauschen der Standardabweichung) – einzelne Ausreißer zählen so nicht.
 static void bodenMessen() {
-  int summe = 0, werteMv[BODEN_PROBEN];
+  int werteMv[BODEN_PROBEN];
   for (int i = 0; i < BODEN_PROBEN; i++) {
     werteMv[i] = analogReadMilliVolts(SENSOR_BODEN_PIN);
-    summe += werteMv[i];
     delay(10);
   }
-  int mittel = summe / BODEN_PROBEN;
-  float q = 0;
-  for (int i = 0; i < BODEN_PROBEN; i++) q += (float)(werteMv[i] - mittel) * (werteMv[i] - mittel);
-  int streuung = (int)sqrtf(q / BODEN_PROBEN);
+  for (int i = 1; i < BODEN_PROBEN; i++)
+    for (int j = i; j > 0 && werteMv[j] < werteMv[j - 1]; j--) { int t = werteMv[j]; werteMv[j] = werteMv[j - 1]; werteMv[j - 1] = t; }
+  int summe = 0;
+  for (int i = BODEN_PROBEN / 4; i < BODEN_PROBEN * 3 / 4; i++) summe += werteMv[i];
+  int mittel = summe / (BODEN_PROBEN / 2);
+  int streuung = (int)((werteMv[BODEN_PROBEN * 3 / 4] - werteMv[BODEN_PROBEN / 4]) / 1.35f);
   portENTER_CRITICAL(&werteSperre);
   werte.bodenMv = mittel;
   werte.bodenStreuung = streuung;

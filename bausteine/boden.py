@@ -1,0 +1,248 @@
+# Baustein von FloraSpec: Bodenfeuchte-Sensor an der Kamera (ab Firmware floraspec-14) und Messwerte aus dem
+# Kameraspeicher.
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
+
+# Ein kapazitiver Sensor an der Kamera liefert in /status "boden_mv" (kleiner = feuchter) und "boden_da" (Sensor
+# steckt). FloraSpec merkt den Wert bei jedem Foto (höchstens alle KLIMA_SENSOR_MIN Minuten) in boden.json des
+# Grows. Prozent gibt es erst nach dem Einmessen: einmal „trocken“ (Sensor in der Luft oder trockene Erde) und
+# einmal „nass“ (Wasserglas oder frisch gegossen) – dazwischen liegt 0–100 %.
+# Mit Fotospeicher schreibt die Kamera Temperatur, Luftfeuchte und Bodenwert alle 10 Min. auch auf ihren Speicher;
+# messwerte_abholen() holt sie mit den Fotos nach (Lücken, in denen FloraSpec nicht erreichbar war).
+BODEN_MAX = 20000
+BODEN_ALT_STD = 6                     # älterer Wert: Hinweis
+BODEN_MIN_ABSTAND_MV = 200            # trocken und nass müssen sich so weit unterscheiden
+MESSWERTE_FIRMWARE = 14               # ab dieser Kamera-Firmware gibt es /puffer/messwerte
+
+
+def lade_boden(ordner=None):
+    return [x for x in json_lesen((ordner or P().ordner) / "boden.json", []) if isinstance(x, dict) and "mv" in x]
+
+
+def boden_eintragen(mv, zeit=None, quelle="kamera"):
+    e = {"zeit": (zeit or datetime.now().replace(microsecond=0)).isoformat(timespec="seconds"), "mv": int(mv),
+         "quelle": quelle}
+    with P().klima_sperre:
+        liste = lade_boden()
+        liste.append(e)
+        liste.sort(key=lambda x: x["zeit"])
+        json_schreiben(P().ordner / "boden.json", liste[-BODEN_MAX:])
+    return e
+
+
+def boden_prozent(c, mv):
+    """0–100 nach dem Einmessen, sonst None."""
+    tr, na = c.get("boden_trocken_mv") or 0, c.get("boden_nass_mv") or 0
+    if not tr or not na or tr - na < BODEN_MIN_ABSTAND_MV or mv is None:
+        return None
+    return max(0.0, min(100.0, (tr - mv) / (tr - na) * 100))
+
+
+def boden_aus_status(status):
+    """Bodenwert aus /status übernehmen (nur mit laufendem Grow und gestecktem Sensor)."""
+    if not isinstance(status, dict) or status.get("boden_da") is not True:
+        return
+    mv = status.get("boden_mv")
+    if not isinstance(mv, int) or isinstance(mv, bool) or not 0 < mv < 4000:
+        return
+    c = lade_config()
+    if not c["grow_laeuft"] or c.get("modus") == "frei":
+        return
+    liste = lade_boden()
+    if liste and datetime.now() - datetime.fromisoformat(liste[-1]["zeit"]) < timedelta(minutes=KLIMA_SENSOR_MIN - 5):
+        return
+    boden_eintragen(mv)
+    boden_pruefen(c)
+
+
+def boden_pruefen(c):
+    """Warnung „Erde trocken“: zwei Werte hintereinander unter der Grenze; zurück, sobald es wieder 10 % darüber ist."""
+    if not c.get("boden_warnen"):
+        return
+    liste = lade_boden()[-2:]
+    werte = [boden_prozent(c, x["mv"]) for x in liste]
+    if len(werte) < 2 or None in werte:
+        return
+    grenze = int(c.get("boden_warn_prozent") or 25)
+    if all(p < grenze for p in werte) and not zustand("boden_trocken"):
+        zustand("boden_trocken", True)
+        warnen("boden_trocken", "warn.boden_trocken", {"prozent": f"{werte[-1]:.0f}", "grenze": grenze})
+    elif werte[-1] >= grenze + 10 and zustand("boden_trocken"):
+        zustand("boden_trocken", False)
+        warnungen_erledigen(lambda w: w["art"] == "boden_trocken", "Erde wieder feucht")
+
+
+def kamera_firmware_nr(info=None):
+    m = re.search(r"(\d+)$", str((info if info is not None else kamera_info()).get("firmware") or ""))
+    return int(m.group(1)) if m else 0
+
+
+def messwerte_abholen(cfg, nur_alle_min=0):
+    """Messwerte aus dem Kameraspeicher (Firmware ab floraspec-14) nachtragen. Gibt die Anzahl neuer Einträge zurück.
+    Klimawerte nur, wo FloraSpec selbst keinen Sensorwert hat (mind. KLIMA_SENSOR_MIN - 5 Min. Abstand), und nicht
+    dichter als das; Bodenwerte ebenso. Bereits geholte Zeilen merkt sich puffer.json („mess_bis“)."""
+    if kamera_firmware_nr() < MESSWERTE_FIRMWARE or not cfg["grow_laeuft"] or cfg.get("modus") == "frei":
+        return 0
+    z = puffer_zustand()
+    if nur_alle_min and not z.get("an"):
+        return 0                                    # Fotospeicher aus: die Kamera schreibt keine Messwerte
+    if nur_alle_min and time.time() - float(z.get("mess_geholt") or 0) < nur_alle_min * 60:
+        return 0
+    puffer_zustand_merken(mess_geholt=int(time.time()))
+    start = cfg.get("grow_start") or ""
+    abstand = timedelta(minutes=KLIMA_SENSOR_MIN - 5)
+    klima_zeiten = [datetime.fromisoformat(x["zeit"]) for x in lade_klima() if x.get("quelle") == "kamera"]
+    boden_zeiten = [datetime.fromisoformat(x["zeit"]) for x in lade_boden()]
+    frei = lambda zeiten, t: all(abs(t - v) >= abstand for v in zeiten)
+    bis = int(z.get("mess_bis") or 0)
+    neu = 0
+    for _ in range(1000):
+        roh = kamera_anfrage(cfg, f"/puffer/messwerte?ab={bis}", 30)
+        zeilen = roh.decode("utf-8", "replace").splitlines()
+        if not zeilen:
+            break
+        for z in zeilen:
+            teile = z.split(",")
+            if len(teile) != 8:
+                continue
+            try:
+                t = int(teile[0])
+            except ValueError:
+                continue
+            bis = max(bis, t)
+            zeit = datetime.fromtimestamp(t).replace(microsecond=0)
+            if zeit.isoformat() < start or zeit > datetime.now() + timedelta(minutes=5):
+                continue
+            try:
+                if teile[4] and teile[5] and frei(klima_zeiten, zeit):
+                    klima_eintragen(teile[4], teile[5], 0, zeit=zeit.isoformat(), quelle="kamera")
+                    klima_zeiten.append(zeit)
+                    neu += 1
+            except ValueError as e:
+                melde(f"Messwert aus dem Kameraspeicher verworfen ({teile[4]} °C, {teile[5]} %): {e}")
+            if teile[6] and teile[7] == "1" and frei(boden_zeiten, zeit):
+                try:
+                    mv = int(teile[6])
+                except ValueError:
+                    continue
+                if 0 < mv < 4000:
+                    boden_eintragen(mv, zeit)
+                    boden_zeiten.append(zeit)
+                    neu += 1
+        puffer_zustand_merken(mess_bis=bis)
+        if len(zeilen) < 1500:
+            break
+    if neu:
+        melde(f"{neu} Messwert(e) aus dem Kameraspeicher nachgetragen")
+    return neu
+
+
+def boden_diagramm(c, liste):
+    """Bodenfeuchte der letzten 14 Tage (in % nach dem Einmessen, sonst in mV, Achse umgedreht: oben = feucht)."""
+    grenze = (datetime.now() - timedelta(days=14)).isoformat()
+    punkte = [(datetime.fromisoformat(x["zeit"]), x["mv"]) for x in liste if x["zeit"] >= grenze]
+    if len(punkte) < 2:
+        return f'<p class="klein">{T("klima.diagramm_wenig")}</p>'
+    prozent = boden_prozent(c, punkte[0][1]) is not None
+    werte = [(t, boden_prozent(c, mv) if prozent else mv) for t, mv in punkte]
+    b, h, rand = 640, 200, 44
+    t0, t1 = werte[0][0], werte[-1][0]
+    spanne = max((t1 - t0).total_seconds(), 1)
+    if prozent:
+        lo, hi, schritte, einheit = 0, 100, (0, 25, 50, 75, 100), "%"
+    else:                                   # mV: feucht (klein) oben
+        lo, hi = min(v for _, v in werte) - 100, max(v for _, v in werte) + 100
+        schritte, einheit = [round(lo + (hi - lo) * i / 4, -1) for i in range(5)], "mV"
+    x = lambda t: rand + (t - t0).total_seconds() / spanne * (b - rand - 10)
+    y = (lambda v: h - 24 - (v - lo) / (hi - lo) * (h - 34)) if prozent else (lambda v: 10 + (v - lo) / (hi - lo) * (h - 34))
+    svg = [f'<svg viewBox="0 0 {b} {h}" style="width:100%;max-width:{b}px;height:auto" role="img" '
+           f'aria-label="{html.escape(T("boden.titel"))}">']
+    if prozent and c.get("boden_warnen"):
+        g = int(c.get("boden_warn_prozent") or 25)
+        svg.append(f'<rect x="{rand}" y="{y(g):.1f}" width="{b - rand - 10}" height="{y(0) - y(g):.1f}" '
+                   f'fill="var(--gefahr)" opacity="0.10"/>')
+    for v in schritte:
+        svg.append(f'<line x1="{rand}" x2="{b - 10}" y1="{y(v):.1f}" y2="{y(v):.1f}" stroke="var(--linie)" stroke-width="0.5"/>'
+                   f'<text x="{rand - 4}" y="{y(v) + 4:.1f}" font-size="11" text-anchor="end" fill="var(--achse)">{v:g}</text>')
+    svg.append('<polyline fill="none" stroke="#8a5a2b" stroke-width="2" points="'
+               + " ".join(f"{x(t):.1f},{y(v):.1f}" for t, v in werte) + '"/>')
+    svg.append(f'<text x="{rand}" y="{h - 6}" font-size="11" fill="var(--achse)">{t0:%d.%m. %H:%M}</text>'
+               f'<text x="{b - 10}" y="{h - 6}" font-size="11" text-anchor="end" fill="var(--achse)">{t1:%d.%m. %H:%M}</text>'
+               f'<text x="4" y="12" font-size="11" fill="var(--achse)">{einheit}</text></svg>')
+    return "".join(svg)
+
+
+def boden_karte(c):
+    """Karte auf der Klima-Seite – nur wenn die Kamera einen Bodensensor meldet oder schon Werte da sind."""
+    info = kamera_info()
+    liste = lade_boden()
+    if not liste and "boden_mv" not in info:
+        return ""
+    e = html.escape
+    jetzt_mv = info.get("boden_mv") if info.get("boden_da") else None
+    letzter = liste[-1] if liste else None
+    mv = jetzt_mv if jetzt_mv is not None else (letzter["mv"] if letzter else None)
+    p = boden_prozent(c, mv)
+    if mv is None:
+        gross = f'<div class="zahl">–</div><p class="klein" style="color:var(--akzent)">{T("boden.fehlt")}</p>'
+    else:
+        gross = (f'<div style="font-size:28px;font-weight:700">{f"{p:.0f} %" if p is not None else f"{mv} mV"}</div>'
+                 f'<div class="klein">{T("boden.roh", mv=mv)}'
+                 + (f' · {e(datum_zeit_kurz(info["zeit"]))}' if jetzt_mv is not None and info.get("zeit")
+                    else f' · {e(datum_zeit_kurz(letzter["zeit"]))}' if letzter else "") + '</div>')
+        if p is None:
+            gross += f'<p class="klein" style="color:var(--akzent)">{T("boden.nicht_eingemessen")}</p>'
+        if info.get("boden_mv") is not None and not info.get("boden_da"):
+            gross += f'<p class="klein" style="color:var(--akzent)">{T("boden.fehlt")}</p>'
+        if letzter and jetzt_mv is None and datetime.now() - datetime.fromisoformat(letzter["zeit"]) > timedelta(hours=BODEN_ALT_STD):
+            gross += f'<p class="klein" style="color:var(--akzent)">⏱ {T("vpd.alt", n=BODEN_ALT_STD)}</p>'
+    einmessen = ""
+    if darf("einstellungen"):
+        tr, na = c.get("boden_trocken_mv") or "", c.get("boden_nass_mv") or ""
+        knopf = lambda art, text: (f'<button name="aktion" value="{art}"{"" if jetzt_mv is not None else " disabled"}>{text}</button>')
+        einmessen = (f'<form method="post" action="/klima/boden"><h4 style="margin:14px 0 4px">{T("boden.einmessen")}</h4>'
+                     f'<p class="klein">{T("boden.einmessen_hilfe")}</p>'
+                     f'<p style="display:flex;gap:8px;flex-wrap:wrap">{knopf("trocken", "🏜 " + T("boden.jetzt_trocken"))}'
+                     f'{knopf("nass", "💧 " + T("boden.jetzt_nass"))}</p>'
+                     f'<div class="zwei" style="gap:0 12px"><div><label>{T("boden.trocken_mv")}</label>'
+                     f'<input type="number" name="boden_trocken_mv" min="0" max="4000" value="{tr}"></div>'
+                     f'<div><label>{T("boden.nass_mv")}</label><input type="number" name="boden_nass_mv" min="0" max="4000" value="{na}"></div></div>'
+                     f'<label><input type="checkbox" name="boden_warnen"{" checked" if c.get("boden_warnen") else ""}> {T("boden.warnen")}</label>'
+                     f'<label>{T("boden.warn_prozent")}</label><input type="number" name="boden_warn_prozent" min="5" max="80" '
+                     f'value="{int(c.get("boden_warn_prozent") or 25)}">'
+                     f'<p><button name="aktion" value="speichern">{T("knopf.speichern")}</button></p></form>')
+    return (f'<div class="karte" id="boden"><h3 style="margin-top:0">🟫 {T("boden.titel")}</h3>{gross}'
+            f'{boden_diagramm(c, liste) if liste else ""}{einmessen}</div>')
+
+
+def boden_post(form):
+    """Einmessen (aktueller Wert der Kamera) oder Werte/Warnung speichern. Gibt die Meldung zurück."""
+    wert = lambda k: form.get(k, [""])[0].strip()
+    cfg = lade_config()
+    aktion = wert("aktion")
+    if aktion in ("trocken", "nass"):
+        try:
+            status = json.loads(kamera_anfrage(cfg, "/status", 10))
+        except Exception as e:
+            raise ValueError(T("http.kamera_weg", fehler=e)) from None
+        kamera_info_merken(status)
+        if status.get("boden_da") is not True or not isinstance(status.get("boden_mv"), int):
+            raise ValueError(T("boden.fehlt"))
+        cfg[f"boden_{aktion}_mv"] = status["boden_mv"]
+        speichere_config(cfg)
+        melde(f"Bodensensor eingemessen: {aktion} = {status['boden_mv']} mV")
+        return (T("boden.eingemessen_trocken", mv=status["boden_mv"]) if aktion == "trocken"
+                else T("boden.eingemessen_nass", mv=status["boden_mv"]))
+    def zahl(k, lo, hi):
+        if not wert(k):
+            return 0
+        if not wert(k).isdigit() or not lo <= int(wert(k)) <= hi:
+            raise ValueError(T("klima.fehler_zahl"))
+        return int(wert(k))
+    tr, na = zahl("boden_trocken_mv", 0, 4000), zahl("boden_nass_mv", 0, 4000)
+    if tr and na and tr - na < BODEN_MIN_ABSTAND_MV:
+        raise ValueError(T("boden.fehler_abstand", n=BODEN_MIN_ABSTAND_MV))
+    cfg.update(boden_trocken_mv=tr, boden_nass_mv=na, boden_warnen="boden_warnen" in form,
+               boden_warn_prozent=zahl("boden_warn_prozent", 5, 80) or 25)
+    speichere_config(cfg)
+    return T("meldung.gespeichert")

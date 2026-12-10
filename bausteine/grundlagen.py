@@ -150,6 +150,10 @@ STANDARD = {
     "klima_vergleich": True,        # Klimawerte mit den Richtwerten der Phase vergleichen
     "klima_warnen": True,           # Kälte-/Hitzewarnung nach den Grenzen des Pflanzenprofils
     "blatt_abweichung": 2.0,        # VPD: Blatt so viel °C kühler als die Luft
+    "boden_trocken_mv": 0,          # Bodensensor an der Kamera: eingemessener Wert „trocken“ in mV (0 = nicht eingemessen)
+    "boden_nass_mv": 0,             # … „nass“
+    "boden_warnen": False,          # Warnung, wenn die Erde laut Bodensensor trocken wird
+    "boden_warn_prozent": 25,       # … unter so viel %
     "anzeige_an": False,            # Hygrometer-Anzeige im Bild bei jedem Foto ablesen
     "anzeige_temp": [],             # Rechteck x1,y1,x2,y2 (Anteil des Bildes) um die Temperatur-Ziffern
     "anzeige_rlf": [],              # … um die Luftfeuchte-Ziffern

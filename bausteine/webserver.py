@@ -1104,6 +1104,12 @@ class Handler(BaseHTTPRequestHandler):
         if pfad == "/profile/loeschen":
             profil_loeschen(wert("id"))
             return self.weiter("/profile")
+        if pfad == "/klima/boden":
+            try:
+                meldung = boden_post(form)
+            except ValueError as e:
+                return self.senden(seite_klima(str(e), True))
+            return self.senden(seite_klima(meldung))
         if pfad == "/klima/einstellung":
             try:
                 klima_einstellung_speichern(form)

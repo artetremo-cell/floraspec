@@ -69,6 +69,7 @@ BAUSTEINE = (
     "kalender",
     "pflanzenprofile",
     "klima",
+    "boden",
     "anzeige",
     "substrat",
     "tracker_einrichten",

@@ -90,6 +90,7 @@ Themen aufgeteilt:
 | `kalender.py` | Kalender: Termine, Aufträge, Bestätigen, Erinnerungen per Telegram | 658 |
 | `pflanzenprofile.py` | Pflanzenprofile | 367 |
 | `klima.py` | Klima: Temperatur, Luftfeuchte, VPD, Richtwerte, Klima-Seite | 477 |
+| `boden.py` | Bodenfeuchte-Sensor an der Kamera (Einmessen, Karte, Warnung) und Messwerte aus dem Kameraspeicher | 248 |
 | `anzeige.py` | Anzeige ablesen (App-Seite): Einrichten, Auswerten nach jedem Foto | 224 |
 | `substrat.py` | Substrat feucht/trocken (App-Seite) | 162 |
 | `tracker_einrichten.py` | Tracker einrichten: Gelbtafel, Hygrometer und Erde auf einem Foto markieren, Trackercam-Übersicht | 354 |

@@ -452,7 +452,7 @@ def seite_klima(meldung="", fehler=False):
                f'<div style="overflow-x:auto"><table><tr><th>{T("klima.zeit")}</th><th style="text-align:left">{T("klima.fuer")}</th>'
                f'<th>{T("klima.temp_kurz")}</th><th>{T("klima.rlf_kurz")}</th><th>VPD</th><th style="text-align:left">{T("klima.quelle")}</th><th></th></tr>'
                f'{zeilen}</table></div></div>') if liste else ""
-    return seite(T("klima.titel"), eintragen + uebersicht + (anzeige_karte() if darf("einstellungen") else "") + einstellung + verlauf,
+    return seite(T("klima.titel"), eintragen + uebersicht + boden_karte(c) + (anzeige_karte() if darf("einstellungen") else "") + einstellung + verlauf,
                  aktiv="klima")
 
 

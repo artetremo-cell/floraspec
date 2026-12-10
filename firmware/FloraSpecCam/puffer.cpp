@@ -19,6 +19,7 @@
 #include "diagnose.h"
 #include "verbund_intern.h"
 #include "esp_sntp.h"
+#include "sensoren.h"
 
 extern const char *floraspecFirmware;              // app_httpd.cpp
 
@@ -34,6 +35,15 @@ extern const char *floraspecFirmware;              // app_httpd.cpp
 #define LISTE_MAX 50
 #define NOTFALL_INTERVALL_MIN 60                // ohne SD-Karte: höchstens 1 Foto pro Stunde (Notfallmodus)
 #define INTERN_RING_PROZENT 80                  // ohne SD-Karte: ab dieser Belegung ersetzt jedes neue Foto das älteste
+// floraspec-14: Messwerte der Sensoren an der Kamera (sensoren.cpp) – bei eingeschaltetem Fotospeicher alle
+// MESS_ALLE_S in eine CSV-Datei, FloraSpec holt sie über /puffer/messwerte nach. Die Datei wird nie gelöscht,
+// nur ab einer Größe zu messwerte-alt.csv (die ältere davor fällt weg) – so bleiben auf SD rund 2 Jahre erhalten.
+#define MESS_DATEI ORDNER "/messwerte.csv"
+#define MESS_ALT ORDNER "/messwerte-alt.csv"
+#define MESS_ALLE_S 600
+#define MESS_MAX_SD (2UL * 1024 * 1024)
+#define MESS_MAX_INTERN (64UL * 1024)
+#define MESS_ZEILEN_MAX 1500                    // je Abruf
 
 bool floraspecErlaubt(httpd_req_t *req);           // app_httpd.cpp
 
@@ -418,11 +428,51 @@ static bool verbundNachliefern() {
   return true;
 }
 
+// Eine Zeile: Unix-Zeit,Zeitqualität,Neustart,Laufzeit_s,Temperatur,Luftfeuchte,Boden_mV,Boden_da (leer = kein Wert)
+static void messwertSpeichern() {
+  if (!speicher) return;
+  SensorWerte w = sensorWerte();
+  if (!w.dhtOk && w.bodenMv < 0) return;
+  char zeile[96], t[12] = "", h[12] = "", b[8] = "";
+  if (w.dhtOk) {
+    snprintf(t, sizeof(t), "%.1f", w.temp);
+    snprintf(h, sizeof(h), "%.1f", w.rlf);
+  }
+  if (w.bodenMv >= 0) snprintf(b, sizeof(b), "%d", w.bodenMv);
+  uint32_t jetztT = jetzt();
+  snprintf(zeile, sizeof(zeile), "%lu,%c,%lu,%lu,%s,%s,%s,%s\n", (unsigned long)jetztT, jetztT ? zeitQ : 'u',
+           (unsigned long)bootNr, (unsigned long)uptimeS(), t, h, b, w.bodenMv < 0 ? "" : (w.bodenDa ? "1" : "0"));
+  xSemaphoreTake(dateiSperre, portMAX_DELAY);
+  size_t grenze = speicher == &SD_MMC ? MESS_MAX_SD : MESS_MAX_INTERN;
+  File f = speicher->open(MESS_DATEI, "r");
+  size_t groesse = f ? f.size() : 0;
+  if (f) f.close();
+  if (groesse >= grenze) {
+    speicher->remove(MESS_ALT);
+    speicher->rename(MESS_DATEI, MESS_ALT);
+  }
+  bool ok = false;
+  if (freiBytes() > 64 * 1024) {
+    f = speicher->open(MESS_DATEI, "a");
+    if (f) {
+      ok = f.print(zeile) == strlen(zeile);
+      f.close();
+    }
+  }
+  xSemaphoreGive(dateiSperre);
+  if (!ok) diagFehler("messwert_speichern", speicherArt);
+}
+
 static void pufferAufgabe(void *) {
-  uint32_t naechste = 0, zeitGesichert = uptimeS(), zeitGeholt = 0, nachVersuch = 0;
+  uint32_t naechste = 0, zeitGesichert = uptimeS(), zeitGeholt = 0, nachVersuch = 0, messZuletzt = 0;
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(1000));
     uint32_t u = uptimeS();
+    // Messwerte: mit Fotospeicher alle MESS_ALLE_S (erste Zeile nach 60 s, wenn die Sensoren gemessen haben)
+    if (pufferAktiv() && u >= 60 && (!messZuletzt || u - messZuletzt >= MESS_ALLE_S)) {
+      messZuletzt = u;
+      messwertSpeichern();
+    }
     if (ntpNeu) {                                // Uhr per NTP gestellt: so genau wie von FloraSpec
       ntpNeu = false;
       if (zeitQ != 'p') Serial.println("Uhrzeit per NTP gestellt");
@@ -675,6 +725,46 @@ static esp_err_t liste_handler(httpd_req_t *req) {
   }
   httpd_resp_send_chunk(req, "]}", HTTPD_RESP_USE_STRLEN);
   return httpd_resp_send_chunk(req, NULL, 0);
+}
+
+// /puffer/messwerte?ab=<Unix-Zeit>: gespeicherte Messwerte (CSV, siehe messwertSpeichern) mit Zeit > ab, älteste
+// zuerst, höchstens MESS_ZEILEN_MAX Zeilen; Zeilen ohne bekannte Uhrzeit (t = 0) fehlen. Kopfzeile X-FloraSpec-Mehr: 1,
+// wenn noch mehr da ist (dann mit ab = Zeit der letzten Zeile weiter).
+static esp_err_t messwerte_handler(httpd_req_t *req) {
+  if (!erlaubt(req, "fotos")) return ESP_OK;
+  char q[48];
+  long ab = 0;
+  if (httpd_req_get_url_query_str(req, q, sizeof(q)) == ESP_OK) zahl(q, "ab", &ab);
+  String aus;
+  aus.reserve(MESS_ZEILEN_MAX * 48);
+  int zeilen = 0;
+  bool mehr = false;
+  if (speicher) {
+    xSemaphoreTake(dateiSperre, portMAX_DELAY);
+    const char *dateien[] = {MESS_ALT, MESS_DATEI};
+    for (const char *d : dateien) {
+      File f = speicher->open(d, "r");
+      if (!f) continue;
+      while (f.available()) {
+        String z = f.readStringUntil('\n');
+        uint32_t t = strtoul(z.c_str(), nullptr, 10);
+        if (!t || (long)t <= ab || z.length() < 8 || z.length() > 90) continue;
+        if (zeilen >= MESS_ZEILEN_MAX) {
+          mehr = true;
+          break;
+        }
+        aus += z;
+        aus += '\n';
+        zeilen++;
+      }
+      f.close();
+      if (mehr) break;
+    }
+    xSemaphoreGive(dateiSperre);
+  }
+  httpd_resp_set_type(req, "text/csv");
+  httpd_resp_set_hdr(req, "X-FloraSpec-Mehr", mehr ? "1" : "0");
+  return httpd_resp_send(req, aus.c_str(), aus.length());
 }
 
 static bool nameAusAnfrage(httpd_req_t *req, char *pfad, size_t platz, char *zusatz = nullptr, size_t zplatz = 0) {
@@ -1354,6 +1444,7 @@ void pufferHandlerRegistrieren(httpd_handle_t server) {
     {.uri = "/puffer/foto", .method = HTTP_GET, .handler = foto_handler, .user_ctx = NULL},
     {.uri = "/puffer/loeschen", .method = HTTP_GET, .handler = loeschen_handler, .user_ctx = NULL},
     {.uri = "/puffer/zeit", .method = HTTP_GET, .handler = zeit_handler, .user_ctx = NULL},
+    {.uri = "/puffer/messwerte", .method = HTTP_GET, .handler = messwerte_handler, .user_ctx = NULL},
     {.uri = "/verbund/hallo", .method = HTTP_GET, .handler = vhallo_handler, .user_ctx = NULL},
     {.uri = "/verbund/foto", .method = HTTP_POST, .handler = vannehmen_handler, .user_ctx = NULL},
     {.uri = "/verbund/liste", .method = HTTP_GET, .handler = vliste_handler, .user_ctx = NULL},

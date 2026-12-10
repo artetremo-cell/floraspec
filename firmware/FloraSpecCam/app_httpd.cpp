@@ -33,6 +33,8 @@
 //     Kamera-Passwort (FloraSpec, darf alles) gibt es Geräte-Schlüssel (Authorization: Token …) mit Rechten je Rolle
 //   - floraspec-13: Sicherheit – Empfang mit Zeitgrenze (hängende Clients blockieren den Server nicht mehr),
 //     Recht „Konten“ verwaltet nur Rollen, die nicht mehr dürfen als die eigene
+//   - floraspec-14: Sensoren an der Kamera (sensoren.cpp) – /status meldet "temperatur", "luftfeuchte" (DHT22),
+//     "boden_mv", "boden_streuung", "boden_da" (Bodenfeuchte), solange Werte da sind
 
 #include "Arduino.h"
 #include "esp_https_server.h"
@@ -47,11 +49,12 @@
 #include "diagnose.h"
 #include "einrichtung.h"
 #include "verbund_intern.h"
+#include "sensoren.h"
 #include <sys/socket.h>
 #include <arpa/inet.h>
 void otaHandlerRegistrieren(httpd_handle_t server);   // ota.cpp
 
-#define FLORASPEC_FIRMWARE "floraspec-13"
+#define FLORASPEC_FIRMWARE "floraspec-14"
 const char *floraspecFirmware = FLORASPEC_FIRMWARE;
 
 extern int letzterResetGrund;
@@ -173,7 +176,7 @@ static esp_err_t cmd_handler(httpd_req_t *req) {
 
 static esp_err_t status_handler(httpd_req_t *req) {
   if (!erlaubt(req, "")) return ESP_OK;
-  char json[1150];
+  char json[1400];
   sensor_t *s = esp_camera_sensor_get();
   camera_sensor_info_t *info = esp_camera_sensor_get_info(&s->id);
   snprintf(json, sizeof(json),
@@ -183,7 +186,7 @@ static esp_err_t status_handler(httpd_req_t *req) {
            "\"awb\":%u,\"awb_gain\":%u,\"aec\":%u,\"aec2\":%u,\"ae_level\":%d,\"aec_value\":%u,"
            "\"agc\":%u,\"agc_gain\":%u,\"gainceiling\":%u,\"bpc\":%u,\"wpc\":%u,\"raw_gma\":%u,"
            "\"lenc\":%u,\"dcw\":%u,\"hmirror\":%u,\"vflip\":%u,\"uptime_s\":%lu,\"reset_grund\":%d,"
-           "\"af\":%d,\"fokus\":%d,\"puffer\":\"%s\"}",
+           "\"af\":%d,\"fokus\":%d,\"puffer\":\"%s\"",
            konfig.name, info ? info->name : "?", (unsigned)s->id.PID, ESP.getChipModel(),
            (unsigned)(ESP.getPsramSize() / (1024 * 1024)), (int)WiFi.RSSI(),
            FLORASPEC_FIRMWARE, s->status.framesize, s->status.quality, s->status.brightness, s->status.contrast,
@@ -193,6 +196,9 @@ static esp_err_t status_handler(httpd_req_t *req) {
            s->status.bpc, s->status.wpc, s->status.raw_gma, s->status.lenc, s->status.dcw, s->status.hmirror,
            s->status.vflip, (unsigned long)(esp_timer_get_time() / 1000000ULL), letzterResetGrund,
            s->id.PID == OV5640_PID ? 1 : 0, fokusWert, pufferSpeicherArt());
+  size_t n = strlen(json);
+  n += sensorStatusJson(json + n, sizeof(json) - n - 2);
+  strcpy(json + n, "}");
   httpd_resp_set_type(req, "application/json");
   return httpd_resp_send(req, json, HTTPD_RESP_USE_STRLEN);
 }

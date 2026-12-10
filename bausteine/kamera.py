@@ -95,7 +95,8 @@ _regler_gemeldet = set()
 
 def kamera_info_merken(status):
     """Was für eine Kamera da hängt (Name, Sensor, Chip, WLAN …) – für die Anzeige in den Einstellungen."""
-    info = {k: status[k] for k in ("name", "sensor", "chip", "psram_mb", "rssi", "firmware", "uptime_s", "af")
+    info = {k: status[k] for k in ("name", "sensor", "chip", "psram_mb", "rssi", "firmware", "uptime_s", "af",
+                                   "temperatur", "luftfeuchte", "boden_mv", "boden_da")
             if k in status}
     info["zeit"] = datetime.now().replace(microsecond=0).isoformat()
     json_schreiben(P().ordner / "kamera_info.json", info)
@@ -249,6 +250,7 @@ def foto_machen(cfg, anzahl=1):
         neustart_pruefen(status)
         kamera_info_merken(status)
         klima_aus_status(status)
+        boden_aus_status(status)
     except KameraFehler:
         raise                       # Passwort falsch / fremdes Zertifikat: gar nicht erst weiterprobieren
     except Exception:

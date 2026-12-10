@@ -20,6 +20,8 @@
 //   - floraspec-11: selbstständiger Verbund – NTP-Uhr, Mitglieder schicken jedes Foto an die Server-Kamera und holen
 //     dort ihren Plan, Sensor-Messwerte, Warnungen direkt von der Server-Kamera, Konten für die App (zentrale.cpp,
 //     konten.cpp)
+//   - floraspec-14: DHT22 (GPIO 21) und Bodenfeuchte (GPIO 1) an der Kamera (sensoren.cpp); mit Fotospeicher
+//     schreibt die Kamera die Messwerte alle 10 Min. auch auf ihren Speicher (puffer.cpp, /puffer/messwerte)
 
 #include <Arduino.h>
 #include "esp_camera.h"
@@ -37,6 +39,7 @@
 #include "diagnose.h"
 #include "einrichtung.h"
 #include "verbund_intern.h"
+#include "sensoren.h"
 #include <ESPmDNS.h>
 #include "esp_system.h"
 
@@ -159,6 +162,7 @@ void setup() {
   pufferStart();
   zentraleStart();                // Server des Verbunds: Pläne, Mitglieder, Messwerte, Warnungen (nur mit SD-Karte)
   kontenStart();                  // Konten/Geräte für die App (nur mit SD-Karte)
+  sensorStart();                  // DHT22 + Bodenfeuchte (falls angeschlossen)
 
 #if defined(CAMERA_MODEL_M5STACK_WIDE) || defined(CAMERA_MODEL_M5STACK_ESP32CAM)
   s->set_vflip(s, 1);

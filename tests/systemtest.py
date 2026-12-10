@@ -148,6 +148,7 @@ FAKE = {"bild": None, "abrufe": 0,      # Fake-Kamera: aktuelles Bild und Zahl d
         "v_plaene": {}, "mitglieder": [], "warnung": {"an": 0, "telegram": 0, "ntfy": 0, "letzter_versand": ""},
         "warnung_posts": [], "konten": {"rollen": [], "konten": [], "anfrage": None, "chef_da": 0}, "konto_posts": [], "start": time.time() - 7200, "speicher": "intern", "plan": None, "zeit_aufrufe": [],
         "naechste_nr": 1, "ota_neu": "",
+        "boden": None, "messwerte": [],         # Bodensensor (mV, None = keiner) und Messwerte im Kameraspeicher (floraspec-14)
         # Diagnose (floraspec-9): INA219-Pins und Fehlerliste
         "ina": {"sda": -1, "scl": -1}, "diag_fehler": [
             {"zeit": int(time.time()) - 3600, "up": 120, "boot": 3, "anzahl": 1, "code": "neustart", "detail": "9"},
@@ -206,6 +207,10 @@ def fake_puffer(pfad, q):
                "voll": 0, "boot": FAKE["boot"], "uptime_s": fake_uptime(), "zeit": int(time.time()), "zeit_q": "p",
                "an": int((FAKE["plan"] or {}).get("an", ["0"])[0]), "behalten": 0, "intervall": 30, "warten": 45,
                "naechste_nr": FAKE["naechste_nr"], "fotos_seit_start": 0}
+    if pfad == "/puffer/messwerte":
+        ab = int(q.get("ab", ["0"])[0])
+        return "".join(z + "\n" for z in FAKE["messwerte"]
+                       if not z.split(",")[0].isdigit() or int(z.split(",")[0]) > ab).encode(), "text/csv"
     if pfad == "/puffer/plan":
         FAKE["plan"] = q
         FAKE.setdefault("plaene", []).append(q)
@@ -311,7 +316,9 @@ def fake_kamera(port):
                 daten, typ = json.dumps({"framesize": 13, "name": "fakecam", "sensor": "OV3660", "chip": "ESP32-S3",
                                          "psram_mb": 8, "rssi": -55, "firmware": FAKE["firmware"], "uptime_s": 999999,
                                          "reset_grund": 1, "temperatur": 24.5, "luftfeuchte": 58.0,
-                                         "af": 1 if FAKE["af"] else 0, "fokus": FAKE["fokus"]}).encode(), "application/json"
+                                         "af": 1 if FAKE["af"] else 0, "fokus": FAKE["fokus"],
+                                         **({"boden_mv": FAKE["boden"], "boden_streuung": 9, "boden_da": True}
+                                            if FAKE["boden"] else {})}).encode(), "application/json"
             elif pfad == "/capture":
                 FAKE["abrufe"] += 1
                 daten, typ = fake_bild(), "image/jpeg"
@@ -357,7 +364,7 @@ def fake_kamera(port):
                     self.end_headers()
                     return
                 daten, typ = erg
-            elif pfad.startswith("/puffer/") and FAKE["firmware"] in ("floraspec-7", FAKE["ota_neu"]):
+            elif pfad.startswith("/puffer/") and FAKE["firmware"] in ("floraspec-7", "floraspec-14", FAKE["ota_neu"]):
                 erg = fake_puffer(pfad, urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query))
                 if erg is None:
                     self.send_response(404)
@@ -956,6 +963,30 @@ def main():
            "Klima: unsinnige Werte abgelehnt")
         ok(w.get("/k/kamera-1/klima")[0] == 200 and 'action="/k/kamera-1/klima"' not in w.get("/k/kamera-1/klima")[2].decode("utf-8", "replace"),
            "Klima: Wächter sieht Werte, kann nichts eintragen")
+
+        # Sensoren an der Kamera (floraspec-14): Messwerte aus dem Kameraspeicher, Bodenfeuchte, Einmessen
+        fw_vorher = FAKE["firmware"]
+        FAKE["firmware"] = "floraspec-14"
+        b.post("/k/kamera-1/jetzt", {})                 # FloraSpec merkt sich die neue Firmware
+        jetzt = int(time.time())
+        FAKE["messwerte"] = [f"{jetzt + 60},p,3,100,21.0,50.0,1500,1", f"{jetzt + 120},p,3,160,,,1200,0", "kaputt"]
+        b.post("/k/kamera-1/puffer", {"aktion": "abholen"})
+        b.post("/k/kamera-1/puffer", {"aktion": "abholen"})     # zweimal: nichts doppelt
+        t = b.get("/k/kamera-1/klima")[2].decode("utf-8", "replace")
+        ok("1500 mV" in t and t.count("1200 mV") == 0 and t.count("21,0 °C") + t.count("21.0 °C") == 0,
+           "Messwerte aus dem Kameraspeicher: Bodenwert nachgetragen, Klima nicht doppelt, Sensor „nicht gesteckt“ ignoriert")
+        FAKE["boden"] = 2200
+        code, _, t = b.post("/k/kamera-1/klima/boden", {"aktion": "trocken"})
+        FAKE["boden"] = 1000
+        code2, _, t = b.post("/k/kamera-1/klima/boden", {"aktion": "nass"})
+        t = t.decode("utf-8", "replace")
+        ok(code == 200 and code2 == 200 and "100 %" in t and "1000 mV" in t, "Bodenfeuchte: trocken/nass eingemessen, Prozent angezeigt")
+        t = b.post("/k/kamera-1/klima/boden", {"aktion": "speichern", "boden_trocken_mv": "1000", "boden_nass_mv": "950"})[2].decode("utf-8", "replace")
+        ok("200 mV" in t, "Bodenfeuchte: zu dicht beieinander abgelehnt")
+        ok(w.post("/k/kamera-1/klima/boden", {"aktion": "trocken"})[0] in (302, 303, 403) or
+           "boden_trocken_mv" not in w.get("/k/kamera-1/klima")[2].decode("utf-8", "replace"), "Bodenfeuchte: Wächter kann nicht einmessen")
+        FAKE.update(firmware=fw_vorher, boden=None, messwerte=[])
+        b.post("/k/kamera-1/jetzt", {})
 
         # Pflanzenprofile: Editor, Export, Import, Auswahl unter Klima
         t = b.get("/k/kamera-1/profile")[2].decode("utf-8", "replace")

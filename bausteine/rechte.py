@@ -46,6 +46,7 @@ POST_KAMERA = dict(POST_SYSTEM, **{
     "/einstellungen": "einstellungen", "/modus": "einstellungen", "/fokus": "einstellungen",
     "/puffer": "einstellungen", "/brand": "einstellungen", "/warnungen": "einstellungen",
     "/substrat": "einstellungen", "/tracker_einrichten": "einstellungen", "/klima/einstellung": "einstellungen",
+    "/klima/boden": "einstellungen",
     "/profile/speichern": "einstellungen", "/profile/import": "einstellungen", "/profile/loeschen": "einstellungen",
     "/messbilder_loeschen": "einstellungen", "/neuberechnen": "einstellungen",
     "/umhaengen/start": "grow", "/umhaengen/abbrechen": "grow", "/einrichten": "grow", "/ausrichten": "grow",

@@ -91,6 +91,7 @@ Themen aufgeteilt:
 | `pflanzenprofile.py` | Pflanzenprofile | 367 |
 | `klima.py` | Klima: Temperatur, Luftfeuchte, VPD, Richtwerte, Klima-Seite | 477 |
 | `boden.py` | Sensoren an der Kamera: Bodenfeuchte (Einmessen, Karte, Warnung), Abgleich Temperatur/Luftfeuchte, Messwerte aus dem Kameraspeicher | 388 |
+| `sensoren.py` | Mehrere Sensoren je Kamera (ab floraspec-17, automatisch erkannt): Hauptsensoren, Rohwerte aller Sensoren, Karte „Sensoren an der Kamera“, Abgleich/Einmessen weiterer Sensoren | 550 |
 | `anzeige.py` | Anzeige ablesen (App-Seite): Einrichten, Auswerten nach jedem Foto | 224 |
 | `substrat.py` | Substrat feucht/trocken (App-Seite) | 162 |
 | `tracker_einrichten.py` | Tracker einrichten: Gelbtafel, Hygrometer und Erde auf einem Foto markieren, Trackercam-Übersicht | 354 |

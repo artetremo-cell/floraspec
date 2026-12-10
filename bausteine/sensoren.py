@@ -1,0 +1,550 @@
+# Baustein von FloraSpec: mehrere Sensoren an einer Kamera (ab Firmware floraspec-17 erkennt die Kamera sie selbst).
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
+#
+# Die Kamera meldet in /status eine Liste "sensoren" ([{id, typ, pin, ok, temp, rlf, druck, mv, da}]). Je Kamera gibt
+# es einen Hauptsensor für Klima und einen für Boden (config "sensor_haupt"): Seine Werte laufen wie bisher in
+# klima.json/boden.json (VPD, Warnungen, Display, Abgleich mit den alten Schlüsseln klima_sensor_name, sensor_ref,
+# boden_trocken_mv …). sensoren_anwenden() schreibt dafür die alten Felder "temperatur"/"luftfeuchte"/"boden_mv" in
+# /status nach dem Hauptsensor um – der übrige Code merkt nichts von mehreren Sensoren.
+# Alle Sensoren (auch die Hauptsensoren) landen zusätzlich als Rohwerte in sensorwerte.json des Grows – für den
+# Vergleich (z. B. oben/unten im Zelt). Weitere Sensoren haben eigene Namen, eigenen Abgleich und eigenes Einmessen
+# (config "sensoren_extra" {id: {name, ref, trocken, nass}}). Beim Wechsel des Hauptsensors tauschen die Einstellungen
+# zwischen den alten Schlüsseln und sensoren_extra.
+SENSOREN_FIRMWARE = 17               # ab dieser Kamera-Firmware: Liste "sensoren", /sensoren/suchen
+SENSORWERTE_MAX = 30000
+SENSOR_TYPEN = {                     # typ → (Anzeige, Art): klima = Temperatur + Luftfeuchte, temp = nur Temperatur
+    "dht22": ("DHT22", "klima"), "dht11": ("DHT11", "klima"), "sht3x": ("SHT3x", "klima"), "sht4x": ("SHT4x", "klima"),
+    "aht": ("AHT10/AHT20", "klima"), "bme280": ("BME280", "klima"), "bmp280": ("BMP280", "temp"),
+    "ds18b20": ("DS18B20", "temp"), "analog": ("analog", "boden"),
+}
+# Einstellungen des Hauptsensors (alte Schlüssel) ↔ Einstellungen eines weiteren Sensors in sensoren_extra
+HAUPT_SCHLUESSEL = {
+    "klima": {"klima_sensor_name": "name", "klima_sensor_pflanze": "pflanze", "sensor_ref": "ref"},
+    "boden": {"boden_sensor_name": "name", "boden_sensor_pflanze": "pflanze", "boden_trocken_mv": "trocken",
+              "boden_nass_mv": "nass"},
+}
+SENSOR_FARBEN = ("#2e7d32", "#1565c0", "#c62828", "#6a1b9a", "#ef6c00", "#00838f", "#8a5a2b", "#5d4037")
+SENSOR_DIAGRAMM_TAGE = 3
+
+
+def _zahl_ok(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def sensor_liste(quelle=None):
+    """Erkannte Sensoren aus /status oder kamera_info (geprüft, unbekannte Typen fallen weg)."""
+    roh = (quelle if quelle is not None else kamera_info()).get("sensoren")
+    if not isinstance(roh, list):
+        return []
+    aus = []
+    for s in roh[:16]:
+        if (isinstance(s, dict) and isinstance(s.get("id"), str) and re.fullmatch(r"[a-z0-9-]{3,40}", s["id"])
+                and s.get("typ") in SENSOR_TYPEN):
+            aus.append(s)
+    return aus
+
+
+def sensor_art(s):
+    return SENSOR_TYPEN.get(s.get("typ"), ("", ""))[1]
+
+
+def sensor_typ_text(s):
+    """„DHT22 · GPIO 21“, „analog · GPIO 1“, „BME280 · I²C 41/42 (0x76)“."""
+    name = SENSOR_TYPEN.get(s.get("typ"), (str(s.get("typ")), ""))[0]
+    if s.get("typ") == "analog":
+        name = T("sensoren.typ_analog")
+    if isinstance(s.get("pin2"), int):
+        return f'{name} · I²C {s.get("pin")}/{s.get("pin2")} (0x{int(s.get("adr") or 0):02x})'
+    return f'{name} · GPIO {s.get("pin")}'
+
+
+def sensor_haupt(c):
+    h = c.get("sensor_haupt")
+    return {k: v for k, v in h.items() if isinstance(v, str)} if isinstance(h, dict) else {}
+
+
+def sensor_extra(c, sid):
+    e = (c.get("sensoren_extra") or {}).get(sid)
+    return dict(e) if isinstance(e, dict) else {}
+
+
+def sensor_einstellung(c, sid, art, feld):
+    """Eine Einstellung (name, pflanze, ref, trocken, nass) – beim Hauptsensor aus den alten Schlüsseln."""
+    if sensor_haupt(c).get(art) == sid:
+        alt = next(k for k, v in HAUPT_SCHLUESSEL[art].items() if v == feld)
+        return c.get(alt)
+    return sensor_extra(c, sid).get(feld)
+
+
+def sensor_name(c, s):
+    art = "boden" if sensor_art(s) == "boden" else "klima"
+    return sensor_einstellung(c, s["id"], art, "name") or sensor_typ_text(s)
+
+
+def klima_eintraege_markieren(sid):
+    """Bisherige Sensorwerte im laufenden Grow gehören zum ersten Hauptsensor (für den Abgleich)."""
+    with P().klima_sperre:
+        liste = lade_klima()
+        n = 0
+        for x in liste:
+            if x.get("quelle") == "kamera" and "sensor" not in x:
+                x["sensor"] = sid
+                n += 1
+        if n:
+            speichere_klima(liste)
+
+
+def sensoren_anwenden(status):
+    """/status mit Liste "sensoren": Hauptsensoren festlegen (erstmals: der jeweils erste) und die alten Felder
+    temperatur/luftfeuchte/boden_* nach ihnen umschreiben (verändert status). Ohne Liste (alte Firmware): nichts."""
+    if not isinstance(status, dict) or not isinstance(status.get("sensoren"), list):
+        return status
+    liste = sensor_liste(status)
+    c = lade_config()
+    haupt = sensor_haupt(c)
+    neu = False
+    for art in ("klima", "boden"):
+        passend = [s for s in liste if sensor_art(s) == art]
+        if passend and not haupt.get(art):
+            haupt[art] = passend[0]["id"]
+            neu = True
+            if art == "klima":
+                klima_eintraege_markieren(haupt[art])
+            melde(f"Hauptsensor {art}: {haupt[art]}")
+    if neu:
+        c["sensor_haupt"] = haupt
+        speichere_config(c)
+    for f in ("temperatur", "luftfeuchte", "sensor_klima", "boden_mv", "boden_streuung", "boden_da"):
+        status.pop(f, None)
+    k = next((s for s in liste if s["id"] == haupt.get("klima")), None)
+    if k and k.get("ok") is True and _zahl_ok(k.get("temp")) and _zahl_ok(k.get("rlf")):
+        status.update(temperatur=float(k["temp"]), luftfeuchte=float(k["rlf"]), sensor_klima=k["id"])
+    b = next((s for s in liste if s["id"] == haupt.get("boden")), None)
+    if b and isinstance(b.get("mv"), int) and not isinstance(b.get("mv"), bool):
+        status.update(boden_mv=b["mv"], boden_streuung=b.get("streuung") if isinstance(b.get("streuung"), int) else 0,
+                      boden_da=b.get("da") is True and b.get("ok") is True)
+    return status
+
+
+# ------------------------------------------------------------------ Abgleich je Sensor
+def sensor_formeln_fuer(c, sid):
+    if sensor_haupt(c).get("klima") == sid:
+        return sensor_formeln(c)
+    pkt = [p for p in sensor_extra(c, sid).get("ref") or [] if isinstance(p, dict)]
+    f = {"temp": _abgleich_formel([(p["roh"][0], p["ref"][0]) for p in pkt], "temp")}
+    hp = [(p["roh"][1], p["ref"][1]) for p in pkt if len(p["roh"]) > 1 and len(p["ref"]) > 1
+          and p["roh"][1] is not None and p["ref"][1] is not None]
+    f["rlf"] = _abgleich_formel(hp, "rlf")
+    return f
+
+
+def sensor_abgleich_fuer(c, sid, temp, rlf=None):
+    """Rohwerte eines beliebigen Sensors → abgeglichen (Luftfeuchte None bei Sensoren nur für Temperatur)."""
+    f = sensor_formeln_fuer(c, sid)
+    t = round(f["temp"][0] * float(temp) + f["temp"][1], 1)
+    if rlf is None:
+        return t, None
+    return t, round(max(1.0, min(100.0, f["rlf"][0] * float(rlf) + f["rlf"][1])), 1)
+
+
+def boden_prozent_fuer(c, sid, mv):
+    if sensor_haupt(c).get("boden") == sid:
+        return boden_prozent(c, mv)
+    e = sensor_extra(c, sid)
+    return boden_prozent({"boden_trocken_mv": e.get("trocken") or 0, "boden_nass_mv": e.get("nass") or 0}, mv)
+
+
+# ------------------------------------------------------------------ Rohwerte aller Sensoren (sensorwerte.json)
+def lade_sensorwerte(ordner=None):
+    return [x for x in json_lesen((ordner or P().ordner) / "sensorwerte.json", [])
+            if isinstance(x, dict) and isinstance(x.get("zeit"), str) and isinstance(x.get("werte"), dict)]
+
+
+def sensor_rohwerte(s):
+    """Ein Sensor aus /status → {"t", "h"} bzw. {"mv", "da"} – None, wenn er gerade nichts Gültiges meldet."""
+    if s.get("ok") is not True:
+        return None
+    if sensor_art(s) == "boden":
+        mv = s.get("mv")
+        if isinstance(mv, int) and not isinstance(mv, bool) and 0 < mv < 4000:
+            return {"mv": mv, "da": s.get("da") is True}
+        return None
+    t, h = s.get("temp"), s.get("rlf")
+    if not _zahl_ok(t) or not -40 < t < 85:
+        return None
+    w = {"t": round(float(t), 1)}
+    if sensor_art(s) == "klima" and _zahl_ok(h) and 0 <= h <= 100:
+        w["h"] = round(float(h), 1)
+    return w
+
+
+def sensorwerte_eintragen(zeit, werte):
+    e = {"zeit": zeit.isoformat(timespec="seconds"), "werte": werte}
+    with P().klima_sperre:
+        liste = lade_sensorwerte()
+        if any(x["zeit"] == e["zeit"] for x in liste):
+            return
+        liste.append(e)
+        liste.sort(key=lambda x: x["zeit"])
+        json_schreiben(P().ordner / "sensorwerte.json", liste[-SENSORWERTE_MAX:])
+
+
+def sensorwerte_aus_status(status):
+    """Rohwerte aller Sensoren merken – wie Klima/Boden höchstens alle KLIMA_SENSOR_MIN Minuten, nur im Grow."""
+    liste = sensor_liste(status) if isinstance(status, dict) else []
+    if not liste:
+        return
+    c = lade_config()
+    if not c["grow_laeuft"] or c.get("modus") == "frei":
+        return
+    werte = {s["id"]: w for s in liste if (w := sensor_rohwerte(s))}
+    if not werte:
+        return
+    jetzt = datetime.now().replace(microsecond=0)
+    alt = lade_sensorwerte()[-1:]
+    if alt and jetzt - datetime.fromisoformat(alt[0]["zeit"]) < timedelta(minutes=KLIMA_SENSOR_MIN - 5):
+        return
+    sensorwerte_eintragen(jetzt, werte)
+
+
+def sensor_csv_lesen(text):
+    """9. Spalte aus messwerte.csv: „dht22-21=t21.5h50.1;analog-1=m2180d1“ → {id: {"t","h"} / {"mv","da"}}."""
+    aus = {}
+    for teil in text.split(";"):
+        sid, _, w = teil.partition("=")
+        if not re.fullmatch(r"[a-z0-9-]{3,40}", sid) or sid.split("-")[0] not in SENSOR_TYPEN:
+            continue
+        felder = dict((k, float(v)) for k, v in re.findall(r"([thpmd])(-?\d+(?:\.\d+)?)", w))
+        if "m" in felder:
+            if 0 < felder["m"] < 4000:
+                aus[sid] = {"mv": int(felder["m"]), "da": felder.get("d") == 1}
+        elif "t" in felder and -40 < felder["t"] < 85:
+            aus[sid] = {"t": felder["t"]}
+            if "h" in felder and 0 <= felder["h"] <= 100:
+                aus[sid]["h"] = felder["h"]
+    return aus
+
+
+# ------------------------------------------------------------------ Hauptsensor wechseln
+def sensor_haupt_wechseln(c, art, sid):
+    """Einstellungen des bisherigen Hauptsensors nach sensoren_extra, die des neuen in die alten Schlüssel."""
+    haupt = sensor_haupt(c)
+    alt = haupt.get(art)
+    if alt == sid:
+        return False
+    extra = {k: dict(v) for k, v in (c.get("sensoren_extra") or {}).items() if isinstance(v, dict)}
+    if alt:
+        extra[alt] = {**extra.get(alt, {}), **{feld: c.get(schl) for schl, feld in HAUPT_SCHLUESSEL[art].items()}}
+    neu = extra.pop(sid, {})
+    for schl, feld in HAUPT_SCHLUESSEL[art].items():
+        c[schl] = neu.get(feld, copy.deepcopy(STANDARD[schl]))
+    haupt[art] = sid
+    c["sensor_haupt"], c["sensoren_extra"] = haupt, extra
+    if art == "klima":
+        ausreisser_offen("klima_kamera", loeschen=True)      # ein Verdacht des alten Sensors gilt nicht für den neuen
+    melde(f"Hauptsensor {art} gewechselt: {alt or '–'} → {sid}")
+    return True
+
+
+# ------------------------------------------------------------------ Karte „Sensoren an der Kamera“
+def sensor_werte_text(c, s, w=None):
+    """Aktueller Wert eines Sensors, abgeglichen (bzw. in % eingemessen)."""
+    w = w if w is not None else sensor_rohwerte(s)
+    if not w:
+        return f'<span style="color:var(--warnung)">{T("sensoren.keine_antwort")}</span>'
+    zahl = lambda v, k=1: f"{v:.{k}f}".replace(".", "," if SPRACHE["code"] == "de" else ".")
+    if "mv" in w:
+        p = boden_prozent_fuer(c, s["id"], w["mv"])
+        text = (f"{p:.0f} % · " if p is not None else "") + f'{w["mv"]} mV'
+        return text if w.get("da") else f'{text} <span style="color:var(--warnung)">({T("sensoren.kein_signal")})</span>'
+    t, h = sensor_abgleich_fuer(c, s["id"], w["t"], w.get("h"))
+    text = f"{zahl(t)} °C" + (f" / {zahl(h)} %" if h is not None else "")
+    if isinstance(s.get("druck"), (int, float)) and not isinstance(s.get("druck"), bool):
+        text += f' / {zahl(s["druck"], 0)} hPa'
+    return text
+
+
+def sensoren_diagramm(c, liste):
+    """Temperatur und Luftfeuchte aller Klima-Sensoren der letzten Tage übereinander (abgeglichen)."""
+    grenze = (datetime.now() - timedelta(days=SENSOR_DIAGRAMM_TAGE)).isoformat()
+    werte = [x for x in lade_sensorwerte() if x["zeit"] >= grenze]
+    klima = [s for s in liste if sensor_art(s) in ("klima", "temp")]
+    if len(klima) < 2 or len(werte) < 2:
+        return ""
+    e = html.escape
+    reihen = {}
+    for x in werte:
+        t = datetime.fromisoformat(x["zeit"])
+        for s in klima:
+            w = x["werte"].get(s["id"])
+            if isinstance(w, dict) and _zahl_ok(w.get("t")):
+                tt, hh = sensor_abgleich_fuer(c, s["id"], w["t"], w.get("h") if _zahl_ok(w.get("h")) else None)
+                reihen.setdefault(s["id"], []).append((t, tt, hh))
+    if not reihen:
+        return ""
+    t0 = min(r[0][0] for r in reihen.values())
+    t1 = max(r[-1][0] for r in reihen.values())
+    spanne = max((t1 - t0).total_seconds(), 1)
+    farbe = {s["id"]: SENSOR_FARBEN[i % len(SENSOR_FARBEN)] for i, s in enumerate(klima)}
+
+    def bild(index, einheit, titel):
+        alle = [p[index] for r in reihen.values() for p in r if p[index] is not None]
+        if not alle:
+            return ""
+        lo, hi = min(alle), max(alle)
+        rand_w = max(1.0, (hi - lo) * 0.15)
+        lo, hi = lo - rand_w, hi + rand_w
+        b, h, rand = 640, 170, 40
+        x = lambda t: rand + (t - t0).total_seconds() / spanne * (b - rand - 10)
+        y = lambda v: h - 22 - (v - lo) / (hi - lo) * (h - 32)
+        svg = [f'<svg viewBox="0 0 {b} {h}" style="width:100%;max-width:{b}px;height:auto" role="img" aria-label="{e(titel)}">']
+        for i in range(5):
+            v = lo + (hi - lo) * i / 4
+            svg.append(f'<line x1="{rand}" x2="{b - 10}" y1="{y(v):.1f}" y2="{y(v):.1f}" stroke="var(--linie)" stroke-width="0.5"/>'
+                       f'<text x="{rand - 4}" y="{y(v) + 4:.1f}" font-size="11" text-anchor="end" fill="var(--achse)">{v:.0f}</text>')
+        for sid, r in reihen.items():
+            pkt = [(q[0], q[index]) for q in r if q[index] is not None]
+            if len(pkt) > 1:
+                svg.append(f'<polyline fill="none" stroke="{farbe[sid]}" stroke-width="2" points="'
+                           + " ".join(f"{x(t):.1f},{y(v):.1f}" for t, v in pkt) + '"/>')
+        svg.append(f'<text x="{rand}" y="{h - 5}" font-size="11" fill="var(--achse)">{t0:%d.%m. %H:%M}</text>'
+                   f'<text x="{b - 10}" y="{h - 5}" font-size="11" text-anchor="end" fill="var(--achse)">{t1:%d.%m. %H:%M}</text>'
+                   f'<text x="4" y="12" font-size="11" fill="var(--achse)">{einheit}</text></svg>')
+        return "".join(svg)
+
+    legende = " ".join(f'<span style="white-space:nowrap"><span style="display:inline-block;width:12px;height:3px;'
+                       f'background:{farbe[s["id"]]};vertical-align:middle"></span> {e(sensor_name(c, s))}</span>'
+                       for s in klima if s["id"] in reihen)
+    return (f'<h4 style="margin:14px 0 4px">{T("sensoren.vergleich", tage=SENSOR_DIAGRAMM_TAGE)}</h4>'
+            f'<p class="klein">{legende}</p>{bild(1, "°C", T("klima.temp_kurz"))}{bild(2, "%", T("klima.rlf_kurz"))}')
+
+
+def sensoren_karte(c):
+    """Alle Sensoren der Kamera: Wert, Hauptsensor, Name; Neu suchen. Leer bei Kameras ohne Liste (alte Firmware)."""
+    info = kamera_info()
+    liste = sensor_liste(info)
+    suchen_moeglich = kamera_firmware_nr(info) >= SENSOREN_FIRMWARE
+    if not liste and not suchen_moeglich:
+        return ""
+    e = html.escape
+    haupt = sensor_haupt(c)
+    darf_aendern = darf("einstellungen")
+    zeilen = []
+    for s in liste:
+        art = sensor_art(s)
+        haupt_art = "boden" if art == "boden" else "klima"
+        if art in ("klima", "boden"):
+            gewaehlt = haupt.get(haupt_art) == s["id"]
+            rolle = (f'<label style="margin:0;white-space:nowrap"><input type="radio" name="haupt_{haupt_art}" value="{e(s["id"])}"'
+                     f'{" checked" if gewaehlt else ""}{"" if darf_aendern else " disabled"}> '
+                     f'{T("sensoren.haupt_boden") if haupt_art == "boden" else T("sensoren.haupt_klima")}</label>')
+        else:
+            rolle = f'<span class="klein">{T("sensoren.nur_vergleich")}</span>'
+        name = e(sensor_einstellung(c, s["id"], haupt_art, "name") or "")
+        feld = (f'<input type="text" name="name_{e(s["id"])}" maxlength="{SENSOR_NAME_MAX}" value="{name}" '
+                f'placeholder="{e(sensor_typ_text(s))}" style="min-width:120px">' if darf_aendern else (name or "–"))
+        zeilen.append(f'<tr><td>{feld}<div class="klein">{e(sensor_typ_text(s))}</div></td>'
+                      f'<td>{sensor_werte_text(c, s)}</td><td>{rolle}</td></tr>')
+    tabelle = (f'<div style="overflow-x:auto"><table><tr><th>{T("sensor.name")}</th><th>{T("sensoren.wert")}</th>'
+               f'<th>{T("sensoren.rolle")}</th></tr>{"".join(zeilen)}</table></div>' if zeilen
+               else f'<p>{T("sensoren.kamera_keine")}</p>')
+    pflanzen = ""
+    if darf_aendern and liste:
+        def wahl(art, keine):
+            nr = sensor_pflanze(c, art)
+            return (f'<select name="{art}_sensor_pflanze"><option value="0">{e(keine)}</option>' + "".join(
+                f'<option value="{i}"{" selected" if i == nr else ""}>{e(p.get("name") or T("pflanze.standardname", nr=i))}</option>'
+                for i, p in enumerate(c.get("pflanzen") or [], 1)) + '</select>')
+        teile = []
+        if any(sensor_art(s) == "klima" for s in liste):
+            teile.append(f'<div><label>🌡 {T("sensoren.haupt_klima_gilt")}</label>{wahl("klima", T("klima.ganzer_grow"))}</div>')
+        if any(sensor_art(s) == "boden" for s in liste):
+            teile.append(f'<div><label>🟫 {T("sensoren.haupt_boden_steckt")}</label>{wahl("boden", T("sensor.keine_pflanze"))}</div>')
+        pflanzen = f'<div class="zwei" style="gap:0 12px">{"".join(teile)}</div>' if teile else ""
+    knoepfe = ""
+    if darf_aendern:
+        knoepfe = ('<p style="display:flex;gap:8px;flex-wrap:wrap">'
+                   + (f'<button name="aktion" value="speichern">{T("knopf.speichern")}</button>' if liste else "")
+                   + (f'<button name="aktion" value="suchen" class="zweit" title="{e(T("sensoren.suchen_hilfe"))}">'
+                      f'🔍 {T("sensoren.suchen")}</button>' if suchen_moeglich else "") + '</p>')
+    suche = (f'<p class="klein" style="color:var(--warnung)">⏳ {T("sensoren.suche_laeuft")}</p>'
+             if info.get("sensor_suche") else "")
+    return (f'<div class="karte" id="sensor-namen"><h3 style="margin-top:0">🔌 {T("sensoren.titel")}</h3>'
+            f'<p class="klein">{T("sensoren.hilfe")}</p>{suche}<form method="post" action="/klima/sensornamen">'
+            f'<input type="hidden" name="sensorliste" value="1">{tabelle}{pflanzen}{knoepfe}</form>'
+            f'{sensoren_diagramm(c, liste)}</div>')
+
+
+def sensoren_post(form):
+    """Speichern der Karte „Sensoren an der Kamera“ oder Neu suchen. Gibt die Meldung zurück."""
+    wert = lambda k: form.get(k, [""])[0].strip()
+    cfg = lade_config()
+    if wert("aktion") == "suchen":
+        try:
+            kamera_anfrage(cfg, "/sensoren/suchen?neu=1", 10)
+        except Exception as e:
+            raise ValueError(T("http.kamera_weg", fehler=e)) from None
+        melde("Sensorsuche an der Kamera angestoßen (alle vergessen, neu suchen)")
+        return T("sensoren.suche_gestartet")
+    liste = sensor_liste()
+    ids = {s["id"]: s for s in liste}
+    for art in ("klima", "boden"):
+        sid = wert(f"haupt_{art}")
+        if sid:
+            if sid not in ids or ("boden" if sensor_art(ids[sid]) == "boden" else "klima") != art \
+                    or sensor_art(ids[sid]) == "temp":
+                raise ValueError(T("sensoren.fehler_sensor"))
+            sensor_haupt_wechseln(cfg, art, sid)
+    haupt = sensor_haupt(cfg)
+    extra = {k: dict(v) for k, v in (cfg.get("sensoren_extra") or {}).items() if isinstance(v, dict)}
+    for sid, s in ids.items():
+        if f"name_{sid}" not in form:
+            continue
+        name = re.sub(r"[\x00-\x1f\x7f]", "", wert(f"name_{sid}"))[:SENSOR_NAME_MAX].strip()
+        art = "boden" if sensor_art(s) == "boden" else "klima"
+        if haupt.get(art) == sid:
+            cfg[f"{art}_sensor_name"] = name
+        else:
+            extra.setdefault(sid, {})["name"] = name
+    cfg["sensoren_extra"] = extra
+    for art in ("klima", "boden"):
+        if f"{art}_sensor_pflanze" in form:
+            try:
+                nr = int(wert(f"{art}_sensor_pflanze") or 0)
+            except ValueError:
+                raise ValueError(T("klima.fehler_pflanze")) from None
+            if not 0 <= nr <= len(cfg["pflanzen"]):
+                raise ValueError(T("klima.fehler_pflanze"))
+            cfg[f"{art}_sensor_pflanze"] = nr
+    speichere_config(cfg)
+    DISPLAY_WECKEN.set()
+    return T("meldung.gespeichert")
+
+
+# ------------------------------------------------------------------ weitere Sensoren: Abgleich und Einmessen
+def sensoren_extra_abgleich_html(c):
+    """Abgleich der weiteren Temperatur-Sensoren (unter der Karte des Hauptsensors), je Sensor aufklappbar."""
+    haupt = sensor_haupt(c).get("klima")
+    andere = [s for s in sensor_liste() if sensor_art(s) in ("klima", "temp") and s["id"] != haupt]
+    if not andere:
+        return ""
+    e = html.escape
+    zahl = lambda v: f"{v:.1f}".replace(".", "," if SPRACHE["code"] == "de" else ".")
+    teile = []
+    for s in andere:
+        pkt = [p for p in sensor_extra(c, s["id"]).get("ref") or [] if isinstance(p, dict)]
+        mit_h = sensor_art(s) == "klima"
+        f = sensor_formeln_fuer(c, s["id"])
+        formeln = f'🌡 {e(formel_text("temp", f["temp"], "°C"))}' + (f'<br>💧 {e(formel_text("rlf", f["rlf"], "%"))}' if mit_h else "")
+        zeilen = "".join(
+            f'<tr><td class="klein">{e(datum_zeit_kurz(p["zeit"]))}</td><td>{zahl(p["roh"][0])} → {zahl(p["ref"][0])} °C</td>'
+            + (f'<td>{zahl(p["roh"][1])} → {zahl(p["ref"][1])} %</td>' if mit_h and len(p["roh"]) > 1 else "<td></td>")
+            + '<td>' + (f'<form method="post" action="/klima/sensor" style="margin:0"><input type="hidden" name="sensor" '
+                        f'value="{e(s["id"])}"><input type="hidden" name="nr" value="{i}"><button class="gefahr" name="aktion" '
+                        f'value="loeschen" title="{T("sensor.punkt_loeschen")}">🗑</button></form>' if darf("einstellungen") else "")
+            + '</td></tr>' for i, p in enumerate(pkt))
+        tabelle = f'<div style="overflow-x:auto"><table>{zeilen}</table></div>' if pkt else ""
+        formular = ""
+        if darf("einstellungen"):
+            formular = (f'<form method="post" action="/klima/sensor"><input type="hidden" name="sensor" value="{e(s["id"])}">'
+                        f'<div class="zwei" style="gap:0 12px"><div><label>{T("sensor.ref_temp")}</label>'
+                        f'<input type="number" name="ref_temp" step="0.1" min="-20" max="60" inputmode="decimal" required></div>'
+                        + (f'<div><label>{T("sensor.ref_rlf")}</label><input type="number" name="ref_rlf" step="0.1" min="1" '
+                           f'max="100" inputmode="decimal" required></div>' if mit_h else "")
+                        + f'</div><p><button name="aktion" value="punkt"{"" if sensor_rohwerte(s) else " disabled"}>'
+                        f'➕ {T("sensor.punkt")}</button></p></form>')
+        teile.append(f'<details style="margin-top:10px"><summary><b>{e(sensor_name(c, s))}</b> · {sensor_werte_text(c, s)}'
+                     f'</summary><p class="klein">{formeln}</p>{tabelle}{formular}</details>')
+    return f'<h4 style="margin:14px 0 4px">{T("sensoren.weitere_abgleich")}</h4>' + "".join(teile)
+
+
+def sensor_extra_post(form, sid):
+    """Referenzpunkt eines weiteren Sensors aufnehmen oder löschen."""
+    wert = lambda k: form.get(k, [""])[0].strip().replace(",", ".")
+    cfg = lade_config()
+    extra = {k: dict(v) for k, v in (cfg.get("sensoren_extra") or {}).items() if isinstance(v, dict)}
+    pkt = [p for p in extra.get(sid, {}).get("ref") or [] if isinstance(p, dict)]
+    if wert("aktion") == "loeschen":
+        try:
+            del pkt[int(wert("nr"))]
+        except (ValueError, IndexError):
+            raise ValueError(T("klima.fehler_zahl")) from None
+        meldung = T("sensor.geloescht")
+    elif wert("aktion") == "punkt":
+        try:
+            status = json.loads(kamera_anfrage(cfg, "/status", 10))
+        except Exception as e:
+            raise ValueError(T("http.kamera_weg", fehler=e)) from None
+        kamera_info_merken(status)
+        s = next((x for x in sensor_liste(status) if x["id"] == sid), None)
+        w = sensor_rohwerte(s) if s else None
+        if not w or "t" not in w:
+            raise ValueError(T("sensoren.fehler_kein_wert"))
+        try:
+            ref = [round(float(wert("ref_temp")), 1)]
+            if "h" in w:
+                ref.append(round(float(wert("ref_rlf")), 1))
+        except ValueError:
+            raise ValueError(T("klima.fehler_zahl")) from None
+        if not -20 <= ref[0] <= 60:
+            raise ValueError(T("klima.fehler_temp"))
+        if len(ref) > 1 and not 1 <= ref[1] <= 100:
+            raise ValueError(T("klima.fehler_rlf"))
+        roh = [w["t"]] + ([w["h"]] if "h" in w else [])
+        pkt = (pkt + [{"zeit": datetime.now().replace(microsecond=0).isoformat(), "roh": roh, "ref": ref}])[-SENSOR_REF_MAX:]
+        zahl = lambda v: f"{v:.1f}".replace(".", "," if SPRACHE["code"] == "de" else ".")
+        meldung = T("sensoren.punkt_gespeichert", werte=" / ".join(zahl(v) for v in roh))
+    else:
+        return ""
+    extra.setdefault(sid, {})["ref"] = pkt
+    cfg["sensoren_extra"] = extra
+    speichere_config(cfg)
+    melde(f"Sensor-Abgleich {sid} geändert ({len(pkt)} Referenzpunkt(e))")
+    return meldung
+
+
+def sensoren_extra_boden_html(c):
+    """Weitere Bodensensoren: Wert und Einmessen (trocken/nass), je Sensor aufklappbar."""
+    haupt = sensor_haupt(c).get("boden")
+    andere = [s for s in sensor_liste() if sensor_art(s) == "boden" and s["id"] != haupt]
+    if not andere:
+        return ""
+    e = html.escape
+    teile = []
+    for s in andere:
+        ex = sensor_extra(c, s["id"])
+        w = sensor_rohwerte(s)
+        knoepfe = ""
+        if darf("einstellungen"):
+            an = "" if w and w.get("da") else " disabled"
+            knoepfe = (f'<form method="post" action="/klima/boden"><input type="hidden" name="sensor" value="{e(s["id"])}">'
+                       f'<p class="klein">{T("sensoren.eingemessen", trocken=ex.get("trocken") or "–", nass=ex.get("nass") or "–")}</p>'
+                       f'<p style="display:flex;gap:8px;flex-wrap:wrap"><button name="aktion" value="trocken"{an}>🏜 '
+                       f'{T("boden.jetzt_trocken")}</button><button name="aktion" value="nass"{an}>💧 {T("boden.jetzt_nass")}'
+                       f'</button></p></form>')
+        teile.append(f'<details style="margin-top:10px"><summary><b>{e(sensor_name(c, s))}</b> · {sensor_werte_text(c, s, w)}'
+                     f'</summary>{knoepfe}</details>')
+    return f'<h4 style="margin:14px 0 4px">{T("sensoren.weitere_boden")}</h4>' + "".join(teile)
+
+
+def boden_extra_post(form, sid):
+    aktion = form.get("aktion", [""])[0]
+    if aktion not in ("trocken", "nass"):
+        return ""
+    cfg = lade_config()
+    try:
+        status = json.loads(kamera_anfrage(cfg, "/status", 10))
+    except Exception as e:
+        raise ValueError(T("http.kamera_weg", fehler=e)) from None
+    kamera_info_merken(status)
+    s = next((x for x in sensor_liste(status) if x["id"] == sid), None)
+    w = sensor_rohwerte(s) if s else None
+    if not w or "mv" not in w or not w["da"]:
+        raise ValueError(T("boden.fehlt"))
+    extra = {k: dict(v) for k, v in (cfg.get("sensoren_extra") or {}).items() if isinstance(v, dict)}
+    extra.setdefault(sid, {})[aktion] = w["mv"]
+    cfg["sensoren_extra"] = extra
+    speichere_config(cfg)
+    melde(f"Bodensensor {sid} eingemessen: {aktion} = {w['mv']} mV")
+    return T("boden.eingemessen_trocken", mv=w["mv"]) if aktion == "trocken" else T("boden.eingemessen_nass", mv=w["mv"])

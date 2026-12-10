@@ -93,6 +93,8 @@ def messwerte_abholen(cfg, nur_alle_min=0):
     abstand = timedelta(minutes=KLIMA_SENSOR_MIN - 5)
     klima_zeiten = [datetime.fromisoformat(x["zeit"]) for x in lade_klima() if x.get("quelle") == "kamera"]
     boden_zeiten = [datetime.fromisoformat(x["zeit"]) for x in lade_boden()]
+    sw_zeiten = [datetime.fromisoformat(x["zeit"]) for x in lade_sensorwerte()]
+    haupt = sensor_haupt(cfg)
     frei = lambda zeiten, t: all(abs(t - v) >= abstand for v in zeiten)
     bis = int(z.get("mess_bis") or 0)
     neu = 0
@@ -103,7 +105,7 @@ def messwerte_abholen(cfg, nur_alle_min=0):
             break
         for z in zeilen:
             teile = z.split(",")
-            if len(teile) != 8:
+            if len(teile) not in (8, 9):            # 9. Spalte ab floraspec-17: alle Sensoren (sensor_csv_lesen)
                 continue
             try:
                 t = int(teile[0])
@@ -113,11 +115,22 @@ def messwerte_abholen(cfg, nur_alle_min=0):
             zeit = datetime.fromtimestamp(t).replace(microsecond=0)
             if zeit.isoformat() < start or zeit > datetime.now() + timedelta(minutes=5):
                 continue
+            klima_sensor = None
+            if len(teile) == 9:                     # Klima/Boden nach den Hauptsensoren, die die Kamera nicht kennt
+                alle = sensor_csv_lesen(teile[8])
+                k, b = alle.get(haupt.get("klima"), {}), alle.get(haupt.get("boden"), {})
+                teile[4:6] = [str(k["t"]), str(k["h"])] if "h" in k else ["", ""]
+                teile[6:8] = [str(b["mv"]), "1" if b["da"] else "0"] if "mv" in b else ["", ""]
+                klima_sensor = haupt.get("klima") if "h" in k else None
+                if alle and frei(sw_zeiten, zeit):
+                    sensorwerte_eintragen(zeit, alle)
+                    sw_zeiten.append(zeit)
             try:
                 if teile[4] and teile[5] and frei(klima_zeiten, zeit):
                     roh = [float(teile[4]), float(teile[5])]
                     temp, rlf = sensor_abgleich(cfg, *roh)
-                    klima_eintragen(temp, rlf, sensor_pflanze(cfg, "klima"), zeit=zeit.isoformat(), quelle="kamera", roh=roh)
+                    klima_eintragen(temp, rlf, sensor_pflanze(cfg, "klima"), zeit=zeit.isoformat(), quelle="kamera", roh=roh,
+                                    sensor=klima_sensor)
                     klima_zeiten.append(zeit)
                     neu += 1
             except ValueError as e:
@@ -214,13 +227,15 @@ def boden_karte(c):
                      f'value="{int(c.get("boden_warn_prozent") or 25)}">'
                      f'<p><button name="aktion" value="speichern">{T("knopf.speichern")}</button></p></form>')
     return (f'<div class="karte" id="boden"><h3 style="margin-top:0">🟫 {T("boden.titel")}</h3>{gross}'
-            f'{boden_diagramm(c, liste) if liste else ""}{einmessen}</div>')
+            f'{boden_diagramm(c, liste) if liste else ""}{einmessen}{sensoren_extra_boden_html(c)}</div>')
 
 
 def boden_post(form):
     """Einmessen (aktueller Wert der Kamera) oder Werte/Warnung speichern. Gibt die Meldung zurück."""
     wert = lambda k: form.get(k, [""])[0].strip()
     cfg = lade_config()
+    if wert("sensor") and wert("sensor") != sensor_haupt(cfg).get("boden"):
+        return boden_extra_post(form, wert("sensor"))
     aktion = wert("aktion")
     if aktion in ("trocken", "nass"):
         try:
@@ -291,9 +306,12 @@ def sensor_abgleich(c, temp, rlf):
 def sensor_neu_berechnen(c):
     """Nach einer Änderung am Abgleich: alle Sensorwerte des Durchgangs mit Rohwert neu berechnen. Gibt die Anzahl zurück."""
     n = 0
+    haupt = sensor_haupt(c).get("klima")
     with P().klima_sperre:
         liste = lade_klima()
         for x in liste:
+            if x.get("sensor", haupt) != haupt:     # Wert eines früheren Hauptsensors: hat seinen eigenen Abgleich
+                continue
             if x.get("quelle") == "kamera" and isinstance(x.get("roh"), list) and len(x["roh"]) == 2:
                 x["temp"], x["rlf"] = sensor_abgleich(c, *x["roh"])
                 n += 1
@@ -314,7 +332,8 @@ def sensor_abgleich_karte(c):
     """Karte auf der Klima-Seite – nur wenn die Kamera Temperatur/Luftfeuchte meldet oder schon abgeglichen ist."""
     info = kamera_info()
     pkt = c.get("sensor_ref") or []
-    if "temperatur" not in info and not pkt:
+    weitere = sensoren_extra_abgleich_html(c)
+    if "temperatur" not in info and not pkt and not weitere:
         return ""
     e = html.escape
     zahl = lambda v, k=1: f"{v:.{k}f}".replace(".", "," if SPRACHE["code"] == "de" else ".")
@@ -344,13 +363,15 @@ def sensor_abgleich_karte(c):
                     f'inputmode="decimal" required></div></div>'
                     f'<p><button name="aktion" value="punkt"{"" if jetzt else " disabled"}>➕ {T("sensor.punkt")}</button></p></form>')
     return (f'<div class="karte" id="sensor-abgleich"><h3 style="margin-top:0">🎚 {T("sensor.titel")}</h3>'
-            f'{jetzt}{formeln}{tabelle}{formular}</div>')
+            f'{jetzt}{formeln}{tabelle}{formular}{weitere}</div>')
 
 
 def sensor_post(form):
     """Referenzpunkt aufnehmen (aktueller Rohwert der Kamera + eingetragene Referenz) oder löschen. Gibt die Meldung zurück."""
     wert = lambda k: form.get(k, [""])[0].strip().replace(",", ".")
     cfg = lade_config()
+    if wert("sensor") and wert("sensor") != sensor_haupt(cfg).get("klima"):
+        return sensor_extra_post(form, form.get("sensor", [""])[0].strip())
     pkt = [p for p in cfg.get("sensor_ref") or [] if isinstance(p, dict)]
     aktion = wert("aktion")
     if aktion == "loeschen":
@@ -404,8 +425,11 @@ def sensor_pflanze(c, art):
 
 
 def sensor_namen_karte(c):
-    """Karte auf der Klima-Seite – nur wenn die Kamera Sensoren meldet (oder schon benannt sind)."""
+    """Karte auf der Klima-Seite – nur wenn die Kamera Sensoren meldet (oder schon benannt sind). Ab floraspec-17
+    (Liste aller Sensoren) stattdessen die Karte „Sensoren an der Kamera“ (sensoren.py)."""
     info = kamera_info()
+    if sensor_liste(info) or kamera_firmware_nr(info) >= SENSOREN_FIRMWARE:
+        return sensoren_karte(c)
     klima_da = "temperatur" in info or bool(c.get("klima_sensor_name"))
     boden_da = "boden_mv" in info or bool(c.get("boden_sensor_name"))
     if not klima_da and not boden_da:
@@ -429,6 +453,8 @@ def sensor_namen_karte(c):
 
 
 def sensor_namen_post(form):
+    if "sensorliste" in form:
+        return sensoren_post(form)
     wert = lambda k: form.get(k, [""])[0].strip()
     cfg = lade_config()
     for art in ("klima", "boden"):

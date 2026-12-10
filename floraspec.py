@@ -70,6 +70,7 @@ BAUSTEINE = (
     "pflanzenprofile",
     "klima",
     "boden",
+    "sensoren",
     "anzeige",
     "substrat",
     "tracker_einrichten",

@@ -48,7 +48,7 @@ def nachmessen_planen(kam, art):
             token = _aktuell.set(kam)
             try:
                 cfg = lade_config()
-                klima_aus_status(json.loads(kamera_anfrage(cfg, "/status", 10)), nachpruefen=True)
+                klima_aus_status(sensoren_anwenden(json.loads(kamera_anfrage(cfg, "/status", 10))), nachpruefen=True)
             except Exception as e:
                 melde(f"Nachmessen (Sensor) nicht möglich: {e}")
             finally:

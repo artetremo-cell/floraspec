@@ -149,6 +149,7 @@ FAKE = {"bild": None, "abrufe": 0,      # Fake-Kamera: aktuelles Bild und Zahl d
         "warnung_posts": [], "konten": {"rollen": [], "konten": [], "anfrage": None, "chef_da": 0}, "konto_posts": [], "start": time.time() - 7200, "speicher": "intern", "plan": None, "zeit_aufrufe": [],
         "naechste_nr": 1, "ota_neu": "",
         "boden": None, "messwerte": [],         # Bodensensor (mV, None = keiner) und Messwerte im Kameraspeicher (floraspec-14)
+        "sensoren": None, "suchen": [],         # Liste aller Sensoren und Aufrufe von /sensoren/suchen (floraspec-17)
         # Diagnose (floraspec-9): INA219-Pins und Fehlerliste
         "ina": {"sda": -1, "scl": -1}, "diag_fehler": [
             {"zeit": int(time.time()) - 3600, "up": 120, "boot": 3, "anzahl": 1, "code": "neustart", "detail": "9"},
@@ -318,7 +319,12 @@ def fake_kamera(port):
                                          "reset_grund": 1, "temperatur": 24.5, "luftfeuchte": 58.0,
                                          "af": 1 if FAKE["af"] else 0, "fokus": FAKE["fokus"],
                                          **({"boden_mv": FAKE["boden"], "boden_streuung": 9, "boden_da": True}
-                                            if FAKE["boden"] else {})}).encode(), "application/json"
+                                            if FAKE["boden"] else {}),
+                                         **({"sensoren": FAKE["sensoren"], "sensor_suche": False}
+                                            if FAKE["sensoren"] is not None else {})}).encode(), "application/json"
+            elif pfad == "/sensoren/suchen" and FAKE["sensoren"] is not None:
+                FAKE["suchen"].append(urllib.parse.urlsplit(self.path).query)
+                daten, typ = b'{"ok":true}', "application/json"
             elif pfad == "/capture":
                 FAKE["abrufe"] += 1
                 daten, typ = fake_bild(), "image/jpeg"
@@ -1038,7 +1044,62 @@ def main():
            "Sensor-Abgleich: bisherige Sensorwerte neu berechnet (nur noch Meldung + Rohwert-Zeile zeigen 24,5)")
         t = b.post("/k/kamera-1/klima/sensor", {"aktion": "loeschen", "nr": "0"})[2].decode("utf-8", "replace")
         ok("<b>24,5 °C / 58,0 %</b>" in t or "<b>24.5 °C / 58.0 %</b>" in t, "Sensor-Abgleich: Punkt gelöscht, wieder Rohwerte")
-        FAKE.update(firmware=fw_vorher, boden=None, messwerte=[])
+
+        # Mehrere Sensoren (floraspec-17): erkannte Liste, Hauptsensoren, weitere Sensoren, Abgleich/Einmessen je Sensor
+        FAKE["firmware"] = "floraspec-17"
+        FAKE["sensoren"] = [
+            {"id": "dht22-21", "typ": "dht22", "pin": 21, "ok": True, "temp": 22.0, "rlf": 50.0},
+            {"id": "dht22-47", "typ": "dht22", "pin": 47, "ok": True, "temp": 26.0, "rlf": 40.0},
+            {"id": "ds18b20-14", "typ": "ds18b20", "pin": 14, "ok": True, "temp": 18.0},
+            {"id": "bme280-41-42-76", "typ": "bme280", "pin": 41, "pin2": 42, "adr": 118, "ok": False},
+            {"id": "analog-1", "typ": "analog", "pin": 1, "ok": True, "mv": 1800, "streuung": 5, "da": True},
+            {"id": "analog-3", "typ": "analog", "pin": 3, "ok": True, "mv": 2500, "streuung": 5, "da": True},
+            {"id": "<script>", "typ": "dht22", "pin": 1}]
+        kam1 = lambda: next(e for e in json.loads((daten / "config.json").read_text(encoding="utf-8"))["kameras"]
+                            if e["id"] == "kamera-1")
+        sw_datei = daten / "daten" / "kameras" / "kamera-1" / "sensorwerte.json"
+        b.post("/k/kamera-1/jetzt", {})
+        ok(kam1().get("sensor_haupt") == {"klima": "dht22-21", "boden": "analog-1"}, "Sensoren: erste erkannte = Hauptsensoren")
+        t = b.get("/k/kamera-1/klima")[2].decode("utf-8", "replace")
+        ok('id="sensor-namen"' in t and "DS18B20 · GPIO 14" in t and "I²C 41/42 (0x76)" in t and "&lt;script&gt;" not in t
+           and ("26,0 °C / 40,0 %" in t or "26.0 °C / 40.0 %" in t),
+           "Sensoren: Karte zeigt alle (ungültige Einträge fallen weg), weitere Sensoren mit Wert")
+        kl = json.loads((daten / "daten" / "kameras" / "kamera-1" / "klima.json").read_text(encoding="utf-8"))["eintraege"]
+        ki = json.loads((daten / "daten" / "kameras" / "kamera-1" / "kamera_info.json").read_text(encoding="utf-8"))
+        ok(ki.get("temperatur") == 22.0 and ki.get("luftfeuchte") == 50.0 and ki.get("sensor_klima") == "dht22-21"
+           and all(x.get("sensor") == "dht22-21" for x in kl if x.get("quelle") == "kamera"),
+           "Sensoren: Werte des Hauptsensors statt der alten Felder, bisherige Sensorwerte ihm zugeordnet")
+        sw = json.loads(sw_datei.read_text(encoding="utf-8")) if sw_datei.exists() else []
+        ok(sw and set(sw[-1]["werte"]) == {"dht22-21", "dht22-47", "ds18b20-14", "analog-1", "analog-3"},
+           "Sensoren: Rohwerte aller gültigen Sensoren in sensorwerte.json")
+        code, _, t = b.post("/k/kamera-1/klima/sensornamen", {"sensorliste": "1", "aktion": "speichern", "haupt_klima": "dht22-47",
+                                                            "haupt_boden": "analog-1", "name_dht22-21": "Unten",
+                                                            "name_dht22-47": "Oben", "name_ds18b20-14": "Wasser"})
+        k = kam1()
+        ok(code == 200 and k["sensor_haupt"]["klima"] == "dht22-47" and k.get("klima_sensor_name") == "Oben"
+           and k["sensoren_extra"]["dht22-21"]["name"] == "Unten" and k["sensoren_extra"]["ds18b20-14"]["name"] == "Wasser",
+           "Sensoren: Hauptsensor gewechselt, Namen je Sensor")
+        t = b.post("/k/kamera-1/klima/sensornamen", {"sensorliste": "1", "haupt_klima": "ds18b20-14"})[2].decode("utf-8", "replace")
+        ok(kam1()["sensor_haupt"]["klima"] == "dht22-47" and ("Aufgabe" in t or "role" in t),
+           "Sensoren: nur-Temperatur-Sensor kann nicht Hauptsensor Klima werden")
+        t = b.post("/k/kamera-1/klima/sensor", {"sensor": "dht22-21", "aktion": "punkt", "ref_temp": "21", "ref_rlf": "55"})[2].decode("utf-8", "replace")
+        t2 = b.post("/k/kamera-1/klima/sensor", {"sensor": "ds18b20-14", "aktion": "punkt", "ref_temp": "19,5"})[2].decode("utf-8", "replace")
+        k = kam1()
+        ok(k["sensoren_extra"]["dht22-21"]["ref"][0]["roh"] == [22.0, 50.0] and k["sensoren_extra"]["ds18b20-14"]["ref"][0]["ref"] == [19.5]
+           and not k.get("sensor_ref") and ("21,0 °C / 55,0 %" in t2 or "21.0 °C / 55.0 %" in t2) and ("19,5 °C" in t2 or "19.5 °C" in t2),
+           "Sensoren: Abgleich je weiterem Sensor (mit und ohne Luftfeuchte)")
+        b.post("/k/kamera-1/klima/boden", {"sensor": "analog-3", "aktion": "trocken"})
+        ok(kam1()["sensoren_extra"]["analog-3"].get("trocken") == 2500 and not kam1().get("boden_trocken_mv") == 2500,
+           "Sensoren: weiterer Bodensensor eingemessen, Hauptsensor unberührt")
+        b.post("/k/kamera-1/klima/sensornamen", {"sensorliste": "1", "haupt_klima": "dht22-21"})
+        k = kam1()
+        ok(k["sensor_haupt"]["klima"] == "dht22-21" and k.get("klima_sensor_name") == "Unten" and k["sensor_ref"][0]["ref"] == [21.0, 55.0]
+           and k["sensoren_extra"]["dht22-47"]["name"] == "Oben", "Sensoren: zurückgewechselt – Name und Abgleich wandern mit")
+        ok(w.post("/k/kamera-1/klima/sensornamen", {"sensorliste": "1", "haupt_klima": "dht22-47"})[0] in (200, 302, 303, 403)
+           and kam1()["sensor_haupt"]["klima"] == "dht22-21", "Sensoren: Wächter kann den Hauptsensor nicht wechseln")
+        b.post("/k/kamera-1/klima/sensornamen", {"sensorliste": "1", "aktion": "suchen"})
+        ok(FAKE["suchen"] == ["neu=1"], "Sensoren: Neu suchen an die Kamera geschickt")
+        FAKE.update(firmware=fw_vorher, boden=None, messwerte=[], sensoren=None)
         b.post("/k/kamera-1/jetzt", {})
 
         # Pflanzenprofile: Editor, Export, Import, Auswahl unter Klima

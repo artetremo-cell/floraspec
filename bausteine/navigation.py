@@ -125,6 +125,12 @@ def sensoren_von(k, c=None, info=None):
     if "boden_mv" in info or c.get("boden_sensor_name") or c.get("boden_trocken_mv"):
         liste.append({"art": "boden", "sym": "🟫", "name": c.get("boden_sensor_name") or T("display.sensor_boden"),
                       "anker": "boden", "kam": k})
+    haupt = set(sensor_haupt(c).values())
+    for s in sensor_liste(info):                  # weitere Sensoren (ab floraspec-17)
+        if s["id"] not in haupt:
+            art = sensor_art(s)
+            liste.append({"art": art, "sym": "🟫" if art == "boden" else "🌡", "name": sensor_name(c, s),
+                          "anker": "boden" if art == "boden" else "sensornamen", "kam": k, "sensor": s})
     if c.get("anzeige_an"):
         liste.append({"art": "anzeige", "sym": "📟", "name": T("anzeige.titel"), "anker": "anzeige", "kam": k})
     return liste
@@ -548,7 +554,11 @@ def seite_sensoren():
             zeilen = ""
             for s in sens:
                 pflanze = ""
-                if s["art"] == "klima":
+                if s.get("sensor"):                     # weiterer Sensor: Wert wie auf der Klima-Seite
+                    wert = sensor_werte_text(c, s["sensor"])
+                    zeit = info.get("zeit", "")
+                    pflanze = "–"
+                elif s["art"] == "klima":
                     t, h = info.get("temperatur"), info.get("luftfeuchte")
                     if t is not None and h is not None:
                         t, h = sensor_abgleich(c, t, h)
@@ -576,7 +586,7 @@ def seite_sensoren():
                 links = f'<a href="{ansicht}">👁 {T("nav.ansicht")}</a>'
                 if einst:
                     links += f' · <a href="{k.basis}/einstellungen#{s["anker"]}">⚙ {T("nav.einstellungen_kurz")}</a>'
-                zeilen += (f'<tr id="{e(k.id)}-{s["art"]}"><td><b>{s["sym"]} {e(s["name"])}</b>'
+                zeilen += (f'<tr id="{e(k.id)}-{e(s["sensor"]["id"]) if s.get("sensor") else s["art"]}"><td><b>{s["sym"]} {e(s["name"])}</b>'
                            f'<div class="klein">{T("sensoren.art_" + s["art"])}</div></td>'
                            f'<td>{wert}<div class="klein">{e(datum_zeit_kurz(zeit)) if zeit else ""}</div></td>'
                            f'<td>{e(pflanze)}</td><td style="white-space:nowrap">{links}</td></tr>')

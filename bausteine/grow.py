@@ -271,7 +271,8 @@ def freier_name(pfad):
 # Daten, die zu einem Grow gehören (außer Messungen, Fotos, Tagebuch, Klima): beim Abschließen mitsichern, beim
 # Fortsetzen zurückholen. Listen mit "zeit" (auch die "liste" in tracker.json/ausreisser.json) werden zusammengeführt,
 # alles andere nur zurückgelegt, wenn nichts Neues da ist.
-GROW_DATEIEN = ("boden.json", "substrat.json", "schaedlinge.json", "tracker.json", "anzeige.json", "ausreisser.json")
+GROW_DATEIEN = ("boden.json", "substrat.json", "schaedlinge.json", "tracker.json", "anzeige.json", "ausreisser.json",
+                "sensorwerte.json")
 
 
 def bewegung_zuruecksetzen():

@@ -94,9 +94,12 @@ _regler_gemeldet = set()
 
 
 def kamera_info_merken(status):
-    """Was für eine Kamera da hängt (Name, Sensor, Chip, WLAN …) – für die Anzeige in den Einstellungen."""
+    """Was für eine Kamera da hängt (Name, Sensor, Chip, WLAN …) – für die Anzeige in den Einstellungen.
+    Mehrere Sensoren (ab floraspec-17): status wird dabei nach den Hauptsensoren umgeschrieben (sensoren_anwenden)."""
+    sensoren_anwenden(status)
     info = {k: status[k] for k in ("name", "sensor", "chip", "psram_mb", "rssi", "firmware", "uptime_s", "af",
-                                   "temperatur", "luftfeuchte", "boden_mv", "boden_da", "ble_code")
+                                   "temperatur", "luftfeuchte", "boden_mv", "boden_da", "ble_code", "sensoren",
+                                   "sensor_suche", "sensor_klima")
             if k in status}
     info["zeit"] = datetime.now().replace(microsecond=0).isoformat()
     alt = kamera_info().get("sensor")
@@ -272,6 +275,7 @@ def foto_machen(cfg, anzahl=1):
         kamera_info_merken(status)
         klima_aus_status(status)
         boden_aus_status(status)
+        sensorwerte_aus_status(status)
     except KameraFehler:
         raise                       # Passwort falsch / fremdes Zertifikat: gar nicht erst weiterprobieren
     except Exception:

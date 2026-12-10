@@ -160,6 +160,8 @@ STANDARD = {
     "boden_sensor_name": "",        # Name des Bodensensors an der Kamera
     "boden_sensor_pflanze": 0,      # er steckt bei: 0 = keine Angabe, sonst Pflanze Nr.
     "sensor_ref": [],               # Abgleich Temperatur/Luftfeuchte des Sensors an der Kamera: [{zeit, roh:[t,h], ref:[t,h]}]
+    "sensor_haupt": {},             # ab floraspec-17: Hauptsensor je Art {"klima": id, "boden": id} (siehe sensoren.py)
+    "sensoren_extra": {},           # … Einstellungen der weiteren Sensoren {id: {name, ref, trocken, nass}}
     "anzeige_an": False,            # Hygrometer-Anzeige im Bild bei jedem Foto ablesen
     "anzeige_temp": [],             # Rechteck x1,y1,x2,y2 (Anteil des Bildes) um die Temperatur-Ziffern
     "anzeige_rlf": [],              # … um die Luftfeuchte-Ziffern

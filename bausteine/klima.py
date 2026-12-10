@@ -38,7 +38,7 @@ def speichere_klima(liste, ordner=None):
     json_schreiben((ordner or P().ordner) / "klima.json", {"eintraege": liste[-KLIMA_MAX_EINTRAEGE:]}, einrueckung=1)
 
 
-def klima_eintragen(temp, rlf, pflanze=0, zeit=None, quelle="manuell", roh=None):
+def klima_eintragen(temp, rlf, pflanze=0, zeit=None, quelle="manuell", roh=None, sensor=None):
     """Neuer Messwert. ValueError mit lesbarem Text bei unsinnigen Werten.
     roh: [Temperatur, Luftfeuchte] vom Sensor vor dem Abgleich (siehe sensor_abgleich in boden.py)."""
     try:
@@ -64,6 +64,8 @@ def klima_eintragen(temp, rlf, pflanze=0, zeit=None, quelle="manuell", roh=None)
     e = {"id": secrets.token_hex(4), "zeit": zeit, "temp": temp, "rlf": rlf, "pflanze": pflanze, "quelle": quelle}
     if roh:
         e["roh"] = [round(float(roh[0]), 1), round(float(roh[1]), 1)]
+    if sensor:
+        e["sensor"] = sensor                    # welcher Sensor an der Kamera (für den Abgleich, siehe sensoren.py)
     k = _konto.get()
     if k and quelle == "manuell":                   # Sensor/Anzeige: kein Konto, auch wenn jemand das Foto auslöste
         e["konto"] = k["id"]
@@ -169,7 +171,7 @@ def klima_aus_status(status, nachpruefen=False):
     for w in klima_plausibel(werte, "kamera", datetime.now().replace(microsecond=0)):
         try:
             klima_eintragen(w["temp"], w["rlf"], sensor_pflanze(lade_config(), "klima"), zeit=w["zeit"], quelle="kamera",
-                            roh=w.get("roh"))
+                            roh=w.get("roh"), sensor=status.get("sensor_klima"))
         except ValueError as e:
             melde(f"Sensorwert verworfen ({w['temp']} °C, {w['rlf']} %): {e}")
 

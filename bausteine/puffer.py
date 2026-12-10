@@ -238,6 +238,7 @@ def puffer_abgleich(cfg, an=None):
                 kamera_info_merken(status)
                 klima_aus_status(status)
                 boden_aus_status(status)
+                sensorwerte_aus_status(status)
                 bild_einstellungen_anwenden(cfg, status)
     except (OSError, http.client.HTTPException, KameraHttpFehler, ValueError) as e:
         if immer:

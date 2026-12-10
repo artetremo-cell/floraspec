@@ -129,8 +129,9 @@ def bild_hochladen(daten, art, max_pixel):
         bild = Image.open(io.BytesIO(daten))
         if bild.width * bild.height > 60_000_000:
             raise ValueError
-        bild = ImageOps.exif_transpose(bild)
+        bild.draft("RGB", (max_pixel, max_pixel))           # erst verkleinern, dann drehen: spart große Kopien
         bild.thumbnail((max_pixel, max_pixel), Image.LANCZOS)
+        bild = ImageOps.exif_transpose(bild)
     except Exception:
         raise ValueError(T("hg.kein_bild")) from None
     durchsichtig = bild.mode in ("RGBA", "LA") or (bild.mode == "P" and "transparency" in bild.info)

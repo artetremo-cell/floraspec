@@ -1259,6 +1259,20 @@ def main():
         ok("class=\"karte\" id=\"steckbrief\"" in t and m and m.group(1) in t, "Steckbrief: kaputtes Bild abgelehnt, altes bleibt")
         b.post("/konto/steckbrief", {"aktion": "bild_weg"})
         ok(m and b.get(m.group(1))[0] == 404, "Steckbrief: Bild entfernt")
+        # Profilbild mit 49 MP (als PNG nur wenige KB) darf jedes Konto hochladen: ohne große Speicherspitze
+        puffer = io.BytesIO()
+        Image.new("RGB", (7000, 7000), (40, 160, 40)).save(puffer, "PNG")
+        status = Path(f"/proc/{proc.pid}/status")
+        speicher = lambda feld: int(next(z.split()[1] for z in status.read_text().splitlines() if z.startswith(feld))) // 1024
+        if status.exists():
+            Path(f"/proc/{proc.pid}/clear_refs").write_text("5")          # Spitzenwert (VmHWM) zurücksetzen
+            vorher = speicher("VmRSS")
+        code = w.post_datei("/konto/steckbrief", {"aktion": "speichern"}, "bild", "gross.png", puffer.getvalue())[0]
+        ok(code == 200 and re.search(r'src="(/profilbild/p-[0-9a-f]{12}\.jpg)"', w.get("/konto")[2].decode("utf-8", "replace")),
+           "Steckbrief: großes Profilbild angenommen")
+        if status.exists():
+            ok(speicher("VmHWM") - vorher < 350, f"Steckbrief: großes Profilbild ohne Speicherspitze ({speicher('VmHWM') - vorher} MB mehr)")
+        w.post("/konto/steckbrief", {"aktion": "bild_weg"})
 
         # Kalender: Aufträge, offene Einträge, Bestätigen per Telegram-Knopf, Erinnerungen
         b.post("/telegram", {"token": "123456:" + "A" * 35, "an": "on"})

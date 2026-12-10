@@ -43,6 +43,13 @@ def profilbild_speichern(kid, daten):
         bild = Image.open(io.BytesIO(daten))
         if bild.width * bild.height > 60_000_000:
             raise ValueError
+        # erst verkleinern (kürzere Seite auf 2 × 256 px, JPEG schon beim Dekodieren), dann drehen und zuschneiden:
+        # in voller Größe kosteten Drehen und Umwandeln je eine weitere Kopie (60 MP: fast 700 MB für ein Profilbild)
+        f = min(bild.size) / (PROFILBILD_PIXEL * 2)
+        if f > 1:
+            klein = (max(1, int(bild.width / f)), max(1, int(bild.height / f)))
+            bild.draft("RGB", klein)
+            bild.thumbnail(klein, Image.LANCZOS)
         bild = ImageOps.exif_transpose(bild).convert("RGB")
         bild = ImageOps.fit(bild, (PROFILBILD_PIXEL, PROFILBILD_PIXEL), Image.LANCZOS)
     except Exception:

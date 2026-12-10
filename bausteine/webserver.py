@@ -1009,6 +1009,7 @@ class Handler(BaseHTTPRequestHandler):
         if cfg.get("modus") == "frei" and pfad not in (
                 "/einstellungen", "/modus", "/telegram", "/speicher", "/kamera_vertrauen", "/puffer", "/tracker", "/jetzt",
                 "/tracker_einrichten", "/substrat",
+                "/klima/sensornamen", "/klima/boden", "/klima/sensor",    # Sensor-Karten stehen auch in den Freecam-Einstellungen
                 "/netzwerk", "/hintergrund", "/logo", "/fokus"):
             return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
         if pfad == "/tracker":

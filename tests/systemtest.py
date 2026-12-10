@@ -1708,6 +1708,11 @@ def main():
         ok(not s_.get("alarm") and s_["basis"] == 11 and not any(x["art"] == "schaedlinge" and x["offen"] for x in w_["liste"]),
            "„gesehen“: Alarm aus, ab jetzt zählen nur neue Tiere")
         FAKE["bild"] = alt_bild
+        # Sensor-Karten stehen auch in den Freecam-Einstellungen – ihre Formulare dürfen nicht ins Leere (404) gehen
+        code, _, t = b.post("/k/kamera-3/klima/sensornamen", {"klima_sensor_name": "Zelt Freecam", "klima_sensor_pflanze": "0",
+                                                               "zurueck": "einstellungen"})
+        ok(code == 200 and (lade_kamera("kamera-3") or {}).get("klima_sensor_name") == "Zelt Freecam",
+           f"Freecam: Sensornamen aus den Einstellungen gespeichert ({code})")
 
         b.post("/kamera_loeschen", {"kamera": "kamera-3", "login_passwort": pw})
         ok(not lade_kamera("kamera-3") and "kamera-3" not in b.get("/system")[2].decode("utf-8", "replace"),

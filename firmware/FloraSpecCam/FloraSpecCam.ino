@@ -22,6 +22,8 @@
 //     konten.cpp)
 //   - floraspec-14: DHT22 (GPIO 21) und Bodenfeuchte (GPIO 1) an der Kamera (sensoren.cpp); mit Fotospeicher
 //     schreibt die Kamera die Messwerte alle 10 Min. auch auf ihren Speicher (puffer.cpp, /puffer/messwerte)
+//   - floraspec-17: Sensoren werden automatisch erkannt (DHT22/DHT11, DS18B20, analog, I²C: SHT3x/SHT4x/AHT/BME280),
+//     mehrere je Kamera; /status „sensoren“, /sensoren/suchen, 9. Spalte in messwerte.csv
 
 #include <Arduino.h>
 #include "esp_camera.h"
@@ -162,7 +164,7 @@ void setup() {
   pufferStart();
   zentraleStart();                // Server des Verbunds: Pläne, Mitglieder, Messwerte, Warnungen (nur mit SD-Karte)
   kontenStart();                  // Konten/Geräte für die App (nur mit SD-Karte)
-  sensorStart();                  // DHT22 + Bodenfeuchte (falls angeschlossen)
+  sensorStart();                  // Sensoren suchen und messen (falls angeschlossen)
 
 #if defined(CAMERA_MODEL_M5STACK_WIDE) || defined(CAMERA_MODEL_M5STACK_ESP32CAM)
   s->set_vflip(s, 1);

@@ -432,16 +432,19 @@ static bool verbundNachliefern() {
 static void messwertSpeichern() {
   if (!speicher) return;
   SensorWerte w = sensorWerte();
-  if (!w.dhtOk && w.bodenMv < 0) return;
-  char zeile[96], t[12] = "", h[12] = "", b[8] = "";
+  char zeile[400], t[12] = "", h[12] = "", b[8] = "", alle[300];
+  // ab floraspec-17: 9. Spalte mit allen Sensoren (sensorCsv), nur wenn es welche gibt
+  int na = sensorCsv(alle, sizeof(alle));
+  if (!w.dhtOk && w.bodenMv < 0 && !na) return;
   if (w.dhtOk) {
     snprintf(t, sizeof(t), "%.1f", w.temp);
     snprintf(h, sizeof(h), "%.1f", w.rlf);
   }
   if (w.bodenMv >= 0) snprintf(b, sizeof(b), "%d", w.bodenMv);
   uint32_t jetztT = jetzt();
-  snprintf(zeile, sizeof(zeile), "%lu,%c,%lu,%lu,%s,%s,%s,%s\n", (unsigned long)jetztT, jetztT ? zeitQ : 'u',
-           (unsigned long)bootNr, (unsigned long)uptimeS(), t, h, b, w.bodenMv < 0 ? "" : (w.bodenDa ? "1" : "0"));
+  snprintf(zeile, sizeof(zeile), "%lu,%c,%lu,%lu,%s,%s,%s,%s%s%s\n", (unsigned long)jetztT, jetztT ? zeitQ : 'u',
+           (unsigned long)bootNr, (unsigned long)uptimeS(), t, h, b, w.bodenMv < 0 ? "" : (w.bodenDa ? "1" : "0"),
+           na ? "," : "", na ? alle : "");
   xSemaphoreTake(dateiSperre, portMAX_DELAY);
   size_t grenze = speicher == &SD_MMC ? MESS_MAX_SD : MESS_MAX_INTERN;
   File f = speicher->open(MESS_DATEI, "r");
@@ -748,7 +751,7 @@ static esp_err_t messwerte_handler(httpd_req_t *req) {
       while (f.available()) {
         String z = f.readStringUntil('\n');
         uint32_t t = strtoul(z.c_str(), nullptr, 10);
-        if (!t || (long)t <= ab || z.length() < 8 || z.length() > 90) continue;
+        if (!t || (long)t <= ab || z.length() < 8 || z.length() > 398) continue;
         if (zeilen >= MESS_ZEILEN_MAX) {
           mehr = true;
           break;

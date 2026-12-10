@@ -56,7 +56,7 @@
 #include <arpa/inet.h>
 void otaHandlerRegistrieren(httpd_handle_t server);   // ota.cpp
 
-#define FLORASPEC_FIRMWARE "floraspec-16"
+#define FLORASPEC_FIRMWARE "floraspec-17"
 const char *floraspecFirmware = FLORASPEC_FIRMWARE;
 
 extern int letzterResetGrund;
@@ -178,7 +178,7 @@ static esp_err_t cmd_handler(httpd_req_t *req) {
 
 static esp_err_t status_handler(httpd_req_t *req) {
   if (!erlaubt(req, "")) return ESP_OK;
-  char json[1400];
+  char json[2600];
   sensor_t *s = esp_camera_sensor_get();
   camera_sensor_info_t *info = esp_camera_sensor_get_info(&s->id);
   snprintf(json, sizeof(json),
@@ -233,6 +233,7 @@ void startCameraServer() {
     werkresetHandlerRegistrieren(floraspec_httpd);
     zentraleHandlerRegistrieren(floraspec_httpd);
     kontenHandlerRegistrieren(floraspec_httpd);
+    sensorHandlerRegistrieren(floraspec_httpd);
   } else {
     diagFehler("server_start");
   }

@@ -281,9 +281,11 @@ def passwort_fehler(pw, name=""):
 
 def name_pruefen(name, kid=None):
     name = name.strip()
-    if not name or len(name) > 60 or any(ord(c) < 32 for c in name):
+    # keine Steuer- und unsichtbaren Formatzeichen (Bidi-Umkehr, Nullbreite) – damit sähe ein Name aus wie ein anderer
+    if not name or len(name) > 60 or any(ord(c) < 32 or unicodedata.category(c) in ("Cc", "Cf") for c in name):
         raise ValueError(T("zugang.fehler_name"))
-    if any(k["id"] != kid and k["name"].casefold() == name.casefold() for k in lade_konten()):
+    gleich = lambda a: unicodedata.normalize("NFKC", a).casefold()      # „ａdmin“ (Vollbreite) = „admin“
+    if any(k["id"] != kid and gleich(k["name"]) == gleich(name) for k in lade_konten()):
         raise ValueError(T("konten.name_vergeben"))
     return name
 

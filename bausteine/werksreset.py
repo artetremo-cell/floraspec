@@ -54,7 +54,8 @@ def werksreset_ausfuehren(tagesfotos):
         json_schreiben(CONFIG, dict(bleibt, kameras=[]), geheim=True)
         for o in ordner:
             if o.is_dir():
-                for f in list(o.glob(TAGESFOTO_MUSTER)) + list(o.glob(".????-??-??.tmp")):
+                for f in ([f for f in o.glob(TAGESFOTO_MUSTER) if TAGESFOTO_NAME.fullmatch(f.name)]   # nur eigene Namen
+                          + list(o.glob(".????-??-??.tmp"))):
                     f.unlink(missing_ok=True)
                     geloescht_tage += 1
                 for leer in (o, o.parent):

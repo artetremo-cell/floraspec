@@ -1989,6 +1989,14 @@ def main():
         g.post("/konto/chef", {"ziel": tid, "meine_rolle": rid_g, "aktuell": gpw})
         ok(json.loads((daten / "config.json").read_text(encoding="utf-8"))["konten"] and b.get("/system")[0] == 200,
            "Chef-Platz zurückgegeben")
+        ok(b.post("/k/kamera-1/klima", {"temp": "x" * 1_100_000})[0] == 413,
+           "Formular über 1 MB ohne Datei-Upload abgelehnt")
+        ok(b.post("/k/kamera-1/klima", {f"f{i}": "1" for i in range(6000)})[0] == 413,
+           "Formular mit über 5000 Feldern abgelehnt")
+        FAKE_ALT = FAKE["bild"]
+        FAKE["bild"] = b"<html>intern</html>"
+        ok(b.get("/k/kamera-1/live.jpg")[0] == 502, "Livebild gibt nur JPEG weiter (keine beliebige Antwort aus dem Netz)")
+        FAKE["bild"] = FAKE_ALT
 
         # Login-Sperre: ein Wächter kann sie nicht umgehen, indem er sich zwischendurch selbst anmeldet
         # (am Ende, weil 127.0.0.1 danach gesperrt ist – der Neustart unten hebt die Sperre wieder auf)

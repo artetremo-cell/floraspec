@@ -707,7 +707,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.senden(overlay(datei, lade_config(), punkte), "image/jpeg")
             if pfad == "/live.jpg":
                 try:
-                    return self.senden(livebild(lade_config()), "image/jpeg")
+                    bild = livebild(lade_config())
+                    if not bild.startswith(b"\xff\xd8"):    # nur JPEG weitergeben – nie beliebige Antworten aus dem Netz
+                        raise ValueError("kein JPEG")
+                    return self.senden(bild, "image/jpeg")
                 except Exception as e:
                     return self.senden(T("http.kamera_weg", fehler=e), "text/plain; charset=utf-8", 502)
             if pfad == "/vorschau.jpg":
@@ -786,13 +789,25 @@ class Handler(BaseHTTPRequestHandler):
             return self.senden(T("http.zu_gross"), "text/plain; charset=utf-8", 413)
         if laenge > 60_000_000:
             return self.senden(T("http.zu_gross"), "text/plain; charset=utf-8", 413)
-        roh = self.rfile.read(laenge)
         typ = self.headers.get("Content-Type", "")
+        if not typ.startswith("multipart/form-data") and laenge > 1_000_000:   # große Mengen nur als Datei-Upload
+            rest = laenge                       # in Stücken lesen und verwerfen, damit die Ablehnung sauber ankommt
+            while rest > 0:
+                stueck = self.rfile.read(min(rest, 65536))
+                if not stueck:
+                    break
+                rest -= len(stueck)
+            self.close_connection = True
+            return self.senden(T("http.zu_gross"), "text/plain; charset=utf-8", 413)
+        roh = self.rfile.read(laenge)
         dateien = []
         if typ.startswith("multipart/form-data"):
             form, dateien = multipart_lesen(typ, roh)
         else:
-            form = urllib.parse.parse_qs(roh.decode())
+            try:
+                form = urllib.parse.parse_qs(roh.decode(), max_num_fields=5000)
+            except (ValueError, UnicodeDecodeError):
+                return self.senden(T("http.zu_gross"), "text/plain; charset=utf-8", 413)
         wert = lambda k: form.get(k, [""])[0].strip()
         if oeffentlich:
             return self.oeffentlich_post(roh_pfad, form)

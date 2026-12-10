@@ -7,7 +7,7 @@
 # None = jedes angemeldete Konto; Tupel = eines der Rechte genügt.
 ALLE = None
 GET_GLOBAL = {
-    "/": ALLE, "/konto": ALLE, "/faq": ALLE, "/anleitungen": ALLE, "/kalender": ALLE, "/suche.json": ALLE,
+    "/": ALLE, "/konto": ALLE, "/faq": ALLE, "/anleitungen": ALLE, "/kalender": ALLE, "/suche.json": ALLE, "/sensoren": ALLE,
     "/zertifikat": ALLE, "/floraspec-ca.crt": ALLE, "/planty-ca.crt": ALLE, "/login": ALLE, "/demo": ALLE, "/hilfe": ALLE,
     "/fehlerbericht": "system", "/aenderungen": "system", "/update": "system", "/update/status": "system",
     "/system": ("system", "kameras", "einstellungen"),
@@ -59,7 +59,8 @@ POST_KAMERA = dict(POST_SYSTEM, **{
 # Kacheln der System-Seite
 SYSTEM_RECHT = {"kameraliste": "kameras", "usb": "kameras", "kamera_wlan": "kameras", "verbund": "kameras", "display": "kameras",
                 "warnungen": "einstellungen", "brand": "einstellungen", "telegram": "system", "speicher": "system",
-                "konten": ALLE, "netz": "system", "hintergrund": "system", "update": "system", "protokoll": "system",
+                "konten": ALLE, "netz": "system", "hintergrund": "system",
+                "darstellung": ("system", "kameras", "einstellungen"), "update": "system", "protokoll": "system",
                 "dienst": "system", "werksreset": CHEF}
 
 

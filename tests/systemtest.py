@@ -849,17 +849,32 @@ def main():
         ok(code == 200 and "fbSenden" in fb and "bug.yml" in fb and "kamera-2" in fb and "===== floraspec.log" in fb,
            "Fehlerbericht-Seite (System, Kameras, Protokoll)")
 
-        # Einstellungen je Kamera in Reitern (Grow | Kamera), was für alle gilt unter /system; Menü auch auf globalen Seiten
+        # Einstellungs-Zentrale: Seitenleiste mit Kategorien; Kamera-Themen unter /k/<id>/einstellungen, der Rest unter /system
         code, _, t = b.get("/k/kamera-1/einstellungen")
         t = t.decode("utf-8", "replace")
-        ok(code == 200 and 'data-reiter="grow"' in t and 'data-reiter="kamera"' in t and 'href="#licht"' in t
-           and 'data-bereich="licht"' in t and 'data-bereich="firmware"' in t and 'data-bereich="protokoll"' not in t
-           and 'name="gelb_warnung_prozent"' not in t and 'form="einst"' in t, "Einstellungen in Reitern Grow/Kamera")
+        ok(code == 200 and 'id="einst-leiste"' in t and 'data-bereich="_start"' in t and 'data-bereich="licht"' in t
+           and 'data-bereich="firmware"' in t and 'data-bereich="sensornamen"' in t and 'data-bereich="richtwerte"' in t
+           and 'data-bereich="protokoll"' not in t and 'href="/system#telegram"' in t and 'data-thema="telegram"' in t
+           and 'name="gelb_warnung_prozent"' not in t and 'form="einst"' in t, "Einstellungen der Kamera mit Seitenleiste und Sensor-Themen")
         code, _, t = b.get("/system")
         t = t.decode("utf-8", "replace")
-        ok(code == 200 and all(f'data-reiter="{r}"' in t for r in ("kameras", "warnungen", "zugang", "aussehen", "wartung"))
-           and 'data-bereich="protokoll"' in t and 'action="/k/kamera-1/warnungen"' in t and 'action="/k/kamera-2/warnungen"' in t
-           and 'action="/telegram#telegram"' in t, "System-Seite: Kameras, Warnungen je Kamera, Zugang, Aussehen, Wartung")
+        ok(code == 200 and all(f'data-bereich="{r}"' in t for r in ("kameraliste", "warnungen", "konten", "darstellung", "protokoll", "werksreset"))
+           and 'action="/k/kamera-1/warnungen"' in t and 'action="/k/kamera-1/warnungen"' in t and 'action="/k/kamera-2/warnungen"' in t
+           and 'action="/telegram#telegram"' in t and 'data-kam="/einstellungen#licht"' in t and "?anpassen=1" in t,
+           "System-Seite: Themen für ganz FloraSpec, Kamera-Themen als Links, Übersicht anpassen")
+        # Menüleiste: Übersicht ▸ Alle Kameras ▸ Kamera ▸ Ansicht/Einstellungen, Alle Sensoren, Einstellungen ▸ Kategorien
+        t = b.get("/k/kamera-1/")[2].decode("utf-8", "replace").split("<main>", 1)[0]
+        ok('data-dd="uebersicht"' in t and 'data-dd="grow"' in t and 'data-dd="einstellungen"' in t and 'data-dd="hilfe"' in t
+           and 'href="/k/kamera-2/einstellungen"' in t and 'href="/sensoren"' in t and 'href="/k/kamera-1/?anpassen=1"' in t
+           and 'href="/k/kamera-1/einstellungen#sensornamen"' in t and 'class="mi-auf"' in t, "Menüleiste mit Untermenüs")
+        code, _, t = b.get("/sensoren")
+        t = t.decode("utf-8", "replace")
+        ok(code == 200 and 'id="kamera-1-klima"' in t and 'href="/k/kamera-1/einstellungen#sensornamen"' in t, "Seite Alle Sensoren")
+        code, _, t = abschicken(b, "/k/kamera-1/einstellungen", "/klima/sensornamen", {"klima_sensor_name": "Zelt oben"})
+        k1 = next(e for e in json.loads((daten / "config.json").read_text(encoding="utf-8"))["kameras"] if e["id"] == "kamera-1")
+        ok(code == 200 and 'id="einst-leiste"' in t and k1.get("klima_sensor_name") == "Zelt oben",
+           "Sensor benennen aus den Einstellungen, danach zurück in den Einstellungen")
+        ok("Zelt oben" in b.get("/sensoren")[2].decode("utf-8", "replace"), "Alle Sensoren zeigt den neuen Namen")
         k = b.get("/konto")[2].decode("utf-8", "replace")
         ok('data-kam="/einstellungen#kamera"' in k and 'href="/system#warnungen"' in k and 'id="suche"' in k,
            "Menü auf der Konto-Seite: Kamera-Einstellungen, System, Suche")
@@ -1075,7 +1090,7 @@ def main():
         t = b.get("/k/kamera-1/klima")[2].decode("utf-8", "replace")
         ok("Fruchtbildung" in t and "🎯" in t, "Einstellungen: Profil und Phase gespeichert, gelten unter Klima")
         abschicken(b, "/k/kamera-1/einstellungen", "/einstellungen", {"profil": "", "phase": "gibtsnicht"})
-        t = b.get("/k/kamera-1/klima")[2].decode("utf-8", "replace")
+        t = b.get("/k/kamera-1/klima")[2].decode("utf-8", "replace").split("<main>", 1)[-1]
         ok("🎯" not in t, "Einstellungen: unbekannte Phase wird verworfen")
         b.post("/k/kamera-1/klima/einstellung", {"profil": "cannabis", "phase": "bluete", "klima_vergleich": "on", "blatt_abweichung": "2"})
         t = b.get("/k/kamera-1/profile?bearbeiten=&name=Gurke")[2].decode("utf-8", "replace")
@@ -1090,7 +1105,7 @@ def main():
         ok('data-bereich="tracker"' in t and 'href="/k/kamera-1/tracker_einrichten"' in t, "Einstellungen: Kachel Tracker mit Link zur Einrichtung")
         k1 = lade_kamera("kamera-1")
         ok(not k1.get("gelbtafel_an") and not k1.get("anzeige_an") and not k1.get("substrat_rechteck"), "Tracker: von sich aus alle aus")
-        t = b.get("/k/kamera-1/")[2].decode("utf-8", "replace")
+        t = b.get("/k/kamera-1/")[2].decode("utf-8", "replace").split("<main>", 1)[-1]     # ohne Menü (Sensoren, Trackercam)
         ok("🟫" not in t and "🪰" not in t, "Übersicht: keine Kacheln für nicht eingerichtete Tracker "
            + repr([t[max(0, i - 80):i + 40] for i in (t.find("🟫"), t.find("🪰")) if i >= 0]))
         code, url, _ = b.get("/k/kamera-1/anzeige")

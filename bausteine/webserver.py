@@ -448,6 +448,12 @@ class Handler(BaseHTTPRequestHandler):
               f"{'alle Kameras' if len(kameras) == len(KAMERAS) else f'{len(kameras)} Kamera(s)'})")
         return self.senden(seite_konto(konten=(T("telegram.gespeichert_fuer", name=konto_name(k)), False)))
 
+    def klima_antwort(self, form, meldung, fehler=False):
+        """Sensor-/Klima-Karten stehen auf der Klima-Seite und in den Einstellungen: dorthin zurück, woher das Formular kam."""
+        if form.get("zurueck", [""])[0] == "einstellungen" and darf("einstellungen"):
+            return self.senden(seite_einstellungen(("⚠ " if fehler else "") + meldung))
+        return self.senden(seite_klima(meldung, fehler))
+
     def weiter(self, ziel="/"):
         kam = _aktuell.get()
         if kam and ziel.startswith("/") and not ziel.startswith("/k/"):
@@ -533,6 +539,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.senden(json.dumps(suchindex(), ensure_ascii=False), "application/json; charset=utf-8")
             if u.path == "/system":
                 return self.senden(seite_system()) if KAMERAS else self.weiter("/einrichten")
+            if u.path == "/sensoren":
+                return self.senden(seite_sensoren())
             if u.path == "/geraete":
                 return self.senden(seite_geraete(urllib.parse.parse_qs(u.query).get("holen", [""])[0]))
             if u.path in ("/update", "/update/status"):
@@ -1112,25 +1120,27 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 meldung = boden_post(form)
             except ValueError as e:
-                return self.senden(seite_klima(str(e), True))
-            return self.senden(seite_klima(meldung))
+                return self.klima_antwort(form, str(e), True)
+            return self.klima_antwort(form, meldung)
         if pfad == "/klima/sensornamen":
             try:
                 meldung = sensor_namen_post(form)
             except ValueError as e:
-                return self.senden(seite_klima(str(e), True))
-            return self.senden(seite_klima(meldung))
+                return self.klima_antwort(form, str(e), True)
+            return self.klima_antwort(form, meldung)
         if pfad == "/klima/sensor":
             try:
                 meldung = sensor_post(form)
             except ValueError as e:
-                return self.senden(seite_klima(str(e), True))
-            return self.senden(seite_klima(meldung))
+                return self.klima_antwort(form, str(e), True)
+            return self.klima_antwort(form, meldung)
         if pfad == "/klima/einstellung":
             try:
                 klima_einstellung_speichern(form)
             except ValueError as e:
-                return self.senden(seite_klima(str(e), True))
+                return self.klima_antwort(form, str(e), True)
+            if wert("zurueck") == "einstellungen":
+                return self.klima_antwort(form, T("meldung.gespeichert"))
             return self.weiter("/klima")
         if pfad == "/tagebuch/loeschen":
             try:

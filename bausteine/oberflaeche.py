@@ -41,20 +41,6 @@ html[data-thema=dunkel]{{{DUNKEL};color-scheme:dark}}
 body{{font-family:system-ui,sans-serif;margin:0;background:var(--bg);color:var(--text)}}
 header{{background:linear-gradient(120deg,var(--kopf),var(--kopf2));color:#fff;padding:12px 24px;display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;box-shadow:0 2px 8px var(--schatten)}}
 header h1{{margin:0 10px 0 0;font-size:22px;letter-spacing:.2px}}
-nav{{display:flex;gap:6px;flex-wrap:wrap;align-items:center;flex:1}}
-nav>a,.dd>summary{{color:var(--kopf-link);text-decoration:none;padding:6px 12px;border-radius:999px;font-size:15px;white-space:nowrap;cursor:pointer;list-style:none;user-select:none}}
-.dd>summary::-webkit-details-marker{{display:none}} .dd>summary::after{{content:" ▾";font-size:11px;opacity:.8}}
-nav>a:hover,.dd>summary:hover,.dd[open]>summary{{background:#ffffff1f;color:#fff}} nav>a.aktiv,.dd>summary.aktiv{{background:#ffffff2e;color:#fff;font-weight:600}}
-.dd{{position:relative}} .dd[data-dd=kamera_wahl]>summary{{color:#fff;font-weight:600;border:1px solid #ffffff40}}
-.dd.rechts{{margin-left:auto}} .dd.rechts .dd-menue{{left:auto;right:0}}
-.dd-menue{{position:absolute;top:calc(100% + 6px);left:0;z-index:60;min-width:230px;max-height:75vh;overflow:auto;background:var(--karte);color:var(--text);
-border-radius:12px;padding:6px;box-shadow:0 8px 28px var(--schatten),0 0 0 1px var(--linie)}}
-.dd-menue a,.dd-zeile{{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:8px;color:var(--text);text-decoration:none;font-size:15px;white-space:nowrap;margin:0}}
-.dd-menue a:hover{{background:var(--chip)}} .dd-menue a.aktiv{{background:var(--chip);font-weight:600}}
-.dd-menue hr{{border:0;border-top:1px solid var(--linie);margin:5px 4px}}
-.dd-menue select{{margin:0;flex:1;background:var(--feld);color:var(--text);border:1px solid var(--linie);border-radius:6px;padding:4px 6px}}
-.dd-menue .hilfe-knopf{{margin:0}} .dd-abmelden{{width:100%;text-align:left;background:transparent;color:var(--text);border:0;padding:0;font:inherit;cursor:pointer}}
-.dd-zeile:has(.dd-abmelden):hover{{background:var(--chip)}}
 .suche{{position:relative;flex:0 1 260px;min-width:150px}}
 .suche input{{width:100%;box-sizing:border-box;margin:0;padding:7px 12px;border-radius:999px;border:1px solid #ffffff40;background:#ffffff1f;color:#fff;font-size:15px}}
 .suche input::placeholder{{color:var(--kopf-link);opacity:.85}} .suche input:focus{{outline:none;background:var(--karte);color:var(--text)}}
@@ -66,8 +52,7 @@ border-radius:12px;padding:6px;box-shadow:0 8px 28px var(--schatten),0 0 0 1px v
 #suche-liste .leer{{padding:10px;color:var(--leise)}}
 .kopf-rechts{{margin-left:auto}} .kopf-rechts select{{background:transparent;color:#fff;border:1px solid var(--kopf-link);border-radius:6px;padding:4px 6px}}
 .gefunden{{animation:gefunden 2.4s ease-out}} @keyframes gefunden{{0%,40%{{box-shadow:0 0 0 4px var(--akzent)}}100%{{box-shadow:0 0 0 0 transparent}}}}
-@media(max-width:760px){{header{{padding:10px 12px}} .suche{{flex:1 1 100%;order:9}} .dd-menue{{position:fixed;left:10px;right:10px;top:auto;min-width:0}}
-.dd.rechts .dd-menue{{left:10px;right:10px}} #suche-liste{{width:auto;left:0;right:0}}}}
+@media(max-width:760px){{header{{padding:10px 12px}} .suche{{flex:1 1 100%;order:9}} #suche-liste{{width:auto;left:0;right:0}}}}
 .kopf-rechts select option{{color:#000}}
 main{{max-width:1150px;margin:auto;padding:20px;display:grid;grid-template-columns:minmax(0,1fr);gap:20px}}
 .karte{{background:var(--karte);border-radius:14px;padding:20px;box-shadow:0 1px 3px var(--schatten),0 4px 14px #0000000a}}
@@ -188,114 +173,6 @@ def thema_wahl():
             f'<option value="hell">{T("kopf.thema_hell")}</option><option value="dunkel">{T("kopf.thema_dunkel")}</option></select>')
 
 
-# Hilfe zur gerade offenen Seite (im Menü „Hilfe“), je hervorgehobenem Menüpunkt
-SEITEN_HILFE = {"start": "uebersicht", "tagebuch": "tagebuch", "klima": "klima", "grows": "grows", "alle": "alle",
-                "einstellungen": "einstellungen", "system": "einstellungen", "konto": "konten", "kalender": "kalender", "geraete": "geraete"}
-
-
-def menue_html(kam, aktiv):
-    """Obere Leiste: Kamera-Wahl, Grow, Kamera, System und Konto als Klapp-Menüs, dazu die Suche.
-    Ohne gewählte Kamera (Alle Kameras, System, Konto …) führen Grow/Kamera zur zuletzt besuchten Kamera."""
-    e = html.escape
-    kams = list(KAMERAS.values())
-    knopf = {"uebersicht": hilfe_knopf("uebersicht"), "tagebuch": hilfe_knopf("tagebuch"), "klima": hilfe_knopf("klima"),
-             "grows": hilfe_knopf("grows"), "alle": hilfe_knopf("alle"), "einstellungen": hilfe_knopf("einstellungen"),
-             "konten": hilfe_knopf("konten"), "kalender": hilfe_knopf("kalender"), "geraete": hilfe_knopf("geraete")}
-    basis = kam.basis if kam else (kams[0].basis if kams else "")
-
-    def link(href, text, an=False, kamera=False):
-        """kamera=True: Adresse unter der Kamera – ohne gewählte Kamera ersetzt das Skript sie durch die zuletzt besuchte."""
-        extra = f' data-kam="{e(href)}"' if kamera and not kam else ""
-        ziel = basis + href if kamera else href
-        return f'<a href="{e(ziel)}"{extra}{" class=aktiv" if an else ""}>{text}</a>'
-
-    def klapp(name, titel, eintraege, an=False, rechts=False):
-        return (f'<details class="dd{" rechts" if rechts else ""}" data-dd="{name}"><summary{" class=aktiv" if an else ""}>'
-                f'{titel}</summary><div class="dd-menue">{eintraege}</div></details>')
-
-    teile = []
-    frei = kam is not None and lade_config().get("modus") == "frei"
-    # 1) Welche Kamera? – immer sichtbar, damit klar ist, wo man gerade ist
-    liste = "".join(f'<a href="{k.basis}/"{" class=aktiv" if k is kam else ""}>'
-                    f'{kamera_symbol(k)} {e(kamera_name(k))}</a>' for k in kams)
-    liste += ("<hr>" if kams else "") + link("/", T("nav.alle"), aktiv == "alle") + link("/kalender", T("nav.kalender"), aktiv == "kalender")
-    if darf("kameras"):
-        liste += link("/usb", T("nav.neue_kamera")) if kams else link("/einrichten", T("nav.einrichten"))
-    titel = (f'{kamera_symbol(kam)} {e(lade_config()["name"])}' if kam else T("nav.alle"))
-    teile.append(klapp("kamera_wahl", titel, liste, an=not kam and aktiv in ("alle", "kalender")))
-    if kams:
-        # 2) Grow: alles rund um die Pflanzen dieser Kamera
-        erde = kam is not None and substrat_aktiv(lade_config())   # Bodenfeuchte nur, wenn eingerichtet (Tracker einrichten)
-        if frei:
-            teile.append(link("/", T("nav.uebersicht"), aktiv == "start", kamera=True)
-                         + (link("/substrat", T("nav.substrat"), aktiv == "substrat", kamera=True) if erde else ""))
-        else:
-            eintraege = (link("/", T("nav.uebersicht"), aktiv == "start", kamera=True)
-                         + link("/tagebuch", T("nav.tagebuch"), aktiv == "tagebuch", kamera=True)
-                         + link("/klima", T("nav.klima"), aktiv == "klima", kamera=True)
-                         + (link("/substrat", T("nav.substrat"), aktiv == "substrat", kamera=True) if erde else "")
-                         + link("/grows", T("nav.grows"), aktiv == "grows", kamera=True))
-            if darf("einstellungen"):
-                eintraege += "<hr>" + link("/einstellungen#grow", T("nav.grow_einstellungen"), kamera=True)
-            teile.append(klapp("grow", T("nav.grow"), eintraege, an=aktiv in ("start", "tagebuch", "klima", "substrat", "grows")))
-        # 3) Kamera: das Gerät selbst
-        if darf("einstellungen"):
-            eintraege = (link("/schaerfe", T("nav.livebild"), aktiv == "schaerfe", kamera=True)
-                         + link("/einstellungen#kamera", T("nav.kamera_einstellungen"), kamera=True)
-                         + link("/tracker_einrichten", "🔎 " + T("te.titel"), aktiv == "tracker", kamera=True)
-                         + link("/einstellungen#bild", T("nav.bild"), kamera=True)
-                         + link("/einstellungen#puffer", T("nav.speicherkarte"), kamera=True)
-                         + link("/einstellungen#firmware", T("nav.firmware"), kamera=True)
-                         + link("/einstellungen#tauschen", T("nav.tauschen"), kamera=True))
-            if darf_pfad("GET", "/geraete") and darf("kameras"):
-                eintraege += link(f"/geraete#{kam.id}" if kam else "/geraete", T("nav.geraete"), aktiv == "geraete")
-            teile.append(klapp("kamera", T("nav.kamera"), eintraege, an=aktiv in ("einstellungen", "schaerfe", "tracker")))
-    # 4) System: gilt für ganz FloraSpec
-    if darf_pfad("GET", "/system"):
-        eintraege = "".join(link(f"/system#{b}", T(f"nav.system_{b}"))
-                            for b in system_bereiche_sichtbar())
-        if kams:
-            eintraege += link("/profile", T("nav.profile"), kamera=True)
-        if darf("system"):
-            eintraege += "<hr>" + link("/update", T("nav.update"), aktiv == "update") + link("/aenderungen", T("nav.protokoll"), aktiv == "aenderungen")
-        if darf_pfad("GET", "/geraete"):
-            eintraege += link("/geraete", T("nav.geraete"), aktiv == "geraete")
-        teile.append(klapp("system", T("nav.system"), eintraege, an=aktiv in ("system", "update", "aenderungen", "geraete")))
-    # 5) Suche
-    teile.append(f'<div class="suche"><input type="search" id="suche" autocomplete="off" placeholder="{e(T("suche.platzhalter"))}" '
-                 f'aria-label="{e(T("suche.titel"))}"><div id="suche-liste" hidden></div></div>')
-    # 6) Konto & Hilfe (rechts): Konto, Hilfe, Sprache, Hell/Dunkel, Abmelden
-    k = _konto.get() or {}
-    hilfe = SEITEN_HILFE.get(aktiv)
-    eintraege = (link("/konto", T("nav.konto"), aktiv == "konto") + link("/faq", T("nav.faq"), aktiv == "faq")
-                 + link("/anleitungen", T("nav.anleitungen"), aktiv == "anleitungen")
-                 + (f'<span class="dd-zeile">{knopf[hilfe]} {T("nav.hilfe_seite")}</span>' if hilfe else "")
-                 + f'<a href="#" onclick="hilfe(\'index\');return false">{T("nav.hilfe")}</a><hr>')
-    if len(sprachen()) > 1 and darf("system"):     # Sprache gilt für alle – Einstellung
-        optionen = "".join(f'<option value="{e(c)}"{" selected" if c == SPRACHE["code"] else ""}>{e(n)}</option>'
-                           for c, n in sprachen())
-        eintraege += (f'<label class="dd-zeile">🌐 <select id="sprache" title="{T("kopf.sprache")}" '
-                      f'onchange="spracheWechseln(this.value)">{optionen}</select></label>' + SPRACH_JS)
-    eintraege += (f'<label class="dd-zeile">🌓 {thema_wahl()}</label>'
-                  f'<form method="post" action="/abmelden" class="dd-zeile"><button class="dd-abmelden">'
-                  f'🚪 {T("zugang.abmelden")}</button></form>')
-    teile.append(klapp("konto", f'{avatar_html(k, 22)} {e(konto_name(k))}', eintraege,
-                       an=aktiv in ("konto", "faq"), rechts=True))
-    skript = (f'<script>(function(){{var b=localStorage.getItem("floraspec-kamera"),basen={json.dumps([x.basis for x in kams])};'
-              + (f'localStorage.setItem("floraspec-kamera","{kam.basis}");' if kam else
-                 'if(basen.indexOf(b)>=0)document.querySelectorAll("a[data-kam]").forEach(function(a){a.href=b+a.dataset.kam});')
-              + MENUE_JS + '})()</script>' + suche_js())
-    return '<nav>' + "".join(teile) + '</nav>' + skript
-
-
-# Klapp-Menüs: immer nur eines offen, Klick daneben oder Esc schließt; Strg+K bzw. „/“ springt in die Suche
-MENUE_JS = """var dds=document.querySelectorAll("details.dd");
-dds.forEach(function(d){d.addEventListener("toggle",function(){if(d.open)dds.forEach(function(x){if(x!==d)x.open=false})})});
-document.addEventListener("click",function(ev){dds.forEach(function(d){if(!d.contains(ev.target))d.open=false})});
-document.addEventListener("keydown",function(ev){if(ev.key==="Escape")dds.forEach(function(d){d.open=false})});
-document.querySelectorAll(".dd-menue a[href*='#']").forEach(function(a){a.addEventListener("click",function(){dds.forEach(function(d){d.open=false})})});"""
-
-
 # Bild-Effekte wirken nur in der Anzeige: FloraSpec legt sie als CSS-Filter über Fotos und Livebild. Die Kamera
 # fotografiert immer ohne Effekt – Messung, Tagesfotos und Archiv bleiben unverfälscht.
 EFFEKT_FILTER = {1: "invert(1)", 2: "grayscale(1)", 3: "sepia(1) saturate(4) hue-rotate(-40deg)",
@@ -318,7 +195,7 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
     sprachen_laden()
     # Alle 5 Min. neu laden – aber nicht, während jemand tippt, ein Klappmenü offen ist oder der Tab im Hintergrund liegt
     neu = ("<script>setInterval(function(){var a=document.activeElement;if(document.hidden||(a&&/^(INPUT|TEXTAREA|SELECT)$/"
-           ".test(a.tagName))||document.querySelector('details[open]')||document.body.classList.contains('ub-an'))return;"
+           ".test(a.tagName))||document.querySelector('details[open],nav .offen,nav :focus')||document.body.classList.contains('ub-an'))return;"
            "location.reload()},300000)</script>"
            if nachladen else "") + TEIL_JS
     kam = _aktuell.get()
@@ -332,7 +209,7 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
                       + warn_hinweis() + firmware_hinweis() + inhalt)
         # /usb, /wlan, /werksreset, /system und /konto gibt es nur einmal (nicht je Kamera): nicht mit dem Kamera-Präfix versehen
         # nur echte HTML-Attribute (mit Leerraum davor) – nicht location.href="/…" oder bild.src="/…" im JavaScript
-        inhalt = re.sub(r'(?<=\s)(href|formaction|action|src)="/(?!/|usb\b|wlan\b|werksreset\b|hintergrund/|konto\b|fehlerbericht\b|update\b|sicherung\.zip|aenderungen\b|profil\b|logo/|marke/|faq\b|anleitungen\b|system\b|suche\b|kamera_verwalten\b|profilbild/|kalender\b|kamera_zuordnen\b|kamera_loeschen\b|floraspec_dienst\b|zertifikat\b|floraspec-ca\.crt|verbund\b|geraete\b|display\b|k/)', lambda m: f'{m.group(1)}="{kam.basis}/', inhalt)
+        inhalt = re.sub(r'(?<=\s)(href|formaction|action|src)="/(?!/|usb\b|wlan\b|werksreset\b|hintergrund/|konto\b|fehlerbericht\b|update\b|sicherung\.zip|aenderungen\b|profil\b|logo/|marke/|faq\b|anleitungen\b|system\b|suche\b|kamera_verwalten\b|profilbild/|kalender\b|kamera_zuordnen\b|kamera_loeschen\b|floraspec_dienst\b|zertifikat\b|floraspec-ca\.crt|verbund\b|geraete\b|display\b|sensoren\b|k/)', lambda m: f'{m.group(1)}="{kam.basis}/', inhalt)
         titel = f"{html.escape(kc['name'])} – {titel}"
         inhalt = effekt_css(kc) + inhalt
     elif hinweise and not oeffentlich:
@@ -349,7 +226,7 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
 <script>document.documentElement.dataset.thema=localStorage.getItem("floraspec-thema")||"auto"</script>
 <title>{titel}</title><link rel="icon" href="/marke/floraspec-app-icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/marke/floraspec-app-icon-180.png">
-<style>{CSS}{KACHEL_CSS}{LOGO_CSS}{AVATAR_CSS}{hintergrund_css(oeffentlich)}</style></head><body{' class="mit-logo"' if rahmen else ''}>
+<style>{CSS}{NAV_CSS}{EINST_CSS}{KACHEL_CSS}{LOGO_CSS}{AVATAR_CSS}{hintergrund_css(oeffentlich)}</style></head><body{' class="mit-logo"' if rahmen else ''}>
 {rahmen}<header><h1><a href="/" style="color:inherit;text-decoration:none">{titel_zeichen}FloraSpec</a></h1>{menue}</header>
 <script>var th=document.getElementById("thema");if(th)th.value=document.documentElement.dataset.thema</script>
 <main>{inhalt}</main>{marke_html()}{hilfe_rahmen()}{neu}{muster_js(oeffentlich)}</body></html>"""

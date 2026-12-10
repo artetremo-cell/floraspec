@@ -575,7 +575,7 @@ def _display_zeile(d):
     kam_wahl = "".join(
         f'<label style="display:inline-block;margin-right:12px"><input type="checkbox" name="kameras" value="{e(k.id)}"'
         f'{" checked" if k.id in (d.get("kameras") or []) else ""}> {e(kamera_name(k))}</label>' for k in KAMERAS.values())
-    return f"""<div class="karte"><h3 style="margin-top:0">🖥 {e(d["name"])}</h3>
+    return f"""<div class="karte" id="display-{e(d["id"])}"><h3 style="margin-top:0">🖥 {e(d["name"])}</h3>
 <p>{zustand_}{f' <span class="klein">· {extra}</span>' if extra else ""}</p>
 {_display_firmware_teil(d, st)}
 <form method="post" action="/display/speichern"><input type="hidden" name="id" value="{e(d["id"])}">

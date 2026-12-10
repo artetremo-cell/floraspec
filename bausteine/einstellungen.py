@@ -473,84 +473,11 @@ def update_karte():
             f'</a></p></div>')
 
 
-# Einstellungen je Kamera: zwei Reiter (Grow = die Pflanzen, Kamera = das Gerät); was für ganz FloraSpec gilt, steht unter /system.
-# (Thema, Symbol) – das Thema ist zugleich der Anker in der Adresse (#licht) und die Suche springt dorthin.
-REITER_GROW = (("pflanzen", "🌱"), ("licht", "💡"), ("erkennung", "🔬"), ("tracker", "🔎"), ("abschluss", "📦"))
-REITER_KAMERA = (("kamera", "📡"), ("tauschen", "🔁"), ("fotos", "📸"), ("aufbewahrung", "🗂"), ("bild", "🎨"),
-                 ("puffer", "💾"), ("firmware", "🔄"))
-REITER_FREI = (("frei", "📹"), ("tracker", "🔎"), ("kamera", "📡"), ("bild", "🎨"), ("puffer", "💾"), ("firmware", "🔄"), ("modus", "🌱"))
-SYSTEM_BEREICHE = ("kameras", "warnungen", "zugang", "aussehen", "wartung")
+# Einstellungen: Welche Themen es gibt und wo sie stehen, steht in EINST_KATEGORIEN (bausteine/navigation.py).
+# Die Einstellungsseite der Kamera enthält die Kamera-Themen, /system die Themen für ganz FloraSpec; beide teilen
+# dieselbe Seitenleiste. Das Thema ist zugleich der Anker in der Adresse (#licht), die Suche springt dorthin.
 SYSTEM_POSTS = ("/telegram", "/netzwerk", "/hintergrund", "/logo", "/speicher")   # gehen auch ohne /k/<id>/
-SYSTEM_THEMEN = {"kameras": (("kameraliste", "📷"), ("usb", "🔌"), ("kamera_wlan", "📡"), ("verbund", "🔗"), ("display", "🖥")),
-                 "warnungen": (("warnungen", "⚠"), ("telegram", "📨"), ("brand", "🔥"), ("speicher", "💾")),
-                 "zugang": (("konten", "👥"), ("netz", "📶")),
-                 "aussehen": (("hintergrund", "🖼"),),
-                 "wartung": (("update", "⬆"), ("protokoll", "📜"), ("dienst", "⏹"), ("werksreset", "🧨"))}
-# alte Anker der Einstellungsseite, die jetzt unter /system liegen
-NACH_SYSTEM = {t: b for b, themen in SYSTEM_THEMEN.items() for t, _ in themen if t != "warnungen"} | {
-    "netzwerk": "zugang", "warnungen": "warnungen"}
-KACHEL_IDS = tuple(dict.fromkeys([t for t, _ in REITER_GROW + REITER_KAMERA + REITER_FREI]
-                                 + [t for th in SYSTEM_THEMEN.values() for t, _ in th]))
 FORM_BEREICHE = ("kamera", "pflanzen", "licht", "fotos", "bild", "aufbewahrung", "erkennung", "frei")
-
-
-def reiter_rahmen(reiter, inhalt, titel, hilfe, meldung="", formular_ziel="", umleiten=None):
-    """Seite mit Reitern (z. B. Grow | Kamera). reiter: [(id, Titel, ((Thema, Symbol), …))].
-    Jedes Stück des Inhalts trägt data-bereich="<Thema>". Die Adresse merkt sich Reiter bzw. Thema (#bild → Reiter
-    Kamera, scrollt zu „Bild“), die Zurück-Taste funktioniert, und die Suche springt mit #<feldname> direkt zu einem Feld.
-    formular_ziel: Alle Felder der Formular-Themen gehören zu EINEM Formular (form="einst"), gespeichert wird mit der
-    Leiste unten. umleiten: {alter Anker: neue Adresse}."""
-    e = html.escape
-    knoepfe = "".join(f'<a class="reiter-knopf" href="#{r}" data-reiter="{r}">{t}</a>' for r, t, _ in reiter)
-    chips = "".join(f'<div class="themen" data-themen="{r}">'
-                    + "".join(f'<a href="#{th}">{sym} {T("kachel." + th)}</a>' for th, sym in themen) + '</div>'
-                    for r, _, themen in reiter)
-    leiste = ""
-    if formular_ziel:
-        leiste = (f'<div class="speichern-leiste" id="speichern-leiste"><form id="einst" method="post" action="{e(formular_ziel)}"></form>'
-                  f'<span class="klein" id="geaendert" hidden>● {T("einst.geaendert")}</span>'
-                  f'<button form="einst" type="submit">💾 {T("knopf.speichern")}</button></div>')
-    meldung = f'<div class="karte meldung-karte"><b>{e(meldung)}</b></div>' if meldung else ""
-    daten = {r: [th for th, _ in themen] for r, _, themen in reiter}
-    return f"""<div class="karte reiter-kopf"><h2 style="margin:0 0 10px">{titel}{hilfe_knopf(hilfe)}</h2>
-<div class="reiter-leiste">{knoepfe}</div>{chips}</div>{meldung}
-{inhalt}{leiste}
-<script>(function(){{
-var reiter={json.dumps(daten)},formular={json.dumps(list(FORM_BEREICHE))},umleiten={json.dumps(umleiten or {})},erst={json.dumps(reiter[0][0])};
-function reiterVon(h){{
-  if(!h)return erst;if(reiter[h])return h;
-  for(var r in reiter)if(reiter[r].indexOf(h)>=0)return r;
-  var el=document.getElementById(h)||document.querySelector('[name="'+CSS.escape(h)+'"]'),b=el&&el.closest("[data-bereich]");
-  return b?reiterVon(b.dataset.bereich):erst;
-}}
-function zeigen(){{
-  var h=decodeURIComponent(location.hash.slice(1));
-  if(umleiten[h]){{location.replace(umleiten[h]);return}}
-  var r=reiterVon(h),themen=reiter[r];
-  document.querySelectorAll("[data-reiter]").forEach(function(x){{x.classList.toggle("aktiv",x.dataset.reiter===r)}});
-  ["grow","kamera"].forEach(function(m){{var s=document.querySelector('details[data-dd="'+m+'"]>summary');
-    if(s&&reiter[m])s.classList.toggle("aktiv",m===r)}});
-  document.querySelectorAll("[data-themen]").forEach(function(x){{x.hidden=x.dataset.themen!==r}});
-  document.querySelectorAll("[data-bereich]").forEach(function(x){{x.hidden=themen.indexOf(x.dataset.bereich)<0}});
-  var l=document.getElementById("speichern-leiste");
-  if(l)l.hidden=!themen.some(function(t){{return formular.indexOf(t)>=0}});
-  var ziel=null;
-  if(h&&h!==r)ziel=document.querySelector('[data-bereich="'+CSS.escape(h)+'"]')||document.getElementById(h)
-    ||document.querySelector('[name="'+CSS.escape(h)+'"]');
-  if(ziel){{
-    var feld=ziel.matches("input,select,textarea")?ziel:null,mark=feld?(feld.closest("label,div")||feld):ziel;
-    mark.scrollIntoView({{block:feld?"center":"start"}});mark.classList.remove("gefunden");void mark.offsetWidth;mark.classList.add("gefunden");
-    if(feld&&feld.type!=="hidden")feld.focus({{preventScroll:true}});
-  }}else window.scrollTo(0,0);
-}}
-window.addEventListener("hashchange",zeigen);zeigen();
-document.querySelectorAll("form").forEach(function(f){{f.addEventListener("submit",function(){{
-  var t=location.hash.slice(1);if(t&&f.getAttribute("action")&&f.action.indexOf("#")<0)f.action+="#"+t;}})}});
-document.addEventListener("invalid",function(ev){{var b=ev.target.closest("[data-bereich]");
-  if(b&&b.hidden)location.hash=b.dataset.bereich}},true);
-var g=document.getElementById("geaendert");
-if(g)document.addEventListener("input",function(ev){{if(ev.target.form&&ev.target.form.id==="einst")g.hidden=false}});
-}})()</script>"""
 
 
 def zum_formular(teil, form_id="einst"):
@@ -606,7 +533,6 @@ def seite_einstellungen(meldung="", form=None, puffer=("", False), kfw=("", Fals
                   + thema("modus", f"""<div class="karte"><h3 style="margin-top:0">🌱 {T("frei.zurueck_titel")}</h3><p>{T("frei.zurueck_text")}</p>
 <form method="post" action="/modus" onsubmit="return confirm({e(json.dumps(T("frei.zurueck_frage")))})">
 <input type="hidden" name="modus" value="pflanzen"><button>🌱 {T("frei.zurueck_knopf")}</button></form></div>"""))
-        reiter = [("kamera", T("tracker.trackercam") if tracker_an(c) else T("reiter.freecam"), REITER_FREI)]
     else:
         abschluss = ""
         if c["grow_laeuft"] or c["einrichtung"]:
@@ -635,13 +561,11 @@ def seite_einstellungen(meldung="", form=None, puffer=("", False), kfw=("", Fals
                   + kamera + thema("tauschen", tauschen_karte(c))
                   + thema("fotos", formular_karte(c, "fotos")) + thema("aufbewahrung", formular_karte(c, "aufbewahrung"))
                   + bild + thema("puffer", puffer_karte(*puffer)) + firmware)
-        reiter = [("grow", T("reiter.grow"), REITER_GROW), ("kamera", T("reiter.kamera"), REITER_KAMERA)]
-    verweis = (f'<p class="klein system-verweis">⚙ {T("einst.system_verweis")} '
-               f'<a href="/system">{T("nav.system")}</a></p>')
+    inhalt += sensoren_themen(c)
+    if c.get("modus") != "frei":
+        inhalt += thema("richtwerte", zurueck_einstellungen(klima_einstellung_karte(c)))
     return seite(T("seite.einstellungen"),
-                 reiter_rahmen(reiter, inhalt + verweis, f'⚙ {T("seite.einstellungen")}', "einstellungen", meldung,
-                               formular_ziel="/einstellungen",
-                               umleiten={a: f"/system#{b}" for a, b in NACH_SYSTEM.items()}),
+                 einst_rahmen(inhalt, meldung, formular_ziel="/einstellungen"),
                  aktiv="einstellungen")
 
 
@@ -702,10 +626,6 @@ def warnungen_karten(meldungen):
             thema("brand", *brand))
 
 
-def system_bereiche_sichtbar():
-    return [b for b in SYSTEM_BEREICHE if any(darf_recht(SYSTEM_RECHT[th]) for th, _ in SYSTEM_THEMEN[b])]
-
-
 def seite_system(meldung="", telegram=("", False), speicher=("", False), netz="", wlan=("", False), reset="", dienst="",
                  hintergrund=("", False), logo=("", False), meldungen=None, verbund=("", False)):
     """Alles, was für ganz FloraSpec gilt (nicht für eine Kamera): Kameras, Warnungen, Zugang, Aussehen, Wartung."""
@@ -717,12 +637,11 @@ def seite_system(meldung="", telegram=("", False), speicher=("", False), netz=""
               + th("display", display_karte)
               + warn + th("telegram", lambda: telegram_karte(*telegram)) + brand + th("speicher", lambda: speicher_karte(*speicher))
               + th("konten", konto_verweis) + th("netz", lambda: netz_karte(netz), zertifikat_karte)
+              + th("darstellung", darstellung_karte)
               + th("hintergrund", lambda: logo_karte(*logo), lambda: hintergrund_karte(*hintergrund))
               + th("update", update_karte) + th("protokoll", aenderungen_karte) + th("dienst", lambda: dienst_karte(dienst))
               + th("werksreset", lambda: werksreset_karte(_client_ip.get(), reset)))
-    reiter = [(b, T("nav.system_" + b), tuple(x for x in SYSTEM_THEMEN[b] if darf_recht(SYSTEM_RECHT[x[0]])))
-              for b in system_bereiche_sichtbar()]
-    return seite(T("nav.system"), reiter_rahmen(reiter, inhalt, T("nav.system"), "einstellungen", meldung), aktiv="system")
+    return seite(T("einst.titel"), einst_rahmen(inhalt, meldung), aktiv="system")
 
 
 def aenderungen_karte():

@@ -364,25 +364,12 @@ def klima_karte():
             + (zeilen or f'<p class="klein">{T("klima.leer_kurz")}</p>') + hinweis + '</div>')
 
 
-def seite_klima(meldung="", fehler=False):
-    c = lade_config()
+def klima_einstellung_karte(c):
+    """Richtwerte: Pflanzenprofil, Phase, Vergleich/Warnung und Blatt-Abweichung (Klima-Seite und Einstellungen › Durchgang)."""
     e = html.escape
-    liste = lade_klima()
-    ziel = klima_ziel(c)
-    phase_ziel = grow_phase(c) if ziel else None     # mit Tag- und Nachtwerten (Diagramm, Richtwerte)
     profile = lade_profile()
     profil = grow_profil(c, profile)
     abw = c.get("blatt_abweichung", 2.0)
-    meldung = f'<p class="{"minus" if fehler else "plus"}"><b>{e(meldung)}</b></p>' if meldung else ""
-    fuer = "".join(f'<option value="{i}">{e(klima_fuer_text(c, i))}</option>' for i in range(0, len(c["pflanzen"]) + 1))
-    jetzt = datetime.now().strftime("%Y-%m-%dT%H:%M")
-    eintragen = f"""<div class="karte" id="formular"><h3 style="margin-top:0">🌡 {T("klima.eintragen")}{hilfe_knopf("klima")}</h3>{meldung}
-<form method="post" action="/klima"><div class="zwei" style="gap:0 12px">
-<div><label>{T("klima.temp")}</label><input type="number" name="temp" step="0.1" min="-20" max="60" required inputmode="decimal"></div>
-<div><label>{T("klima.rlf")}</label><input type="number" name="rlf" step="0.1" min="1" max="100" required inputmode="decimal"></div></div>
-<div class="zwei" style="gap:0 12px"><div><label>{T("klima.fuer")}</label><select name="pflanze">{fuer}</select></div>
-<div><label>{T("klima.zeit")}</label><input type="datetime-local" name="zeit" value="{jetzt}" max="{jetzt}"></div></div>
-<p><button>➕ {T("klima.eintragen_knopf")}</button></p></form></div>"""
     auto = grow_profil({**c, "profil": ""}, profile)
     wahl = "".join(f'<option value="{e(p["id"])}"{" selected" if c.get("profil") == p["id"] else ""}>{e(p["name"])}</option>'
                    for p in profile.values())
@@ -406,12 +393,33 @@ def seite_klima(meldung="", fehler=False):
         f'const id=document.getElementById("profil-wahl").value||autoProfil,s=document.getElementById("phase-wahl"),l=jeProfil[id];'
         f'document.getElementById("phase-feld").hidden=!l;document.getElementById("kein-profil").hidden=!!l;'
         f'const alt=s.value;s.replaceChildren(new Option(keinePhase,""),...(l||[]).map(p=>new Option(p[1],p[0],false,p[0]===alt)))}}</script>')
-    einstellung = f"""<div class="karte"><h3 style="margin-top:0">⚙ {T("klima.einstellung")}</h3>
+    return f"""<div class="karte" id="richtwerte"><h3 style="margin-top:0">⚙ {T("klima.einstellung")}</h3>
 <form method="post" action="/klima/einstellung">
 {phase_felder}
 <label>{T("klima.blatt")}</label><input type="number" name="blatt_abweichung" step="0.5" min="0" max="5" value="{abw:g}">
 <div class="klein">{T("klima.blatt_hilfe")}</div>
 <p><button>{T("knopf.speichern")}</button></p></form></div>"""
+
+
+def seite_klima(meldung="", fehler=False):
+    c = lade_config()
+    e = html.escape
+    liste = lade_klima()
+    ziel = klima_ziel(c)
+    phase_ziel = grow_phase(c) if ziel else None     # mit Tag- und Nachtwerten (Diagramm, Richtwerte)
+    profile = lade_profile()
+    profil = grow_profil(c, profile)
+    abw = c.get("blatt_abweichung", 2.0)
+    meldung = f'<p class="{"minus" if fehler else "plus"}"><b>{e(meldung)}</b></p>' if meldung else ""
+    fuer = "".join(f'<option value="{i}">{e(klima_fuer_text(c, i))}</option>' for i in range(0, len(c["pflanzen"]) + 1))
+    jetzt = datetime.now().strftime("%Y-%m-%dT%H:%M")
+    eintragen = f"""<div class="karte" id="formular"><h3 style="margin-top:0">🌡 {T("klima.eintragen")}{hilfe_knopf("klima")}</h3>{meldung}
+<form method="post" action="/klima"><div class="zwei" style="gap:0 12px">
+<div><label>{T("klima.temp")}</label><input type="number" name="temp" step="0.1" min="-20" max="60" required inputmode="decimal"></div>
+<div><label>{T("klima.rlf")}</label><input type="number" name="rlf" step="0.1" min="1" max="100" required inputmode="decimal"></div></div>
+<div class="zwei" style="gap:0 12px"><div><label>{T("klima.fuer")}</label><select name="pflanze">{fuer}</select></div>
+<div><label>{T("klima.zeit")}</label><input type="datetime-local" name="zeit" value="{jetzt}" max="{jetzt}"></div></div>
+<p><button>➕ {T("klima.eintragen_knopf")}</button></p></form></div>"""
     aktuell = "".join(
         f'<tr><td style="text-align:left">{e(klima_fuer_text(c, nr))}</td><td>{klima_wert_html(x["temp"], "°C", ziel and ziel["temp"])}</td>'
         f'<td>{klima_wert_html(x["rlf"], "%", ziel and ziel["rlf"], 0)}</td>'
@@ -457,7 +465,7 @@ def seite_klima(meldung="", fehler=False):
                f'<div style="overflow-x:auto"><table><tr><th>{T("klima.zeit")}</th><th style="text-align:left">{T("klima.fuer")}</th>'
                f'<th>{T("klima.temp_kurz")}</th><th>{T("klima.rlf_kurz")}</th><th>VPD</th><th style="text-align:left">{T("klima.quelle")}</th><th></th></tr>'
                f'{zeilen}</table></div></div>') if liste else ""
-    return seite(T("klima.titel"), eintragen + uebersicht + boden_karte(c) + sensor_namen_karte(c) + (sensor_abgleich_karte(c) if darf("einstellungen") or c.get("sensor_ref") else "") + (anzeige_karte() if darf("einstellungen") else "") + einstellung + verlauf,
+    return seite(T("klima.titel"), eintragen + uebersicht + boden_karte(c) + sensor_namen_karte(c) + (sensor_abgleich_karte(c) if darf("einstellungen") or c.get("sensor_ref") else "") + (anzeige_karte() if darf("einstellungen") else "") + klima_einstellung_karte(c) + verlauf,
                  aktiv="klima")
 
 

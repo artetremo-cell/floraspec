@@ -74,6 +74,7 @@ BAUSTEINE = (
     "substrat",
     "tracker_einrichten",
     "einstellungen",
+    "navigation",
     "einrichten",
     "fehlerbericht",
     "update",

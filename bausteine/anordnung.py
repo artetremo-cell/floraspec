@@ -109,6 +109,8 @@ body.ub-an .infos-liste{{gap:26px 14px;padding-top:16px}}body.ub-an .infos-liste
 </style>
 <script>
 var ubT={json.dumps(t, ensure_ascii=False)},ubZieh=null;
+if(/[?&]anpassen=/.test(location.search))addEventListener("load",function(){{ubStart();
+history.replaceState(null,"",location.pathname+location.search.replace(/[?&]anpassen=[^&]*/,"").replace(/^&/,"?")+location.hash)}});
 function ubStart(){{if(document.body.classList.contains("ub-an"))return;document.body.classList.add("ub-an");
 document.getElementById("ub-leiste").hidden=false;
 document.querySelectorAll(".ub-teil").forEach(function(t){{var w=document.createElement("span");w.className="ub-werkzeug";

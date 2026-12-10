@@ -76,7 +76,8 @@ def suchindex():
         """Erst die Themen (Sprungmarken), dann jedes Feld und jede Überschrift der Seite. Gibt es einen Feldnamen
         mehrmals (z. B. je Kamera), springt der Treffer zur Karte bzw. zum Thema statt zu irgendeinem gleichnamigen Feld."""
         for th, sym in themen:
-            neu(T("suche.g_einstellungen"), f"{sym} {T('kachel.' + th)}", f"{basis}#{th}", wo, T("kachel." + th + "_text"))
+            if f'data-bereich="{th}"' in seite_html:
+                neu(T("suche.g_einstellungen"), f"{sym} {T('kachel.' + th)}", f"{basis}#{th}", wo, T("kachel." + th + "_text"))
         treffer = felder_finden(seite_html)
         anzahl = {}
         for _, _, feld in treffer:
@@ -124,12 +125,10 @@ def suchindex():
                         neu(T("suche.g_tagebuch"), f'📓 {text[:70]}{"…" if len(text) > 70 else ""}',
                             f'{k.basis}/tagebuch#e-{e["id"]}', f'{name} · {str(e.get("zeit", ""))[:10]}', text)
             if einst:
-                themen_eintraege(seite_einstellungen(), k.basis + "/einstellungen", f"⚙ {name}",
-                                 REITER_FREI if frei else REITER_GROW + REITER_KAMERA)
+                themen_eintraege(seite_einstellungen(), k.basis + "/einstellungen", f"⚙ {name}", einst_themen("k"))
         if darf_pfad("GET", "/system") and KAMERAS:
             _aktuell.set(None)
-            themen_eintraege(seite_system(), "/system", "⚙ " + T("nav.system"),
-                             [x for b in SYSTEM_BEREICHE for x in SYSTEM_THEMEN[b] if darf_recht(SYSTEM_RECHT[x[0]])])
+            themen_eintraege(seite_system(), "/system", "⚙ " + T("einst.titel"), einst_themen("s"))
         for schluessel, pfad in (("nav.update", "/update"), ("nav.protokoll", "/aenderungen"), ("nav.neue_kamera", "/usb"), ("nav.geraete", "/geraete")):
             if darf_pfad("GET", pfad):
                 neu(T("suche.g_seiten"), T(schluessel), pfad)

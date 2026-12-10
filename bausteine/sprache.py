@@ -89,7 +89,8 @@ def sprachen_pruefen():
         benutzt |= {f"hilfe.{k}.titel", f"hilfe.{k}.text"}
     # zusammengesetzte Schlüssel (T("kachel." + b) usw.)
     benutzt |= {f"kachel.{k}{x}" for k in KACHEL_IDS for x in ("", "_text")}
-    benutzt |= {f"nav.system_{b}" for b in SYSTEM_BEREICHE}
+    benutzt |= {f"einst.kat.{k}" for k, _, _ in EINST_KATEGORIEN}
+    benutzt |= {f"sensoren.art_{a}" for a in ("klima", "boden", "anzeige")} | {f"sensor.keiner_{a}" for a in ("sensornamen", "boden", "abgleich")}
     benutzt |= {f"display.t_{k}" for k in DISPLAY_TEXTE} | {f"display.quelle_{q}" for q in KLIMA_QUELLEN}
     benutzt |= {f"substrat.stufe_{st}" for _, st in SUBSTRAT_STUFEN}
     benutzt |= {f"tracker.art_{a}" for a in TRACKER_ARTEN}

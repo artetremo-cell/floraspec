@@ -225,8 +225,7 @@ lichtInfo()</script>""")
                       feld("intervall_minuten", T("form.intervall"), c["intervall_minuten"], "number",
                            'required min="5" max="1440"')
                       + feld("archiv_uhrzeit", T("form.archiv_uhrzeit"), c["archiv_uhrzeit"], "time", "required")
-                      + feld("archiv_ordner", T("form.archiv_ordner"), c["archiv_ordner"],
-                             extra=f'placeholder="{e(T("form.archiv_ordner_leer"))}"')
+                      + archiv_ordner_feld(T("form.archiv_ordner"), c["archiv_ordner"])
                       + f'<label>{T("form.datumsformat")}</label><select name="datumsformat">{fmt}</select>'))
     if "belichtung" in abschnitte:
         teile.append((T("form.belichtung"), bild_formular(c, testfoto=loeschen)))
@@ -399,7 +398,8 @@ def formular_lesen(form, c, abschnitte, anzahl_waehlbar=False, kamera_id=None):
     if "fotos" in abschnitte:
         neu["intervall_minuten"] = zahl("intervall_minuten", int, 5, 1440, T("feld.intervall"))
         neu["archiv_uhrzeit"] = uhrzeit("archiv_uhrzeit", T("feld.archiv_uhrzeit"))
-        neu["archiv_ordner"] = archiv_ordner_lesen(wert("archiv_ordner"), neu.get("name", c["name"]), kamera_id)
+        neu["archiv_ordner"] = archiv_ordner_lesen(wert("archiv_ordner"), neu.get("name", c["name"]), kamera_id,
+                                                   c.get("archiv_ordner"))
         neu["datumsformat"] = wert("datumsformat") if wert("datumsformat") in DATUMSFORMATE else "iso"
     if "aufbewahrung" in abschnitte:
         neu["arbeitsfotos_tage"] = zahl("arbeitsfotos_tage", int, 0, 90, T("feld.arbeitsfotos"))
@@ -426,8 +426,23 @@ def formular_lesen(form, c, abschnitte, anzahl_waehlbar=False, kamera_id=None):
     return neu
 
 
-def archiv_ordner_lesen(text, name, kamera_id):
-    """Ordner für Tages- bzw. Freecam-Fotos prüfen und anlegen (leer = Standardordner)."""
+def archiv_ordner_feld(titel, wert):
+    """Eingabefeld für den Foto-Ordner – ohne Recht „System“ nur zum Ansehen (siehe archiv_ordner_lesen)."""
+    e = html.escape
+    if darf("system"):
+        return (f'<label>{titel}</label><input type="text" name="archiv_ordner" value="{e(str(wert or ""))}" '
+                f'placeholder="{e(T("form.archiv_ordner_leer"))}">')
+    return (f'<label>{titel}</label><input type="text" value="{e(str(wert or ""))}" disabled>'
+            f'<div class="klein">{T("form.ordner_nur_recht")}</div>')
+
+
+def archiv_ordner_lesen(text, name, kamera_id, bisher=""):
+    """Ordner für Tages- bzw. Freecam-Fotos prüfen und anlegen (leer = Standardordner). Einen Ordner wählen darf nur,
+    wer das Recht „System“ hat: FloraSpec legt ihn an, schreibt hinein und löscht dort alte Tagesfotos – mit dem Recht
+    „Einstellungen“ allein ließe sich sonst jeder Ordner des Rechners treffen (z. B. Urlaubsfotos „2020-07-14 ….jpg“).
+    Ohne das Recht bleibt der bisherige Ordner (neue Kamera: Standardordner)."""
+    if not darf("system"):
+        text = bisher or ""
     ordner = Path(os.path.expanduser(text)) if text else standard_archiv(name)
     if not ordner.is_absolute():
         raise ValueError(T("fehler.ordner_absolut"))

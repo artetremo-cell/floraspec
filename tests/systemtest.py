@@ -958,6 +958,21 @@ def main():
         abschicken(w, "/k/kamera-1/einstellungen", "/einstellungen", {"kamera_url": "https://boese.example", "kamera_passwort": "x"})
         ok('name="kamera_url"' not in t and lade_kamera("kamera-1")["kamera_url"] == url_k1,
            "Recht „Einstellungen“ ohne „Kameras“: Kamera-Adresse/Passwort nicht änderbar (kein Passwort an fremde Adresse)")
+        # Foto-Ordner nur mit Recht „System“: FloraSpec schreibt dort hinein und löscht alte Tagesfotos
+        archiv_k1 = lade_kamera("kamera-1")["archiv_ordner"]
+        fremd_ordner = daten / "fremder-ordner"
+        abschicken(w, "/k/kamera-1/einstellungen", "/einstellungen", {"archiv_ordner": str(fremd_ordner), "tagesfotos_tage": "1"})
+        ok('name="archiv_ordner"' not in t and lade_kamera("kamera-1")["archiv_ordner"] == archiv_k1 and not fremd_ordner.exists(),
+           "Recht „Einstellungen“ ohne „System“: Foto-Ordner nicht änderbar")
+        # Aufräumen löscht im Tagesfoto-Ordner nur Dateinamen, die FloraSpec selbst vergibt
+        fremd, eigen = Path(archiv_k1) / "2001-01-01 Urlaub.jpg", Path(archiv_k1) / "2001-01-02.jpg"
+        for f in (fremd, eigen):
+            f.write_bytes(b"\xff\xd8\xff\xd9")
+        abschicken(b, "/k/kamera-1/einstellungen", "/einstellungen", {"tagesfotos_tage": "1"})
+        b.post("/k/kamera-1/jetzt", {})
+        ok(fremd.exists() and not eigen.exists(), "Aufräumen: alte Tagesfotos weg, fremde Datei mit Datum im Namen bleibt")
+        fremd.unlink(missing_ok=True)
+        abschicken(b, "/k/kamera-1/einstellungen", "/einstellungen", {"tagesfotos_tage": "0"})
         b.post("/konto/rolle", {"aktion": "speichern", "id": rid_w, "name": "Wächter", "aktuell": pw})
         ok(w.get("/k/kamera-1/einstellungen")[1].endswith("/k/kamera-1/"), "Recht wieder entzogen")
         b.post("/konto/rolle", {"aktion": "loeschen", "id": rid_4, "aktuell": pw})

@@ -140,7 +140,7 @@ def aufraeumen(cfg):
     if tage and archiv.is_dir():
         grenze = (heute - timedelta(days=tage)).isoformat()
         for f in archiv.glob(TAGESFOTO_MUSTER):
-            if f.name[:10] < grenze:
+            if f.name[:10] < grenze and TAGESFOTO_NAME.fullmatch(f.name):
                 f.unlink()
                 tages += 1
     if arbeit or tages:
@@ -251,6 +251,8 @@ def datum_text(iso, fmt):
 
 
 TAGESFOTO_MUSTER = "[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*.jpg"   # inkl. „… (ersetzt).jpg“
+# genau die Namen, die FloraSpec selbst vergibt – nur solche löscht das Aufräumen (fremde „2020-07-14 Urlaub.jpg“ nie)
+TAGESFOTO_NAME = re.compile(r"\d{4}-\d{2}-\d{2}(?: \(ersetzt\))?(?: \(\d+\))?\.jpg")
 
 
 def freier_name(pfad):

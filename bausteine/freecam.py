@@ -158,8 +158,7 @@ def frei_felder(c):
     an = c["benachrichtigen"] not in (False, "", None)
     return (f'<fieldset><legend>📹 {T("frei.titel")}{hilfe_knopf("freecam")}</legend>'
             f'<label>{T("frei.feld_intervall")}</label><select name="frei_intervall">{wahl}</select>'
-            f'<label>{T("frei.feld_ordner")}</label><input type="text" name="archiv_ordner" value="{e(str(c["archiv_ordner"] or ""))}" '
-            f'placeholder="{e(T("form.archiv_ordner_leer"))}">'
+            + archiv_ordner_feld(T("frei.feld_ordner"), c["archiv_ordner"]) +
             f'<label>{T("frei.feld_tage")}</label><input type="number" name="frei_tage" value="{e(str(c.get("frei_tage", 0)))}" '
             f'required min="0" max="365"><div class="klein">{T("frei.tage_hilfe")}</div>'
             f'<label>{T("form.kamera_warnung")}</label><input type="number" name="kamera_warnung_minuten" '
@@ -203,7 +202,7 @@ def frei_lesen(form, c, kamera_id):
         if not lo <= v <= hi:
             raise ValueError(T("fehler.bereich", feld=titel, von=lo, bis=hi))
         neu[k] = v
-    neu["archiv_ordner"] = archiv_ordner_lesen(wert("archiv_ordner"), c["name"], kamera_id)
+    neu["archiv_ordner"] = archiv_ordner_lesen(wert("archiv_ordner"), c["name"], kamera_id, c.get("archiv_ordner"))
     neu["benachrichtigen"] = "benachrichtigen" in form
     neu["tracker"] = "tracker" in form
     z = wert("zusatz_zu")

@@ -126,6 +126,7 @@
   "form.kamera_name_bsp": "z. B. Fensterbank Küche",
   "form.kamera_url": "Adresse der Kamera",
   "form.kamera_nur_recht": "Adresse und Passwort der Kamera kann nur ändern, wer das Recht „Kameras“ hat.",
+  "form.ordner_nur_recht": "Den Ordner kann nur ändern, wer das Recht „System“ hat.",
   "form.kamera_url_hilfe": "z. B. https://floraspec-cam1.local oder https://192.168.178.50 (http:// nur für Kameras mit alter Firmware)",
   "form.pflanzen": "Durchgang und Pflanzen",
   "form.grow_name": "Name des Durchgangs (optional)",

@@ -126,6 +126,7 @@
   "form.kamera_name_bsp": "e.g. Kitchen windowsill",
   "form.kamera_url": "Camera address",
   "form.kamera_nur_recht": "Only members with the “Cameras” right can change the camera's address and password.",
+  "form.ordner_nur_recht": "Only members with the “System” right can change the folder.",
   "form.kamera_url_hilfe": "e.g. https://floraspec-cam1.local or https://192.168.178.50 (http:// only for cameras with old firmware)",
   "form.pflanzen": "Cycle and plants",
   "form.grow_name": "Name of the cycle (optional)",

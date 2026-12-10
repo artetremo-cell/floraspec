@@ -82,6 +82,7 @@ def einst_kategorien(kam=None):
     else:
         modi = {"frei" if _kam_cfg(x).get("modus") == "frei" else "grow" for x in KAMERAS.values()} or {"grow"}
     basis = k.basis if k else ""
+    system_seite = darf_pfad("GET", "/system") and bool(KAMERAS)
     ergebnis = []
     for kat, sym, themen in EINST_KATEGORIEN:
         liste = []
@@ -91,7 +92,7 @@ def einst_kategorien(kam=None):
             if not thema_passt(th, modi):
                 continue
             href, rel = thema_ort_link(ort, th, basis)
-            if not darf_recht(link_recht(href)):
+            if not darf_recht(link_recht(href)) or (ort == "s" and not system_seite):
                 continue
             liste.append((th, tsym, href, None if kam else rel))
         if liste:
@@ -249,8 +250,7 @@ def menue_html(kam, aktiv):
         grow_kat = next((t for kk, _, t in einst_kategorien(kam) if kk == "grow"), [])
         if grow_kat:
             unter = "".join(_a(h, f'{s} {T("kachel." + th)}', rel=dk) for th, s, h, dk in grow_kat)
-            eintraege += "<hr>" + _unter(_a(f"{basis}/einstellungen#pflanzen", T("nav.grow_einstellungen"),
-                                            rel=r("/einstellungen#pflanzen")), unter)
+            eintraege += "<hr>" + _unter(_a(grow_kat[0][2], T("nav.grow_einstellungen"), rel=grow_kat[0][3]), unter)
         titel = T("nav.fotos") if frei else T("nav.grow")
         teile.append(_menue("grow", _a(f"{basis}/", titel, rel=r("/")), eintraege,
                             an=kam is not None and aktiv in ("start", "tagebuch", "klima", "substrat", "grows", "profile",
@@ -259,7 +259,7 @@ def menue_html(kam, aktiv):
     # 3) Einstellungen – Kategorien ▸ Themen
     kats = einst_kategorien(kam) if darf_pfad("GET", "/system") or kam else []
     if kats:
-        eintraege = _a("/system", "🧭 " + T("einst.start"), aktiv == "system_start")
+        eintraege = _a("/system", "🧭 " + T("einst.start")) if darf_pfad("GET", "/system") and KAMERAS else ""
         for kat, sym, themen in kats:
             unter = "".join(_a(h, f'{s} {T("kachel." + th)}', rel=dk) for th, s, h, dk in themen)
             erstes = themen[0]

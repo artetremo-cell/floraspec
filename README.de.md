@@ -105,7 +105,7 @@ Danach **https://localhost:8090** öffnen. Warnt der Browser vor dem Zertifikat:
 
 ## Hilfe
 
-- In FloraSpec: das **?** an jeder Einstellung, dazu **❓ FAQ** und **📘 Anleitungen** im Menü oben rechts
+- In FloraSpec: das **?** an jeder Einstellung, dazu **❓ FAQ** und **📘 Anleitungen** im Menü **❔ Hilfe**
 - Das **[Handbuch](docs/HANDBUCH.md)** mit allen Details
 - Fragen, Ideen, Austausch: unser **[Discord-Server](https://discord.gg/wp8vjTJ9bn)** (Deutsch und Englisch)
 - Fehler gefunden? **🐞 Fehler melden** beim Protokoll füllt einen Bericht vor (ohne persönliche Daten) – oder direkt ein [Issue](https://github.com/artetremo-cell/floraspec/issues) anlegen

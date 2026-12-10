@@ -46,10 +46,10 @@ Alles im Detail: jede Funktion, Hardware, Installation, Bedienung und wie gemess
 - Knopf **Durchgang abschließen**: sichert den laufenden Durchgang komplett in eigene Ordner (nichts wird gelöscht), danach richtest du den nächsten Durchgang ein
 - **Kamera tauschen**: Geht eine Kamera kaputt, kommt eine neue per USB an ihren Platz – der Durchgang läuft ohne Sprung weiter
 - **Freecam**: eine Kamera ohne Durchgang – nur Livebild und Fotos nach Zeitplan (jede Minute bis einmal am Tag), z. B. als Überwachungskamera
-- Helles, dunkles oder automatisches Design (richtet sich nach der Systemeinstellung), wählbar oben rechts; Hintergrund mit fein gezeichneten Blättern und Blüten oder einem eigenen Bild (Vereinslogo, Katzenfoto …)
-- **Sprache wählbar** (Deutsch, Englisch) oben rechts – gilt auch für Warnungen und Telegram. Alle Texte stehen in Sprachdateien, eigene Sprachen lassen sich einfach dazupacken (siehe [Eigene Sprache](#eigene-sprache))
+- Helles, dunkles oder automatisches Design (richtet sich nach der Systemeinstellung), wählbar im Konto-Menü (rechts oben) oder unter ⚙ Einstellungen › Aussehen; Hintergrund mit fein gezeichneten Blättern und Blüten oder einem eigenen Bild (Vereinslogo, Katzenfoto …)
+- **Sprache wählbar** (Deutsch, Englisch) im Konto-Menü oder unter ⚙ Einstellungen › Aussehen – gilt auch für Warnungen und Telegram. Alle Texte stehen in Sprachdateien, eigene Sprachen lassen sich einfach dazupacken (siehe [Eigene Sprache](#eigene-sprache))
 - **Chef und Rollen**: Wer FloraSpec einrichtet, ist der **Chef** und darf alles. Allein gärtnern? Dann bleibt alles schlicht. Sollen andere mitmachen, legt der Chef bis zu **4 Rollen** mit frei wählbarem Namen und frei wählbaren Rechten an, je Rolle bis zu **20 Mitglieder**. Den Chef-Platz kann der Chef weitergeben (siehe [Team: Chef und Rollen](#team-chef-und-rollen))
-- **Aufgeräumtes Menü**: oben die Kamera-Wahl und die Klappmenüs **🌱 Durchgang** (Übersicht, Tagebuch, Klima, Durchgänge), **📷 Kamera** (Livebild, Bild, Speicherkarte, Firmware, Tauschen) und **⚙ System** (alles, was für alle Kameras gilt: Kameras, Warnungen, Zugang, Aussehen, Wartung). Die Einstellungen einer Kamera haben zwei Reiter: **🌱 Durchgang** und **📷 Kamera**
+- **Aufgeräumtes Menü wie in großen Programmen**: **🏠 Übersicht** (Alle Kameras ▸ Kamera ▸ Ansicht/Einstellungen/Livebild/…, Alle Sensoren ▸ Sensor ▸ Ansicht/Einstellungen, Displays, Kalender, Gerätestatus, Übersicht anpassen), **🌱 Durchgang** (alles zu den Pflanzen der gewählten Kamera samt Einstellungen), **⚙ Einstellungen** (Bereich ▸ Thema), Suche, **❔ Hilfe** und dein Konto. Mit der Maus darüberfahren öffnet die Untermenüs, ein Klick führt zur Seite; auf dem Handy klappt der kleine Pfeil sie auf. **Alle Einstellungen an einem Ort** mit Seitenleiste: 📷 Kamera, 🌱 Durchgang & Pflanzen, 🌡 Sensoren & Display, ⚠ Warnungen & Nachrichten, 🔌 Geräte & Netzwerk, 👥 Konten & Zugang, 🖌 Aussehen, 🛠 Wartung – je ein Thema auf einmal; was zu zwei Bereichen gehört, steht in beiden. Neue Seite **🌡 Alle Sensoren** mit neuesten Werten, Pflanze und Links
 - **🔍 Suche** oben in jeder Seite (**Strg+K** oder **/**): findet jede Einstellung, Kameras, Pflanzen, Durchgänge, Tagebucheinträge, Hilfe und FAQ und springt direkt zum Feld
 - **📜 Änderungsprotokoll**: jede Änderung an den Einstellungen mit wer, wann, von wo und was (alt → neu) – mit dem Recht „System“
 - **Mehrere Konten**: Neue Konten bekommen einen Einmal-Code (24 Std., nur einmal gültig) und legen ihre Zugangsdaten selbst fest (siehe [Team](#team-chef-und-rollen))
@@ -154,8 +154,8 @@ Beim ersten Aufruf warnt der Browser, die Verbindung sei nicht sicher. Das liegt
 - Der Installer fragt nach der **Sprache** (Deutsch/Englisch) und dem **Ordner**. Ohne Admin-Rechte installiert er nur für dich (`%LOCALAPPDATA%\Programs\FloraSpec`), mit Admin-Rechten geht auch „für alle Benutzer“ (`Programme`).
 - Optionen: **Verknüpfung auf dem Desktop** und **bei der Anmeldung automatisch starten** (empfohlen – FloraSpec fotografiert nur, solange es läuft). Im Startmenü: *FloraSpec*, *FloraSpec beenden*, *FloraSpec-Datenordner*, *Zugang zurücksetzen* und *Deinstallieren*.
 - Deine **Daten** (Einstellungen, Zugang, Messwerte, Fotos, Durchgänge) liegen in `%LOCALAPPDATA%\FloraSpec`, getrennt vom Programm: Updates lassen sie in Ruhe. Beim Deinstallieren wirst du gefragt, ob sie mit weg sollen (Standard: behalten). Die Tagesfotos landen im Ordner *Bilder* (auch wenn der in OneDrive liegt).
-- **Update:** in FloraSpec unter *⚙ System → 🛠 Wartung & Update* (sucht nur auf Knopfdruck, prüft die Datei, startet danach neu) – oder den neueren Installer selbst starten. Ein laufendes FloraSpec wird beendet und danach neu gestartet.
-- **Zugriff im WLAN** (⚙ System → 👥 Zugang & Konten → 📶 Zugriff im WLAN): Beim Einschalten fragt Windows einmal, ob *Python* im Netzwerk kommunizieren darf – *private Netzwerke* erlauben.
+- **Update:** in FloraSpec unter *⚙ Einstellungen › 🛠 Wartung* (sucht nur auf Knopfdruck, prüft die Datei, startet danach neu) – oder den neueren Installer selbst starten. Ein laufendes FloraSpec wird beendet und danach neu gestartet.
+- **Zugriff im WLAN** (⚙ Einstellungen › 👥 Konten & Zugang › 📶 Zugriff im WLAN): Beim Einschalten fragt Windows einmal, ob *Python* im Netzwerk kommunizieren darf – *private Netzwerke* erlauben.
 - Desktop-Benachrichtigungen erscheinen im Windows-Infobereich. Die Kamera-Adresse `https://floraspec-cam1.local` funktioniert unter Windows 10/11. Wenn nicht, die IP-Adresse der Kamera eintragen (steht in der Fritzbox bzw. im Router).
 - Passwort vergessen: Startmenü → *FloraSpec – Zugang zurücksetzen*.
 
@@ -185,7 +185,7 @@ cd floraspec
 echo '{"web_adresse": "0.0.0.0", "kameras": []}' > config.json
 ```
 
-Läuft FloraSpec schon, geht das einfacher auf der Webseite unter **⚙ System → 👥 Zugang & Konten → 📶 Zugriff im WLAN** (oder in `config.json` `"web_adresse"` auf `"0.0.0.0"` setzen und FloraSpec neu starten). Die Seite gibt es dann unter **https://raspberrypi.local:8090** (bzw. `https://<Name-des-Pi>.local:8090` oder `https://<IP-Adresse>:8090`), mit Anmeldung. Trotzdem nur im eigenen Heimnetz verwenden und im Router **keinen** Port freigeben. Telegram funktioniert trotzdem, das läuft nur nach außen.
+Läuft FloraSpec schon, geht das einfacher auf der Webseite unter **⚙ Einstellungen › 👥 Konten & Zugang › 📶 Zugriff im WLAN** (oder in `config.json` `"web_adresse"` auf `"0.0.0.0"` setzen und FloraSpec neu starten). Die Seite gibt es dann unter **https://raspberrypi.local:8090** (bzw. `https://<Name-des-Pi>.local:8090` oder `https://<IP-Adresse>:8090`), mit Anmeldung. Trotzdem nur im eigenen Heimnetz verwenden und im Router **keinen** Port freigeben. Telegram funktioniert trotzdem, das läuft nur nach außen.
 
 **3. Automatisch starten.**
 
@@ -202,7 +202,7 @@ journalctl --user -u floraspec -f      # Protokoll live ansehen (Strg+C beendet)
 systemctl --user restart floraspec     # neu starten
 ```
 
-**4. Aktualisieren:** im Browser unter *⚙ System → 🛠 Wartung & Update* (nur auf Knopfdruck, holt die geprüfte Version von GitHub und startet neu) – oder von Hand:
+**4. Aktualisieren:** im Browser unter *⚙ Einstellungen › 🛠 Wartung* (nur auf Knopfdruck, holt die geprüfte Version von GitHub und startet neu) – oder von Hand:
 
 ```bash
 cd ~/floraspec && git pull && systemctl --user restart floraspec
@@ -212,7 +212,7 @@ cd ~/floraspec && git pull && systemctl --user restart floraspec
 
 - **Netzteil:** Das offizielle Netzteil (oder ein gleich starkes) verwenden. Zu schwache Netzteile sind die häufigste Ursache für Abstürze und kaputte SD-Karten.
 - **SD-Karte:** Eine Markenkarte (A1/A2) nehmen, besser noch eine USB-SSD. FloraSpec legt seine Dateien so ab, dass ein Stromausfall sie nicht beschädigt. Sollte doch einmal eine Zustandsdatei kaputt sein, legt FloraSpec sie als `….kaputt` beiseite und macht weiter.
-- **Speicherplatz:** Ein Messbild hat etwa 100 KB, das sind rund 4–5 MB pro Tag und Kamera (bei Fotos alle 30 Min.), also etwa 400 MB für einen Durchgang von 3 Monaten, dazu ein Tagesfoto pro Tag. Die [Speicherwarnung](#speicherplatz) sagt rechtzeitig Bescheid. Unter **Einstellungen → 📷 Kamera → Aufbewahrung** kannst du alte Messbilder automatisch oder per Knopf löschen.
+- **Speicherplatz:** Ein Messbild hat etwa 100 KB, das sind rund 4–5 MB pro Tag und Kamera (bei Fotos alle 30 Min.), also etwa 400 MB für einen Durchgang von 3 Monaten, dazu ein Tagesfoto pro Tag. Die [Speicherwarnung](#speicherplatz) sagt rechtzeitig Bescheid. Unter **⚙ Einstellungen › 📷 Kamera › Aufbewahrung** kannst du alte Messbilder automatisch oder per Knopf löschen.
 - **Ohne Desktop** gibt es keine Desktop-Benachrichtigungen: Für Warnungen aufs Handy [Telegram](#warnungen-aufs-handy-telegram) einrichten.
 - Die Tagesfotos landen ohne Desktop in `~/Pictures/FloraSpec/<Name der Kamera>` (in den Einstellungen änderbar).
 - Die Kamera-Adresse `https://floraspec-cam1.local` funktioniert auf Raspberry Pi OS ohne Weiteres.
@@ -271,7 +271,7 @@ Ist eine Kamera kaputt (oder soll eine bessere her), auf der Übersicht **🔁 K
 
 ### Kameras zuordnen und löschen
 
-Jede Kamera lässt sich jederzeit einem anderen Platz geben: **⚙ System → Kameras → 🔀 Zuordnen/Löschen** (oder in den Kamera-Einstellungen unter **Tauschen**). Ein *Platz* ist ein Durchgang bzw. eine Freecam mit allen Daten, die *Kamera* ist das Gerät. Mögliche Ziele:
+Jede Kamera lässt sich jederzeit einem anderen Platz geben: **🏠 Übersicht › Alle Kameras › (Kamera) › 🔀 Zuordnen/Löschen** (oder unter ⚙ Einstellungen › 📷 Kamera › **Tauschen & Umhängen**). Ein *Platz* ist ein Durchgang bzw. eine Freecam mit allen Daten, die *Kamera* ist das Gerät. Mögliche Ziele:
 
 - **ein anderer Platz**: Beide tauschen ihre Kameras, nichts geht verloren. Läuft dort ein Durchgang, pausiert die Aufnahme wie beim Kamera-Tausch, bis die neue Kamera ausgerichtet ist (spätestens nach 2 Stunden geht es automatisch weiter).
 - **ein neuer Durchgang** oder **eine neue Freecam**: FloraSpec legt einen neuen Platz an. Der bisherige Platz behält seine Daten, hat aber keine Kamera mehr. Über **Kamera hierher holen** bekommt er wieder eine.
@@ -288,9 +288,9 @@ Eine Kamera ohne Durchgang: nur **Livebild** und auf Wunsch **Fotos nach Zeitpla
 
 ### Logo und Hintergrund
 
-**Eigenes Logo:** Oben links auf jeder Seite sitzt ein runder Rahmen – standardmäßig mit dem FloraSpec-Logo. Unter **⚙ System → 🖼 Aussehen** kannst du ein eigenes Bild hineinsetzen (Foto deiner Pflanze, Vereinslogo …; wird rund zugeschnitten, auf 512 Pixel verkleinert und ohne Metadaten gespeichert), zum FloraSpec-Logo zurückkehren oder den Rahmen ganz ausschalten. Das eigene Bild ist nur nach dem Anmelden zu sehen.
+**Eigenes Logo:** Oben links auf jeder Seite sitzt ein runder Rahmen – standardmäßig mit dem FloraSpec-Logo. Unter **⚙ Einstellungen › 🖌 Aussehen › 🖼 Logo & Hintergrund** kannst du ein eigenes Bild hineinsetzen (Foto deiner Pflanze, Vereinslogo …; wird rund zugeschnitten, auf 512 Pixel verkleinert und ohne Metadaten gespeichert), zum FloraSpec-Logo zurückkehren oder den Rahmen ganz ausschalten. Das eigene Bild ist nur nach dem Anmelden zu sehen.
 
-**Hintergrund:** Unter **⚙ System → 🖼 Aussehen**: das FloraSpec-Muster (Standard), ein eigenes Bild (füllend, gekachelt oder einmal in der Mitte, z. B. ein Logo) oder kein Hintergrund, dazu die Stärke. Hochgeladene Bilder dürfen höchstens 15 MB groß sein. FloraSpec verkleinert sie auf höchstens 2560 Pixel und speichert sie ohne Ortsdaten und andere Metadaten. Das eigene Bild ist nur nach dem Anmelden zu sehen.
+**Hintergrund:** Unter **⚙ Einstellungen › 🖌 Aussehen › 🖼 Logo & Hintergrund**: das FloraSpec-Muster (Standard), ein eigenes Bild (füllend, gekachelt oder einmal in der Mitte, z. B. ein Logo) oder kein Hintergrund, dazu die Stärke. Hochgeladene Bilder dürfen höchstens 15 MB groß sein. FloraSpec verkleinert sie auf höchstens 2560 Pixel und speichert sie ohne Ortsdaten und andere Metadaten. Das eigene Bild ist nur nach dem Anmelden zu sehen.
 
 ### Durchgang abschließen und neuen Durchgang beginnen
 
@@ -316,7 +316,7 @@ Unter **📦 Durchgänge** (oben im Menü jeder Kamera) stehen alle Durchgänge 
 - **Fortsetzen** holt einen abgeschlossenen Durchgang zurück (siehe oben).
 - **🗑 Löschen** entfernt einen abgeschlossenen Durchgang **endgültig**: Messwerte, Messbilder, Tagebuch und seine Tagesfotos. Vorher kommt eine Warnung, denn weg ist weg. Am besten vorher als ZIP herunterladen. Den laufenden Durchgang kann man hier nicht löschen.
 
-**Herunterladen auf Handy oder Laptop über das WLAN:** Unter **⚙ System → 👥 Zugang & Konten → 📶 Zugriff im WLAN** den Haken setzen und speichern. FloraSpec startet kurz neu und ist dann im ganzen Heimnetz erreichbar, z. B. unter `https://<Rechnername>.local:8090` oder `https://<IP-Adresse>:8090` (beides steht auf der Seite). Hinein kommt nur, wer Benutzername und Passwort kennt. Trotzdem nur im eigenen Heimnetz verwenden und im Router keinen Port freigeben. Auf dem Handy kommt beim ersten Aufruf dieselbe Zertifikatswarnung wie oben – einmal [Zertifikat eintragen](#zertifikat-eintragen-keine-browser-warnung), dann ist sie weg. Wer das nicht dauerhaft will, schaltet den Zugriff nach dem Herunterladen wieder aus. Läuft auf dem Rechner eine Firewall (z. B. `ufw`), muss Port 8090 im Heimnetz erlaubt sein.
+**Herunterladen auf Handy oder Laptop über das WLAN:** Unter **⚙ Einstellungen › 👥 Konten & Zugang › 📶 Zugriff im WLAN** den Haken setzen und speichern. FloraSpec startet kurz neu und ist dann im ganzen Heimnetz erreichbar, z. B. unter `https://<Rechnername>.local:8090` oder `https://<IP-Adresse>:8090` (beides steht auf der Seite). Hinein kommt nur, wer Benutzername und Passwort kennt. Trotzdem nur im eigenen Heimnetz verwenden und im Router keinen Port freigeben. Auf dem Handy kommt beim ersten Aufruf dieselbe Zertifikatswarnung wie oben – einmal [Zertifikat eintragen](#zertifikat-eintragen-keine-browser-warnung), dann ist sie weg. Wer das nicht dauerhaft will, schaltet den Zugriff nach dem Herunterladen wieder aus. Läuft auf dem Rechner eine Firewall (z. B. `ufw`), muss Port 8090 im Heimnetz erlaubt sein.
 
 ### Warnungen aufs Handy (Telegram)
 
@@ -325,7 +325,7 @@ FloraSpec kann jede Warnung über einen eigenen Telegram-Bot aufs Handy schicken
 **Den Bot richtet der Chef (oder wer das Recht „System“ hat) einmal ein:**
 
 1. In Telegram **@BotFather** öffnen, `/newbot` schicken, Namen und Benutzernamen (endet auf „bot“) wählen. BotFather antwortet mit einem **Token**.
-2. In FloraSpec unter **⚙ System → ⚠ Warnungen → Telegram** den Token eintragen und speichern.
+2. In FloraSpec unter **⚙ Einstellungen › ⚠ Warnungen & Nachrichten › 📨 Telegram** den Token eintragen und speichern.
 
 **Wer bekommt was** legt der Chef (oder wer Mitglieder verwalten darf) unter **👤 Konto → Team & Rollen** fest: bei jedem Konto 📱 aufklappen.
 
@@ -342,14 +342,14 @@ Token und Chats stehen nur verschlüsselt in `config.json`. Ist das Internet kur
 
 ### Speicherplatz
 
-Unter **⚙ System → ⚠ Warnungen → Speicherplatz** siehst du, wie viel Platz auf den Laufwerken frei ist, auf die FloraSpec schreibt (Datenordner und Ordner der Tagesfotos). FloraSpec prüft das alle 5 Minuten und warnt oben auf jeder Seite, als Desktop-Benachrichtigung und – falls eingerichtet und das Internet da ist – per Telegram:
+Unter **⚙ Einstellungen › ⚠ Warnungen & Nachrichten › 💽 Speicherplatz** siehst du, wie viel Platz auf den Laufwerken frei ist, auf die FloraSpec schreibt (Datenordner und Ordner der Tagesfotos). FloraSpec prüft das alle 5 Minuten und warnt oben auf jeder Seite, als Desktop-Benachrichtigung und – falls eingerichtet und das Internet da ist – per Telegram:
 
 - **Speicher knapp**: weniger frei als eingestellt (Standard 2 GB), abschaltbar.
 - **Speicher voll**: weniger als 200 MB frei – dann können bald keine Fotos mehr gespeichert werden. Eigene Warnung, ebenfalls abschaltbar.
 
 Jede Stufe meldet sich einmal. Die Warnung verschwindet von selbst, sobald wieder genug Platz ist. Die Einstellung gilt für alle Kameras.
 
-Platz schaffen geht unter **Einstellungen → 📷 Kamera → Aufbewahrung**: Dort stehen Anzahl und Größe der Messbilder des laufenden Durchgangs, mit drei Knöpfen: **alle außer den letzten 24 Std.**, **alle außer den letzten 7 Tagen** oder **alle** löschen. Die Messwerte bleiben erhalten. Tagesfotos, Tagebuch und abgeschlossene Durchgänge werden nicht angefasst. Gelöschte Messbilder lassen sich aber nicht mehr ansehen oder neu messen.
+Platz schaffen geht unter **⚙ Einstellungen › 📷 Kamera › Aufbewahrung**: Dort stehen Anzahl und Größe der Messbilder des laufenden Durchgangs, mit drei Knöpfen: **alle außer den letzten 24 Std.**, **alle außer den letzten 7 Tagen** oder **alle** löschen. Die Messwerte bleiben erhalten. Tagesfotos, Tagebuch und abgeschlossene Durchgänge werden nicht angefasst. Gelöschte Messbilder lassen sich aber nicht mehr ansehen oder neu messen.
 
 ### Eigene Sprache
 
@@ -364,7 +364,7 @@ Fehlt in einem Paket ein Text, nimmt FloraSpec den englischen, dann den deutsche
 
 ### Bild und Belichtung
 
-Unter **Einstellungen → 📷 Kamera → Bild & Belichtung** gibt es alle Regler der früheren Kamera-Webseite – **je Kamera eigene**, dauerhaft gespeichert und vor jedem Foto an die Kamera geschickt (auch nach einem Neustart der Kamera):
+Unter **⚙ Einstellungen › 📷 Kamera › Bild & Belichtung** gibt es alle Regler der früheren Kamera-Webseite – **je Kamera eigene**, dauerhaft gespeichert und vor jedem Foto an die Kamera geschickt (auch nach einem Neustart der Kamera):
 
 - **Belichtung:** automatisch mit Korrektur (dunkler/heller), Nachtmodus und Höchstverstärkung, oder manuell mit fester Belichtungszeit und Verstärkung – feste Werte machen die Messungen unter einer Pflanzenlampe besonders gleichmäßig
 - **Bild:** Helligkeit, Kontrast, Farbsättigung, Schärfe, Rauschunterdrückung, JPEG-Qualität, Auflösung der Fotos
@@ -375,7 +375,7 @@ Oben steht, welche Kamera angeschlossen ist (Name, Sensor, Chip, WLAN-Stärke, F
 
 ### Schärfe & Fokus
 
-*📷 Kamera → 🔍 Livebild & Schärfe* (Recht „Einstellungen“):
+*⚙ Einstellungen › 📷 Kamera › 🔍 Livebild & Schärfe* (Recht „Einstellungen“):
 
 - **Live-Messung:** FloraSpec holt laufend Bilder und misst die Kantenschärfe im gelben Rahmen (um die markierten Pflanzen, sonst die Bildmitte). Großer Wert, Balken bis zum besten bisher gemessenen Wert und Trend (↑ schärfer / ↓ unschärfer) – damit lässt sich eine **feste Linse von Hand** genau einstellen. Schritt-für-Schritt-Anleitung in der **❓ FAQ**.
 - **Autofokus** (nur Kameras mit Fokusmotor, z. B. **OV5640 AF**, Kamera-Firmware **floraspec-6** oder neuer – ältere Kameras per USB neu einbinden): FloraSpec fährt die Linse in Schritten durch, misst jeweils die Schärfe und nimmt die beste Stelle (Kontrast-Autofokus, ca. 30 s). Modi: **Automatisch** (einmal am Tag bei Licht neu scharfstellen), **Fest** (Position per Regler, bewegt die Linse sofort) oder **Aus**. Die Position wird vor jedem Foto gesetzt. Die Firmware stellt den Linsenmotor direkt über die Register des Sensors (ohne die Autofokus-Firmware des Herstellers). *Neu und erst mit simulierter Kamera getestet.*
@@ -386,7 +386,7 @@ FloraSpec bringt die passende Kamera-Firmware mit, also auch bei jedem FloraSpec
 
 ### Gerätestatus
 
-Unter **System → 🩺 Gerätestatus** (oder **Kamera → 🩺 Gerätestatus**) hat jedes Gerät einen eigenen Reiter. **Kameras** (ab Firmware floraspec-9) melden Chiptemperatur mit dem Höchstwert der letzten 24 Stunden, WLAN-Signal, WLAN-Abbrüche samt letztem Grund, Laufzeit und Grund des letzten Neustarts, freien Arbeitsspeicher, den Fotospeicher (SD-Karte oder intern), ihre Aufgabe (Growcam/Freecam/Tracker, Verbund, „fotografiert gerade selbst“) und die **letzten 20 Fehler**. Die Fehlerliste bleibt auf der Kamera auch über Neustarts erhalten, so sieht man z. B. nachträglich einen Spannungseinbruch in der Nacht oder Anfragen mit falschem Passwort (mit Absender-IP). Die **Stromaufnahme** schätzt FloraSpec aus dem, was an ist (≈ 1 W). Genau misst sie ein **INA219**-Modul in der 5-V-Leitung, angeschlossen an zwei freie Pins (GPIO 1, 14, 21, 41, 42 oder 47). Der Reiter **FloraSpec** zeigt Version, Laufzeit, Arbeitsspeicher, Last, Temperatur und Plattenplatz des Rechners und die letzten Fehler aus dem Protokoll. 🟢 gut · 🟡 im Auge behalten · 🔴 kümmern. *Auf zwei echten Kameras getestet; INA219 nur ohne Modul (wird sauber als „nicht gefunden“ gemeldet).*
+Unter **🏠 Übersicht › 🩺 Gerätestatus** (oder **⚙ Einstellungen › 📷 Kamera › 🩺 Gerätestatus**) hat jedes Gerät einen eigenen Reiter. **Kameras** (ab Firmware floraspec-9) melden Chiptemperatur mit dem Höchstwert der letzten 24 Stunden, WLAN-Signal, WLAN-Abbrüche samt letztem Grund, Laufzeit und Grund des letzten Neustarts, freien Arbeitsspeicher, den Fotospeicher (SD-Karte oder intern), ihre Aufgabe (Growcam/Freecam/Tracker, Verbund, „fotografiert gerade selbst“) und die **letzten 20 Fehler**. Die Fehlerliste bleibt auf der Kamera auch über Neustarts erhalten, so sieht man z. B. nachträglich einen Spannungseinbruch in der Nacht oder Anfragen mit falschem Passwort (mit Absender-IP). Die **Stromaufnahme** schätzt FloraSpec aus dem, was an ist (≈ 1 W). Genau misst sie ein **INA219**-Modul in der 5-V-Leitung, angeschlossen an zwei freie Pins (GPIO 1, 14, 21, 41, 42 oder 47). Der Reiter **FloraSpec** zeigt Version, Laufzeit, Arbeitsspeicher, Last, Temperatur und Plattenplatz des Rechners und die letzten Fehler aus dem Protokoll. 🟢 gut · 🟡 im Auge behalten · 🔴 kümmern. *Auf zwei echten Kameras getestet; INA219 nur ohne Modul (wird sauber als „nicht gefunden“ gemeldet).*
 
 ### Fotospeicher in der Kamera
 
@@ -396,12 +396,12 @@ Kamera-Firmware **floraspec-7** oder neuer (ältere Kameras per USB neu einbinde
 - Ist FloraSpec wieder da, holt es die Fotos ab, wertet sie wie eigene aus (ohne nachträgliche Warnungen), sortiert sie an der richtigen Stelle der Messreihe ein und löscht sie dann auf der Kamera.
 - **Uhrzeit:** Jedes Foto trägt die Neustart-Nummer und Laufzeit der Kamera im EXIF-Kopf. Nach einem Neustart rechnet FloraSpec die echte Aufnahmezeit daraus zurück und berichtigt sie im Foto, bei „behalten“ auch auf der Karte. Geschätzte Zeiten stehen im Protokoll.
 - **Kamera fotografiert immer selbst** (nur mit SD-Karte): FloraSpec macht dann keine eigenen Fotos mehr, die Kamera fotografiert im eingestellten Takt auf die Karte, und FloraSpec holt alle paar Minuten bzw. gleich nach dem Start ab. FloraSpec muss also nicht dauernd laufen, beim nächsten Start wird alles nachgeholt. Belichtung und Bildregler gibt FloraSpec bei jedem Abgleich an die Kamera; der Autofokus läuft in diesem Modus nicht. Ohne Karte fotografiert FloraSpec automatisch wieder selbst.
-- Knöpfe unter **Einstellungen → 📷 Kamera → 💾 Speicherkarte**: ein/aus, behalten, „Jetzt abholen“, „Alle Fotos auf der Kamera löschen“.
+- Knöpfe unter **⚙ Einstellungen › 📷 Kamera › 💾 Speicherkarte**: ein/aus, behalten, „Jetzt abholen“, „Alle Fotos auf der Kamera löschen“.
 - SD-Steckplatz: diymore/Freenove ESP32-S3 CAM (1-Bit-Modus, GPIO 39/38/40). *Auf zwei echten Kameras erkannt (microSD 4 GB).*
 
 ### Update & Sicherung
 
-*⚙ System → 🛠 Wartung & Update* (Recht „System“):
+*⚙ Einstellungen › 🛠 Wartung* (Recht „System“):
 
 - **Nach Updates suchen** fragt GitHub nach der neuesten Version – nur wenn du klickst. FloraSpec sucht und installiert nie von selbst.
 - **Echtheit:** FloraSpec fragt über die feste Nummer des Original-Repositorys (ein Nachbau oder ein umgeleiteter Name hätte eine andere), nur per HTTPS mit geprüftem Zertifikat und nur bei GitHub-Adressen. Der Windows-Installer muss genau die SHA-256-Prüfsumme haben, die GitHub für ihn nennt, und vom Projekt hochgeladen sein. Bei einem `git clone` (Linux, Raspberry Pi) muss der geholte Stand genau der Commit sein, den GitHub für die Version meldet; es wird nur vorgespult – eigene Änderungen werden nie überschrieben.
@@ -411,7 +411,7 @@ Kamera-Firmware **floraspec-7** oder neuer (ältere Kameras per USB neu einbinde
 
 ### Hilfe
 
-An fast jedem Abschnitt steht ein kleines **?** (die Hilfe zur gerade offenen Seite steht im Menü oben rechts). Es öffnet ein Fenster mit der Hilfe zum Thema – was es tut, wann man es braucht, worauf man achten sollte. Unten im Fenster führt **📖 Alle Hilfethemen** zum Verzeichnis. Die Texte stehen in den Sprachdateien (`hilfe.*`).
+An fast jedem Abschnitt steht ein kleines **?** (die Hilfe zur gerade offenen Seite steht im Menü ❔ Hilfe). Es öffnet ein Fenster mit der Hilfe zum Thema – was es tut, wann man es braucht, worauf man achten sollte. Unten im Fenster führt **📖 Alle Hilfethemen** zum Verzeichnis. Die Texte stehen in den Sprachdateien (`hilfe.*`).
 
 ### Team: Chef und Rollen
 
@@ -438,14 +438,14 @@ Oben rechts auf deinen Namen (👤) klicken → Seite **Konto**. Dort änderst d
   Was ein Konto nicht darf, blendet FloraSpec aus, und FloraSpec lehnt solche Anfragen auch direkt ab. Änderungen an einer Rolle gelten sofort. Eine Rolle lässt sich löschen, wenn niemand mehr darin ist. Nur der Chef darf den Werksreset.
 - **Mitglieder** (bis zu 20 je Rolle): bei der Rolle **➕ Person einladen**, eintragen, für wen es ist, mit deinem Passwort bestätigen. FloraSpec zeigt einen **Einmal-Code** (`XXXX-XXXX-XXXX-XXXX`), der 24 Stunden und nur einmal gilt. Die Person gibt ihn auf der Anmeldeseite unter **Einmal-Code bekommen?** ein und legt sofort Benutzernamen und Passwort fest. Unter **Ändern …** beim Konto: **Neuer Einmal-Code** (Passwort vergessen), **In Rolle** verschieben, Aufgabe setzen, **Löschen** (meldet sofort überall ab).
 - **Chef-Platz übergeben:** z. B. richtet jemand aus der IT alles ein und übergibt dann an die Person, die das Ganze betreut. Der bisherige Chef wählt, in welche Rolle er selbst wechselt; zurück geht es nur, wenn der neue Chef wieder übergibt.
-- **📜 Änderungsprotokoll** (⚙ System): jede Änderung an den Einstellungen mit Zeit, Konto, IP-Adresse und alt → neu. Passwörter, Token und Kontonamen erscheinen nur als „•••“. Sichtbar mit dem Recht „System“.
+- **📜 Änderungsprotokoll** (⚙ Einstellungen › 🛠 Wartung): jede Änderung an den Einstellungen mit Zeit, Konto, IP-Adresse und alt → neu. Passwörter, Token und Kontonamen erscheinen nur als „•••“. Sichtbar mit dem Recht „System“.
 - **Umstellung von älteren Versionen:** Das älteste Admin-Konto wird Chef, weitere Admins kommen in die Rolle **Admin** (alle Rechte), Wächter in die Rolle **Wächter** (nur ansehen). Die alten Profile (Einzel/Wächter/Mega) gibt es nicht mehr.
 
 ### Zertifikat eintragen (keine Browser-Warnung)
 
 FloraSpec verschlüsselt jede Verbindung. Für Adressen im Heimnetz (`localhost`, `<Rechner>.local`, `192.168.…`) stellt aber keine öffentliche Stelle wie Let's Encrypt Zertifikate aus – deshalb hat FloraSpec eine **eigene kleine Zertifizierungsstelle**. Trägst du sie einmal auf einem Gerät ein, warnt der Browser dort nicht mehr, auch wenn FloraSpec sein Server-Zertifikat später selbst erneuert.
 
-- **Wo:** Seite **🔏 Zertifikat eintragen** (Link auf der Anmeldeseite, unter 👤 Konto → Mein Zugang und unter ⚙ System → Zugriff im WLAN), Adresse `/zertifikat`. Dort gibt es die Datei `floraspec-ca.crt`, ihren Fingerabdruck und Schritt-für-Schritt-Anleitungen für Windows, Mac, Firefox, Chrome unter Linux, Android und iPhone/iPad.
+- **Wo:** Seite **🔏 Zertifikat eintragen** (Link auf der Anmeldeseite, unter 👤 Konto → Mein Zugang und unter ⚙ Einstellungen › Konten & Zugang › Zugriff im WLAN), Adresse `/zertifikat`. Dort gibt es die Datei `floraspec-ca.crt`, ihren Fingerabdruck und Schritt-für-Schritt-Anleitungen für Windows, Mac, Firefox, Chrome unter Linux, Android und iPhone/iPad.
 - **Am FloraSpec-Rechner selbst** geht es mit einem Klick (**Auf diesem Rechner eintragen**): Windows trägt es für deinen Benutzer ein (fragt einmal nach), unter Linux trägt FloraSpec es für Chrome/Chromium und Firefox ein (braucht `sudo apt install libnss3-tools`). Unter Windows auch über den Installer oder Startmenü → **FloraSpec – Zertifikat eintragen**; von Hand: `floraspec.py --zertifikat-eintragen`.
 - **Sicher eingeschränkt:** Die Zertifizierungsstelle darf nur für diesen Rechner und private Adressen unterschreiben (X.509 *Name Constraints*). Für Banken, Shops oder andere Seiten gilt sie nicht – selbst wenn jemand ihren Schlüssel (`daten/tls/ca-schluessel.pem`, nur für deinen Benutzer lesbar) stehlen würde.
 - **Fingerabdruck vergleichen:** Auf anderen Geräten vor dem Eintragen kurz mit dem Fingerabdruck vergleichen, den die Seite direkt am FloraSpec-Rechner zeigt.
@@ -462,16 +462,16 @@ FloraSpec verschlüsselt jede Verbindung. Für Adressen im Heimnetz (`localhost`
 - **Kamera:** Mit der FloraSpec-Firmware ist auch die Verbindung zur Kamera verschlüsselt und durch das Kamera-Passwort geschützt. Meldet sich unter der Kamera-Adresse ein Gerät mit anderem Zertifikat, macht FloraSpec keine Fotos mehr und warnt. Beim Einbinden per USB trägt FloraSpec den neuen Fingerabdruck selbst ein. Nur wenn die Kamera außerhalb von FloraSpec neu bespielt wurde: in den Einstellungen bei der Kamera **Neuem Zertifikat vertrauen** drücken.
 - **Verbindung zur Kamera:** TLS 1.2 mit ECDHE (Forward Secrecy) und AES-256-GCM, Zertifikat per Fingerabdruck fest gemerkt, Kamera-Passwort mit 256 Bit Zufall. Wer im WLAN mithört, sieht nur verschlüsselte Daten; ein Gerät, das sich als Kamera ausgibt, wird abgelehnt. Antworten über 16 MB und Bilder über 60 Megapixel nimmt FloraSpec nicht an (kein Speicher-Überlauf durch ein fremdes Gerät).
 - **Grenzen, ehrlich gesagt:** Wer eine Kamera **in die Hand bekommt**, kann ihren Speicher über USB auslesen – darin stehen das WLAN-Passwort und der Schlüssel dieser einen Kamera (nicht das Kamera-Passwort, nur sein Hash). Deshalb: Kameras in ein **eigenes Gäste- oder IoT-WLAN** stecken und eine verlorene Kamera durch Neueinbinden ersetzen (die alte wird damit wertlos). Und: Wer Zugriff auf das Benutzerkonto des Rechners hat, auf dem FloraSpec läuft, kommt auch an `daten/geheim.key` – den Rechner also selbst gut schützen.
-- **FloraSpec beenden / neu starten:** **⚙ System → 🛠 Wartung & Update → ⏹ Beenden & Neustart** hält FloraSpec an oder startet es neu, nur mit deinem FloraSpec-Passwort. Laufende Fotos werden noch abgewartet. Als Autostart-Dienst (Linux/Pi) bleibt FloraSpec danach aus, bis du `systemctl --user start floraspec` eingibst oder den Rechner neu startest. Unter Windows startest du es wieder über das Startmenü.
-- **Werksreset:** **⚙ System → 🛠 Wartung & Update → 🧨 Werksreset** löscht alle Daten (Einstellungen, Zugang, WLAN, Messwerte, Fotos, Durchgänge, Protokolle, Schlüssel, Zertifikate; auf Wunsch die Tagesfotos – dort nur FloraSpec-eigene Dateien) und startet neu mit der Erstanmeldung. Nur Sprache und Erreichbarkeit im WLAN bleiben. Geht **nur am Gerät selbst** (Browser auf dem Rechner mit FloraSpec), nur als Chef und nur mit deinem Benutzernamen und Passwort. Raspberry Pi ohne Bildschirm: FloraSpec beenden, `python3 floraspec.py --werksreset`.
+- **FloraSpec beenden / neu starten:** **⚙ Einstellungen › 🛠 Wartung → ⏹ Beenden & Neustart** hält FloraSpec an oder startet es neu, nur mit deinem FloraSpec-Passwort. Laufende Fotos werden noch abgewartet. Als Autostart-Dienst (Linux/Pi) bleibt FloraSpec danach aus, bis du `systemctl --user start floraspec` eingibst oder den Rechner neu startest. Unter Windows startest du es wieder über das Startmenü.
+- **Werksreset:** **⚙ Einstellungen › 🛠 Wartung → 🧨 Werksreset** löscht alle Daten (Einstellungen, Zugang, WLAN, Messwerte, Fotos, Durchgänge, Protokolle, Schlüssel, Zertifikate; auf Wunsch die Tagesfotos – dort nur FloraSpec-eigene Dateien) und startet neu mit der Erstanmeldung. Nur Sprache und Erreichbarkeit im WLAN bleiben. Geht **nur am Gerät selbst** (Browser auf dem Rechner mit FloraSpec), nur als Chef und nur mit deinem Benutzernamen und Passwort. Raspberry Pi ohne Bildschirm: FloraSpec beenden, `python3 floraspec.py --werksreset`.
 - **Browser-Schutz:** FloraSpec lässt sich nicht in fremde Seiten einbetten (Clickjacking), lädt Skripte und schickt Formulare nur an sich selbst (Content-Security-Policy), weist Anfragen fremder Webseiten (Origin/Sec-Fetch-Site) und fremder Namen (DNS-Rebinding) ab und verrät keine Versionsnummern. Ein Gerät darf höchstens 48 Verbindungen gleichzeitig offen halten, alle zusammen 300; die Anmeldesperre zählt bei IPv6 je Netz (/64), damit wechselnde Adressen sie nicht umgehen.
 - **Nichts im Klartext:** Passwörter sind nur als Hash (scrypt) gespeichert, Benutzernamen verschlüsselt, Einmal-Codes nur als Hash. Kamera-Passwörter, das gemerkte WLAN-Passwort und der Telegram-Token samt Chats stehen verschlüsselt in `config.json`, der Schlüssel getrennt in `daten/geheim.key` (beide nur für deinen Benutzer lesbar). Im Protokoll stehen keine Benutzernamen, und in Downloads von Durchgängen (ZIP) keine Kamera-Passwörter.
 
 ### Tracker einrichten (Gelbtafel, Hygrometer, Erde)
 
-Jede Kamera kann nebenbei drei Dinge beobachten: eine **🪰 Gelbtafel**, ein **📟 Hygrometer** und die **🟫 Erde**. Keiner dieser Tracker ist von sich aus an. Unter **📷 Kamera → 🔎 Tracker einrichten** (auch: Einstellungen → Kachel 🔎 Tracker) holt FloraSpec ein frisches Foto. Oben wählst du, was du markierst, und ziehst im Foto einen Rahmen darum (Maus oder Finger). Markieren schaltet den Tracker ein; der Haken im Formular darunter schaltet ihn wieder aus, ohne den Rahmen zu verlieren. **Testen** zeigt, was FloraSpec auf dem Foto erkennt (Tafel gestrichelt, gezählte Tiere rot/blau, abgelesene Werte, Erd-Kennzahl), **Speichern** übernimmt alles.
+Jede Kamera kann nebenbei drei Dinge beobachten: eine **🪰 Gelbtafel**, ein **📟 Hygrometer** und die **🟫 Erde**. Keiner dieser Tracker ist von sich aus an. Unter **⚙ Einstellungen › 🌱 Durchgang & Pflanzen › 🔎 Tracker → 🔎 Tracker einrichten** holt FloraSpec ein frisches Foto. Oben wählst du, was du markierst, und ziehst im Foto einen Rahmen darum (Maus oder Finger). Markieren schaltet den Tracker ein; der Haken im Formular darunter schaltet ihn wieder aus, ohne den Rahmen zu verlieren. **Testen** zeigt, was FloraSpec auf dem Foto erkennt (Tafel gestrichelt, gezählte Tiere rot/blau, abgelesene Werte, Erd-Kennzahl), **Speichern** übernimmt alles.
 
-**Trackercam:** Eine Kamera, die nur beobachten soll, bindest du direkt als Trackercam ein: beim Einbinden per USB (Verwendung „🪰 Trackercam“, auch über **⚙ System → Kameras → 🪰 Neue Trackercam**), beim Zuordnen einer Kamera („als neue Trackercam“) oder auf der Seite „Neuer Durchgang“ einer Kamera ohne Durchgang (**Als Trackercam nutzen**). Danach landest du gleich auf „Tracker einrichten“. Eine Trackercam fotografiert ca. 10-mal am Tag (bei Befall alle 30 Minuten) und zeigt auf ihrer Übersicht die Karten der eingeschalteten Tracker. Gehört sie als Zusatzkamera zu einem Durchgang, gehen die Hygrometer-Werte in dessen Klima.
+**Trackercam:** Eine Kamera, die nur beobachten soll, bindest du direkt als Trackercam ein: beim Einbinden per USB (Verwendung „🪰 Trackercam“, auch über **🏠 Übersicht › Alle Kameras › 🪰 Neue Trackercam**), beim Zuordnen einer Kamera („als neue Trackercam“) oder auf der Seite „Neuer Durchgang“ einer Kamera ohne Durchgang (**Als Trackercam nutzen**). Danach landest du gleich auf „Tracker einrichten“. Eine Trackercam fotografiert ca. 10-mal am Tag (bei Befall alle 30 Minuten) und zeigt auf ihrer Übersicht die Karten der eingeschalteten Tracker. Gehört sie als Zusatzkamera zu einem Durchgang, gehen die Hygrometer-Werte in dessen Klima.
 
 ### Sensoren an der Kamera
 
@@ -486,7 +486,7 @@ Ab Kamera-Firmware **floraspec-14** liest die Kamera selbst zwei Sensoren aus (E
 - Temperatur und Luftfeuchte landen bei laufendem Durchgang wie gewohnt unter **🌡 Klima** (Quelle „Sensor (Kamera)“, höchstens alle 25 Minuten).
 - **Abgleich** (DHT22 sind ungenau): Karte **🎚 Temperatur/Luftfeuchte abgleichen** auf der Klima-Seite. Gutes Hygrometer neben den Sensor legen, ein paar Minuten warten, seine Werte eintragen → **Referenzpunkt speichern**. Ein Punkt ergibt einen festen Ausgleich, mehrere Punkte bei verschiedenem Klima (z. B. Lampe an/aus, mindestens 3 °C bzw. 10 % auseinander) eine Ausgleichsgerade. Die Rohwerte bleiben gespeichert, bisherige Sensorwerte des Durchgangs werden bei jeder Änderung neu berechnet.
 - Die **Bodenfeuchte** hat auf der Klima-Seite eine eigene Karte mit Verlauf. Einmessen: Sensor in die Luft halten → **Ist gerade trocken**, dann ins Wasserglas (nur bis zur Linie) oder in frisch gegossene Erde → **Ist gerade nass**. Danach zeigt FloraSpec Prozent statt mV und warnt auf Wunsch, wenn die Erde trocken wird. Ein nicht gesteckter Sensor (rauschender oder fehlender Wert) wird erkannt und nicht eingetragen.
-- **Mit Fotospeicher** (Einstellungen → 📷 Kamera → Fotospeicher) schreibt die Kamera die Messwerte alle 10 Minuten auch auf ihre SD-Karte (bzw. den internen Speicher). FloraSpec holt sie mit den Fotos nach – Lücken, in denen der PC aus war, füllen sich so von selbst. Die Datei bleibt auf der Kamera (auf SD rund zwei Jahre, dann rollt sie).
+- **Mit Fotospeicher** (⚙ Einstellungen › 📷 Kamera › 💾 Speicherkarte) schreibt die Kamera die Messwerte alle 10 Minuten auch auf ihre SD-Karte (bzw. den internen Speicher). FloraSpec holt sie mit den Fotos nach – Lücken, in denen der PC aus war, füllen sich so von selbst. Die Datei bleibt auf der Kamera (auf SD rund zwei Jahre, dann rollt sie).
 
 - **Namen und Pflanze**: Karte **🏷 Sensoren benennen** auf der Klima-Seite. Name (z. B. „Zelt oben“) und Pflanze je Sensor erscheinen auf dem Display; die Werte des Klima-Sensors gelten danach für die gewählte Pflanze (sonst für den ganzen Durchgang).
 
@@ -494,7 +494,7 @@ Ab Kamera-Firmware **floraspec-14** liest die Kamera selbst zwei Sensoren aus (E
 
 Ein **ESP32-2432S028R** („Cheap Yellow Display“, 2,8″ Touch, ca. 10 €) zeigt je Kamera eine Seite: Vorschaubild (etwa 40 % der Anzeige), **Temperatur**, **Luftfeuchte** und **VPD** – farbig hinterlegt wie in FloraSpec (grün = im Richtwert der Phase, gelb = bis 0,2 kPa daneben, rot = weiter daneben, grau = kein Richtwert) – und darunter die übrigen Sensoren dieser Kamera (Bodenfeuchte, Werte je Pflanze). **Antippen** = nächste Kamera; nach der letzten Kamera kommt **Alle Sensoren**, dann wieder die erste Kamera.
 
-- **Einrichten:** System → 🖥 Display → Display per USB-Datenkabel an den FloraSpec-Rechner → **Prüfen** → Name, Bestätigung, eigenes Passwort → **Display einrichten**. FloraSpec spielt die mitgelieferte Firmware auf und gibt dem Display das WLAN der Kameras und einen neuen Schlüssel.
+- **Einrichten:** ⚙ Einstellungen › 🌡 Sensoren & Display › 🖥 Display → Display per USB-Datenkabel an den FloraSpec-Rechner → **Prüfen** → Name, Bestätigung, eigenes Passwort → **Display einrichten**. FloraSpec spielt die mitgelieferte Firmware auf und gibt dem Display das WLAN der Kameras und einen neuen Schlüssel.
 - **Ablauf:** FloraSpec schickt jede Minute die Werte und bei neuen Fotos das Vorschaubild ans Display (nur von FloraSpec zum Display, signiert; „Zugriff im WLAN“ muss nicht an sein). Kommt 5 Minuten nichts, steht oben rot „offline“.
 - **Anzeige aus:** nach der eingestellten Zeit ohne Berührung (Standard 5 Min., 0 = bleibt an). **BOOT-Knopf** kurz drücken = aus/an, Antippen weckt.
 - Pro Display einstellbar: Helligkeit, Aus-Zeit, welche Kameras, Adresse (normalerweise `<name>.local`, sonst die IP, die das Display beim Warten anzeigt).
@@ -517,7 +517,7 @@ Springt die Blattfläche plötzlich (ab der eingestellten Sprung-Grenze, sonst a
 
 ### Kamera-Verbund (Notfall ohne FloraSpec)
 
-Unter **⚙ System → Kameras → 🔗 Kamera-Verbund** wählst du eine Kamera mit SD-Karte als **Server-Kamera**. Meldet sich FloraSpec länger nicht (PC aus, FloraSpec beendet …), fotografieren die Kameras wie bisher selbst weiter. Im Verbund schicken sie ihre Fotos aber über WLAN an die Server-Kamera und holen sich dort auch die Uhrzeit, falls sie ohne FloraSpec neu gestartet sind. Die Verbindung ist verschlüsselt (HTTPS), und beide Seiten weisen sich mit einem eigenen Verbund-Schlüssel aus, den FloraSpec erzeugt (HMAC mit Einmal-Zahl je Foto, der Schlüssel selbst geht nie über die Leitung). Ein falscher „Server“ bekommt so keine Fotos untergeschoben, kann keine Uhrzeit vorgeben und keinen Empfang vortäuschen. Im Zweifel behält die Kamera das Foto. *Auf zwei echten Kameras getestet.* Ist die Server-Kamera nicht erreichbar, speichert jede Kamera selbst (Notfallmodus wie ohne Verbund). Läuft FloraSpec wieder, holt es alles bei der Server-Kamera ab und ordnet jedes Foto der Kamera zu, die es gemacht hat. Voraussetzung ist die Kamera-Firmware **floraspec-8** (Update per WLAN unter Kamera → Firmware).
+Unter **⚙ Einstellungen › 🔌 Geräte & Netzwerk › 🔗 Kamera-Verbund** wählst du eine Kamera mit SD-Karte als **Server-Kamera**. Meldet sich FloraSpec länger nicht (PC aus, FloraSpec beendet …), fotografieren die Kameras wie bisher selbst weiter. Im Verbund schicken sie ihre Fotos aber über WLAN an die Server-Kamera und holen sich dort auch die Uhrzeit, falls sie ohne FloraSpec neu gestartet sind. Die Verbindung ist verschlüsselt (HTTPS), und beide Seiten weisen sich mit einem eigenen Verbund-Schlüssel aus, den FloraSpec erzeugt (HMAC mit Einmal-Zahl je Foto, der Schlüssel selbst geht nie über die Leitung). Ein falscher „Server“ bekommt so keine Fotos untergeschoben, kann keine Uhrzeit vorgeben und keinen Empfang vortäuschen. Im Zweifel behält die Kamera das Foto. *Auf zwei echten Kameras getestet.* Ist die Server-Kamera nicht erreichbar, speichert jede Kamera selbst (Notfallmodus wie ohne Verbund). Läuft FloraSpec wieder, holt es alles bei der Server-Kamera ab und ordnet jedes Foto der Kamera zu, die es gemacht hat. Voraussetzung ist die Kamera-Firmware **floraspec-8** (Update per WLAN unter ⚙ Einstellungen › Kamera › Firmware).
 
 Warum WLAN und nicht Bluetooth: Fotos sind 200 KB bis 1 MB groß, dafür ist Bluetooth zu langsam. Tiefschlaf gibt es nicht, weil die Kameras am Netzteil hängen und jederzeit erreichbar sein müssen.
 
@@ -566,7 +566,7 @@ Am zuverlässigsten klappt das, wenn neben der Pflanze etwas Festes im Bild ist.
 > [!CAUTION]
 > **Kein Ersatz für einen Rauchmelder.** Ein echter Rauchmelder (gern vernetzt) im Raum – bei Lampen und Technik direkt daneben – bleibt Pflicht – die Kamera ist nur ein Zusatz.
 
-**⚙ System → ⚠ Warnungen → 🔥 Rauch & Flammen** einschalten. Dann holt FloraSpec alle 2 Minuten ein kleines Bild in der Livebild-Auflösung (ohne die Auflösung umzuschalten) und vergleicht es mit den letzten unauffälligen Bildern:
+**⚙ Einstellungen › ⚠ Warnungen & Nachrichten › 🔥 Rauch & Flammen** einschalten. Dann holt FloraSpec alle 2 Minuten ein kleines Bild in der Livebild-Auflösung (ohne die Auflösung umzuschalten) und vergleicht es mit den letzten unauffälligen Bildern:
 
 - **Flammen:** neue, sehr helle, rot-orange-gelbe Flecken, die vorher nicht da waren – auch bei ausgeschaltetem Licht. Sehr kleine Flammen (unter etwa 15×25 Pixel im Livebild) übersieht die Prüfung.
 - **Rauch:** das Bild wird plötzlich dunstig – Kanten und Farben verschwinden bei ähnlicher Helligkeit. Im Dunkeln nicht erkennbar.
@@ -610,7 +610,7 @@ Solange noch kein Konto eingerichtet ist, zeigt die Anmeldeseite **✨ Demo anse
 
 ### FAQ und Anleitungen
 
-Im Menü oben rechts: **❓ FAQ** (Einstellungen und was sie bedeuten, ESP32 und Module, Kameras, Scharfstellen, Pins, Anschlussarten, Dupont-Kabel, Sensoren anbringen) und **📘 Anleitungen** (Pinbelegung finden, Temperatur/Luftfeuchte per I²C, DS18B20, Bodenfeuchte, DHT22 – Schritt für Schritt).
+Im Menü **❔ Hilfe**: **❓ FAQ** (Einstellungen und was sie bedeuten, ESP32 und Module, Kameras, Scharfstellen, Pins, Anschlussarten, Dupont-Kabel, Sensoren anbringen) und **📘 Anleitungen** (Pinbelegung finden, Temperatur/Luftfeuchte per I²C, DS18B20, Bodenfeuchte, DHT22 – Schritt für Schritt).
 
 ### Neu messen nach einem Update
 
@@ -667,9 +667,9 @@ Alle Einstellungen gibt es auf der Webseite. Sie werden in `config.json` gespeic
 | `gelb_ausblenden` | `true` | Gelbes (Gelbtafeln, Etiketten) nicht mitzählen: Grün muss Rot um 10 % übertreffen. Stark vergilbte Blätter zählen dann auch weniger |
 | `datumsformat` | `iso` | Datumsformat im Ordnernamen eines abgeschlossenen Durchgangs: `iso` = 2026-12-03, `de` = 03.12.2026 |
 | `foto_aufloesung` | `15` | *framesize* der Kamera für die Fotos. 15 = UXGA 1600×1200 beim aktuellen esp32-camera-Treiber; ältere Treiber zählen anders. Nur in `config.json` |
-| `web_adresse` | `127.0.0.1` | `0.0.0.0` macht die Seite für andere Geräte im Netzwerk erreichbar (mit Anmeldung). Schalter unter ⚙ System → Zugriff im WLAN |
+| `web_adresse` | `127.0.0.1` | `0.0.0.0` macht die Seite für andere Geräte im Netzwerk erreichbar (mit Anmeldung). Schalter unter ⚙ Einstellungen › Konten & Zugang › Zugriff im WLAN |
 | `web_port` | `8090` | Port der Webseite. Nur in `config.json` |
-| `sprache` | nach Systemsprache | `de`, `en` oder ein eigenes Sprachpaket (Auswahl oben rechts auf der Seite) |
+| `sprache` | nach Systemsprache | `de`, `en` oder ein eigenes Sprachpaket (Auswahl im Konto-Menü oder unter ⚙ Einstellungen › Aussehen) |
 | `telegram` | aus | Bot-Token, Bot-Name und an/aus für Warnungen aufs Handy (für alle Kameras); die Chats und wer was bekommt stehen bei den Konten |
 | `konten` | – | Konten (Rolle, verschlüsselter Benutzername, Passwort-Hash). Verwalten auf der Seite 👤 Konto oder mit `--zugang-zuruecksetzen` |
 | `speicher` | an, 2 GB, an | Speicherwarnung für alle Kameras: `warnen` (knapp), `grenze_gb`, `voll_warnen` (unter 200 MB) |

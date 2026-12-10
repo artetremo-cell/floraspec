@@ -107,7 +107,7 @@ Then open **https://localhost:8090**. If the browser warns about the certificate
 
 ## Help
 
-- In FloraSpec: the **?** at every setting, plus **❓ FAQ** and **📘 Tutorials** in the menu at the top right
+- In FloraSpec: the **?** at every setting, plus **❓ FAQ** and **📘 Tutorials** in the **❔ Help** menu
 - The **[Manual](docs/MANUAL.md)** with all the details
 - Questions, ideas, chat: our **[Discord server](https://discord.gg/wp8vjTJ9bn)** (English and German)
 - Found a bug? **🐞 Report a bug** at the log pre-fills a report (without personal data) – or open an [issue](https://github.com/artetremo-cell/floraspec/issues) directly

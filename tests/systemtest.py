@@ -935,6 +935,12 @@ def main():
         ok('action="/k/kamera-1/tagebuch"' in tb_g and 'action="/k/kamera-1/tagebuch"' not in tb_w,
            "Tagebuch-Formular nur mit Recht „Tagebuch“")
         ok(w.post("/k/kamera-1/jetzt", {})[0] == 403, "Ohne Recht: POST abgelehnt (403)")
+        # Menü zeigt je Rolle nur, was sie öffnen darf: kein Link im Menü führt zu einer Umleitung
+        for wer, br in (("Wächter", w), ("Gärtner", g)):
+            kopf = br.get("/k/kamera-1/")[2].decode("utf-8", "replace").split("<main>", 1)[0]
+            links = sorted({html.unescape(x).split("#")[0] for x in re.findall(r'<a[^>]*href="(/[^"]*)"', kopf)} - {""})
+            falsch = [x for x in links if br.get(x)[1].split("?")[0] != x.split("?")[0]]
+            ok(links and not falsch, f"Menü {wer}: {len(links)} Links, alle erlaubt {falsch or ''}")
         b.post("/konto/rolle", {"aktion": "speichern", "id": rid_w, "name": "Wächter", "recht": ["einstellungen"], "aktuell": pw})
         ok(w.get("/k/kamera-1/einstellungen")[0] == 200 and "/einstellungen" in w.get("/k/kamera-1/einstellungen")[1],
            "Rechte einer Rolle gelten sofort")

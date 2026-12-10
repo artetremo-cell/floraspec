@@ -8,6 +8,8 @@ mit Firefox im Headless-Modus. Die echten Daten werden nicht angefasst (eigener,
 Nach jeder spürbaren Änderung am Aussehen neu ausführen:
     python3 werkzeuge/demo_bilder.py            (deutsch)
     python3 werkzeuge/demo_bilder.py --sprache en   (englische Oberfläche; Bilder sind für beide gleich)
+    python3 werkzeuge/demo_bilder.py --extra <Ordner>   zusätzlich Menü, Einstellungen, Sensoren, Gerätestatus als PNG
+                                                     in <Ordner> (z. B. für Discord/README – nicht ins Repo)
 Braucht: firefox, Pillow.
 """
 import io, json, math, os, random, re, shutil, ssl, subprocess, sys, tempfile, threading, time, urllib.request, http.server
@@ -23,6 +25,7 @@ from PIL import Image, ImageDraw, ImageFilter             # noqa: E402
 
 ZIEL = REPO / "marke" / "demo"
 SPRACHE = sys.argv[sys.argv.index("--sprache") + 1] if "--sprache" in sys.argv else "de"
+EXTRA = Path(sys.argv[sys.argv.index("--extra") + 1]) if "--extra" in sys.argv else None
 TAGE = 36                                                 # so lange läuft der Beispiel-Durchgang schon
 rnd = random.Random(7)
 
@@ -295,6 +298,7 @@ def aufnehmen(b, port, proxyport):
     class Proxy(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
             pfad, _, ziel = self.path.partition("?_ziel=")          # ?_ziel=<id>: alles davor ausblenden (Screenshots zeigen immer den Seitenanfang)
+            pfad, _, offen = pfad.partition("?_offen=")             # ?_offen=<Menü>: dieses Menü samt erster Kaskade aufgeklappt
             r = urllib.request.Request(f"https://127.0.0.1:{port}{pfad}", headers={"Cookie": cookie, "Host": "127.0.0.1"})
             try:
                 a = urllib.request.urlopen(r, context=ctx)
@@ -303,6 +307,12 @@ def aufnehmen(b, port, proxyport):
                 inhalt, typ, code = e.read(), e.headers.get("Content-Type", ""), e.code
             if "html" in typ:                   # Bilder sofort laden – „lazy“ bleibt im Screenshot sonst leer
                 inhalt = inhalt.replace(b' loading="lazy"', b"")
+            if offen and "html" in typ:
+                inhalt = inhalt.replace(b"</body>", ("<style>*{transition:none!important}</style><script>addEventListener('DOMContentLoaded',function(){"
+                                                     "var m=document.querySelector('[data-dd=%s]');if(!m)return;m.classList.add('offen');"
+                                                     "var a=m.querySelector('.mi');if(a){a.classList.add('offen');"
+                                                     "var b=a.querySelector('.ml .mi');if(b)b.classList.add('offen')}})</script></body>"
+                                                     % offen).encode())
             if ziel and "html" in typ:
                 inhalt = inhalt.replace(b"</body>", ("<script>addEventListener('DOMContentLoaded',function(){var e=document.getElementById(%s);"
                                                      "for(var k=e&&(e.closest('.karte')||e);k&&k!=document.body;k=k.parentElement)"
@@ -324,7 +334,16 @@ def aufnehmen(b, port, proxyport):
               "tagebuch": ("/k/kamera-1/tagebuch?_ziel=tb-suche", 1400, 1200), "kalender": ("/kalender", 1400, 1300),
               "einstellungen": ("/k/kamera-1/einstellungen", 1400, 1100), "telegram": ("/konto?_ziel=konten", 1400, 1100),
               "handy": ("/k/kamera-1/", 420, 900)}
+    ziel_ordner = ZIEL
+    if EXTRA:
+        seiten = {"menue-uebersicht": ("/k/kamera-1/?_offen=uebersicht", 1400, 900),
+                  "menue-einstellungen": ("/k/kamera-1/?_offen=einstellungen", 1400, 900),
+                  "einstellungen-start": ("/k/kamera-1/einstellungen", 1400, 1100),
+                  "sensoren": ("/sensoren", 1400, 1100), "geraete": ("/geraete", 1400, 1100),
+                  "uebersicht": ("/k/kamera-1/", 1400, 1500), "alle": ("/", 1400, 1000), "handy": ("/k/kamera-1/", 420, 900)}
+        ziel_ordner = EXTRA
     ZIEL.mkdir(parents=True, exist_ok=True)
+    ziel_ordner.mkdir(parents=True, exist_ok=True)
     profil = Path(tempfile.mkdtemp(prefix="floraspec-demo-ff-"))
     try:
         for name, (pfad, breite, hoehe) in seiten.items():
@@ -336,6 +355,10 @@ def aufnehmen(b, port, proxyport):
                 print(f"✗ {name}: kein Screenshot")
                 continue
             bild = Image.open(png).convert("RGB")
+            if EXTRA:
+                bild.save(ziel_ordner / f"{name}.png", optimize=True)
+                print(f"✓ {name}: {bild.width}×{bild.height}")
+                continue
             if bild.width > 1200:
                 bild = bild.resize((1200, round(bild.height * 1200 / bild.width)), Image.LANCZOS)
             bild.save(ZIEL / f"{name}.jpg", "JPEG", quality=82, optimize=True)

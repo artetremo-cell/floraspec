@@ -105,7 +105,7 @@ Needed once on Linux and the Raspberry Pi: `sudo apt install esptool` and add th
 
 1. **Get it onto Wi-Fi** – two ways, both run at the same time:
    - **WPS:** press the WPS button on your router within 2 minutes (FRITZ!Box: Wi-Fi → Security → WPS quick connection, or the WPS/Connect button on the box).
-   - **Bluetooth:** for 15 minutes from your phone, e.g. with Espressif's **“ESP BLE Provisioning”** app (Android/iOS): pick device **PROV_FloraSpec_…**, user `wifiprov`, password `floraspeccam` (cameras with firmware up to `planty-11`: **PROV_Planty_…**, password `plantycam`), then enter Wi-Fi name and password. The FloraSpec app will do this itself later.
+   - **Bluetooth:** for 15 minutes from your phone, e.g. with Espressif's **“ESP BLE Provisioning”** app (Android/iOS): pick device **PROV_FloraSpec_…**, user `wifiprov`, password = the camera's **Bluetooth code** (from floraspec-16 every camera has its own; it is shown under **🩺 Device status** in the camera's tab and stays the same after a factory reset; for a camera that was never connected it only appears in the USB output as `FLORASPEC-BLE-CODE:…`. Older firmware: password `floraspeccam`, up to `planty-11` **PROV_Planty_…** with `plantycam`), then enter Wi-Fi name and password. The FloraSpec app will do this itself later.
    - Window expired (short blue blink every 3 s)? Press BOOT briefly – it starts over.
 2. Once on Wi-Fi the **LED stays blue**. The camera has created its own key and certificate – the key never leaves it.
 3. In FloraSpec **🔌 Connect camera** → card **📶 New camera on Wi-Fi**: the camera shows up as `floraspec-neu-xxxx`. **Select** it, enter spot and network name, your FloraSpec password, **Connect**.
@@ -382,7 +382,7 @@ At the top it shows which camera is connected (name, sensor, chip, Wi-Fi strengt
 
 ### Updating the camera firmware
 
-FloraSpec ships the matching camera firmware, including with every FloraSpec update. If a camera runs an older version, its overview shows a notice. Under **⚙ Settings › 📷 Camera › 🔄 Firmware** you install the new version **over Wi-Fi** (camera firmware floraspec-7 or newer, FloraSpec password required). The camera verifies the checksum, restarts and reports back with the new version. Name, Wi-Fi, keys and photos in the camera storage are kept. Connect older cameras via USB once. If a FloraSpec update brings new camera firmware (for cameras and sensors attached to them), the update page says so and lists the affected cameras. *Tested on two real cameras (floraspec-7 → floraspec-8).*
+FloraSpec ships the matching camera firmware, including with every FloraSpec update. If a camera runs an older version, its overview shows a notice. Under **⚙ Settings › 📷 Camera › 🔄 Firmware** you install the new version **over Wi-Fi** (camera firmware floraspec-7 or newer, FloraSpec password required). The camera verifies the checksum and the **signature** (from floraspec-16 it only accepts firmware signed with the key of the FloraSpec releases – even someone who knows the camera password cannot push foreign firmware to it), restarts and reports back with the new version. Name, Wi-Fi, keys and photos in the camera storage are kept. Connect older cameras via USB once. If a FloraSpec update brings new camera firmware (for cameras and sensors attached to them), the update page says so and lists the affected cameras. *Tested on two real cameras (floraspec-7 → floraspec-8).*
 
 ### Device status
 

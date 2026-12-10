@@ -143,6 +143,11 @@ def kamera_diagnose_html(kam, d, fehler="", laeuft=False):
                    + (f' <span class="klein">({T("kfw.hinweis", alt=e(str(d.get("firmware"))), neu=e(firmware_mitgeliefert()))})</span>'
                       if firmware_veraltet(d.get("firmware")) else ""),
                    1 if firmware_veraltet(d.get("firmware")) else 0))
+    ble = str(mit_kamera(kam, kamera_info).get("ble_code") or "")
+    if re.fullmatch(r"[a-z0-9]{10}", ble):     # ab floraspec-16: Code für die Bluetooth-Einrichtung nach dem Werksreset
+        z.append(zeile(T("geraet.ble_code"), f'<details style="display:inline"><summary>{T("geraet.ble_zeigen")}</summary>'
+                                             f'<code style="font-size:1.1em">{e(ble)}</code></details>',
+                       hinweis=T("geraet.ble_hinweis")))
     chip = " · ".join(str(x) for x in (d.get("chip"), f'{d["mhz"]} MHz' if d.get("mhz") else "",
                                        f'{d["kerne"]} {T("geraet.kerne")}' if d.get("kerne") else "",
                                        d.get("sensor")) if x)

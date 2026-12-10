@@ -41,6 +41,8 @@ def kamera_update_lauf(kid):
             melde(f"Kamera-Firmware wird aktualisiert: {alt} → {neu}")
             kamera_anfrage(cfg, "/ota", 300, methode="POST", daten=daten,
                            kopf={"X-FloraSpec-Sha256": pruefsumme, "X-Planty-Sha256": pruefsumme,  # ALT_PLANTY: alte Firmware
+                                 # ab floraspec-16 Pflicht: Signatur des Releases (aus firmware.json)
+                                 "X-FloraSpec-Signatur": str(firmware_info().get("signatur") or ""),
                                  "Content-Type": "application/octet-stream"})
             z["schritt"] = T("kfw.neustart")
             time.sleep(8)

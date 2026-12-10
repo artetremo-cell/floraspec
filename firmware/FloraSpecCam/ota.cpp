@@ -2,6 +2,8 @@
 // über HTTPS). Sie wird in den freien App-Bereich (app0/app1) geschrieben, ihre SHA-256 mit dem Header
 // X-FloraSpec-Sha256 verglichen und erst dann als Start-Firmware gesetzt. Name, WLAN, Zertifikat, Schlüssel,
 // Passwort-Hash (Partition „floraspec“) und gespeicherte Fotos bleiben dabei erhalten.
+// Ab floraspec-16 muss die Firmware signiert sein (Kopfzeile X-FloraSpec-Signatur, ECDSA P-256 über die SHA-256,
+// siehe signatur_schluessel.h). Die Signatur wird geprüft, BEVOR etwas in den Flash geschrieben wird.
 #include <Arduino.h>
 #include "esp_http_server.h"
 #include "esp_ota_ops.h"
@@ -9,6 +11,7 @@
 #include "puffer.h"
 #include "diagnose.h"
 #include "verbund_intern.h"   // httpEmpfangen
+#include "signatur_schluessel.h"
 
 bool floraspecErlaubt(httpd_req_t *req);
 
@@ -24,6 +27,10 @@ static esp_err_t ota_handler(httpd_req_t *req) {
   if ((httpd_req_get_hdr_value_str(req, "X-FloraSpec-Sha256", soll, sizeof(soll)) != ESP_OK || strlen(soll) != 64) &&
       (httpd_req_get_hdr_value_str(req, "X-Planty-Sha256", soll, sizeof(soll)) != ESP_OK || strlen(soll) != 64))  // ALT_PLANTY
     return ota_fehler(req, "X-FloraSpec-Sha256 fehlt");
+  char sig[200];
+  if (httpd_req_get_hdr_value_str(req, "X-FloraSpec-Signatur", sig, sizeof(sig)) != ESP_OK)
+    return ota_fehler(req, "Firmware nicht signiert – nur signierte FloraSpec-Firmware (sonst per USB aufspielen)");
+  if (!firmwareSignaturOk(soll, sig)) return ota_fehler(req, "Signatur der Firmware falsch – nicht übernommen");
   const esp_partition_t *ziel = esp_ota_get_next_update_partition(NULL);
   if (!ziel) return ota_fehler(req, "kein Update-Bereich (Kamera einmal per USB neu einbinden)");
   size_t gesamt = req->content_len;

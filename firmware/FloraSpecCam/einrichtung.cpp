@@ -31,7 +31,6 @@ extern const char *floraspecFirmware;
 #define ANFRAGE_MS (3UL * 60 * 1000)              // so lange wartet eine Anfrage von FloraSpec auf den Tastendruck
 #define WLAN_WEG_MS 60000
 #define BLE_BENUTZER "wifiprov"                   // Vorgabe der Espressif-Apps
-#define BLE_PASSWORT "floraspeccam"
 
 enum LedArt : uint8_t { LED_AUS, LED_SUCHT, LED_BEREIT, LED_ANFRAGE, LED_RUHE, LED_FERTIG };
 static volatile LedArt ledArt = LED_AUS;
@@ -42,6 +41,26 @@ uint32_t tasterKurzZuletzt() { return kurzZuletzt; }
 void tasterLedAnfrage(bool an) { ledArt = an ? LED_ANFRAGE : LED_AUS; }
 
 static void led(uint8_t r, uint8_t g, uint8_t b) { rgbLedWrite(LED_PIN, r, g, b); }
+
+// Bluetooth-Code (ab floraspec-16; vorher fest und öffentlich „floraspeccam“ – jeder in Funkreichweite konnte der
+// Kamera im Einrichtungsmodus sein eigenes WLAN unterschieben). Jede Kamera würfelt ihn einmal selbst und behält ihn
+// im NVS-Bereich „blepop“, den auch der Werksreset nicht löscht. Erfahren kann ihn nur, wer die Kamera schon hat:
+// FloraSpec (mit Kamera-Passwort über /status, Anzeige unter Geräte) oder wer am USB-Kabel mitliest.
+const char *bleCode() {
+  static char code[11] = "";
+  if (code[0]) return code;
+  Preferences p;
+  if (p.begin("blepop", false)) {
+    if (p.getString("pop", code, sizeof(code)) != 10) {
+      static const char ZEICHEN[] = "abcdefghjkmnpqrstuvwxyz23456789";   // ohne l/i/o/0/1 (verwechselbar)
+      for (int i = 0; i < 10; i++) code[i] = ZEICHEN[esp_random() % (sizeof(ZEICHEN) - 1)];
+      code[10] = 0;
+      p.putString("pop", code);
+    }
+    p.end();
+  }
+  return code;
+}
 
 // wlanBehalten: WLAN-Name und -Passwort für den Einrichtungsmodus aufheben – die Kamera ist danach gleich
 // wieder im WLAN und kann in FloraSpec neu eingebunden werden (nur über FloraSpec, nicht über den Taster)
@@ -211,16 +230,17 @@ static void wlanEreignis(arduino_event_id_t ereignis, arduino_event_info_t) {
 static void fensterOeffnen() {
   char ble[24];
   snprintf(ble, sizeof(ble), "PROV_FloraSpec_%s", mdnsName + 14);
+  const char *pop = bleCode();
   Serial.printf("Einrichtung: WPS 2 Min. und Bluetooth „%s“ 15 Min. – WLAN-Daten werden gesucht\n", ble);
-  // Bluetooth-Einrichtung (Espressif-Protokoll, Sicherheit 2 = SRP6a + AES-GCM). Benutzer und Passwort sind
-  // fest und öffentlich (BLE_BENUTZER/BLE_PASSWORT): Sie schützen nicht vor Fremden in Funkreichweite, aber die
-  // Verbindung ist verschlüsselt – und übernommen wird erst nach dem Tastendruck an der Kamera.
+  Serial.printf("FLORASPEC-BLE-CODE:%s\n", pop);
+  // Bluetooth-Einrichtung (Espressif-Protokoll, Sicherheit 2 = SRP6a + AES-GCM). Benutzer „wifiprov“, Passwort =
+  // Bluetooth-Code dieser Kamera (bleCode) – ohne ihn kommt niemand in Funkreichweite an die Einrichtung.
   // Salt + Verifier rechnet die Kamera selbst aus. Bluetooth-Speicher wird danach freigegeben;
   // ein neues Fenster gibt es nur über einen Neustart.
   static protocomm_security2_params_t sec2;
   char *salt = nullptr, *verifier = nullptr;
   int vlen = 0;
-  if (esp_srp_gen_salt_verifier(BLE_BENUTZER, strlen(BLE_BENUTZER), BLE_PASSWORT, strlen(BLE_PASSWORT),
+  if (esp_srp_gen_salt_verifier(BLE_BENUTZER, strlen(BLE_BENUTZER), pop, strlen(pop),
                                 &salt, 16, &verifier, &vlen) == ESP_OK) {
     sec2 = {.salt = salt, .salt_len = 16, .verifier = verifier, .verifier_len = (uint16_t)vlen};
     WiFiProv.beginProvision(NETWORK_PROV_SCHEME_BLE, NETWORK_PROV_SCHEME_HANDLER_FREE_BTDM, NETWORK_PROV_SECURITY_2,

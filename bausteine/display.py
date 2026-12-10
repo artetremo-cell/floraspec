@@ -178,7 +178,7 @@ def display_inhalt(d):
 
 
 # ------------------------------------------------------------------ Senden
-def _display_post(d, pfad, inhalt, typ, timeout=10):
+def _display_post(d, pfad, inhalt, typ, timeout=10, kopf=None):
     """Signiert senden. Gibt (Status, Antwort-JSON) zurück."""
     with _display_zeit_sperre:             # Display-Faden und „Jetzt senden“ gleichzeitig: nie zweimal dieselbe Zeit
         st = DISPLAY_STATUS.setdefault(d["id"], {})
@@ -189,7 +189,7 @@ def _display_post(d, pfad, inhalt, typ, timeout=10):
     v = http.client.HTTPConnection(d["adresse"], timeout=timeout)     # „name.local“ oder „ip:port“ (Port 80 sonst)
     try:
         v.request("POST", pfad, body=inhalt, headers={"Content-Type": typ, "X-Zeit": str(zeit), "X-Signatur": sig,
-                                                      "X-Sha256": pruef})
+                                                      "X-Sha256": pruef, **(kopf or {})})
         a = v.getresponse()
         roh = a.read(65536)
     finally:
@@ -475,7 +475,9 @@ def display_update_lauf(d):
         daten = (DISPLAY_FIRMWARE_ORDNER / "firmware.bin").read_bytes()
         z["schritt"] = T("dfw.senden", groesse=platz_text(len(daten)))
         melde(f"Display {d['name']}: Firmware wird aktualisiert {st.get('version') or '?'} → {neu}")
-        status, antwort = _display_post(d, "/ota", daten, "application/octet-stream", timeout=60)
+        # ab display-4 Pflicht: Signatur des Releases (aus firmware.json)
+        status, antwort = _display_post(d, "/ota", daten, "application/octet-stream", timeout=60,
+                                        kopf={"X-FloraSpec-Signatur": str(display_firmware_info().get("signatur") or "")})
         if status == 401:
             raise RuntimeError(T("display.fehler_schluessel"))
         if status != 200:

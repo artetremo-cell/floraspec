@@ -1228,6 +1228,15 @@ class Handler(BaseHTTPRequestHandler):
                 antwort = (str(e), True)
             return self.system_antwort(telegram=antwort)
         if pfad == "/kamera_vertrauen":
+            # Mit gespeichertem Passwort nur gegen erneute Eingabe: sonst könnte man eine fremde Adresse eintragen,
+            # deren Zertifikat „vertrauen“ und so das gespeicherte Kamera-Passwort an fremde Geräte schicken
+            pw = wert("kamera_passwort")
+            if cfg.get("kamera_passwort") and not pw:
+                return self.senden(seite_einstellungen("⚠ " + T("kamera.vertrauen_passwort")))
+            if pw:
+                if not re.fullmatch(r"[!-~]{1,100}", pw):
+                    return self.senden(seite_einstellungen("⚠ " + T("fehler.kamera_passwort")))
+                cfg["kamera_passwort"] = pw
             cfg["kamera_zertifikat"] = ""
             speichere_config(cfg)
             zustand("zertifikat_fremd", "")

@@ -35,6 +35,8 @@
 //     Recht „Konten“ verwaltet nur Rollen, die nicht mehr dürfen als die eigene
 //   - floraspec-14: Sensoren an der Kamera (sensoren.cpp) – /status meldet "temperatur", "luftfeuchte" (DHT22),
 //     "boden_mv", "boden_streuung", "boden_da" (Bodenfeuchte), solange Werte da sind
+//   - floraspec-16: Sicherheit – Firmware-Updates nur noch signiert (signatur_schluessel.h), Verbund-Foto mit Ausweis
+//     vor dem Inhalt (Parameter a), bis zu 4 Kopplungsanfragen (BOOT nur bei genau einer), Bluetooth-Code je Kamera
 
 #include "Arduino.h"
 #include "esp_https_server.h"
@@ -54,7 +56,7 @@
 #include <arpa/inet.h>
 void otaHandlerRegistrieren(httpd_handle_t server);   // ota.cpp
 
-#define FLORASPEC_FIRMWARE "floraspec-15"
+#define FLORASPEC_FIRMWARE "floraspec-16"
 const char *floraspecFirmware = FLORASPEC_FIRMWARE;
 
 extern int letzterResetGrund;
@@ -197,6 +199,7 @@ static esp_err_t status_handler(httpd_req_t *req) {
            s->status.vflip, (unsigned long)(esp_timer_get_time() / 1000000ULL), letzterResetGrund,
            s->id.PID == OV5640_PID ? 1 : 0, fokusWert, pufferSpeicherArt());
   size_t n = strlen(json);
+  if (aufruferChef()) n += snprintf(json + n, sizeof(json) - n, ",\"ble_code\":\"%s\"", bleCode());
   n += sensorStatusJson(json + n, sizeof(json) - n - 2);
   strcpy(json + n, "}");
   httpd_resp_set_type(req, "application/json");

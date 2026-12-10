@@ -9,7 +9,9 @@ Schlüssel für die signierten Sendungen erzeugt FloraSpec beim Einrichten neu u
 „floraspec“.
 Braucht: arduino-cli mit dem Kern esp32:esp32 (getestet mit 4.0.0) und den Bibliotheken LovyanGFX und ArduinoJson.
 """
+import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -19,6 +21,23 @@ ORDNER = Path(__file__).resolve().parent
 SKETCH = ORDNER / "FloraSpecDisplay"
 ZIEL = ORDNER / "bin" / "cyd-display"
 FQBN = "esp32:esp32:esp32:PartitionScheme=custom,FlashSize=4M"
+
+
+# Firmware-Updates über WLAN nehmen Kamera (ab floraspec-16) und Display (ab display-4) nur signiert an. Der private
+# Schlüssel gehört NICHT ins Repo; der öffentliche steht in signatur_schluessel.h.
+SIGNATUR_SCHLUESSEL = Path(os.environ.get("FLORASPEC_SIGNATUR") or
+                           Path.home() / "Schreibtisch" / "backup schlüssel global" / "planty" / "firmware-signatur.pem")
+
+
+def signieren(firmware):
+    """ECDSA-P256-Signatur (DER, hex) über die SHA-256 der Firmware – oder "" ohne Schlüssel (dann nur per USB)."""
+    if not SIGNATUR_SCHLUESSEL.exists():
+        print(f"WARNUNG: kein Signaturschlüssel ({SIGNATUR_SCHLUESSEL}) – Firmware unsigniert, Update nur per USB")
+        return ""
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    schluessel = serialization.load_pem_private_key(SIGNATUR_SCHLUESSEL.read_bytes(), password=None)
+    return schluessel.sign(firmware.read_bytes(), ec.ECDSA(hashes.SHA256())).hex()
 
 
 def programm(name):
@@ -58,6 +77,8 @@ def bauen():
         "version": version, "chip": "esp32", "flash_groesse": "4MB", "flash_modus": "dio", "flash_takt": "40m",
         "teile": [{"adresse": a, "datei": n} for a, _, n in teile],
         "konfig_adresse": hex(start), "konfig_groesse": groesse,
+        "sha256": hashlib.sha256((ZIEL / "firmware.bin").read_bytes()).hexdigest(),
+        "signatur": signieren(ZIEL / "firmware.bin"),
         "board": "ESP32-2432S028R („Cheap Yellow Display“, ILI9341 320x240, XPT2046-Touch)"}, indent=2) + "\n")
     print(f"Fertig: {ZIEL} (Firmware {version})")
 

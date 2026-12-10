@@ -331,8 +331,10 @@ def formular_lesen(form, c, abschnitte, anzahl_waehlbar=False, kamera_id=None):
             if not re.fullmatch(r"[!-~]{1,100}", pw):
                 raise ValueError(T("fehler.kamera_passwort"))
             neu["kamera_passwort"] = pw
-        if url != c.get("kamera_url"):
-            neu["kamera_zertifikat"] = ""      # neue Adresse: Zertifikat beim nächsten Kontakt neu merken
+        if url != c.get("kamera_url") and (pw or not url or not c.get("kamera_url") or not c.get("kamera_passwort")):
+            neu["kamera_zertifikat"] = ""      # andere Kamera: Zertifikat beim nächsten Kontakt neu merken
+        # Nur die Adresse geändert (ohne neues Passwort): dieselbe Kamera unter neuer Adresse – der gemerkte
+        # Fingerabdruck bleibt. Sonst ginge das gespeicherte Kamera-Passwort an jedes Gerät, das man einträgt.
     if "belichtung" in abschnitte:
         neu.update(bild_werte_lesen(lambda k: form[k][0].strip() if k in form else None,
                                     sensor=kamera_info().get("sensor") if _aktuell.get() else None))

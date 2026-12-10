@@ -96,7 +96,7 @@ _regler_gemeldet = set()
 def kamera_info_merken(status):
     """Was für eine Kamera da hängt (Name, Sensor, Chip, WLAN …) – für die Anzeige in den Einstellungen."""
     info = {k: status[k] for k in ("name", "sensor", "chip", "psram_mb", "rssi", "firmware", "uptime_s", "af",
-                                   "temperatur", "luftfeuchte", "boden_mv", "boden_da")
+                                   "temperatur", "luftfeuchte", "boden_mv", "boden_da", "ble_code")
             if k in status}
     info["zeit"] = datetime.now().replace(microsecond=0).isoformat()
     alt = kamera_info().get("sensor")

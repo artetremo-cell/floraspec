@@ -1102,11 +1102,16 @@ static bool verbundSenden(const uint8_t *kopf, const uint8_t *bild, size_t laeng
   if (!verbundHallo(s, sizeof(s))) return false;
   snprintf(text, sizeof(text), "C|%s|%s|%s|%d", s, konfig.name, pruef, frisch ? 1 : 0);
   hmacHex(text, h);
+  // ab floraspec-16: Ausweis schon VOR dem Inhalt (a = HMAC über Einmal-Zahl, Name, Länge) – der Server schafft erst
+  // dann Platz auf seiner SD, wenn er weiß, dass das Foto von einem Mitglied kommt
+  char a[65];
+  snprintf(text, sizeof(text), "A|%s|%s|%u", s, konfig.name, (unsigned)(PUFFER_EXIF_LAENGE + laenge));
+  hmacHex(text, a);
   NetworkClientSecure c;
   if (!verbundVerbinden(c)) return false;
-  c.printf("POST /verbund/foto?k=%s&s=%s&h=%s&frisch=%d&fw=%s HTTP/1.1\r\nHost: %s\r\nContent-Type: image/jpeg\r\n"
+  c.printf("POST /verbund/foto?k=%s&s=%s&h=%s&a=%s&frisch=%d&fw=%s HTTP/1.1\r\nHost: %s\r\nContent-Type: image/jpeg\r\n"
            "Content-Length: %u\r\nConnection: close\r\n\r\n",
-           konfig.name, s, h, frisch ? 1 : 0, floraspecFirmware, verbund.host, (unsigned)(PUFFER_EXIF_LAENGE + laenge));
+           konfig.name, s, h, a, frisch ? 1 : 0, floraspecFirmware, verbund.host, (unsigned)(PUFFER_EXIF_LAENGE + laenge));
   bool ok = c.write(kopf, PUFFER_EXIF_LAENGE) == PUFFER_EXIF_LAENGE;
   for (size_t pos = 0; ok && pos < laenge; pos += 4096) {
     size_t n = laenge - pos < 4096 ? laenge - pos : 4096;
@@ -1244,15 +1249,25 @@ static esp_err_t vhallo_handler(httpd_req_t *req) {
   return json_senden(req, json);
 }
 
-// POST /verbund/foto?k=<Name>&s=<Einmal-Zahl>&h=<HMAC über s, Name, SHA-256 des Fotos> – Foto einer anderen Kamera
+// POST /verbund/foto?k=<Name>&s=<Einmal-Zahl>&h=<HMAC über s, Name, SHA-256 des Fotos>&a=<HMAC über s, Name, Länge>
+// – Foto einer anderen Kamera. a wird geprüft, bevor irgendetwas auf die SD geschrieben oder Platz geschaffen wird
+// (vorher konnte jeder im Netz mit einer Einmal-Zahl und großem Inhalt alte Archivfotos löschen lassen).
 static esp_err_t vannehmen_handler(httpd_req_t *req) {
-  char q[200], k[33], s[40], h[70];
+  char q[300], k[33], s[40], h[70], a[70];
   if (verbund.rolle != 1 || strlen(verbund.schluessel) < 32) return httpd_resp_send_404(req);
   if (httpd_req_get_url_query_str(req, q, sizeof(q)) != ESP_OK || httpd_query_key_value(q, "k", k, sizeof(k)) != ESP_OK
       || httpd_query_key_value(q, "s", s, sizeof(s)) != ESP_OK || httpd_query_key_value(q, "h", h, sizeof(h)) != ESP_OK
       || !zeichenGueltig(k, "-", 1, 32))
     return httpd_resp_send_404(req);
   if (!verbundNonceEinloesen(s)) return verbundAbweisen(req, "Einmal-Zahl unbekannt");
+  {
+    char text[120], soll[65];
+    snprintf(text, sizeof(text), "A|%s|%s|%u", s, k, (unsigned)req->content_len);
+    hmacHex(text, soll);
+    if (httpd_query_key_value(q, "a", a, sizeof(a)) != ESP_OK)
+      return verbundAbweisen(req, "Firmware des Mitglieds zu alt (ab floraspec-16)");
+    if (!gleichZeitkonstant(a, soll)) return verbundAbweisen(req, "Schluessel falsch");
+  }
   // ab floraspec-11 schickt die Kamera mit, ob das Foto gerade entstanden ist (steckt mit im HMAC); ältere: immer frisch
   char fr[4] = "", fw[20] = "";
   bool neuesFormat = httpd_query_key_value(q, "frisch", fr, sizeof(fr)) == ESP_OK;

@@ -37,6 +37,7 @@ void zentraleWerkReset();                        // Einstellungen des Verbunds u
 // Darf diese Anfrage das? Kamera-Passwort (FloraSpec) darf alles; Geräte-Schlüssel der App je nach Konto/Rolle.
 // recht = nullptr: nur mit Kamera-Passwort. Bei Nein ist die Antwort (401/403) schon geschickt.
 bool erlaubt(httpd_req_t *req, const char *recht);
+bool aufruferChef();
 void kontenStart();
 void kontenHandlerRegistrieren(httpd_handle_t server);
 void kontenWerkReset();

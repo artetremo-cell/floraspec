@@ -10,6 +10,7 @@
 // oder ein Chef/Konto mit dem Recht „Konten“ gibt sie in der App frei. Beide Seiten zeigen denselben 4-stelligen Code
 // (aus dem Hash des Schlüssels), damit man sieht, dass es die richtige Anfrage ist. Gibt es noch keinen Chef, wird das
 // erste per BOOT-Taster freigegebene Gerät Chef (wer an die Kamera kommt, kann sie ohnehin zurücksetzen).
+// Ab floraspec-16 bis zu 4 Anfragen (je Absender-IP eine); BOOT gibt nur frei, wenn genau eine wartet.
 // FloraSpec (PC) benutzt weiterhin das Kamera-Passwort und darf damit alles (wie der Chef).
 #include "verbund_intern.h"
 #include "diagnose.h"
@@ -18,6 +19,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include <vector>
+#include "lwip/sockets.h"
 
 bool floraspecErlaubt(httpd_req_t *req);           // app_httpd.cpp
 
@@ -43,14 +45,48 @@ static Geraet *geraete = nullptr;
 static int geraeteN = 0;
 static SemaphoreHandle_t ksperre = nullptr;
 static bool geladen = false;
-static struct {
+// Bis zu 4 Kopplungsanfragen gleichzeitig, je Absender-IP eine (vorher gab es nur einen Platz: ein Gerät im Netz
+// konnte ihn dauerhaft belegen, und ein BOOT-Druck gab einfach die Anfrage frei, die gerade wartete – evtl. die
+// eines fremden Geräts). Der BOOT-Taster gibt jetzt nur frei, wenn genau EINE Anfrage wartet; sonst nur die App per Code.
+#define ANFRAGEN_MAX 4
+struct Anfrage {
   bool da;
   uint32_t ms;
   uint8_t hash[32];
   char geraet[33];
   char konto[33];
   char code[5];
-} anfrage;
+  uint32_t ip;
+};
+static Anfrage anfragen[ANFRAGEN_MAX];
+
+static bool anfrageGilt(const Anfrage &a) { return a.da && millis() - a.ms <= ANFRAGE_MS; }
+static int anfragenOffen() {
+  int n = 0;
+  for (auto &a : anfragen) n += anfrageGilt(a) ? 1 : 0;
+  return n;
+}
+static Anfrage *anfrageVonHash(const uint8_t *h) {
+  for (auto &a : anfragen)
+    if (anfrageGilt(a) && !memcmp(a.hash, h, 32)) return &a;
+  return nullptr;
+}
+// nullptr, wenn kein oder mehr als ein Eintrag den Code hat (dann ablehnen und neu koppeln)
+static Anfrage *anfrageVonCode(const char *code, bool *doppelt) {
+  Anfrage *treffer = nullptr;
+  *doppelt = false;
+  for (auto &a : anfragen)
+    if (anfrageGilt(a) && !strcmp(a.code, code)) {
+      if (treffer) *doppelt = true;
+      treffer = &a;
+    }
+  return *doppelt ? nullptr : treffer;
+}
+static Anfrage *ersteAnfrage() {
+  for (auto &a : anfragen)
+    if (anfrageGilt(a)) return &a;
+  return nullptr;
+}
 
 // Wer fragt gerade? (der Webserver bearbeitet Anfragen nacheinander in einem Task)
 static uint8_t aufruferRolle = 0;
@@ -236,6 +272,8 @@ static Geraet *geraetVonToken(const char *token) {
   return nullptr;
 }
 
+bool aufruferChef() { return aufruferRolle == CHEF; }   // nach erlaubt(): Kamera-Passwort oder Chef
+
 bool erlaubt(httpd_req_t *req, const char *recht) {
   char kopf[100];
   aufruferPasswort = false;
@@ -277,8 +315,8 @@ bool erlaubt(httpd_req_t *req, const char *recht) {
 // ------------------------------------------------------------------ Freigabe
 
 // unter ksperre; rolleNeu gilt nur, wenn das Konto neu angelegt wird
-static const char *freigeben(uint8_t rolleNeu, bool perTaster) {
-  if (!anfrage.da || millis() - anfrage.ms > ANFRAGE_MS) return "keine Anfrage";
+static const char *freigeben(Anfrage &anfrage, uint8_t rolleNeu, bool perTaster) {
+  if (!anfrageGilt(anfrage)) return "keine Anfrage";
   if (geraeteN >= GERAETE_MAX) return "zu viele Geraete";
   const char *name = anfrage.konto[0] ? anfrage.konto : anfrage.geraet;
   Konto *k = kontoSuchen(name);
@@ -313,7 +351,7 @@ static const char *freigeben(uint8_t rolleNeu, bool perTaster) {
   g.seit = pufferJetzt();
   anfrage.da = false;
   speichern();
-  tasterLedAnfrage(false);
+  tasterLedAnfrage(anfragenOffen() > 0);
   Serial.printf("Konten: Gerät „%s“ für „%s“ freigegeben%s\n", g.name, g.konto, perTaster ? " (BOOT-Taster)" : "");
   return nullptr;
 }
@@ -324,13 +362,19 @@ static void kontenAufgabe(void *) {
     vTaskDelay(pdMS_TO_TICKS(200));
     uint32_t t = tasterKurzZuletzt();
     xSemaphoreTake(ksperre, portMAX_DELAY);
-    if (anfrage.da && millis() - anfrage.ms > ANFRAGE_MS) {   // abgelaufen
-      anfrage.da = false;
-      tasterLedAnfrage(false);
-    }
+    bool warAn = false;
+    for (auto &a : anfragen)
+      if (a.da && !anfrageGilt(a)) {   // abgelaufen
+        a.da = false;
+        warAn = true;
+      }
+    if (warAn) tasterLedAnfrage(anfragenOffen() > 0);
     if (t != taster) {
       taster = t;
-      if (anfrage.da && (int32_t)(t - anfrage.ms) > 0) freigeben(0, true);
+      Anfrage *a = ersteAnfrage();
+      if (anfragenOffen() > 1)
+        Serial.println("Konten: mehrere Kopplungsanfragen – BOOT gibt keine frei, bitte in der App per Code freigeben");
+      else if (a && (int32_t)(t - a->ms) > 0) freigeben(*a, 0, true);
     }
     xSemaphoreGive(ksperre);
   }
@@ -344,6 +388,14 @@ static esp_err_t fehler(httpd_req_t *req, const char *status, const char *text) 
 }
 
 static esp_err_t ok(httpd_req_t *req) { return jsonSenden(req, "{\"ok\":1}"); }
+
+static uint32_t absenderIp(httpd_req_t *req) {
+  struct sockaddr_in6 adr;
+  socklen_t l = sizeof(adr);
+  if (getpeername(httpd_req_to_sockfd(req), (struct sockaddr *)&adr, &l) != 0) return 0;
+  if (adr.sin6_family == AF_INET6) return adr.sin6_addr.un.u32_addr[3];
+  return ((struct sockaddr_in *)&adr)->sin_addr.s_addr;
+}
 
 // POST /konto/koppeln  token=<64 Hex>&geraet=<Name>&konto=<Name> – ohne Anmeldung
 static esp_err_t koppeln(httpd_req_t *req) {
@@ -362,14 +414,28 @@ static esp_err_t koppeln(httpd_req_t *req) {
     xSemaphoreGive(ksperre);
     return jsonSenden(req, "{\"ok\":1,\"schon\":1}");
   }
-  if (anfrage.da && millis() - anfrage.ms <= ANFRAGE_MS && memcmp(anfrage.hash, h, 32)) {
-    xSemaphoreGive(ksperre);
-    return fehler(req, "409 Conflict", "andere Anfrage wartet");
-  }
   if (geraeteN >= GERAETE_MAX) {
     xSemaphoreGive(ksperre);
     return fehler(req, "507 Insufficient Storage", "zu viele Geraete");
   }
+  uint32_t ip = absenderIp(req);
+  Anfrage *frei = anfrageVonHash(h);
+  if (frei) {                                   // dieselbe Anfrage noch einmal: Code wiederholen, Frist NICHT verlängern
+    snprintf(json, sizeof(json), "{\"ok\":1,\"code\":\"%s\",\"wartet_s\":%lu,\"chef_da\":%d}", frei->code,
+             (unsigned long)((ANFRAGE_MS - (millis() - frei->ms)) / 1000), chefDa() ? 1 : 0);
+    xSemaphoreGive(ksperre);
+    return jsonSenden(req, json);
+  }
+  for (auto &a : anfragen)                      // je Absender nur eine Anfrage: eine neue ersetzt die alte
+    if (anfrageGilt(a) && a.ip == ip) a.da = false;
+  for (auto &a : anfragen)
+    if (!anfrageGilt(a)) { frei = &a; break; }
+  if (!frei) {
+    xSemaphoreGive(ksperre);
+    return fehler(req, "409 Conflict", "zu viele Anfragen warten");
+  }
+  Anfrage &anfrage = *frei;
+  anfrage.ip = ip;
   anfrage.da = true;
   anfrage.ms = millis();
   memcpy(anfrage.hash, h, 32);
@@ -378,10 +444,10 @@ static esp_err_t koppeln(httpd_req_t *req) {
   codeVon(h, anfrage.code);
   snprintf(json, sizeof(json), "{\"ok\":1,\"code\":\"%s\",\"wartet_s\":%lu,\"chef_da\":%d}", anfrage.code,
            (unsigned long)(ANFRAGE_MS / 1000), chefDa() ? 1 : 0);
-  xSemaphoreGive(ksperre);
-  tasterLedAnfrage(true);
   Serial.printf("Konten: Gerät „%s“ möchte koppeln (Code %s) – BOOT kurz drücken oder in der App freigeben\n", geraet,
                 anfrage.code);
+  xSemaphoreGive(ksperre);
+  tasterLedAnfrage(true);
   return jsonSenden(req, json);
 }
 
@@ -393,9 +459,10 @@ static esp_err_t ich(httpd_req_t *req) {
     uint8_t h[32];
     hashVon(kopf + 6, h);
     xSemaphoreTake(ksperre, portMAX_DELAY);
-    bool wartet = anfrage.da && !memcmp(anfrage.hash, h, 32) && millis() - anfrage.ms <= ANFRAGE_MS;
-    char code[5];
-    strcpy(code, anfrage.code);
+    Anfrage *a = anfrageVonHash(h);
+    bool wartet = a != nullptr;
+    char code[5] = "";
+    if (a) strcpy(code, a->code);
     xSemaphoreGive(ksperre);
     if (wartet) {
       char json[60];
@@ -474,17 +541,27 @@ static esp_err_t liste(httpd_req_t *req) {
     }
     s += "]}";
   }
-  s += "],\"anfrage\":";
-  if (anfrage.da && millis() - anfrage.ms <= ANFRAGE_MS) {
+  // "anfrage" = die erste wartende (für ältere Apps), "anfragen" = alle
+  auto anfrageJson = [&](const Anfrage &a) {
     s += "{\"geraet\":";
-    jsonText(s, anfrage.geraet);
+    jsonText(s, a.geraet);
     s += ",\"konto\":";
-    jsonText(s, anfrage.konto);
-    snprintf(z, sizeof(z), ",\"code\":\"%s\",\"alter_s\":%lu}", anfrage.code, (unsigned long)((millis() - anfrage.ms) / 1000));
+    jsonText(s, a.konto);
+    snprintf(z, sizeof(z), ",\"code\":\"%s\",\"alter_s\":%lu}", a.code, (unsigned long)((millis() - a.ms) / 1000));
     s += z;
-  } else {
-    s += "null";
-  }
+  };
+  s += "],\"anfrage\":";
+  if (Anfrage *a = ersteAnfrage()) anfrageJson(*a);
+  else s += "null";
+  s += ",\"anfragen\":[";
+  bool ea = true;
+  for (auto &a : anfragen)
+    if (anfrageGilt(a)) {
+      if (!ea) s += ',';
+      anfrageJson(a);
+      ea = false;
+    }
+  s += "]";
   s += ",\"chef_da\":";
   s += chefDa() ? 1 : 0;
   xSemaphoreGive(ksperre);
@@ -507,14 +584,21 @@ static esp_err_t freigeben_handler(httpd_req_t *req, bool ja) {
   urlWert(inhalt, "rolle", rolle, sizeof(rolle));
   xSemaphoreTake(ksperre, portMAX_DELAY);
   const char *f = nullptr;
-  if (!anfrage.da || strcmp(code, anfrage.code)) f = "Code passt nicht";
+  bool doppelt;
+  Anfrage *a = anfrageVonCode(code, &doppelt);
+  if (doppelt && ja) f = "Code doppelt - Anfrage ablehnen und neu koppeln";
+  else if (doppelt) {                           // ablehnen geht auch bei doppeltem Code: dann beide
+    for (auto &x : anfragen)
+      if (anfrageGilt(x) && !strcmp(x.code, code)) x.da = false;
+    tasterLedAnfrage(anfragenOffen() > 0);
+  } else if (!a) f = "Code passt nicht";
   else if (!ja) {
-    anfrage.da = false;
-    tasterLedAnfrage(false);
+    a->da = false;
+    tasterLedAnfrage(anfragenOffen() > 0);
   } else {
     uint8_t r = rolleAusText(rolle);
     if (r != 0 && aufruferRolle != CHEF && r == CHEF) r = 0;
-    f = freigeben(r == CHEF ? 0 : r, false);
+    f = freigeben(*a, r == CHEF ? 0 : r, false);
   }
   xSemaphoreGive(ksperre);
   return f ? fehler(req, "409 Conflict", f) : ok(req);

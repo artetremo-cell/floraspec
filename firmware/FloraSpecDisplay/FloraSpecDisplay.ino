@@ -17,6 +17,7 @@
 // - Firmware-Update über WLAN (ab display-2; display-3 = erster Test des WLAN-Updates): POST /ota. Kopfzeilen X-Zeit, X-Sha256 (SHA-256 der Firmware) und
 //   X-Signatur = HMAC über "POST /ota\n<zeit>\n<sha256>" – wird geprüft, BEVOR etwas geschrieben wird. Die Firmware
 //   landet im freien App-Bereich, erst bei passender Prüfsumme wird sie Start-Firmware. Konfiguration bleibt erhalten.
+//   Ab display-4 zusätzlich X-FloraSpec-Signatur: ECDSA-Signatur des Releases (signatur_schluessel.h), sonst abgelehnt.
 // - USB-Konsole 115200 Baud: info, tipp, knopf, drehen, bild (Bildschirmfoto für Tests).
 #define LGFX_USE_V1
 #include <LovyanGFX.hpp>
@@ -28,13 +29,14 @@
 #include <esp_wifi.h>
 #include <Preferences.h>
 #include <esp_ota_ops.h>
+#include "signatur_schluessel.h"
 #include "SHA2Builder.h"
 #include <sys/time.h>
 #include <time.h>
 #include <vector>
 #include "schriften.h"
 
-#define VERSION "display-3"
+#define VERSION "display-4"
 
 // ---------- Display ----------
 class LGFX : public lgfx::LGFX_Device {
@@ -223,7 +225,7 @@ void anfrage(WiFiClient& c) {
   if (!zeileLesen(c, zeile, sizeof zeile, bis)) return;
   char methode[8] = "", pfad[64] = "";
   if (sscanf(zeile, "%7s %63s", methode, pfad) != 2) return antwort(c, 400, "Bad Request", "{}");
-  size_t laenge = 0; bool laengeDa = false; uint32_t zeit = 0; char sig[72] = "", hash[72] = "";
+  size_t laenge = 0; bool laengeDa = false; uint32_t zeit = 0; char sig[72] = "", hash[72] = "", fwSig[200] = "";
   for (;;) {
     if (!zeileLesen(c, zeile, sizeof zeile, bis)) return;
     if (!zeile[0]) break;
@@ -231,6 +233,7 @@ void anfrage(WiFiClient& c) {
     else if (!strncasecmp(zeile, "X-Zeit:", 7)) zeit = strtoul(zeile + 7, nullptr, 10);
     else if (!strncasecmp(zeile, "X-Signatur:", 11)) { const char* p = zeile + 11; while (*p == ' ') p++; strncpy(sig, p, sizeof sig - 1); }
     else if (!strncasecmp(zeile, "X-Sha256:", 9)) { const char* p = zeile + 9; while (*p == ' ') p++; strncpy(hash, p, sizeof hash - 1); }
+    else if (!strncasecmp(zeile, "X-FloraSpec-Signatur:", 21)) { const char* p = zeile + 21; while (*p == ' ') p++; strncpy(fwSig, p, sizeof fwSig - 1); }
   }
   if (!strcmp(methode, "GET")) {
     if (!strcmp(pfad, "/status")) {
@@ -250,6 +253,8 @@ void anfrage(WiFiClient& c) {
     if (zeit <= letzteZeit) return antwort(c, 409, "Old", "{}");
     letzteZeit = zeit;
     if (!laengeDa) return antwort(c, 411, "Length Required", "{}");
+    // ab display-4: nur signierte FloraSpec-Firmware (signatur_schluessel.h) – geprüft, bevor geschrieben wird
+    if (!firmwareSignaturOk(hash, fwSig)) { Serial.println("Update ohne gültige Firmware-Signatur abgelehnt"); return antwort(c, 403, "Forbidden", "{\"fehler\":\"Firmware nicht signiert\"}"); }
     return otaEmpfangen(c, laenge, hash);
   }
   bool istDaten = !strcmp(pfad, "/daten"), istBild = !strncmp(pfad, "/bild?id=", 9);

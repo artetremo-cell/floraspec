@@ -36,15 +36,18 @@ Falscher Ausweis: `401` (mit 0,7 s Verzögerung), richtiges Gerät ohne Recht: `
 1. Handy erzeugt 32 Zufallsbytes → `token` (64 Hex-Zeichen, klein). Code zum Vergleichen: die ersten beiden Bytes von
    `SHA-256(token als ASCII)` als Zahl, `% 10000`, vierstellig mit Nullen.
 2. `POST /konto/koppeln`, Inhalt `token=…&geraet=<Gerätename>&konto=<Kontoname>` (Formular) →
-   `{"ok":1,"code":"1234","wartet_s":180,"chef_da":0|1}`. Es wartet höchstens eine Anfrage (sonst `409`).
-3. Freigabe innerhalb von 3 Minuten: kurz auf BOOT drücken (LED blinkt grün) oder `POST /konto/freigeben` mit
+   `{"ok":1,"code":"1234","wartet_s":180,"chef_da":0|1}`. Ab floraspec-16 warten bis zu 4 Anfragen, je Absender-IP
+   eine (eine neue ersetzt die alte; sind alle Plätze belegt: `409`). Dieselbe Anfrage noch einmal verlängert die Frist nicht.
+3. Freigabe innerhalb von 3 Minuten: kurz auf BOOT drücken (LED blinkt grün; ab floraspec-16 nur, wenn genau EINE Anfrage
+   wartet – sonst gibt BOOT nichts frei) oder `POST /konto/freigeben` mit
    `code=1234&rolle=0..4` durch ein Gerät mit Recht `konten` bzw. FloraSpec. Gibt es noch keinen Chef, wird das Konto Chef
    (nur per Taster oder FloraSpec).
 4. Das Handy fragt `GET /konto/ich` (mit `Token`): `202 {"wartet":1,"code":…}` solange offen, danach
    `{"konto":…,"chef":0|1,"rolle":n,"rechte":[…]}`.
 5. Abmelden: `POST /konto/geraet_weg` ohne `id` (mit dem eigenen Token).
 
-Verwaltung: `GET /konto/liste` (Rollen, Konten, Geräte mit 8-stelliger `id`, wartende Anfrage),
+Verwaltung: `GET /konto/liste` (Rollen, Konten, Geräte mit 8-stelliger `id`, `anfrage` = erste wartende, `anfragen` = alle;
+haben zwei denselben Code, lässt sich nur noch ablehnen),
 `POST /konto/rolle` (`id=1..4&name=…&rechte=fotos,klima` bzw. `id=…&weg=1`),
 `POST /konto/konto` (`name=…&rolle=0..4|chef[&neu=<Name>]` bzw. `name=…&weg=1`),
 `POST /konto/geraet_weg` (`id=<8 Hex>`). Auf der SD-Karte steht nur `SHA-256(token)`.
@@ -59,7 +62,7 @@ mit `H = HMAC(Schlüssel, "S|c|s|zeit|q")` – so weist sich der Server aus. `s`
 
 | Aufruf | HMAC-Text der Anfrage (`h=`) | Beweis in der Antwort |
 |---|---|---|
-| `POST /verbund/foto?k=<Name>&s=…&h=…&frisch=0|1&fw=…`, Inhalt = Foto (FloraSpec-EXIF-Kopf + JPEG) | `C|s|k|SHA-256(Inhalt)|frisch` | `OK|s|SHA-256(Inhalt)` |
+| `POST /verbund/foto?k=<Name>&s=…&h=…&a=…&frisch=0|1&fw=…`, Inhalt = Foto (FloraSpec-EXIF-Kopf + JPEG) | `C|s|k|SHA-256(Inhalt)|frisch`, dazu ab floraspec-16 Pflicht `a = HMAC("A|s|k|Länge des Inhalts")` (wird vor dem Inhalt geprüft) | `OK|s|SHA-256(Inhalt)` |
 | `GET /verbund/plan?k=…&s=…&h=…&fw=…` | `G|s|k|fw` | `P|s|k|plan` (Antwort `{"plan":"an=1&iv=30…"}`) |
 | `POST /verbund/messwert?k=…&s=…&h=…&fw=…`, Inhalt `temp=21.5&rlf=55` | `M|s|k|SHA-256(Inhalt)` | `MOK|s|SHA-256(Inhalt)` |
 

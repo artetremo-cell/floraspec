@@ -268,8 +268,10 @@ void netzTask(void*) {
   esp_wifi_set_country_code("DE", true);      // Kanäle 1–13 (FritzBox funkt evtl. auf 13)
   WiFi.setSleep(false);                        // eingehende Sendungen ohne Verzögerung annehmen
   WiFi.setAutoReconnect(true);
+  WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);   // bei Repeater/Mesh den stärksten Zugangspunkt nehmen, nicht den ersten
+  WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
   WiFi.begin(konfig.ssid, konfig.pw);
-  bool serverAn = false, mdnsAn = false; uint32_t versuch = millis();
+  bool serverAn = false, mdnsAn = false; uint32_t versuch = millis(), schwachSeit = 0;
   for (;;) {
     if (WiFi.status() == WL_CONNECTED) {
       if (!wlanOk) { strncpy(ipText, WiFi.localIP().toString().c_str(), sizeof ipText - 1); Serial.printf("WLAN verbunden: %s (%d dBm)\n", ipText, WiFi.RSSI()); }
@@ -278,6 +280,24 @@ void netzTask(void*) {
       if (!mdnsAn) { mdnsAn = MDNS.begin(konfig.name); if (mdnsAn) MDNS.addService("http", "tcp", 80); }
       WiFiClient c = server.accept();
       if (c) { anfrage(c); c.flush(); c.stop(); }
+      // Der ESP32 wechselt von selbst nie den Zugangspunkt. Ist das Signal 3 Minuten lang schwach (unter -80 dBm),
+      // nach einem um mindestens 8 dB stärkeren Zugangspunkt desselben WLANs suchen und dorthin wechseln.
+      int rssi = WiFi.RSSI();
+      if (rssi > -80) schwachSeit = 0;
+      else if (!schwachSeit) schwachSeit = millis();
+      else if (millis() - schwachSeit > 180000) {
+        schwachSeit = 0;
+        int n = WiFi.scanNetworks(false, false, false, 120), best = -1;
+        for (int i = 0; i < n; i++)
+          if (WiFi.SSID(i) == konfig.ssid && WiFi.RSSI(i) >= rssi + 8 && (best < 0 || WiFi.RSSI(i) > WiFi.RSSI(best))) best = i;
+        if (best >= 0) {
+          Serial.printf("WLAN schwach (%d dBm), wechsle zu %s (%d dBm)\n", rssi, WiFi.BSSIDstr(best).c_str(), WiFi.RSSI(best));
+          uint8_t bssid[6]; memcpy(bssid, WiFi.BSSID(best), 6); int kanal = WiFi.channel(best);
+          WiFi.scanDelete();
+          WiFi.disconnect(); WiFi.begin(konfig.ssid, konfig.pw, kanal, bssid);
+          versuch = millis(); wlanOk = false;
+        } else WiFi.scanDelete();
+      }
     } else {
       wlanOk = false;
       if (millis() - versuch > 20000) { versuch = millis(); WiFi.disconnect(); WiFi.begin(konfig.ssid, konfig.pw); }

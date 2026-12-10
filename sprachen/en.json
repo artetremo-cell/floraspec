@@ -2170,7 +2170,7 @@
   "kachel.display": "Display",
   "kachel.display_text": "Touch display with climate and preview",
   "display.intro": "Every minute FloraSpec sends the latest values to the display, plus a preview picture whenever there is a new photo. Data only flows from FloraSpec to the display – “Access over WiFi” does not need to be on. Every message is signed; the display accepts nothing from other devices.",
-  "display.bedienung": "On the display: tap = next camera; after the last camera comes the list of all sensors. Without touch the screen turns off after the set time; press BOOT briefly = off/on, a tap wakes it.",
+  "display.bedienung": "On the display: tap = next camera; after the last camera comes the list of all sensors. Without touch the screen turns off after the set time; press BOOT briefly = off/on, a tap wakes it. Press BOOT three times quickly = rotate the picture 180° (USB cable left or right).",
   "display.aus": "Sending switched off",
   "display.ok": "reachable, last {zeit}",
   "display.noch_nicht": "not tried yet",
@@ -2224,5 +2224,16 @@
   "sensor.pflanze": "Plant",
   "sensor.klima_sensor": "Temperature & humidity",
   "sensor.keine_pflanze": "not specified",
-  "display.sensor_boden": "Soil sensor"
+  "display.sensor_boden": "Soil sensor",
+  "dfw.stand": "Firmware on the display: <b>{display}</b> · shipped with FloraSpec: <b>{neu}</b>",
+  "dfw.knopf": "Update display firmware ({alt} → {neu})",
+  "dfw.frage": "Update the display firmware from {alt} to {neu} now? The display restarts – please do not unplug it.",
+  "dfw.aktuell": "The display already has the latest firmware ({version}).",
+  "dfw.nur_usb": "This display ({firmware}) cannot be updated over Wi-Fi yet. Set it up via USB once – from display-2 on, updates work over Wi-Fi.",
+  "dfw.senden": "Sending firmware to the display ({groesse}) …",
+  "dfw.neustart": "Display is checking the firmware and restarting …",
+  "dfw.nicht_ausstecken": "Do not unplug the display. This page refreshes by itself.",
+  "dfw.nicht_zurueck": "The display did not report back after {s} s. Check power/Wi-Fi; if it no longer starts, set it up again via USB.",
+  "dfw.fertig": "Display firmware updated – now {version}.",
+  "dfw.laeuft_schon": "The firmware update of this display is already running."
 }

@@ -14,6 +14,9 @@
 //   drücken = aus/an, Antippen weckt. BOOT dreimal schnell = Bild um 180° drehen (USB-Kabel links oder rechts;
 //   bleibt gespeichert, Touch wird mitgedreht). Flackerfrei: der Bildschirm wird in fünf Streifen erst in einen Speicher
 //   gezeichnet und dann in einem Rutsch übertragen (nie erst löschen, dann malen).
+// - Firmware-Update über WLAN (ab display-2; display-3 = erster Test des WLAN-Updates): POST /ota. Kopfzeilen X-Zeit, X-Sha256 (SHA-256 der Firmware) und
+//   X-Signatur = HMAC über "POST /ota\n<zeit>\n<sha256>" – wird geprüft, BEVOR etwas geschrieben wird. Die Firmware
+//   landet im freien App-Bereich, erst bei passender Prüfsumme wird sie Start-Firmware. Konfiguration bleibt erhalten.
 // - USB-Konsole 115200 Baud: info, tipp, knopf, drehen, bild (Bildschirmfoto für Tests).
 #define LGFX_USE_V1
 #include <LovyanGFX.hpp>
@@ -24,13 +27,14 @@
 #include <esp_partition.h>
 #include <esp_wifi.h>
 #include <Preferences.h>
+#include <esp_ota_ops.h>
 #include "SHA2Builder.h"
 #include <sys/time.h>
 #include <time.h>
 #include <vector>
 #include "schriften.h"
 
-#define VERSION "display-2"
+#define VERSION "display-3"
 
 // ---------- Display ----------
 class LGFX : public lgfx::LGFX_Device {
@@ -161,15 +165,50 @@ void hmac256(const uint8_t* d, size_t n, uint8_t aus[32]) {
   SHA256Builder a; a.begin(); a.add(ipad, 64); a.add(d, n); a.calculate(); a.getBytes(innen);
   SHA256Builder b; b.begin(); b.add(opad, 64); b.add(innen, 32); b.calculate(); b.getBytes(aus);
 }
-bool signaturOk(const char* pfad, uint32_t zeit, const uint8_t* inhalt, size_t laenge, const char* sig) {
-  if (strlen(sig) != 64) return false;
-  uint8_t h[32]; char hx[65];
-  sha256(inhalt, laenge, h); hexText(h, 32, hx);
+bool signaturHashOk(const char* pfad, uint32_t zeit, const char* hx, const char* sig) {
+  if (strlen(sig) != 64 || strlen(hx) != 64) return false;
   String nachricht = String("POST ") + pfad + "\n" + String(zeit) + "\n" + hx;
   uint8_t mac[32]; char soll[65];
   hmac256((const uint8_t*)nachricht.c_str(), nachricht.length(), mac); hexText(mac, 32, soll);
   uint8_t diff = 0; for (int i = 0; i < 64; i++) diff |= (uint8_t)(soll[i] ^ tolower((unsigned char)sig[i]));
   return diff == 0;
+}
+bool signaturOk(const char* pfad, uint32_t zeit, const uint8_t* inhalt, size_t laenge, const char* sig) {
+  uint8_t h[32]; char hx[65];
+  sha256(inhalt, laenge, h); hexText(h, 32, hx);
+  return signaturHashOk(pfad, zeit, hx, sig);
+}
+volatile int otaProzent = -1;                 // läuft ein Update: 0–100 (Anzeige), sonst -1
+// Firmware-Update: Kopf ist schon gelesen und geprüft; Inhalt direkt in den freien App-Bereich schreiben.
+void otaEmpfangen(WiFiClient& c, size_t laenge, const char* sollHash) {
+  const esp_partition_t* ziel = esp_ota_get_next_update_partition(nullptr);
+  if (!ziel || laenge < 100000 || laenge > ziel->size) return antwort(c, 413, "Too Large", "{\"fehler\":\"Größe passt nicht\"}");
+  esp_ota_handle_t ota;
+  if (esp_ota_begin(ziel, laenge, &ota) != ESP_OK) return antwort(c, 500, "Error", "{\"fehler\":\"esp_ota_begin\"}");
+  uint8_t* puffer = (uint8_t*)malloc(4096);
+  if (!puffer) { esp_ota_abort(ota); return antwort(c, 503, "No Memory", "{}"); }
+  Serial.printf("Firmware-Update: %u Bytes\n", (unsigned)laenge);
+  otaProzent = 0;
+  SHA256Builder sha; sha.begin();
+  size_t da = 0; bool ok = true; uint32_t bis = millis() + 180000, still = millis();
+  while (da < laenge) {
+    if ((int32_t)(millis() - bis) >= 0 || millis() - still > 20000) { ok = false; break; }
+    int n = c.read(puffer, laenge - da < 4096 ? laenge - da : 4096);
+    if (n <= 0) { if (!c.connected() && !c.available()) { ok = false; break; } delay(2); continue; }
+    if (esp_ota_write(ota, puffer, n) != ESP_OK) { ok = false; break; }
+    sha.add(puffer, n); da += n; still = millis();
+    otaProzent = (int)(da * 100 / laenge);
+  }
+  free(puffer);
+  if (!ok) { esp_ota_abort(ota); otaProzent = -1; Serial.println("Update abgebrochen"); return antwort(c, 400, "Bad Request", "{\"fehler\":\"Übertragung abgebrochen\"}"); }
+  sha.calculate(); char ist[65]; sha.getChars(ist);
+  if (strcasecmp(ist, sollHash)) { esp_ota_abort(ota); otaProzent = -1; return antwort(c, 400, "Bad Request", "{\"fehler\":\"Prüfsumme falsch\"}"); }
+  if (esp_ota_end(ota) != ESP_OK || esp_ota_set_boot_partition(ziel) != ESP_OK) { otaProzent = -1; return antwort(c, 400, "Bad Request", "{\"fehler\":\"Firmware ungültig\"}"); }
+  antwort(c, 200, "OK", "{\"ok\":true,\"neustart\":true}");
+  c.flush(); delay(500); c.stop();
+  Serial.println("Firmware-Update übernommen – Neustart");
+  delay(1000);
+  ESP.restart();
 }
 bool bildIdOk(const char* id) {
   size_t n = strlen(id); if (n < 8 || n > 16) return false;
@@ -184,24 +223,35 @@ void anfrage(WiFiClient& c) {
   if (!zeileLesen(c, zeile, sizeof zeile, bis)) return;
   char methode[8] = "", pfad[64] = "";
   if (sscanf(zeile, "%7s %63s", methode, pfad) != 2) return antwort(c, 400, "Bad Request", "{}");
-  size_t laenge = 0; bool laengeDa = false; uint32_t zeit = 0; char sig[72] = "";
+  size_t laenge = 0; bool laengeDa = false; uint32_t zeit = 0; char sig[72] = "", hash[72] = "";
   for (;;) {
     if (!zeileLesen(c, zeile, sizeof zeile, bis)) return;
     if (!zeile[0]) break;
     if (!strncasecmp(zeile, "Content-Length:", 15)) { laenge = strtoul(zeile + 15, nullptr, 10); laengeDa = true; }
     else if (!strncasecmp(zeile, "X-Zeit:", 7)) zeit = strtoul(zeile + 7, nullptr, 10);
     else if (!strncasecmp(zeile, "X-Signatur:", 11)) { const char* p = zeile + 11; while (*p == ' ') p++; strncpy(sig, p, sizeof sig - 1); }
+    else if (!strncasecmp(zeile, "X-Sha256:", 9)) { const char* p = zeile + 9; while (*p == ' ') p++; strncpy(hash, p, sizeof hash - 1); }
   }
   if (!strcmp(methode, "GET")) {
     if (!strcmp(pfad, "/status")) {
       JsonDocument d; d["geraet"] = "floraspec-display"; d["version"] = VERSION; d["name"] = konfig.name;
-      d["eingerichtet"] = konfig.ok; d["laufzeit_s"] = millis() / 1000; d["rssi"] = WiFi.RSSI();
+      d["eingerichtet"] = konfig.ok; d["laufzeit_s"] = millis() / 1000; d["rssi"] = WiFi.RSSI(); d["ota"] = 1;
+      d["gedreht"] = gedreht;
       String t; serializeJson(d, t); return antwort(c, 200, "OK", t);
     }
     if (!strcmp(pfad, "/")) return antwort(c, 200, "OK", "FloraSpec Display " VERSION "\n", "text/plain; charset=utf-8");
     return antwort(c, 404, "Not Found", "{}");
   }
   if (strcmp(methode, "POST")) return antwort(c, 405, "Method Not Allowed", "{}");
+  if (!strcmp(pfad, "/ota")) {
+    if (!konfig.ok) return antwort(c, 503, "Not Configured", "{}");
+    for (char* p = hash; *p; p++) *p = tolower((unsigned char)*p);
+    if (!signaturHashOk("/ota", zeit, hash, sig)) { Serial.println("Update mit falscher Signatur abgelehnt"); return antwort(c, 401, "Unauthorized", "{}"); }
+    if (zeit <= letzteZeit) return antwort(c, 409, "Old", "{}");
+    letzteZeit = zeit;
+    if (!laengeDa) return antwort(c, 411, "Length Required", "{}");
+    return otaEmpfangen(c, laenge, hash);
+  }
   bool istDaten = !strcmp(pfad, "/daten"), istBild = !strncmp(pfad, "/bild?id=", 9);
   if (!istDaten && !istBild) return antwort(c, 404, "Not Found", "{}");
   if (!konfig.ok) return antwort(c, 503, "Not Configured", "{}");
@@ -621,6 +671,19 @@ void loop() {
     zeichnen();
   }
   if (bildNeu) { bildNeu = false; bildId = "-"; zeichnen(); }
+  static int otaGezeigt = -1;
+  if (otaProzent != otaGezeigt) {             // Update läuft: Fortschritt groß anzeigen, sonst nichts zeichnen
+    otaGezeigt = otaProzent;
+    if (otaGezeigt >= 0) {
+      if (!anzeigeAn) anzeigeSchalten(true);
+      lcd.fillScreen(HINTERGRUND);
+      lcd.setTextDatum(textdatum_t::middle_center); lcd.setFont(&Fett16); lcd.setTextColor(TEXT);
+      lcd.drawString("Firmware-Update ...", 160, 100);
+      lcd.drawRect(40, 130, 240, 20, GEDIMMT); lcd.fillRect(42, 132, 236 * otaGezeigt / 100, 16, GRUEN);
+      lcd.setFont(&Schrift12); lcd.setTextColor(GEDIMMT); lcd.drawString("Nicht ausstecken", 160, 175);
+    } else zeichnen();
+  }
+  if (otaGezeigt >= 0) { delay(20); return; }
 
   // BOOT-Knopf: Klicks zählen; 450 ms nach dem letzten Klick auswerten. 1 = aus/an, 3 (oder mehr) = drehen.
   static bool knopfWar = false; static uint32_t knopfZeit = 0; static int klicks = 0;

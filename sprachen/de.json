@@ -2170,7 +2170,7 @@
   "kachel.display": "Display",
   "kachel.display_text": "Touch-Display mit Klima und Vorschaubild",
   "display.intro": "FloraSpec schickt jede Minute die neuesten Werte und, wenn es ein neues Foto gibt, ein Vorschaubild an das Display. Das geht nur von FloraSpec zum Display – „Zugriff im WLAN“ muss dafür nicht an sein. Jede Sendung ist signiert; das Display nimmt nichts von anderen Geräten an.",
-  "display.bedienung": "Am Display: Antippen = nächste Kamera, nach der letzten Kamera kommt die Liste aller Sensoren. Ohne Berührung geht die Anzeige nach der eingestellten Zeit aus; BOOT-Knopf kurz drücken = aus/an, Antippen weckt.",
+  "display.bedienung": "Am Display: Antippen = nächste Kamera, nach der letzten Kamera kommt die Liste aller Sensoren. Ohne Berührung geht die Anzeige nach der eingestellten Zeit aus; BOOT-Knopf kurz drücken = aus/an, Antippen weckt. BOOT dreimal schnell drücken = Bild um 180° drehen (USB-Kabel links oder rechts).",
   "display.aus": "Senden ausgeschaltet",
   "display.ok": "erreichbar, zuletzt {zeit}",
   "display.noch_nicht": "noch nicht versucht",
@@ -2224,5 +2224,16 @@
   "sensor.pflanze": "Pflanze",
   "sensor.klima_sensor": "Temperatur & Luftfeuchte",
   "sensor.keine_pflanze": "keine Angabe",
-  "display.sensor_boden": "Bodensensor"
+  "display.sensor_boden": "Bodensensor",
+  "dfw.stand": "Firmware auf dem Display: <b>{display}</b> · mit FloraSpec mitgeliefert: <b>{neu}</b>",
+  "dfw.knopf": "Display-Firmware aktualisieren ({alt} → {neu})",
+  "dfw.frage": "Display-Firmware jetzt von {alt} auf {neu} aktualisieren? Das Display startet dabei neu – bitte nicht ausstecken.",
+  "dfw.aktuell": "Das Display hat schon die neueste Firmware ({version}).",
+  "dfw.nur_usb": "Dieses Display ({firmware}) kann noch nicht per WLAN aktualisiert werden. Einmal per USB neu einrichten – ab display-2 geht es danach über WLAN.",
+  "dfw.senden": "Firmware wird zum Display übertragen ({groesse}) …",
+  "dfw.neustart": "Display prüft die Firmware und startet neu …",
+  "dfw.nicht_ausstecken": "Display nicht ausstecken. Die Seite aktualisiert sich selbst.",
+  "dfw.nicht_zurueck": "Das Display hat sich nach {s} s nicht zurückgemeldet. Strom/WLAN prüfen; startet es gar nicht mehr, per USB neu einrichten.",
+  "dfw.fertig": "Display-Firmware aktualisiert – jetzt {version}.",
+  "dfw.laeuft_schon": "Das Firmware-Update dieses Displays läuft schon."
 }

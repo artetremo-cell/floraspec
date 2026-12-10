@@ -21,6 +21,8 @@ DISPLAY_NAH_KPA = 0.2                         # VPD bis so weit neben dem Richtw
 DISPLAY_FLASH = {"laeuft": False, "schritt": "", "prozent": 0, "log": [], "ergebnis": None, "fehler": "", "geprueft": None}
 DISPLAY_STATUS = {}                           # id → {ok, zeit, fehler, version, rssi, letzte_zeit, status_zeit}
 DISPLAY_WECKEN = threading.Event()
+DISPLAY_UPDATE = {}                           # id → {laeuft, schritt, fehler, ergebnis} (Firmware über WLAN)
+DISPLAY_OTA_WARTEN_S = 90                     # so lange auf das neu gestartete Display warten
 _display_bilder = {}                          # Bild-id → JPEG (zuletzt benutzte)
 _display_sperre = threading.Lock()
 
@@ -175,16 +177,17 @@ def display_inhalt(d):
 
 
 # ------------------------------------------------------------------ Senden
-def _display_post(d, pfad, inhalt, typ):
+def _display_post(d, pfad, inhalt, typ, timeout=10):
     """Signiert senden. Gibt (Status, Antwort-JSON) zurück."""
     st = DISPLAY_STATUS.setdefault(d["id"], {})
     zeit = max(int(time.time()), st.get("letzte_zeit", 0) + 1)       # streng steigend (das Display lehnt Älteres ab)
     st["letzte_zeit"] = zeit
     pruef = hashlib.sha256(inhalt).hexdigest()
     sig = hmac.new(bytes.fromhex(d["schluessel"]), f"POST {pfad}\n{zeit}\n{pruef}".encode(), hashlib.sha256).hexdigest()
-    v = http.client.HTTPConnection(d["adresse"], timeout=10)          # „name.local“ oder „ip:port“ (Port 80 sonst)
+    v = http.client.HTTPConnection(d["adresse"], timeout=timeout)     # „name.local“ oder „ip:port“ (Port 80 sonst)
     try:
-        v.request("POST", pfad, body=inhalt, headers={"Content-Type": typ, "X-Zeit": str(zeit), "X-Signatur": sig})
+        v.request("POST", pfad, body=inhalt, headers={"Content-Type": typ, "X-Zeit": str(zeit), "X-Signatur": sig,
+                                                      "X-Sha256": pruef})
         a = v.getresponse()
         roh = a.read(65536)
     finally:
@@ -235,6 +238,8 @@ def display_runde(nur_id=None):
         if nur_id and d["id"] != nur_id:
             continue
         if not d.get("an", True) or not d.get("schluessel") or not d.get("adresse"):
+            continue
+        if DISPLAY_UPDATE.get(d["id"], {}).get("laeuft"):            # bekommt gerade neue Firmware
             continue
         st = DISPLAY_STATUS.setdefault(d["id"], {})
         war_ok = st.get("ok")
@@ -454,6 +459,98 @@ def display_entfernen(did):
     melde(f"Display {did} entfernt")
 
 
+# ------------------------------------------------------------------ Firmware über WLAN (ab display-2)
+def display_fw_nr(text):
+    m = re.fullmatch(r"display-(\d+)", str(text or ""))
+    return int(m.group(1)) if m else 0
+
+
+def display_update_lauf(d):
+    z = DISPLAY_UPDATE[d["id"]]
+    st = DISPLAY_STATUS.setdefault(d["id"], {})
+    try:
+        neu = str(display_firmware_info().get("version") or "")
+        daten = (DISPLAY_FIRMWARE_ORDNER / "firmware.bin").read_bytes()
+        z["schritt"] = T("dfw.senden", groesse=platz_text(len(daten)))
+        melde(f"Display {d['name']}: Firmware wird aktualisiert {st.get('version') or '?'} → {neu}")
+        status, antwort = _display_post(d, "/ota", daten, "application/octet-stream", timeout=60)
+        if status == 401:
+            raise RuntimeError(T("display.fehler_schluessel"))
+        if status != 200:
+            raise RuntimeError(f"HTTP {status} {antwort.get('fehler') or ''}".strip())
+        z["schritt"] = T("dfw.neustart")
+        time.sleep(5)
+        ende, s = time.time() + DISPLAY_OTA_WARTEN_S, None
+        while time.time() < ende:
+            try:
+                s = display_status_holen(d)
+                if s:
+                    break
+            except (OSError, ValueError, http.client.HTTPException):
+                pass
+            time.sleep(3)
+        if not s:
+            raise RuntimeError(T("dfw.nicht_zurueck", s=DISPLAY_OTA_WARTEN_S))
+        st.update(version=str(s.get("version", ""))[:20], rssi=s.get("rssi"), status_zeit=time.time())
+        if s.get("version") != neu:
+            raise RuntimeError(T("kfw.version_falsch", ist=s.get("version") or "?", soll=neu))
+        melde(f"Display {d['name']}: Firmware aktualisiert, jetzt {neu}")
+        z["ergebnis"] = T("dfw.fertig", version=neu)
+    except (OSError, ValueError, RuntimeError, http.client.HTTPException) as e:
+        melde(f"Display {d['name']}: Firmware-Update fehlgeschlagen: {e}")
+        z["fehler"] = str(e)[:300]
+    finally:
+        z["laeuft"] = False
+        DISPLAY_WECKEN.set()                                          # gleich wieder Werte schicken
+
+
+def display_update_starten(form, ip):
+    login_bestaetigen(ip, (form.get("login_passwort") or [""])[0])
+    did = form.get("id", [""])[0].strip()
+    d = next((x for x in lade_displays() if x["id"] == did), None)
+    if not d:
+        raise ValueError(T("display.unbekannt"))
+    if DISPLAY_UPDATE.get(did, {}).get("laeuft"):
+        raise ValueError(T("dfw.laeuft_schon"))
+    try:
+        s = display_status_holen(d)                                   # aktuellen Stand fragen, nicht den gemerkten
+    except (OSError, ValueError, http.client.HTTPException) as e:
+        raise ValueError(T("display.nicht_erreicht", fehler=e)) from None
+    DISPLAY_STATUS.setdefault(did, {}).update(version=str(s.get("version", ""))[:20], rssi=s.get("rssi"))
+    if not s.get("ota"):
+        raise ValueError(T("dfw.nur_usb", firmware=s.get("version") or "?"))
+    if display_fw_nr(display_firmware_info().get("version")) <= display_fw_nr(s.get("version")):
+        raise ValueError(T("dfw.aktuell", version=s.get("version") or "?"))
+    DISPLAY_UPDATE[did] = {"laeuft": True, "schritt": T("kfw.start"), "fehler": "", "ergebnis": ""}
+    threading.Thread(target=display_update_lauf, args=(d,), daemon=True, name=f"display-update-{did}").start()
+
+
+def _display_firmware_teil(d, st):
+    """Firmware-Stand und Update-Knopf für ein Display."""
+    e = html.escape
+    did, ist, neu = d["id"], st.get("version") or "", str(display_firmware_info().get("version") or "")
+    z = DISPLAY_UPDATE.get(did, {})
+    if z.get("laeuft"):
+        return (f'<p><b>⏳ {e(z.get("schritt", ""))}</b></p><p class="klein">{T("dfw.nicht_ausstecken")}</p>'
+                '<script>setTimeout(function(){location.reload()},3000)</script>')
+    teil = ""
+    if z.get("fehler"):
+        teil += f'<p class="minus"><b>{T("kfw.fehler", fehler=e(z["fehler"]))}</b></p>'
+    elif z.get("ergebnis"):
+        teil += f'<p class="plus"><b>✅ {e(z["ergebnis"])}</b></p>'
+    teil += f'<p class="klein">{T("dfw.stand", display=e(ist or "?"), neu=e(neu or "?"))}</p>'
+    if ist and display_fw_nr(neu) > display_fw_nr(ist):
+        if display_fw_nr(ist) < 2:
+            teil += f'<p class="klein">{T("dfw.nur_usb", firmware=e(ist))}</p>'
+        else:
+            frage = json.dumps(T("dfw.frage", alt=ist, neu=neu))
+            teil += f"""<form method="post" action="/display/update" autocomplete="off" onsubmit="return confirm({e(frage)})">
+<input type="hidden" name="id" value="{e(did)}">
+<label>{T("usb.login_passwort")}</label><input type="password" name="login_passwort" autocomplete="current-password" required>
+<p><button>🔄 {T("dfw.knopf", alt=e(ist), neu=e(neu))}</button></p></form>"""
+    return teil
+
+
 # ------------------------------------------------------------------ Seite
 def display_karte():
     """Kachel auf der System-Seite."""
@@ -480,6 +577,7 @@ def _display_zeile(d):
         f'{" checked" if k.id in (d.get("kameras") or []) else ""}> {e(kamera_name(k))}</label>' for k in KAMERAS.values())
     return f"""<div class="karte"><h3 style="margin-top:0">🖥 {e(d["name"])}</h3>
 <p>{zustand_}{f' <span class="klein">· {extra}</span>' if extra else ""}</p>
+{_display_firmware_teil(d, st)}
 <form method="post" action="/display/speichern"><input type="hidden" name="id" value="{e(d["id"])}">
 <label><input type="checkbox" name="an"{" checked" if d.get("an", True) else ""}> {T("display.senden_an")}</label>
 <div class="zwei" style="gap:0 12px"><div><label>{T("display.hell")}</label>
@@ -586,6 +684,8 @@ def display_post(handler, pfad, form):
             if not st.get("ok"):
                 raise ValueError(T("display.nicht_erreicht", fehler=st.get("fehler") or "?"))
             return handler.senden(seite_display(T("display.gesendet")))
+        elif pfad == "/display/update":
+            display_update_starten(form, handler.client_address[0])
         elif pfad == "/display/loeschen":
             display_entfernen(wert("id"))
         else:

@@ -37,6 +37,7 @@ POST_GLOBAL = dict(POST_SYSTEM, **{
     "/floraspec_dienst": "system", "/zertifikat/eintragen": "system", "/werksreset": CHEF,
     "/display/pruefen": "kameras", "/display/einbinden": "kameras", "/display/fertig": "kameras",
     "/display/speichern": "kameras", "/display/senden": "kameras", "/display/loeschen": "kameras",
+    "/display/update": "kameras",
 })
 POST_PRAEFIX_ALLE = ("/konto/", "/kalender/")       # prüfen selbst genauer (eigenes Konto, Kalender-Aufträge)
 POST_KAMERA = dict(POST_SYSTEM, **{

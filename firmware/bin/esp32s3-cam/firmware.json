@@ -1,5 +1,5 @@
 {
-  "version": "floraspec-16",
+  "version": "floraspec-17",
   "chip": "esp32s3",
   "flash_groesse": "16MB",
   "flash_modus": "dio",
@@ -24,7 +24,7 @@
   ],
   "konfig_adresse": "0x3d0000",
   "konfig_groesse": 131072,
-  "sha256": "e1ff9ddd8568fe4acb02d0b8a3ea6420744e7911bfa23151953dc0be5ca005b0",
-  "signatur": "304402203404cfd0522cc3b61237128d2abe7c41fd1389ed6409f92db447b8a9857e3c3002202add00d01400f568f1bb0a96a4f9e744a751b46bbaaf687070fbf858a12bbda5",
+  "sha256": "4accf1d77a5b20a8f2022559824caab097fdf457b8fadbe3da0ce76c37a2c62d",
+  "signatur": "3045022075eca366cdb797121e6bb66c85f9d8ffb9015a90fc4eff886504f2431d50d1a4022100b4fa9dd12ab536203bcbe711b2e0c3446cd966188629d05b6b8fcdc445baeabe",
   "board": "ESP32-S3 CAM (N16R8, OV3660/OV2640/OV5640, Pinbelegung ESP32-S3-EYE)"
 }

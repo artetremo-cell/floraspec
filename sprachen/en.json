@@ -2294,5 +2294,6 @@
   "sensoren.nicht_eingemessen": "(not calibrated)",
   "sensoren.art_klima": "Temperature & humidity",
   "sensoren.art_boden": "Soil moisture",
-  "sensoren.art_anzeige": "Read from the photo"
+  "sensoren.art_anzeige": "Read from the photo",
+  "start.ab_zwei_tagen": "needs 2 days of data – from tomorrow"
 }

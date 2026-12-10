@@ -102,6 +102,10 @@ def grow_starten(punkte):
     cfg = lade_config()
     with P().sperre:
         speichere_positionen([], start_punkte=punkte)
+        bewegung_zuruecksetzen()            # sonst vergleicht „Kamera bewegt?“ mit dem letzten Foto des alten Grows
+        for n in GROW_DATEIEN:              # Reste eines Grows, der nicht abgeschlossen wurde (z. B. alte Version)
+            if n in ("ausreisser.json", "anzeige.json"):
+                (P().ordner / n).unlink(missing_ok=True)
     cfg.update(grow_laeuft=True, einrichtung="", grow_start=datetime.now().replace(microsecond=0).isoformat())
     speichere_config(cfg)
     P().pause.unlink(missing_ok=True)
@@ -247,6 +251,32 @@ def freier_name(pfad):
     return kandidat
 
 
+# Daten, die zu einem Grow gehören (außer Messungen, Fotos, Tagebuch, Klima): beim Abschließen mitsichern, beim
+# Fortsetzen zurückholen. Listen mit "zeit" werden zusammengeführt, alles andere nur zurückgelegt, wenn nichts Neues da ist.
+GROW_DATEIEN = ("boden.json", "substrat.json", "schaedlinge.json", "tracker.json", "anzeige.json", "ausreisser.json")
+
+
+def bewegung_zuruecksetzen():
+    """„Kamera bewegt?“ beginnt neu: das nächste Foto wird die Referenz."""
+    for n in ("bewegung.json", "bewegung_ref.png", "bewegung_maske.png"):
+        (P().ordner / n).unlink(missing_ok=True)
+
+
+def grow_dateien_zurueckholen(quelle):
+    for n in GROW_DATEIEN:
+        alt_pfad, jetzt_pfad = quelle / n, P().ordner / n
+        if not alt_pfad.is_file():
+            continue
+        alt = json_lesen(alt_pfad, None)
+        jetzt = json_lesen(jetzt_pfad, None) if jetzt_pfad.is_file() else None
+        if isinstance(alt, list) and isinstance(jetzt, list):
+            zeilen = {str(x.get("zeit")): x for x in alt + jetzt if isinstance(x, dict)}
+            json_schreiben(jetzt_pfad, [zeilen[k] for k in sorted(zeilen)])
+        elif jetzt is None and alt is not None:
+            json_schreiben(jetzt_pfad, alt)
+        alt_pfad.unlink()
+
+
 def grow_abschliessen(name="", datumsformat=None):
     """Sichert den laufenden Grow komplett (Messungen, Arbeitsfotos, Tagesfotos, Einstellungen)
     in eigene Ordner. Danach läuft kein Grow, bis ein neuer eingerichtet ist. Nichts wird gelöscht."""
@@ -267,7 +297,7 @@ def grow_abschliessen(name="", datumsformat=None):
             name = ziel.name
             ziel.mkdir(parents=True)
             for quelle in (P().mess_csv, P().fotos, P().status, P().kamera, P().ausschluss, P().warnungen,
-                           P().tagebuch, P().tagebuch_fotos, P().klima):
+                           P().tagebuch, P().tagebuch_fotos, P().klima, *(P().ordner / n for n in GROW_DATEIEN)):
                 if quelle.exists():
                     verschieben(str(quelle), str(ziel / quelle.name))
             # Einstellungen des Grows mitsichern (Pflanzen, Lichtplan …) – für „Fortsetzen“
@@ -286,6 +316,7 @@ def grow_abschliessen(name="", datumsformat=None):
                     verschieben(str(f), str(unter / f.name))
         else:
             P().kamera.unlink(missing_ok=True)
+        bewegung_zuruecksetzen()
         # noch unter der Sperre: ein Foto, das gerade ausgewertet wird, sieht danach „kein Grow“ (auswerten)
         cfg.update(grow_laeuft=False, einrichtung="", grow_name="", grow_start="", phase="")
         speichere_config(cfg)
@@ -371,6 +402,7 @@ def grow_fortsetzen(name):
         # Tagebuch zurückholen bzw. mit dem aktuellen zusammenführen
         tagebuch_zurueckholen(quelle)
         klima_zurueckholen(quelle)
+        grow_dateien_zurueckholen(quelle)
         # Kamera-Umhängungen und Markierungen zusammenführen
         kj_alt = lade_kamera_json(quelle / "kamera.json")
         kj = lade_kamera_json()

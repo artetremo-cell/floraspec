@@ -10,6 +10,12 @@ def kamera_modus(kam):
         _aktuell.reset(token)
 
 
+def log_seit_start(cfg):
+    """Protokollzeilen dieser Kamera ab dem Start des laufenden Grows (ohne Zeilen des vorigen Grows)."""
+    start = (cfg.get("grow_start") or "").replace("T", " ") if cfg.get("grow_laeuft") else ""
+    return [z for z in P().log if not start or z[:19] >= start[:19]]
+
+
 def kamera_symbol(kam):
     """📷 Growcam, 📹 Freecam, 🪰 Trackercam."""
     c = mit_kamera(kam, lade_config)
@@ -388,8 +394,8 @@ def seite_start(tag=""):
     kacheln = [
         (wachstum_titel(heute) + zusammen, pct(heute["wachstum"]) if heute else "–",
          unter + (" " + T("start.fotos_anzahl", n=heute["anzahl"]) if heute else "")),
-        (T("start.schnitt"), pct(schnitt), T("start.seit", tag=tage[0]["tag"]) if tage else ""),
-        (T("start.gesamt"), pct(gesamt), T("start.seit_beginn")),
+        (T("start.schnitt"), pct(schnitt), T("start.seit", tag=tage[0]["tag"]) if len(tage) > 1 else T("start.ab_zwei_tagen")),
+        (T("start.gesamt"), pct(gesamt), T("start.seit_beginn") if len(tage) > 1 else T("start.ab_zwei_tagen")),
         (T("start.blattflaeche") + zusammen, f"{heute['flaeche']:.2f} %" if heute else "–",
          T("start.umgerechnet", nr=len(infos)) if len(infos) > 1 else T("start.anteil")),
     ]
@@ -483,7 +489,7 @@ def seite_start(tag=""):
                  f'<p class="klein">{T("start.protokoll_hilfe", pfad=f"daten/kameras/{P().id}/floraspec.log")} '
                  f'<a href="/daten.csv" download="floraspec-messungen.csv">{T("start.csv")}</a></p>'
                  f'<p><a href="/fehlerbericht"><button type="button">{T("fb.knopf")}</button></a></p>'
-                 f'<pre>{html.escape(chr(10).join(reversed(P().log)))}</pre></div>')
+                 f'<pre>{html.escape(chr(10).join(reversed(log_seit_start(cfg))))}</pre></div>')
     tage_html = (f'<div class="karte"><h3 style="margin-top:0">{T("start.tage")}{zusammen}{hilfe_knopf("werte")}</h3><table><tr>'
                  f'<th>{T("start.tage.tag")}</th><th>{T("start.tage.flaeche")}</th><th>{T("start.tage.wachstum")}</th>'
                  f'<th>{T("start.tage.fotos")}</th></tr>{zeilen}</table></div>')

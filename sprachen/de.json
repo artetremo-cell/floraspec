@@ -2294,5 +2294,6 @@
   "sensoren.nicht_eingemessen": "(nicht eingemessen)",
   "sensoren.art_klima": "Temperatur & Luftfeuchte",
   "sensoren.art_boden": "Bodenfeuchte",
-  "sensoren.art_anzeige": "Abgelesen aus dem Foto"
+  "sensoren.art_anzeige": "Abgelesen aus dem Foto",
+  "start.ab_zwei_tagen": "braucht 2 Messtage – ab morgen"
 }

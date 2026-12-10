@@ -22,6 +22,8 @@ def pflanzen_farbe(i, css=True):
 GROB = (200, 150)                   # Raster für zusammenhängende Flächen
 SUCHRADIUS = 25                     # so weit (Rasterpunkte) darf eine Markierung neben der Pflanze liegen
 ANALYSE_GROESSE = (800, 600)
+RAND_SCHWELLE = 0.02                # schwach grün (Blattrand, Halbschatten) …
+RAND_SCHRITTE = 4                   # … zählt bis so viele Pixel neben sicherem Grün
 
 
 def pixel(bild):
@@ -38,16 +40,29 @@ def gruen_maske(bild, cfg):
     x1, y1, x2, y2 = cfg["roi"]
     rx1, ry1, rx2, ry2 = int(x1 * w), int(y1 * h), int(x2 * w), int(y2 * h)
     werte = bytearray(w * h)
+    schwach = bytearray(w * h)          # nur leicht grün: zählt nur, wenn es an sicherem Grün hängt
     summe = 0
+    ths = min(th, RAND_SCHWELLE)
     for i, (r, g, b) in enumerate(px):
         s = r + g + b
         summe += s
-        if s > 60 and (2 * g - r - b) > th * s and g > r * gr:
+        if s > 60 and (2 * g - r - b) > ths * s and b < g:
             y, x = divmod(i, w)
             if rx1 <= x < rx2 and ry1 <= y < ry2:
-                werte[i] = 255
+                if (2 * g - r - b) > th * s and g > r * gr:
+                    werte[i] = 255
+                elif not gr or (g >= 0.97 * r and not ist_gelb(r, g, b)):
+                    schwach[i] = 255
     helligkeit = summe / (3 * w * h)
-    return Image.frombytes("L", (w, h), bytes(werte)), helligkeit, max(1, (rx2 - rx1) * (ry2 - ry1))
+    maske = Image.frombytes("L", (w, h), bytes(werte))
+    if any(schwach):
+        # Blattränder, helle Spitzen und Blätter im Halbschatten sind oft nur schwach grün (Weißabgleich der
+        # Kamera, Reflexe, Unschärfe). Sie zählen mit, solange sie direkt an sicher erkanntem Grün hängen –
+        # einzelne grünliche Krümel in der Erde bleiben draußen.
+        schwach = Image.frombytes("L", (w, h), bytes(schwach))
+        for _ in range(RAND_SCHRITTE):
+            maske = ImageChops.lighter(maske, ImageChops.multiply(maske.filter(ImageFilter.MaxFilter(3)), schwach))
+    return maske, helligkeit, max(1, (rx2 - rx1) * (ry2 - ry1))
 
 
 def komponenten(maske):
@@ -167,10 +182,14 @@ def gelb_maske(bild):
     w, h = bild.size
     out = bytearray(w * h)
     for i, (r, g, b) in enumerate(pixel(bild)):
-        s = r + g + b
-        if s > 240 and r * 0.8 < g <= r * 1.1 and b < 0.75 * min(r, g) and (r + g - 2 * b) > 0.3 * s:
+        if ist_gelb(r, g, b):
             out[i] = 255
     return Image.frombytes("L", (w, h), bytes(out))
+
+
+def ist_gelb(r, g, b):
+    s = r + g + b
+    return s > 240 and r * 0.8 < g <= r * 1.1 and b < 0.75 * min(r, g) and (r + g - 2 * b) > 0.3 * s
 
 
 def gelb_anteil(bild, pflanze):
@@ -179,7 +198,8 @@ def gelb_anteil(bild, pflanze):
     bild = bild.convert("RGB")
     if bild.size != ANALYSE_GROESSE:
         bild = bild.resize(ANALYSE_GROESSE, Image.BILINEAR)
-    gelb = gelb_maske(bild)
+    # Nur flächiges Gelb: dünne gelbliche Linien (Stängel, Blattadern, Ränder im Gegenlicht) fallen weg
+    gelb = gelb_maske(bild).filter(ImageFilter.MinFilter(5)).filter(ImageFilter.MaxFilter(5))
     leer = Image.new("L", bild.size, 0)
     if not pflanze.getbbox() or not gelb.getbbox():
         return 0.0, leer

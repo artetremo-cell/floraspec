@@ -1873,10 +1873,17 @@ def main():
            "Update installiert nichts, ohne vorher gesucht zu haben")
         code, url, text = b.post("/k/kamera-1/abschliessen", {"name": "Test-Grow"})
         ok(code == 200 and "/einrichten" in url, "Grow abgeschlossen")
+        k1 = daten / "daten" / "kameras" / "kamera-1"
+        archiv1 = next((d for d in (k1 / "grows").iterdir() if d.name.startswith("Test-Grow")), None)
+        ok(not any((k1 / n).exists() for n in ("bewegung.json", "bewegung_ref.png", "ausreisser.json", "boden.json",
+                                                 "anzeige.json", "substrat.json"))
+           and archiv1 is not None and (archiv1 / "boden.json").exists(),
+           "Grow abgeschlossen: Bewegungs-Referenz, Ausreißer und Sensorwerte des alten Grows weg (Bodenwerte im Archiv)")
         ziel, felder = formular(b, "/k/kamera-1/grows", "/fortsetzen")
         if ok(ziel is not None, "abgeschlossener Grow in der Liste"):
             code, url, text = b.post(ziel, felder)
             ok(code == 200 and b.get("/k/kamera-1/daten.csv")[2].count(b"\n") >= 2, "Grow fortgesetzt, Messwerte zurück")
+            ok((k1 / "boden.json").exists(), "Grow fortgesetzt, Bodenwerte zurück")
             t = b.get("/k/kamera-1/klima")[2].decode("utf-8", "replace")
             ok("25,5 °C" in t or "25.5 °C" in t, "Grow fortgesetzt, Klimawerte zurück")
 

@@ -38,8 +38,9 @@ def speichere_klima(liste, ordner=None):
     json_schreiben((ordner or P().ordner) / "klima.json", {"eintraege": liste[-KLIMA_MAX_EINTRAEGE:]}, einrueckung=1)
 
 
-def klima_eintragen(temp, rlf, pflanze=0, zeit=None, quelle="manuell"):
-    """Neuer Messwert. ValueError mit lesbarem Text bei unsinnigen Werten."""
+def klima_eintragen(temp, rlf, pflanze=0, zeit=None, quelle="manuell", roh=None):
+    """Neuer Messwert. ValueError mit lesbarem Text bei unsinnigen Werten.
+    roh: [Temperatur, Luftfeuchte] vom Sensor vor dem Abgleich (siehe sensor_abgleich in boden.py)."""
     try:
         temp = round(float(str(temp).replace(",", ".")), 1)
         rlf = round(float(str(rlf).replace(",", ".")), 1)
@@ -61,6 +62,8 @@ def klima_eintragen(temp, rlf, pflanze=0, zeit=None, quelle="manuell"):
             raise ValueError(T("klima.fehler_zukunft"))
     zeit = (zeit or datetime.now().replace(microsecond=0)).isoformat()
     e = {"id": secrets.token_hex(4), "zeit": zeit, "temp": temp, "rlf": rlf, "pflanze": pflanze, "quelle": quelle}
+    if roh:
+        e["roh"] = [round(float(roh[0]), 1), round(float(roh[1]), 1)]
     k = _konto.get()
     if k and quelle == "manuell":                   # Sensor/Anzeige: kein Konto, auch wenn jemand das Foto auslöste
         e["konto"] = k["id"]
@@ -159,12 +162,13 @@ def klima_aus_status(status, nachpruefen=False):
             and datetime.now() - datetime.fromisoformat(letzte["zeit"]) < timedelta(minutes=KLIMA_SENSOR_MIN - 5)):
         return
     try:
-        werte = {"temp": round(float(temp), 1), "rlf": round(float(rlf), 1)}
+        roh = [round(float(temp), 1), round(float(rlf), 1)]
     except (TypeError, ValueError):
         return
+    werte = dict(zip(("temp", "rlf"), sensor_abgleich(lade_config(), *roh)), roh=roh)
     for w in klima_plausibel(werte, "kamera", datetime.now().replace(microsecond=0)):
         try:
-            klima_eintragen(w["temp"], w["rlf"], 0, zeit=w["zeit"], quelle="kamera")
+            klima_eintragen(w["temp"], w["rlf"], 0, zeit=w["zeit"], quelle="kamera", roh=w.get("roh"))
         except ValueError as e:
             melde(f"Sensorwert verworfen ({w['temp']} °C, {w['rlf']} %): {e}")
 
@@ -452,7 +456,7 @@ def seite_klima(meldung="", fehler=False):
                f'<div style="overflow-x:auto"><table><tr><th>{T("klima.zeit")}</th><th style="text-align:left">{T("klima.fuer")}</th>'
                f'<th>{T("klima.temp_kurz")}</th><th>{T("klima.rlf_kurz")}</th><th>VPD</th><th style="text-align:left">{T("klima.quelle")}</th><th></th></tr>'
                f'{zeilen}</table></div></div>') if liste else ""
-    return seite(T("klima.titel"), eintragen + uebersicht + boden_karte(c) + (anzeige_karte() if darf("einstellungen") else "") + einstellung + verlauf,
+    return seite(T("klima.titel"), eintragen + uebersicht + boden_karte(c) + (sensor_abgleich_karte(c) if darf("einstellungen") or c.get("sensor_ref") else "") + (anzeige_karte() if darf("einstellungen") else "") + einstellung + verlauf,
                  aktiv="klima")
 
 

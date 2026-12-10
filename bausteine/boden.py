@@ -1,5 +1,5 @@
-# Baustein von FloraSpec: Bodenfeuchte-Sensor an der Kamera (ab Firmware floraspec-14) und Messwerte aus dem
-# Kameraspeicher.
+# Baustein von FloraSpec: Sensoren an der Kamera (ab Firmware floraspec-14) – Bodenfeuchte, Abgleich von
+# Temperatur/Luftfeuchte über Referenzpunkte – und Messwerte aus dem Kameraspeicher.
 # Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
@@ -115,7 +115,9 @@ def messwerte_abholen(cfg, nur_alle_min=0):
                 continue
             try:
                 if teile[4] and teile[5] and frei(klima_zeiten, zeit):
-                    klima_eintragen(teile[4], teile[5], 0, zeit=zeit.isoformat(), quelle="kamera")
+                    roh = [float(teile[4]), float(teile[5])]
+                    temp, rlf = sensor_abgleich(cfg, *roh)
+                    klima_eintragen(temp, rlf, 0, zeit=zeit.isoformat(), quelle="kamera", roh=roh)
                     klima_zeiten.append(zeit)
                     neu += 1
             except ValueError as e:
@@ -246,3 +248,141 @@ def boden_post(form):
                boden_warn_prozent=zahl("boden_warn_prozent", 5, 80) or 25)
     speichere_config(cfg)
     return T("meldung.gespeichert")
+
+
+# ------------------------------------------------------------------ Abgleich Temperatur/Luftfeuchte (DHT22 & Co.)
+# DHT22 sind ungenau. Abgleich über Referenzpunkte: Man liest ein gutes Hygrometer ab und trägt dessen Werte ein,
+# FloraSpec nimmt dazu den aktuellen Rohwert der Kamera. Ein Punkt (oder Punkte zu dicht beieinander) = fester
+# Ausgleich (Mittel der Abweichungen), sonst Ausgleichsgerade (kleinste Quadrate, Steigung 0,7–1,3, sonst wieder
+# fester Ausgleich). Gespeichert wird je Wert der Rohwert ("roh"), damit sich alte Werte neu berechnen lassen.
+SENSOR_REF_MAX = 10
+SENSOR_SPANNE = {"temp": 3.0, "rlf": 10.0}      # so weit müssen Rohwerte auseinander liegen für eine Gerade
+
+
+def _abgleich_formel(punkte, art):
+    """[(roh, ref)] → (steigung, versatz)."""
+    if not punkte:
+        return 1.0, 0.0
+    versatz = sum(ref - roh for roh, ref in punkte) / len(punkte)
+    rohe = [roh for roh, _ in punkte]
+    if len(punkte) < 2 or max(rohe) - min(rohe) < SENSOR_SPANNE[art]:
+        return 1.0, versatz
+    mx, my = sum(rohe) / len(punkte), sum(ref for _, ref in punkte) / len(punkte)
+    sxx = sum((r - mx) ** 2 for r in rohe)
+    m = sum((roh - mx) * (ref - my) for roh, ref in punkte) / sxx
+    if not 0.7 <= m <= 1.3:
+        return 1.0, versatz
+    return m, my - m * mx
+
+
+def sensor_formeln(c):
+    pkt = [p for p in c.get("sensor_ref") or [] if isinstance(p, dict)]
+    return {art: _abgleich_formel([(p["roh"][i], p["ref"][i]) for p in pkt], art) for i, art in enumerate(("temp", "rlf"))}
+
+
+def sensor_abgleich(c, temp, rlf):
+    """Rohwerte des Sensors an der Kamera → abgeglichene Werte (gerundet, Luftfeuchte 1–100)."""
+    f = sensor_formeln(c)
+    t = f["temp"][0] * float(temp) + f["temp"][1]
+    h = f["rlf"][0] * float(rlf) + f["rlf"][1]
+    return round(t, 1), round(max(1.0, min(100.0, h)), 1)
+
+
+def sensor_neu_berechnen(c):
+    """Nach einer Änderung am Abgleich: alle Sensorwerte des Durchgangs mit Rohwert neu berechnen. Gibt die Anzahl zurück."""
+    n = 0
+    with P().klima_sperre:
+        liste = lade_klima()
+        for x in liste:
+            if x.get("quelle") == "kamera" and isinstance(x.get("roh"), list) and len(x["roh"]) == 2:
+                x["temp"], x["rlf"] = sensor_abgleich(c, *x["roh"])
+                n += 1
+        if n:
+            speichere_klima(liste)
+    return n
+
+
+def formel_text(art, f, einheit):
+    m, b = f
+    zahl = lambda v, k=1: f"{v:+.{k}f}".replace(".", "," if SPRACHE["code"] == "de" else ".")
+    if abs(m - 1) < 1e-9:
+        return T("sensor.formel_versatz", wert=zahl(b), einheit=einheit) if b else T("sensor.formel_keine")
+    return T("sensor.formel_gerade", m=f"{m:.3f}", b=zahl(b, 2), einheit=einheit)
+
+
+def sensor_abgleich_karte(c):
+    """Karte auf der Klima-Seite – nur wenn die Kamera Temperatur/Luftfeuchte meldet oder schon abgeglichen ist."""
+    info = kamera_info()
+    pkt = c.get("sensor_ref") or []
+    if "temperatur" not in info and not pkt:
+        return ""
+    e = html.escape
+    zahl = lambda v, k=1: f"{v:.{k}f}".replace(".", "," if SPRACHE["code"] == "de" else ".")
+    roh = (info.get("temperatur"), info.get("luftfeuchte"))
+    jetzt = ""
+    if roh[0] is not None and roh[1] is not None:
+        t, h = sensor_abgleich(c, *roh)
+        jetzt = (f'<p>{T("sensor.jetzt", roh_t=zahl(roh[0]), roh_h=zahl(roh[1]), t=zahl(t), h=zahl(h))}'
+                 f' <span class="klein">({e(datum_zeit_kurz(info["zeit"])) if info.get("zeit") else ""})</span></p>')
+    f = sensor_formeln(c)
+    formeln = (f'<p class="klein">🌡 {e(formel_text("temp", f["temp"], "°C"))}<br>💧 {e(formel_text("rlf", f["rlf"], "%"))}</p>')
+    zeilen = "".join(
+        f'<tr><td class="klein">{e(datum_zeit_kurz(p["zeit"]))}</td><td>{zahl(p["roh"][0])} → {zahl(p["ref"][0])} °C</td>'
+        f'<td>{zahl(p["roh"][1])} → {zahl(p["ref"][1])} %</td><td>'
+        + (f'<form method="post" action="/klima/sensor" style="margin:0"><input type="hidden" name="nr" value="{i}">'
+           f'<button class="gefahr" name="aktion" value="loeschen" title="{T("sensor.punkt_loeschen")}">🗑</button></form>'
+           if darf("einstellungen") else "") + '</td></tr>'
+        for i, p in enumerate(pkt))
+    tabelle = (f'<div style="overflow-x:auto"><table><tr><th>{T("klima.zeit")}</th><th>{T("klima.temp_kurz")}</th>'
+               f'<th>{T("klima.rlf_kurz")}</th><th></th></tr>{zeilen}</table></div>') if pkt else ""
+    formular = ""
+    if darf("einstellungen"):
+        formular = (f'<form method="post" action="/klima/sensor"><p class="klein">{T("sensor.hilfe")}</p>'
+                    f'<div class="zwei" style="gap:0 12px"><div><label>{T("sensor.ref_temp")}</label>'
+                    f'<input type="number" name="ref_temp" step="0.1" min="-20" max="60" inputmode="decimal" required></div>'
+                    f'<div><label>{T("sensor.ref_rlf")}</label><input type="number" name="ref_rlf" step="0.1" min="1" max="100" '
+                    f'inputmode="decimal" required></div></div>'
+                    f'<p><button name="aktion" value="punkt"{"" if jetzt else " disabled"}>➕ {T("sensor.punkt")}</button></p></form>')
+    return (f'<div class="karte" id="sensor-abgleich"><h3 style="margin-top:0">🎚 {T("sensor.titel")}</h3>'
+            f'{jetzt}{formeln}{tabelle}{formular}</div>')
+
+
+def sensor_post(form):
+    """Referenzpunkt aufnehmen (aktueller Rohwert der Kamera + eingetragene Referenz) oder löschen. Gibt die Meldung zurück."""
+    wert = lambda k: form.get(k, [""])[0].strip().replace(",", ".")
+    cfg = lade_config()
+    pkt = [p for p in cfg.get("sensor_ref") or [] if isinstance(p, dict)]
+    aktion = wert("aktion")
+    if aktion == "loeschen":
+        try:
+            del pkt[int(wert("nr"))]
+        except (ValueError, IndexError):
+            raise ValueError(T("klima.fehler_zahl")) from None
+        meldung = T("sensor.geloescht")
+    elif aktion == "punkt":
+        try:
+            ref = [round(float(wert("ref_temp")), 1), round(float(wert("ref_rlf")), 1)]
+        except ValueError:
+            raise ValueError(T("klima.fehler_zahl")) from None
+        if not -20 <= ref[0] <= 60:
+            raise ValueError(T("klima.fehler_temp"))
+        if not 1 <= ref[1] <= 100:
+            raise ValueError(T("klima.fehler_rlf"))
+        try:
+            status = json.loads(kamera_anfrage(cfg, "/status", 10))
+        except Exception as e:
+            raise ValueError(T("http.kamera_weg", fehler=e)) from None
+        kamera_info_merken(status)
+        roh = [sensor_wert(status, "temp"), sensor_wert(status, "rlf")]
+        if None in roh:
+            raise ValueError(T("sensor.kein_wert"))
+        pkt = (pkt + [{"zeit": datetime.now().replace(microsecond=0).isoformat(), "roh": roh, "ref": ref}])[-SENSOR_REF_MAX:]
+        zahl = lambda v: f"{v:.1f}".replace(".", "," if SPRACHE["code"] == "de" else ".")
+        meldung = T("sensor.gespeichert", t=zahl(roh[0]), h=zahl(roh[1]))
+    else:
+        return ""
+    cfg["sensor_ref"] = pkt
+    speichere_config(cfg)
+    n = sensor_neu_berechnen(cfg)
+    melde(f"Sensor-Abgleich geändert ({len(pkt)} Referenzpunkt(e)), {n} Sensorwert(e) neu berechnet")
+    return meldung + (" " + T("sensor.neu_berechnet", n=n) if n else "")

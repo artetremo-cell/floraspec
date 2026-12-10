@@ -484,6 +484,7 @@ From camera firmware **floraspec-14** on, the camera reads two sensors itself (E
 
 - Without sensors nothing changes. The camera measures every 30 s (DHT22) or 10 s (soil), never in the middle of a capture.
 - While a cycle is running, temperature and humidity end up under **🌡 Climate** as usual (source “sensor (camera)”, at most every 25 minutes).
+- **Calibration** (DHT22s are inaccurate): card **🎚 Calibrate temperature/humidity** on the climate page. Put a good hygrometer next to the sensor, wait a few minutes, enter its values → **Save reference point**. One point gives a fixed offset, several points at different conditions (e.g. lamp on/off, at least 3 °C or 10 % apart) a fitted line. Raw values are kept; earlier sensor values of the cycle are recalculated on every change.
 - **Soil moisture** has its own card with history on the climate page. Calibrate: hold the sensor in the air → **Is dry now**, then into a glass of water (only up to the line) or freshly watered soil → **Is wet now**. FloraSpec then shows percent instead of mV and, if you like, warns when the soil gets dry. An unplugged sensor (noisy or missing value) is detected and not recorded.
 - **With the photo buffer** (Settings → 📷 Camera → photo buffer) the camera also writes the values to its SD card (or internal storage) every 10 minutes. FloraSpec fetches them together with the photos – gaps while the PC was off fill themselves. The file stays on the camera (about two years on SD, then it rolls over).
 

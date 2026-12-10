@@ -985,6 +985,14 @@ def main():
         ok("200 mV" in t, "Bodenfeuchte: zu dicht beieinander abgelehnt")
         ok(w.post("/k/kamera-1/klima/boden", {"aktion": "trocken"})[0] in (302, 303, 403) or
            "boden_trocken_mv" not in w.get("/k/kamera-1/klima")[2].decode("utf-8", "replace"), "Bodenfeuchte: Wächter kann nicht einmessen")
+        # Abgleich Temperatur/Luftfeuchte: Fake-Sensor zeigt 24,5 °C / 58 %, Referenz 23,5 °C / 62 %
+        t = b.post("/k/kamera-1/klima/sensor", {"aktion": "punkt", "ref_temp": "23,5", "ref_rlf": "62"})[2].decode("utf-8", "replace")
+        ok(("−1,0 °C" in t or "-1,0 °C" in t or "-1.0 °C" in t) and ("+4,0 %" in t or "+4.0 %" in t)
+           and ("<b>23,5 °C / 62,0 %</b>" in t or "<b>23.5 °C / 62.0 %</b>" in t), "Sensor-Abgleich: Referenzpunkt → fester Ausgleich")
+        ok(t.count("24,5 °C") + t.count("24.5 °C") == 2 and ("Sensorwerte neu berechnet" in t or "sensor values recalculated" in t),
+           "Sensor-Abgleich: bisherige Sensorwerte neu berechnet (nur noch Meldung + Rohwert-Zeile zeigen 24,5)")
+        t = b.post("/k/kamera-1/klima/sensor", {"aktion": "loeschen", "nr": "0"})[2].decode("utf-8", "replace")
+        ok("<b>24,5 °C / 58,0 %</b>" in t or "<b>24.5 °C / 58.0 %</b>" in t, "Sensor-Abgleich: Punkt gelöscht, wieder Rohwerte")
         FAKE.update(firmware=fw_vorher, boden=None, messwerte=[])
         b.post("/k/kamera-1/jetzt", {})
 

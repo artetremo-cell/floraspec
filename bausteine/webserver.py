@@ -1110,6 +1110,12 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as e:
                 return self.senden(seite_klima(str(e), True))
             return self.senden(seite_klima(meldung))
+        if pfad == "/klima/sensor":
+            try:
+                meldung = sensor_post(form)
+            except ValueError as e:
+                return self.senden(seite_klima(str(e), True))
+            return self.senden(seite_klima(meldung))
         if pfad == "/klima/einstellung":
             try:
                 klima_einstellung_speichern(form)

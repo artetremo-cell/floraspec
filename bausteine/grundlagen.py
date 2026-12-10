@@ -154,6 +154,7 @@ STANDARD = {
     "boden_nass_mv": 0,             # … „nass“
     "boden_warnen": False,          # Warnung, wenn die Erde laut Bodensensor trocken wird
     "boden_warn_prozent": 25,       # … unter so viel %
+    "sensor_ref": [],               # Abgleich Temperatur/Luftfeuchte des Sensors an der Kamera: [{zeit, roh:[t,h], ref:[t,h]}]
     "anzeige_an": False,            # Hygrometer-Anzeige im Bild bei jedem Foto ablesen
     "anzeige_temp": [],             # Rechteck x1,y1,x2,y2 (Anteil des Bildes) um die Temperatur-Ziffern
     "anzeige_rlf": [],              # … um die Luftfeuchte-Ziffern

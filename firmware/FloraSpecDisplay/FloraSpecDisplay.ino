@@ -11,9 +11,10 @@
 // - Keine Zugangsdaten in der Firmware: Name, WLAN und Schlüssel stehen in der Partition „floraspec“, die FloraSpec beim
 //   Einrichten schreibt (gleicher Aufbau wie bei den Kameras, siehe firmware/FloraSpecCam/konfig.cpp).
 // - Anzeige geht nach der in FloraSpec eingestellten Zeit (Standard 5 Min.) ohne Berührung aus. BOOT-Knopf kurz
-//   drücken = aus/an, Antippen weckt. Flackerfrei: der Bildschirm wird in fünf Streifen erst in einen Speicher
+//   drücken = aus/an, Antippen weckt. BOOT dreimal schnell = Bild um 180° drehen (USB-Kabel links oder rechts;
+//   bleibt gespeichert, Touch wird mitgedreht). Flackerfrei: der Bildschirm wird in fünf Streifen erst in einen Speicher
 //   gezeichnet und dann in einem Rutsch übertragen (nie erst löschen, dann malen).
-// - USB-Konsole 115200 Baud: info, tipp, knopf, bild (Bildschirmfoto für Tests).
+// - USB-Konsole 115200 Baud: info, tipp, knopf, drehen, bild (Bildschirmfoto für Tests).
 #define LGFX_USE_V1
 #include <LovyanGFX.hpp>
 #include <WiFi.h>
@@ -22,13 +23,14 @@
 #include <ArduinoJson.h>
 #include <esp_partition.h>
 #include <esp_wifi.h>
+#include <Preferences.h>
 #include "SHA2Builder.h"
 #include <sys/time.h>
 #include <time.h>
 #include <vector>
 #include "schriften.h"
 
-#define VERSION "display-1"
+#define VERSION "display-2"
 
 // ---------- Display ----------
 class LGFX : public lgfx::LGFX_Device {
@@ -66,6 +68,7 @@ int median5(uint8_t cmd, int& spanne) {
   for (int i = 1; i < 5; i++) for (int j = i; j > 0 && v[j] < v[j - 1]; j--) { int t = v[j]; v[j] = v[j - 1]; v[j - 1] = t; }
   spanne = v[3] - v[1]; return v[2];
 }
+bool gedreht = false;                         // Bild um 180° gedreht (Rotation 3 statt 1), gespeichert im NVS
 bool beruehrt(int& sx, int& sy) {
   digitalWrite(T_CS, LOW);
   int z = xptRaw(0xB1) + 4095 - xptRaw(0xC1);
@@ -74,7 +77,10 @@ bool beruehrt(int& sx, int& sy) {
     int sa, sb; int a = median5(0x91, sa), b = median5(0xD1, sb);
     int z2 = xptRaw(0xB1) + 4095 - xptRaw(0xC0);
     if (z2 < 600 || sa > 40 || sb > 40) ok = false;
-    else { sx = constrain((int)(KX * a + DX), 0, 319); sy = constrain((int)(KY * b + DY), 0, 239); }
+    else {
+      sx = constrain((int)(KX * a + DX), 0, 319); sy = constrain((int)(KY * b + DY), 0, 239);
+      if (gedreht) { sx = 319 - sx; sy = 239 - sy; }
+    }
   } else xptRaw(0xD0);
   digitalWrite(T_CS, HIGH);
   return ok;
@@ -515,6 +521,15 @@ void anzeigeSchalten(bool an) {
   Serial.println(an ? "Anzeige an" : "Anzeige aus");
 }
 
+void drehen() {
+  gedreht = !gedreht;
+  Preferences p; p.begin("anzeige", false); p.putBool("gedreht", gedreht); p.end();
+  lcd.setRotation(gedreht ? 3 : 1);
+  if (!anzeigeAn) anzeigeSchalten(true); else zeichnen();
+  letzteAktion = millis();
+  Serial.printf("Gedreht: %d\n", (int)gedreht);
+}
+
 // ---------- USB-Konsole ----------
 volatile int fernTipp = 0;
 void seiteZeichnen(LovyanGFX& d, int oy);
@@ -542,8 +557,9 @@ void konsole() {
                     kontaktJe ? (millis() - kontaktMs) / 1000 : 0, anzeigeAn, ESP.getFreeHeap(), ESP.getMaxAllocHeap());
     } else if (!strcmp(zeile, "tipp")) { fernTipp = 1; Serial.println("ok"); }
     else if (!strcmp(zeile, "knopf")) { fernTipp = 2; Serial.println("ok"); }
+    else if (!strcmp(zeile, "drehen")) { fernTipp = 3; Serial.println("ok"); }
     else if (!strcmp(zeile, "bild")) bildschirmfoto();
-    else if (zeile[0]) Serial.println("Befehle: info, tipp, knopf, bild");
+    else if (zeile[0]) Serial.println("Befehle: info, tipp, knopf, drehen, bild");
   }
 }
 
@@ -556,7 +572,8 @@ void setup() {
   pinMode(T_CLK, OUTPUT); pinMode(T_MOSI, OUTPUT); pinMode(T_CS, OUTPUT); pinMode(T_MISO, INPUT);
   digitalWrite(T_CS, HIGH); digitalWrite(T_CLK, LOW);
   sperre = xSemaphoreCreateMutex();
-  lcd.init(); lcd.setRotation(1); lcd.setBrightness(0);
+  { Preferences p; p.begin("anzeige", true); gedreht = p.getBool("gedreht", false); p.end(); }
+  lcd.init(); lcd.setRotation(gedreht ? 3 : 1); lcd.setBrightness(0);
   band.setColorDepth(16);
   if (!band.createSprite(320, BAND_H)) Serial.println("Kein Speicher für den Bildstreifen!");
   if (!LittleFS.begin(true)) Serial.println("LittleFS fehlt");
@@ -585,11 +602,18 @@ void loop() {
   }
   if (bildNeu) { bildNeu = false; bildId = "-"; zeichnen(); }
 
-  static bool knopfWar = false; static uint32_t knopfZeit = 0;
+  // BOOT-Knopf: Klicks zählen; 450 ms nach dem letzten Klick auswerten. 1 = aus/an, 3 (oder mehr) = drehen.
+  static bool knopfWar = false; static uint32_t knopfZeit = 0; static int klicks = 0;
+  if (fernTipp == 3) { fernTipp = 0; drehen(); }
   bool knopf = digitalRead(0) == LOW || fernTipp == 2;
-  if (knopf && !knopfWar && millis() - knopfZeit > 300) { knopfZeit = millis(); anzeigeSchalten(!anzeigeAn); }
+  if (knopf && !knopfWar && millis() - knopfZeit > 60) { knopfZeit = millis(); klicks++; }   // 60 ms entprellen
   knopfWar = knopf && fernTipp != 2;
   if (fernTipp == 2) fernTipp = 0;
+  if (klicks && !knopfWar && millis() - knopfZeit > 450) {
+    if (klicks == 1) anzeigeSchalten(!anzeigeAn);
+    else if (klicks >= 3) drehen();
+    klicks = 0;
+  }
 
   static bool warGedrueckt = false; static uint32_t letzteBeruehrung = 0;
   int x, y;

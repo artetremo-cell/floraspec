@@ -1,5 +1,5 @@
 {
-  "version": "display-1",
+  "version": "display-2",
   "chip": "esp32",
   "flash_groesse": "4MB",
   "flash_modus": "dio",

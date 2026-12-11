@@ -140,6 +140,30 @@ gm, _, _ = bild.gruen_maske(bb, {"gruen_schwelle": 0.06, "gelb_ausblenden": True
 ok(gm.getpixel((150, 150)) == 255, "bläulich-grünes Blatt zählt")
 ok(gm.getpixel((401, 150)) == 255 and gm.getpixel((602, 402)) == 0, "schwacher Rand nur an sicherem Grün")
 
+# Bezugsmarke: in einem unruhigen Bild (Erde mit Perlite, Blatt) finden, Maßstab genau, gekippt erkannt, sonst nichts
+from floraspec_kern import marke  # noqa: E402
+import random  # noqa: E402
+random.seed(7)
+erde = Image.new("RGB", (800, 600), (70, 55, 45))
+de_ = ImageDraw.Draw(erde)
+for _ in range(1500):                                              # Perlite-Krümel und dunkle Lücken
+    x, y, r = random.randrange(800), random.randrange(600), random.randint(1, 5)
+    de_.ellipse((x - r, y - r, x + r, y + r), fill=random.choice([(230, 230, 225), (35, 28, 22)]))
+de_.ellipse((150, 150, 400, 400), fill=(50, 140, 50))              # Blatt
+ok(marke.marke_finden(erde) is None, "Marke: keine Marke → nichts gefunden")
+for seite, farbe, winkel in ((40, (0, 0, 0), 0), (60, (0, 107, 45), 25), (90, (15, 40, 150), -40)):
+    b = erde.copy()
+    marke.marke_zeichnen(b, seite, 500, 300, farbe=farbe, winkel=winkel)
+    m = marke.marke_finden(Image.open(io.BytesIO(jpeg(b))))
+    ok(m is not None and abs(m["groesse"] / (seite * marke.MARKE_ARM) - 1) < 0.02 and not m["schief"],
+       f"Marke {seite} px, {winkel}°: Größe {m and round(m['groesse'], 2)} (soll {seite * marke.MARKE_ARM:.1f})")
+b = erde.copy()
+marke.marke_zeichnen(b, 80, 500, 300)
+b.paste(b.crop((500, 300, 580, 380)).resize((80, 68)), (500, 300))   # Karte um ~32° gekippt (verkürzt)
+m = marke.marke_finden(b)
+ok(m is None or m["schief"], "Marke: gekippte Karte gilt als schief")
+ok("<circle" in marke.marke_svg(30) and 'width="30mm"' in marke.marke_svg(30), "Marke: Druck-SVG in mm")
+
 print()
 print("ALLES OK" if not FEHLER else f"{len(FEHLER)} FEHLER")
 sys.exit(1 if FEHLER else 0)

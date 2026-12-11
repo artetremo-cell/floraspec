@@ -108,6 +108,8 @@ def sprachen_pruefen():
     benutzt |= {f"fokus.modus_{m}" for m in FOKUS_MODI}
     benutzt |= {f"te.werkzeug_{w}" for w, _, _ in TRACKER_WERKZEUGE} | {f"te.{a}" for a, _ in TRACKER_ARTEN_EIN}
     benutzt |= {f"usb.verwendung_{v}" for v in USB_VERWENDUNGEN}
+    benutzt |= ({f"marke.{x}.{v}" for v, _ in MARKE_VARIANTEN for x in ("farbe", "fuer")}
+                | {f"marke.licht.{l}" for l, _ in MARKE_LICHT})
     benutzt |= ({f"geraet.reset.{g}" for g in NEUSTART_TEXTE} | {f"geraet.f.{c}" for c in FEHLER_CODES}
                 | {f"geraet.wlan_grund.{g}" for g in WLAN_GRUENDE} | {f"geraet.aufgabe_{a}" for a in GERAET_AUFGABEN}
                 | {f"geraet.teil_{t}" for t in ("cpu", "wlan", "kamera", "psram", "sd")})

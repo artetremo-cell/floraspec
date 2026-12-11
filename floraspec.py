@@ -40,6 +40,7 @@ BAUSTEINE = (
     "speicherplatz",
     "ausreisser",
     "bewegung",
+    "marke",
     "licht",
     "grow",
     "tagebuch",

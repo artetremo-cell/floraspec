@@ -38,6 +38,7 @@ Themen aufgeteilt:
 | `wachstum.py` | Wachstum: Tageswerte (Median) und durchschnittliches Wachstum pro Tag | 49 |
 | `schaerfe.py` | Schärfe und Helligkeit eines Fotos (Schärfe-Assistent, Kontrast-Autofokus) | 33 |
 | `bewegung.py` | Kamera bewegt? Kantenbild des Hintergrunds und Vergleich mit einem Referenzbild | 63 |
+| `marke.py` | Bezugsmarke (3 Punkte im L) finden, Druck-SVG | 200 |
 | `sonne.py` | Sonnenauf- und -untergang (NOAA-Formel, offline) | 29 |
 | `klima.py` | Klima: Sättigungsdampfdruck, VPD, Einordnung gegenüber Richtwerten | 25 |
 | `tracker.py` | Tracker: Gelbtafel im markierten Bereich finden (darf pendeln), Tiere gegen den Ortshintergrund zählen und nach Größe einordnen (ohne KI) | 153 |
@@ -61,6 +62,7 @@ Themen aufgeteilt:
 | `speicherplatz.py` | Speicherplatz: Wächter, Messbilder löschen | 196 |
 | `ausreisser.py` | Ausreißer: nachmessen, dann glauben (Blattfläche und Klima) | 151 |
 | `bewegung.py` | Kamera bewegt? (App-Seite: Referenzbild, Prüfung, neu einmessen) | 85 |
+| `marke.py` | Wackelige Halterung und Bezugsmarke: Ausgleich je Foto, Druckvorlage, Overlay | 230 |
 | `licht.py` | Licht: Lichtplan, Sonnenzeiten, Ort suchen, Lichtkontrolle | 176 |
 | `grow.py` | Grow: Umhängen, Starten, Aufräumen, Neu berechnen, Abschließen, Fortsetzen, CSV | 430 |
 | `tagebuch.py` | Tagebuch je Grow | 364 |

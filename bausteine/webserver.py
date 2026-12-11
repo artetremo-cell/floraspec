@@ -523,6 +523,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.senden(seite_konto())
             if u.path == "/faq":
                 return self.senden(seite_faq())
+            if u.path == "/bezugsmarke":
+                return self.senden(seite_bezugsmarke())
             if u.path == "/anleitungen":
                 return self.senden(seite_anleitungen())
             if u.path == "/fehlerbericht":
@@ -701,10 +703,19 @@ class Handler(BaseHTTPRequestHandler):
                 if pfad == "/foto":
                     return self.senden(datei.read_bytes(), "image/jpeg")
                 try:
-                    punkte = punkte_fuer(datei_zeit(datei.relative_to(P().fotos.resolve()).as_posix()))
+                    rel = datei.relative_to(P().fotos.resolve()).as_posix()
+                    punkte = punkte_fuer(datei_zeit(rel))
+                    zeile = next((m for m in lese_messungen() if m["datei"] == rel), None)
+                    punkte = punkte_verschieben(punkte, versatz_lesen(zeile.get("versatz")) if zeile else None)
                 except ValueError:
                     punkte = punkte_fuer()
-                return self.senden(overlay(datei, lade_config(), punkte), "image/jpeg")
+                cfg = lade_config()
+                bild = overlay(datei, cfg, punkte)
+                try:                                # erkannte Bezugsmarke einzeichnen (zeigt, dass sie richtig sitzt)
+                    bild = marke_zeichnen_overlay(bild, Image.open(datei).convert("RGB").resize(ANALYSE_GROESSE))
+                except Exception as e:
+                    melde(f"Bezugsmarke im Overlay fehlgeschlagen: {e!r}")
+                return self.senden(bild, "image/jpeg")
             if pfad == "/live.jpg":
                 try:
                     bild = livebild(lade_config())

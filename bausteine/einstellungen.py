@@ -258,7 +258,12 @@ lichtInfo()</script>""")
                       + haken("nur_groesste_pflanze", T("form.nur_groesste"), c["nur_groesste_pflanze"])
                       + haken("gelb_ausblenden", T("form.gelb_ausblenden"), c["gelb_ausblenden"])
                       + haken("bewegung_pruefen", T("form.bewegung_pruefen"), c.get("bewegung_pruefen", True))
-                      + f'<div class="klein">{T("form.bewegung_hilfe")}</div>'))
+                      + f'<div class="klein">{T("form.bewegung_hilfe")}</div>'
+                      + haken("halterung_wackelt", T("form.halterung_wackelt"), c.get("halterung_wackelt"))
+                      + f'<div class="klein">{T("form.halterung_hilfe")}</div>'
+                      + haken("bezugsmarke", T("form.bezugsmarke"), c.get("bezugsmarke"))
+                      + f'<div class="klein">{T("form.bezugsmarke_hilfe")}</div>'
+                      + (marke_status_html(c) if _aktuell.get() else "")))
     themen = {T("form.kamera"): "kamera", T("form.pflanzen"): "pflanzen", T("form.licht"): "licht",
               T("form.fotos"): "fotos", T("form.belichtung"): "bild", T("form.aufbewahrung"): "aufbewahrung",
               T("form.warnungen"): "warnungen", T("form.erkennung"): "erkennung"}
@@ -425,6 +430,8 @@ def formular_lesen(form, c, abschnitte, anzahl_waehlbar=False, kamera_id=None):
         neu["nur_groesste_pflanze"] = "nur_groesste_pflanze" in form
         neu["gelb_ausblenden"] = "gelb_ausblenden" in form
         neu["bewegung_pruefen"] = "bewegung_pruefen" in form
+        neu["halterung_wackelt"] = "halterung_wackelt" in form
+        neu["bezugsmarke"] = "bezugsmarke" in form
     return neu
 
 
@@ -474,6 +481,8 @@ def form_werte(c, form):
         c["nur_groesste_pflanze"] = "nur_groesste_pflanze" in form
         c["gelb_ausblenden"] = "gelb_ausblenden" in form
         c["bewegung_pruefen"] = "bewegung_pruefen" in form
+        c["halterung_wackelt"] = "halterung_wackelt" in form
+        c["bezugsmarke"] = "bezugsmarke" in form
     if "belichtung" in form:
         for k, _, art, _, _ in BILD:
             if art == "schalter":

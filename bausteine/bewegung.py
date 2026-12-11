@@ -42,8 +42,15 @@ def kamera_bewegung_pruefen(cfg, zeit, bild):
         return "ok"                                 # kaum Hintergrund zu sehen – kein Urteil, Referenz bleibt
     basis = z.get("basis", [])
     ueblich = statistics.median(basis) if len(basis) >= 3 else None
-    verschoben = max(abs(dx), abs(dy)) >= BEWEGUNG_MIN_PX and best < null * BEWEGUNG_BESSER
-    anders = ueblich is not None and null > max(ueblich * BEWEGUNG_ANDERS, ueblich + 10) and best > ueblich * BEWEGUNG_ANDERS
+    if cfg.get("halterung_wackelt"):
+        # Wackelige Halterung: kleine Bewegungen gleicht wackel_versatz() je Foto aus – gemeldet wird nur, was
+        # darüber hinausgeht (Sprung bis an den Rand des Suchbereichs, Bild ganz anders: abgestürzt, umgestellt)
+        verschoben = max(abs(dx), abs(dy)) >= WACKEL_GRENZE and best < null * BEWEGUNG_BESSER
+        anders = (ueblich is not None and null > max(ueblich * WACKEL_ANDERS, ueblich + 25)
+                  and best > ueblich * WACKEL_ANDERS)
+    else:
+        verschoben = max(abs(dx), abs(dy)) >= BEWEGUNG_MIN_PX and best < null * BEWEGUNG_BESSER
+        anders = ueblich is not None and null > max(ueblich * BEWEGUNG_ANDERS, ueblich + 10) and best > ueblich * BEWEGUNG_ANDERS
     if not (verschoben or anders):
         z["basis"] = (basis + [round(null, 2)])[-30:]
         if z.get("verdacht"):

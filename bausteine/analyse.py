@@ -7,6 +7,7 @@ from floraspec_kern.bild import (FARBEN, FARBEN_CSS, pflanzen_farbe, GROB, SUCHR
 from floraspec_kern.wachstum import (tageswerte, durchschnitt)
 from floraspec_kern.schaerfe import (schaerfe_bereich, schaerfe_messen)
 from floraspec_kern.bewegung import (BEWEGUNG_GROESSE, BEWEGUNG_SUCHE, BEWEGUNG_MIN_PX, BEWEGUNG_BESSER, BEWEGUNG_ANDERS, BEWEGUNG_MIN_FLAECHE, bewegung_bild, bewegung_vergleich)
+from floraspec_kern.marke import (MARKE_ARM, MARKE_PUNKT, MARKE_RAND, marke_finden, marke_svg)
 from floraspec_kern.sonne import (sonne)
 from floraspec_kern.klima import (saettigungsdruck, vpd_berechnen, klima_stufe)
 from floraspec_kern.tracker import (TRACKER_BREITE, TRACKER_KLASSEN, gelbtafel_maske, flaechen, gelbtafel_zaehlen)

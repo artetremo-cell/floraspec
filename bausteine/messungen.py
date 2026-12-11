@@ -128,6 +128,7 @@ def korrigiere(messungen, positionen=None, ausschluss=None):
     for m in messungen:
         m["ausgeschlossen"] = m["zeit"] in ausschluss
         m["zaehlt"] = m["gemessen"] == "1" and not m["ausgeschlossen"]
+    marke_faktoren(messungen, positionen)          # Bezugsmarke: Maßstab je Foto (m["mk"], sonst 1.0)
     grenzen = sorted(p["seit"] for p in positionen)
     infos = [{"nr": 1, "seit": None, "notiz": "", "faktor": 1.0, "vorher": None, "nachher": None}]
     for i, p in enumerate(sorted(positionen, key=lambda p: p["seit"])):
@@ -142,7 +143,7 @@ def korrigiere(messungen, positionen=None, ausschluss=None):
         if nr > 1:
             alte = [m for m in hell if m["position"] == nr - 1][-EINMESS_FOTOS:]
             vorher = [m["wert"] for m in alte]
-            nachher = [float(m["flaeche_prozent"]) for m in eigene][:EINMESS_FOTOS]
+            nachher = [float(m["flaeche_prozent"]) * m["mk"] for m in eigene][:EINMESS_FOTOS]
             faktor = infos[nr - 2]["faktor"]
             # vorher 0 % (z. B. kaputte Kamera vor dem Tausch): kein Maßstab ×0 – dann bleibt der bisherige
             if vorher and nachher and statistics.median(nachher) > 0 and statistics.median(vorher) > 0:
@@ -152,8 +153,8 @@ def korrigiere(messungen, positionen=None, ausschluss=None):
                 faktor = info["vorher"] / info["nachher"]
             info["faktor"] = faktor
         for m in eigene:
-            m["wert"] = float(m["flaeche_prozent"]) * info["faktor"]
-            m["werte"] = [None if v is None else v * info["faktor"] for v in einzelwerte(m)]
+            m["wert"] = float(m["flaeche_prozent"]) * m["mk"] * info["faktor"]
+            m["werte"] = [None if v is None else v * m["mk"] * info["faktor"] for v in einzelwerte(m)]
     for m in messungen:
         m.setdefault("wert", None)
         m.setdefault("werte", [])
@@ -254,14 +255,23 @@ def auswerten(cfg, zeit, daten, nachtrag=False):
     Image.open(io.BytesIO(daten)).convert("RGB").resize(ANALYSE_GROESSE, Image.LANCZOS).save(
         datei, "JPEG", quality=88)
     bild = Image.open(datei).convert("RGB")
-    erg = messen(bild, cfg, punkte_fuer(zeit.isoformat()))
+    marke = marke_im_bild(cfg, bild)
+    versatz = (0.0, 0.0)
+    if not nachtrag:
+        try:
+            versatz = wackel_versatz(cfg, zeit, bild, marke)
+        except Exception as e:
+            melde(f"Wackel-Ausgleich fehlgeschlagen: {e!r}")
+    erg = messen(bild, cfg, punkte_verschieben(punkte_fuer(zeit.isoformat()), versatz))
     helligkeit, flaeche = erg["helligkeit"], erg["flaeche"]
     gemessen = helligkeit >= cfg["min_helligkeit"]
     gelb = gelb_anteil(bild, erg["maske"])[0] if gemessen else 0.0
     zeile = {"zeit": zeit.isoformat(), "datei": str(datei.relative_to(P().fotos).as_posix()),
              "flaeche_prozent": f"{flaeche:.4f}", "helligkeit": f"{helligkeit:.1f}",
              "gemessen": int(gemessen), "gelb_prozent": f"{gelb:.2f}" if gemessen else "",
-             "verbunden": erg["verbunden"] if gemessen else ""}
+             "verbunden": erg["verbunden"] if gemessen else "",
+             "marke": f"{marke['groesse']:.3f}" if marke and not marke["schief"] else "",
+             "versatz": f"{versatz[0]:g},{versatz[1]:g}" if versatz != (0.0, 0.0) else ""}
     for i, v in enumerate(erg["einzeln"], 1):
         zeile[f"pflanze{i}_prozent"] = "" if v is None or not gemessen else f"{v:.4f}"
     with P().sperre:
@@ -302,6 +312,10 @@ def auswerten(cfg, zeit, daten, nachtrag=False):
             kamera_bewegung_pruefen(cfg, zeit, bild)
         except Exception as e:
             melde(f"Prüfung „Kamera bewegt“ fehlgeschlagen: {e!r}")
+        try:
+            marke_zaehlen(cfg, zeit, marke)
+        except Exception as e:
+            melde(f"Bezugsmarke zählen fehlgeschlagen: {e!r}")
         try:
             substrat_auswerten(cfg, zeit, bild)
         except Exception as e:

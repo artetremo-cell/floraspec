@@ -179,12 +179,14 @@ def neu_berechnen():
                     if defekt <= 3:
                         melde(f"Neu messen: Foto {z['datei']} nicht lesbar ({e}) – alter Wert bleibt")
                     continue
-                erg = messen(bild, cfg, punkte_fuer(z["zeit"], kj))
+                marke = marke_im_bild(cfg, bild)     # Marke neu suchen; der Versatz (Wackeln) bleibt wie gemessen
+                erg = messen(bild, cfg, punkte_verschieben(punkte_fuer(z["zeit"], kj), versatz_lesen(z.get("versatz"))))
                 gemessen = erg["helligkeit"] >= cfg["min_helligkeit"]
                 werte = {"flaeche_prozent": f"{erg['flaeche']:.4f}", "helligkeit": f"{erg['helligkeit']:.1f}",
                          "gemessen": str(int(gemessen)),
                          "gelb_prozent": f"{gelb_anteil(bild, erg['maske'])[0]:.2f}" if gemessen else "",
-                         "verbunden": erg["verbunden"] if gemessen else ""}
+                         "verbunden": erg["verbunden"] if gemessen else "",
+                         "marke": f"{marke['groesse']:.3f}" if marke and not marke["schief"] else ""}
                 for k in range(1, MAX_PFLANZEN + 1):
                     v = erg["einzeln"][k - 1] if k <= len(erg["einzeln"]) else None
                     werte[f"pflanze{k}_prozent"] = "" if v is None or not gemessen else f"{v:.4f}"

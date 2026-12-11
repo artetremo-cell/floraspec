@@ -174,6 +174,8 @@ STANDARD = {
     "puffer_behalten": False,       # abgeholte Fotos auf der SD-Karte der Kamera lassen (sonst dort löschen)
     "kamera_immer": False,          # Kamera fotografiert immer selbst auf die SD-Karte, FloraSpec holt nur ab
     "bewegung_pruefen": True,       # jedes Foto mit der Referenz vergleichen: Kamera verrutscht → automatisch neu einmessen
+    "halterung_wackelt": False,     # kleine Bewegungen still ausgleichen (Markierungen je Foto mitschieben), keine Warnung
+    "bezugsmarke": False,           # Karte mit 3 Punkten im Bild: Maßstab und Lage je Foto (bausteine/marke.py)
     "substrat_rechteck": [],        # Bereich x1,y1,x2,y2 (Anteil des Bildes) mit freier Erde für „feucht/trocken“
     "substrat_nass": [],            # Messwerte, bei denen der Nutzer „ist gerade feucht“ gesagt hat
     "substrat_trocken": [],         # … „ist gerade trocken“
@@ -271,7 +273,7 @@ STANDARD_GLOBAL = {
 }
 
 FELDER = (["zeit", "datei", "flaeche_prozent", "helligkeit", "gemessen", "gelb_prozent"]
-          + [f"pflanze{i}_prozent" for i in range(1, MAX_PFLANZEN + 1)] + ["verbunden"])
+          + [f"pflanze{i}_prozent" for i in range(1, MAX_PFLANZEN + 1)] + ["verbunden", "marke", "versatz"])
 
 
 

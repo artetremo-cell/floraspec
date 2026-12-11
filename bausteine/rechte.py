@@ -7,7 +7,7 @@
 # None = jedes angemeldete Konto; Tupel = eines der Rechte genügt.
 ALLE = None
 GET_GLOBAL = {
-    "/": ALLE, "/konto": ALLE, "/faq": ALLE, "/anleitungen": ALLE, "/kalender": ALLE, "/suche.json": ALLE, "/sensoren": ALLE,
+    "/": ALLE, "/konto": ALLE, "/faq": ALLE, "/bezugsmarke": ALLE, "/anleitungen": ALLE, "/kalender": ALLE, "/suche.json": ALLE, "/sensoren": ALLE,
     "/zertifikat": ALLE, "/floraspec-ca.crt": ALLE, "/planty-ca.crt": ALLE, "/login": ALLE, "/demo": ALLE, "/hilfe": ALLE,
     "/fehlerbericht": "system", "/aenderungen": "system", "/update": "system", "/update/status": "system",
     "/system": ("system", "kameras", "einstellungen"),

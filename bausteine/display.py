@@ -115,6 +115,50 @@ def display_vorschau(pfad):
     return bid, daten
 
 
+def _display_sensorwerte_neu():
+    """Neueste Rohwerte aller Sensoren (sensorwerte.json) und ihre Zeit – None, wenn es keine gibt."""
+    letzte = lade_sensorwerte()[-1:]
+    return (letzte[0]["zeit"], letzte[0]["werte"]) if letzte else (None, {})
+
+
+def _display_sensor_name(c, sid, art):
+    s = next((x for x in sensor_liste() if x["id"] == sid), {"id": sid, "typ": sid.split("-")[0], "pin": sid.split("-")[-1]})
+    return sensor_einstellung(c, sid, art, "name") or sensor_typ_text(s)
+
+
+def _display_weitere_klima(c, gezeigt):
+    """Klima-Sensoren ohne eigene Einträge in klima.json (nur mitmessen, Kontrolle) – damit „Alle Sensoren“ alle zeigt."""
+    zeit, werte = _display_sensorwerte_neu()
+    aus = []
+    for sid, w in werte.items():
+        if sid in gezeigt or not isinstance(w, dict) or "mv" in w or not _zahl_ok(w.get("t")):
+            continue
+        t, h = sensor_abgleich_fuer(c, sid, w["t"], w.get("h"))
+        z = {"n": _display_sensor_name(c, sid, "klima"), "p": "", "t": _display_zahl(t, 1) + "°",
+             "h": _display_zahl(h, 0) + " %" if h is not None else "–", "v": "–", "s": "",
+             "z": _display_zeit(zeit), "a": _display_alt(zeit, VPD_ALT_STD)}
+        if h is not None:
+            vpd = vpd_berechnen(t, h, c.get("blatt_abweichung", 2.0))
+            z["v"], z["s"] = _display_zahl(vpd, 2), vpd_stufe_display(vpd, klima_ziel(c, zeit))
+        aus.append((0, zeit, z))
+    return aus
+
+
+def _display_weitere_boden(c, haupt):
+    """Weitere Bodensensoren (der Hauptsensor steht schon aus boden.json da)."""
+    zeit, werte = _display_sensorwerte_neu()
+    aus = []
+    for sid, w in werte.items():
+        if sid == haupt or not isinstance(w, dict) or not isinstance(w.get("mv"), int):
+            continue
+        pr = boden_prozent_fuer(c, sid, w["mv"])
+        nr = sensor_extra(c, sid).get("pflanze")
+        aus.append({"n": _display_sensor_name(c, sid, "boden"), "p": klima_fuer_text(c, nr) if nr else "",
+                    "w": f"{pr:.0f} %" if pr is not None else f'{w["mv"]} mV', "pr": round(pr) if pr is not None else -1,
+                    "x": False, "z": _display_zeit(zeit), "a": _display_alt(zeit, BODEN_ALT_STD)})
+    return aus
+
+
 def display_kamera_seite(kam):
     """Seite einer Kamera für das Display (Werte als fertiger Text in der Sprache von FloraSpec)."""
     token = _aktuell.set(kam)
@@ -124,7 +168,13 @@ def display_kamera_seite(kam):
         if c["grow_laeuft"] and c.get("modus") != "frei":
             liste = lade_klima()
             werte = []
-            for nr, x in klima_aktuell(c, liste):
+            haupt = sensor_haupt(c)
+            neueste = {}                                                   # je Ziel UND Sensor der neueste Wert
+            for x in liste:
+                sid = (x.get("sensor") or haupt.get("klima") or "") if x.get("quelle") == "kamera" else ""
+                neueste[(x.get("pflanze", 0), x.get("quelle") == "kamera", sid)] = x
+            gezeigt = {k[2] for k in neueste if k[1]}
+            for (nr, _, _), x in sorted(neueste.items(), key=lambda k: k[0][0]):
                 sensor = x.get("quelle") == "kamera"
                 vpd = vpd_berechnen(x["temp"], x["rlf"], c.get("blatt_abweichung", 2.0))
                 name = klima_eintrag_name(c, x) if sensor else T("display.quelle_" + x.get("quelle", "manuell"))
@@ -133,6 +183,7 @@ def display_kamera_seite(kam):
                     "h": _display_zahl(x["rlf"], 0) + " %", "v": _display_zahl(vpd, 2),
                     "s": vpd_stufe_display(vpd, klima_ziel(c, x["zeit"])), "z": _display_zeit(x["zeit"]),
                     "a": _display_alt(x["zeit"], VPD_ALT_STD)}))
+            werte += _display_weitere_klima(c, gezeigt)                    # „nur mitmessen“/Kontrolle: aus sensorwerte
             werte.sort(key=lambda w: w[1], reverse=True)                   # neueste zuerst …
             werte.sort(key=lambda w: w[0])                                 # … und der Sensor der Kamera ganz vorn
             seite_["w"] = [w[2] for w in werte]
@@ -147,6 +198,7 @@ def display_kamera_seite(kam):
                     "w": f"{pr:.0f} %" if pr is not None else f'{x["mv"]} mV', "pr": round(pr) if pr is not None else -1,
                     "x": bool(c.get("boden_warnen") and pr is not None and pr < int(c.get("boden_warn_prozent") or 25)),
                     "z": _display_zeit(x["zeit"]), "a": _display_alt(x["zeit"], BODEN_ALT_STD)})
+            seite_["b"] += _display_weitere_boden(c, haupt.get("boden"))
         foto = neuestes_foto(c)
         if foto:
             try:

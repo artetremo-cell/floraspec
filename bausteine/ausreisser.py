@@ -63,6 +63,19 @@ def nachmessen_planen(kam, art):
                 melde(f"Nachmessen (Foto) nicht möglich: {e}")
             finally:
                 _aktuell.reset(token)
+        elif mit_kamera(kam, lambda: kamera_immer(lade_config())):
+            # Kamera fotografiert selbst auf die SD-Karte: Geweckt holt der Aufnahme-Faden nur ab, ein Foto
+            # außer der Reihe gäbe es nicht (Kontrollfoto fiel aus, erst das nächste Rasterfoto entschied).
+            # Darum hier direkt fotografieren – wie „Foto jetzt“.
+            token = _aktuell.set(kam)
+            try:
+                cfg = lade_config()
+                if cfg["grow_laeuft"] and not pause_info():
+                    eine_runde()
+            except Exception as e:
+                melde(f"Nachmessen (Foto) nicht möglich: {e}")
+            finally:
+                _aktuell.reset(token)
         else:
             kam.jetzt_foto.set()            # Aufnahme-Faden macht sofort ein Foto (auch für die Anzeige)
     t = threading.Timer(NACHMESSEN_MIN * 60, los)

@@ -197,9 +197,11 @@ def warn_hinweis():
                             f'<input type="hidden" name="zeit" value="{html.escape(w["foto_zeit"])}">'
                             f'<input type="hidden" name="werten" value="0">'
                             f'<button class="gefahr">{T("warnung.nicht_werten")}</button></form> ')
+        faq = (f'<p class="klein"><a href="/faq#wackeln">{T("faq.wackeln.link")}</a></p>'
+               if w["art"] in ("kamera_bewegt", "einmessen") else "")
         teile.append(f"""<div class="karte" style="border:3px solid #e69500;overflow:auto">{foto}
 <h3 style="margin-top:0">⚠ {html.escape(titel)}{hilfe_knopf("warnung")}</h3>
-<p>{html.escape(text)}</p>
+<p>{html.escape(text)}</p>{faq}
 <p class="klein">{w["zeit"].replace("T", " ")[:16]}</p>
 {nicht_werten}<form method="post" action="/warnung/ok" style="margin:0;display:inline">
 <input type="hidden" name="id" value="{w["id"]}"><button>{T("warnung.ok")}</button></form></div>""")

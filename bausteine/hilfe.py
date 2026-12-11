@@ -41,7 +41,7 @@ def hilfe_rahmen():
             'var x=document.getElementById("hilfe-text");x.innerHTML=j.text;x.scrollTop=0;if(!d.open)d.showModal()})}</script>')
 
 
-FAQ_THEMEN = ["einstellen", "esp32", "module", "kameras", "linse", "autofokus", "pins", "verbindungen", "dupont", "anbringen"]
+FAQ_THEMEN = ["einstellen", "esp32", "module", "kameras", "linse", "autofokus", "pins", "verbindungen", "dupont", "anbringen", "wackeln"]
 # Anleitungen (Seite /anleitungen): Sensoren an einen ESP32 anschließen. Reihenfolge = Reihenfolge auf der Seite.
 ANLEITUNGEN = ["pinbelegung", "i2c_klima", "ds18b20", "bodenfeuchte", "dht22"]      # Reihenfolge = Reihenfolge auf der Seite
 

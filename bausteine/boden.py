@@ -91,7 +91,8 @@ def messwerte_abholen(cfg, nur_alle_min=0):
     puffer_zustand_merken(mess_geholt=int(time.time()))
     start = cfg.get("grow_start") or ""
     abstand = timedelta(minutes=KLIMA_SENSOR_MIN - 5)
-    klima_zeiten = [datetime.fromisoformat(x["zeit"]) for x in lade_klima() if x.get("quelle") == "kamera"]
+    klima_zeiten = [datetime.fromisoformat(x["zeit"]) for x in lade_klima()
+                    if ist_haupt_eintrag(x, sensor_haupt(cfg).get("klima"))]
     boden_zeiten = [datetime.fromisoformat(x["zeit"]) for x in lade_boden()]
     sw_zeiten = [datetime.fromisoformat(x["zeit"]) for x in lade_sensorwerte()]
     haupt = sensor_haupt(cfg)
@@ -290,9 +291,16 @@ def _abgleich_formel(punkte, art):
     return m, my - m * mx
 
 
-def sensor_formeln(c):
+def haupt_formeln_manuell(c):
+    """Abgleich des Hauptsensors aus seinen Referenzpunkten (sensor_ref)."""
     pkt = [p for p in c.get("sensor_ref") or [] if isinstance(p, dict)]
     return {art: _abgleich_formel([(p["roh"][i], p["ref"][i]) for p in pkt], art) for i, art in enumerate(("temp", "rlf"))}
+
+
+def sensor_formeln(c):
+    """Abgleich des Hauptsensors – mit Kontrollsensor (sensoren.py) aus den gemeinsamen Messungen."""
+    haupt = sensor_haupt(c).get("klima")
+    return sensor_formeln_fuer(c, haupt) if haupt else haupt_formeln_manuell(c)
 
 
 def sensor_abgleich(c, temp, rlf):
@@ -304,17 +312,27 @@ def sensor_abgleich(c, temp, rlf):
 
 
 def sensor_neu_berechnen(c):
-    """Nach einer Änderung am Abgleich: alle Sensorwerte des Durchgangs mit Rohwert neu berechnen. Gibt die Anzahl zurück."""
+    """Nach einer Änderung am Abgleich: alle Sensorwerte des Durchgangs mit Rohwert neu berechnen – je Sensor mit
+    seinem eigenen Abgleich (Hauptsensor, weitere Sensoren, Kontrolle). Gibt die Anzahl geänderter Werte zurück."""
     n = 0
     haupt = sensor_haupt(c).get("klima")
+    bekannt = set(c.get("sensoren_extra") or {}) | {haupt}
+    formeln = {}
     with P().klima_sperre:
         liste = lade_klima()
         for x in liste:
-            if x.get("sensor", haupt) != haupt:     # Wert eines früheren Hauptsensors: hat seinen eigenen Abgleich
+            sid = x.get("sensor", haupt)
+            if sid not in bekannt and sid is not None:  # Sensor ohne gespeicherte Einstellungen: Werte bleiben
                 continue
             if x.get("quelle") == "kamera" and isinstance(x.get("roh"), list) and len(x["roh"]) == 2:
-                x["temp"], x["rlf"] = sensor_abgleich(c, *x["roh"])
-                n += 1
+                if sid not in formeln:
+                    formeln[sid] = sensor_formeln_fuer(c, sid) if sid else haupt_formeln_manuell(c)
+                f = formeln[sid]
+                t = round(f["temp"][0] * float(x["roh"][0]) + f["temp"][1], 1)
+                h = round(max(1.0, min(100.0, f["rlf"][0] * float(x["roh"][1]) + f["rlf"][1])), 1)
+                if (t, h) != (x["temp"], x["rlf"]):
+                    x["temp"], x["rlf"] = t, h
+                    n += 1
         if n:
             speichere_klima(liste)
     return n
@@ -344,7 +362,8 @@ def sensor_abgleich_karte(c):
         jetzt = (f'<p>{T("sensor.jetzt", roh_t=zahl(roh[0]), roh_h=zahl(roh[1]), t=zahl(t), h=zahl(h))}'
                  f' <span class="klein">({e(datum_zeit_kurz(info["zeit"])) if info.get("zeit") else ""})</span></p>')
     f = sensor_formeln(c)
-    formeln = (f'<p class="klein">🌡 {e(formel_text("temp", f["temp"], "°C"))}<br>💧 {e(formel_text("rlf", f["rlf"], "%"))}</p>')
+    haupt = sensor_haupt(c).get("klima")
+    formeln = (kontrolle_hinweis_html(c, haupt) if haupt else "") + (f'<p class="klein">🌡 {e(formel_text("temp", f["temp"], "°C"))}<br>💧 {e(formel_text("rlf", f["rlf"], "%"))}</p>')
     zeilen = "".join(
         f'<tr><td class="klein">{e(datum_zeit_kurz(p["zeit"]))}</td><td>{zahl(p["roh"][0])} → {zahl(p["ref"][0])} °C</td>'
         f'<td>{zahl(p["roh"][1])} → {zahl(p["ref"][1])} %</td><td>'

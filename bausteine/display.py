@@ -127,7 +127,7 @@ def display_kamera_seite(kam):
             for nr, x in klima_aktuell(c, liste):
                 sensor = x.get("quelle") == "kamera"
                 vpd = vpd_berechnen(x["temp"], x["rlf"], c.get("blatt_abweichung", 2.0))
-                name = (c.get("klima_sensor_name") or T("display.sensor_klima")) if sensor else T("display.quelle_" + x.get("quelle", "manuell"))
+                name = klima_eintrag_name(c, x) if sensor else T("display.quelle_" + x.get("quelle", "manuell"))
                 werte.append((0 if sensor else 1, x["zeit"], {
                     "n": name, "p": klima_fuer_text(c, nr) if nr else "", "t": _display_zahl(x["temp"], 1) + "°",
                     "h": _display_zahl(x["rlf"], 0) + " %", "v": _display_zahl(vpd, 2),

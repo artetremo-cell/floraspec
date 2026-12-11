@@ -11,6 +11,11 @@
 # Vergleich (z. B. oben/unten im Zelt). Weitere Sensoren haben eigene Namen, eigenen Abgleich und eigenes Einmessen
 # (config "sensoren_extra" {id: {name, ref, trocken, nass}}). Beim Wechsel des Hauptsensors tauschen die Einstellungen
 # zwischen den alten Schlüsseln und sensoren_extra.
+# Zuordnung je Sensor: ganzer Durchgang / eine Pflanze (Klima-Sensoren tragen dann eigene Werte in klima.json ein,
+# Feld "sensor"), „nur mitmessen“ (nur sensorwerte.json) oder Kontrolle für einen anderen Temperatur-Sensor
+# (sensoren_extra[id]["kontrolle"] = Ziel). Der Zielsensor gleicht sich dann von selbst an die Kontrolle an: aus den
+# gemeinsamen Messungen der letzten KONTROLLE_TAGE Tage wird seine Abgleich-Formel berechnet (statt der von Hand
+# aufgenommenen Referenzpunkte). Echt geeicht ist damit nichts – aber die Sensoren sind sich einig.
 SENSOREN_FIRMWARE = 17               # ab dieser Kamera-Firmware: Liste "sensoren", /sensoren/suchen
 SENSORWERTE_MAX = 30000
 SENSOR_TYPEN = {                     # typ → (Anzeige, Art): klima = Temperatur + Luftfeuchte, temp = nur Temperatur
@@ -26,6 +31,9 @@ HAUPT_SCHLUESSEL = {
 }
 SENSOR_FARBEN = ("#2e7d32", "#1565c0", "#c62828", "#6a1b9a", "#ef6c00", "#00838f", "#8a5a2b", "#5d4037")
 SENSOR_DIAGRAMM_TAGE = 3
+KONTROLLE_TAGE = 7                   # gemeinsame Messungen von Sensor und Kontrolle aus diesem Zeitraum
+KONTROLLE_MIN_PAARE = 3              # erst ab so vielen gemeinsamen Messungen gleicht die Kontrolle ab
+_kontrolle_cache = {}
 
 
 def _zahl_ok(v):
@@ -82,6 +90,62 @@ def sensor_name(c, s):
     return sensor_einstellung(c, s["id"], art, "name") or sensor_typ_text(s)
 
 
+def sensor_gruppe(s):
+    """„boden“ oder „klima“ (Klima und nur Temperatur) – wer wen kontrollieren kann."""
+    return "boden" if sensor_art(s) == "boden" else "klima"
+
+
+def sensor_rolle(c, sid, art):
+    """Zuordnung eines Sensors: ("ziel", Nr.) – 0 = ganzer Durchgang / keine Angabe, sonst Pflanze Nr. –,
+    ("kontrolle", Ziel-ID) oder ("mit", None) = nur mitmessen. Der Hauptsensor ist immer einem Ziel zugeordnet."""
+    if sensor_haupt(c).get(art) == sid:
+        return "ziel", sensor_pflanze(c, art)
+    e = sensor_extra(c, sid)
+    if art != "boden" and isinstance(e.get("kontrolle"), str):
+        return "kontrolle", e["kontrolle"]
+    nr = e.get("pflanze")
+    if isinstance(nr, int) and not isinstance(nr, bool) and 0 <= nr <= len(c.get("pflanzen") or []):
+        return "ziel", nr
+    return "mit", None
+
+
+def sensor_rolle_text(c, s, liste=None):
+    """„Ganzer Durchgang“, „Lucy“, „nur mitmessen“, „Kontrolle für Wand“ – für Übersichten."""
+    art = sensor_gruppe(s)
+    rolle, wert = sensor_rolle(c, s["id"], art)
+    if rolle == "kontrolle":
+        ziel = next((x for x in (liste if liste is not None else sensor_liste()) if x["id"] == wert), None)
+        return T("sensoren.rolle_kontrolle", name=sensor_name(c, ziel) if ziel else wert)
+    if rolle == "mit":
+        return T("sensoren.rolle_mit")
+    if not wert:
+        return T("sensor.keine_pflanze") if art == "boden" else T("klima.ganzer_grow")
+    return klima_fuer_text(c, wert)
+
+
+def sensor_kontrolle_von(c, sid):
+    """Der Kontrollsensor, an den sich sid angleicht (der erste, falls mehrere) – oder None."""
+    haupt = set(sensor_haupt(c).values())
+    for k in sorted(c.get("sensoren_extra") or {}):
+        if k != sid and k not in haupt and sensor_extra(c, k).get("kontrolle") == sid:
+            return k
+    return None
+
+
+def ist_haupt_eintrag(x, haupt):
+    """Klima-Eintrag des (aktuellen) Hauptsensors? Weitere Sensoren tragen ab ihrer Zuordnung eigene Werte ein."""
+    return x.get("quelle") == "kamera" and x.get("sensor", haupt) == haupt
+
+
+def klima_eintrag_name(c, x):
+    """Name des Sensors, von dem ein Klima-Eintrag der Kamera stammt."""
+    haupt = sensor_haupt(c).get("klima")
+    sid = x.get("sensor")
+    if not sid or sid == haupt:
+        return c.get("klima_sensor_name") or T("display.sensor_klima")
+    return sensor_extra(c, sid).get("name") or sid
+
+
 def klima_eintraege_markieren(sid):
     """Bisherige Sensorwerte im laufenden Grow gehören zum ersten Hauptsensor (für den Abgleich)."""
     with P().klima_sperre:
@@ -128,15 +192,79 @@ def sensoren_anwenden(status):
 
 
 # ------------------------------------------------------------------ Abgleich je Sensor
-def sensor_formeln_fuer(c, sid):
+def sensor_formeln_manuell(c, sid):
+    """Abgleich aus den von Hand aufgenommenen Referenzpunkten (ohne Kontrolle)."""
     if sensor_haupt(c).get("klima") == sid:
-        return sensor_formeln(c)
+        return haupt_formeln_manuell(c)
     pkt = [p for p in sensor_extra(c, sid).get("ref") or [] if isinstance(p, dict)]
     f = {"temp": _abgleich_formel([(p["roh"][0], p["ref"][0]) for p in pkt], "temp")}
     hp = [(p["roh"][1], p["ref"][1]) for p in pkt if len(p["roh"]) > 1 and len(p["ref"]) > 1
           and p["roh"][1] is not None and p["ref"][1] is not None]
     f["rlf"] = _abgleich_formel(hp, "rlf")
     return f
+
+
+def sensor_kontrolle_formeln(c, sid):
+    """Abgleich von sid an seine Kontrolle: {"kontrolle", "paare"[, "temp"[, "rlf"]]} oder None ohne Kontrolle.
+    Formeln erst ab KONTROLLE_MIN_PAARE gemeinsamen Messungen. Referenz = Kontrolle mit ihrem eigenen Abgleich."""
+    kid = sensor_kontrolle_von(c, sid)
+    if not kid:
+        return None
+    try:
+        st = (P().ordner / "sensorwerte.json").stat()
+        stempel = (st.st_mtime_ns, st.st_size)
+    except OSError:
+        return {"kontrolle": kid, "paare": 0}
+    fk = sensor_formeln_manuell(c, kid)
+    schluessel = (P().id, sid, kid, stempel, repr(fk), datetime.now().strftime("%Y-%m-%d %H"))
+    if schluessel in _kontrolle_cache:
+        return _kontrolle_cache[schluessel]
+    grenze = (datetime.now() - timedelta(days=KONTROLLE_TAGE)).isoformat()
+    tp, hp = [], []
+    for x in lade_sensorwerte():
+        if x["zeit"] < grenze:
+            continue
+        a, k = x["werte"].get(sid), x["werte"].get(kid)
+        if not (isinstance(a, dict) and isinstance(k, dict) and _zahl_ok(a.get("t")) and _zahl_ok(k.get("t"))):
+            continue
+        tp.append((a["t"], fk["temp"][0] * k["t"] + fk["temp"][1]))
+        if _zahl_ok(a.get("h")) and _zahl_ok(k.get("h")):
+            hp.append((a["h"], fk["rlf"][0] * k["h"] + fk["rlf"][1]))
+    erg = {"kontrolle": kid, "paare": len(tp)}
+    if len(tp) >= KONTROLLE_MIN_PAARE:
+        erg["temp"] = _abgleich_formel(tp, "temp")
+        if len(hp) >= KONTROLLE_MIN_PAARE:
+            erg["rlf"] = _abgleich_formel(hp, "rlf")
+    if len(_kontrolle_cache) > 64:
+        _kontrolle_cache.clear()
+    _kontrolle_cache[schluessel] = erg
+    return erg
+
+
+def sensor_formeln_fuer(c, sid):
+    """Abgleich eines Sensors: von Hand – außer dort, wo eine Kontrolle schon genug gemeinsame Messungen hat."""
+    f = sensor_formeln_manuell(c, sid)
+    auto = sensor_kontrolle_formeln(c, sid)
+    if auto:
+        f.update({k: auto[k] for k in ("temp", "rlf") if k in auto})
+    return f
+
+
+def kontrolle_hinweis_html(c, sid, liste=None):
+    """Hinweis unter dem Abgleich: gleicht sich an Kontrolle X an / wartet auf Messungen / ist selbst Kontrolle."""
+    e = html.escape
+    liste = liste if liste is not None else sensor_liste()
+    name = lambda i: next((sensor_name(c, x) for x in liste if x["id"] == i), i)
+    auto = sensor_kontrolle_formeln(c, sid)
+    if auto and "temp" in auto:
+        text = T("sensoren.kontrolle_aktiv", name=name(auto["kontrolle"]), n=auto["paare"], tage=KONTROLLE_TAGE)
+    elif auto:
+        text = T("sensoren.kontrolle_wartet", name=name(auto["kontrolle"]), n=auto["paare"], min=KONTROLLE_MIN_PAARE)
+    elif sensor_rolle(c, sid, "klima")[0] == "kontrolle":
+        text = T("sensoren.ist_kontrolle", name=name(sensor_rolle(c, sid, "klima")[1]))
+    else:
+        return ""
+    return f'<p class="klein">⚖ {e(text)}</p>'
 
 
 def sensor_abgleich_fuer(c, sid, temp, rlf=None):
@@ -188,6 +316,35 @@ def sensorwerte_eintragen(zeit, werte):
         liste.append(e)
         liste.sort(key=lambda x: x["zeit"])
         json_schreiben(P().ordner / "sensorwerte.json", liste[-SENSORWERTE_MAX:])
+    weitere_klima_eintragen(zeit, werte)
+
+
+def weitere_klima_eintragen(zeit, werte):
+    """Weitere Klima-Sensoren mit Zuordnung (Durchgang/Pflanze) tragen eigene Werte in klima.json ein; mit Kontrolle
+    werden danach alle Sensorwerte nach dem neuen Abgleich berechnet."""
+    c = lade_config()
+    if not c["grow_laeuft"] or c.get("modus") == "frei":
+        return
+    haupt = sensor_haupt(c).get("klima")
+    abstand = timedelta(minutes=KLIMA_SENSOR_MIN - 5)
+    vorhanden = None
+    for sid, w in werte.items():
+        if sid == haupt or not isinstance(w, dict) or not _zahl_ok(w.get("t")) or not _zahl_ok(w.get("h")):
+            continue
+        rolle, nr = sensor_rolle(c, sid, "klima")
+        if rolle != "ziel":
+            continue
+        if vorhanden is None:
+            vorhanden = [(x.get("sensor"), datetime.fromisoformat(x["zeit"])) for x in lade_klima() if x.get("quelle") == "kamera"]
+        if any(s == sid and abs(t - zeit) < abstand for s, t in vorhanden):
+            continue
+        t, h = sensor_abgleich_fuer(c, sid, w["t"], w["h"])
+        try:
+            klima_eintragen(t, h, nr, zeit=zeit.isoformat(), quelle="kamera", roh=[w["t"], w["h"]], sensor=sid)
+        except ValueError as e:
+            melde(f"Sensorwert von {sid} verworfen ({t} °C, {h} %): {e}")
+    if any(isinstance(v, dict) and v.get("kontrolle") for v in (c.get("sensoren_extra") or {}).values()):
+        sensor_neu_berechnen(c)
 
 
 def sensorwerte_aus_status(status):
@@ -331,16 +488,35 @@ def sensoren_karte(c):
     haupt = sensor_haupt(c)
     darf_aendern = darf("einstellungen")
     zeilen = []
+    pflanzen = list(enumerate(c.get("pflanzen") or [], 1))
     for s in liste:
         art = sensor_art(s)
-        haupt_art = "boden" if art == "boden" else "klima"
+        haupt_art = sensor_gruppe(s)
+        ist_haupt = haupt.get(haupt_art) == s["id"]
         if art in ("klima", "boden"):
-            gewaehlt = haupt.get(haupt_art) == s["id"]
             rolle = (f'<label style="margin:0;white-space:nowrap"><input type="radio" name="haupt_{haupt_art}" value="{e(s["id"])}"'
-                     f'{" checked" if gewaehlt else ""}{"" if darf_aendern else " disabled"}> '
+                     f'{" checked" if ist_haupt else ""}{"" if darf_aendern else " disabled"}> '
                      f'{T("sensoren.haupt_boden") if haupt_art == "boden" else T("sensoren.haupt_klima")}</label>')
         else:
-            rolle = f'<span class="klein">{T("sensoren.nur_vergleich")}</span>'
+            rolle = ""
+        # Zuordnung: Durchgang / Pflanze (nicht bei nur Temperatur), nur mitmessen, Kontrolle für einen anderen Sensor
+        r, wert = sensor_rolle(c, s["id"], haupt_art)
+        aktuell = f"k:{wert}" if r == "kontrolle" else ("m" if r == "mit" else str(wert))
+        opt = []
+        if not ist_haupt:
+            opt.append(("m", T("sensoren.rolle_mit")))
+        if art != "temp":
+            opt.append(("0", T("sensor.keine_pflanze") if art == "boden" else T("klima.ganzer_grow")))
+            opt += [(str(i), p.get("name") or T("pflanze.standardname", nr=i)) for i, p in pflanzen]
+        if haupt_art == "klima" and not ist_haupt:
+            opt += [(f'k:{x["id"]}', T("sensoren.rolle_kontrolle", name=sensor_name(c, x))) for x in liste
+                    if x["id"] != s["id"] and sensor_gruppe(x) == "klima"]
+        if darf_aendern:
+            zuordnung = (f'<select name="rolle_{e(s["id"])}" aria-label="{e(T("sensoren.zuordnung"))}">' + "".join(
+                f'<option value="{e(v)}"{" selected" if v == aktuell else ""}>{e(t)}</option>' for v, t in opt) + '</select>')
+        else:
+            zuordnung = f'<span class="klein">{e(sensor_rolle_text(c, s, liste))}</span>'
+        rolle = f'<div style="display:flex;flex-direction:column;gap:4px">{rolle}{zuordnung}</div>'
         name = e(sensor_einstellung(c, s["id"], haupt_art, "name") or "")
         feld = (f'<input type="text" name="name_{e(s["id"])}" maxlength="{SENSOR_NAME_MAX}" value="{name}" '
                 f'placeholder="{e(sensor_typ_text(s))}" style="width:100%;box-sizing:border-box">' if darf_aendern else (name or "–"))
@@ -351,19 +527,6 @@ def sensoren_karte(c):
                       f'<div style="flex:0 0 auto;white-space:nowrap;font-weight:600">{sensor_werte_text(c, s)}</div>'
                       f'<div style="flex:0 0 auto">{rolle}</div></div>')
     tabelle = "".join(zeilen) if zeilen else f'<p>{T("sensoren.kamera_keine")}</p>'
-    pflanzen = ""
-    if darf_aendern and liste:
-        def wahl(art, keine):
-            nr = sensor_pflanze(c, art)
-            return (f'<select name="{art}_sensor_pflanze"><option value="0">{e(keine)}</option>' + "".join(
-                f'<option value="{i}"{" selected" if i == nr else ""}>{e(p.get("name") or T("pflanze.standardname", nr=i))}</option>'
-                for i, p in enumerate(c.get("pflanzen") or [], 1)) + '</select>')
-        teile = []
-        if any(sensor_art(s) == "klima" for s in liste):
-            teile.append(f'<div><label>🌡 {T("sensoren.haupt_klima_gilt")}</label>{wahl("klima", T("klima.ganzer_grow"))}</div>')
-        if any(sensor_art(s) == "boden" for s in liste):
-            teile.append(f'<div><label>🟫 {T("sensoren.haupt_boden_steckt")}</label>{wahl("boden", T("sensor.keine_pflanze"))}</div>')
-        pflanzen = f'<div class="zwei" style="gap:0 12px">{"".join(teile)}</div>' if teile else ""
     knoepfe = ""
     if darf_aendern:
         knoepfe = ('<p style="display:flex;gap:8px;flex-wrap:wrap">'
@@ -374,7 +537,7 @@ def sensoren_karte(c):
              if info.get("sensor_suche") else "")
     return (f'<div class="karte" id="sensor-namen"><h3 style="margin-top:0">🔌 {T("sensoren.titel")}</h3>'
             f'<p class="klein">{T("sensoren.hilfe")}</p>{suche}<form method="post" action="/klima/sensornamen">'
-            f'<input type="hidden" name="sensorliste" value="1">{tabelle}{pflanzen}{knoepfe}</form>'
+            f'<input type="hidden" name="sensorliste" value="1">{tabelle}{knoepfe}</form>'
             f'{sensoren_diagramm(c, liste)}</div>')
 
 
@@ -409,6 +572,42 @@ def sensoren_post(form):
             cfg[f"{art}_sensor_name"] = name
         else:
             extra.setdefault(sid, {})["name"] = name
+    # Zuordnung je Sensor (nach dem Hauptsensor-Wechsel: der neue Hauptsensor ist immer einem Ziel zugeordnet)
+    for sid, s in ids.items():
+        roh = wert(f"rolle_{sid}")
+        if not roh:
+            continue
+        art = sensor_gruppe(s)
+        e = extra.setdefault(sid, {}) if haupt.get(art) != sid else None
+        if roh.startswith("k:") and art == "klima" and e is not None:
+            e.pop("pflanze", None)
+            e["kontrolle"] = roh[2:]
+            continue
+        if roh == "m" or roh.startswith("k:"):
+            nr = None if e is not None else 0
+        else:
+            try:
+                nr = int(roh)
+            except ValueError:
+                raise ValueError(T("klima.fehler_pflanze")) from None
+            if not 0 <= nr <= len(cfg["pflanzen"]) or (sensor_art(s) == "temp" and e is not None):
+                raise ValueError(T("klima.fehler_pflanze"))
+        if e is None:
+            cfg[f"{art}_sensor_pflanze"] = nr
+        else:
+            e.pop("kontrolle", None)
+            if nr is None:
+                e.pop("pflanze", None)
+            else:
+                e["pflanze"] = nr
+    for k, e in extra.items():                      # Kontrolle: anderer, vorhandener Sensor, der selbst keine ist
+        ziel = e.get("kontrolle")
+        if ziel is None:
+            continue
+        if (k in haupt.values() or ziel == k or ziel not in ids or sensor_gruppe(ids[ziel]) != "klima"
+                or (k in ids and sensor_gruppe(ids[k]) != "klima") or (extra.get(ziel) or {}).get("kontrolle")):
+            raise ValueError(T("sensoren.fehler_kontrolle"))
+    vorher = {k: (v or {}).get("kontrolle") for k, v in (cfg.get("sensoren_extra") or {}).items() if isinstance(v, dict)}
     cfg["sensoren_extra"] = extra
     for art in ("klima", "boden"):
         if f"{art}_sensor_pflanze" in form:
@@ -420,6 +619,9 @@ def sensoren_post(form):
                 raise ValueError(T("klima.fehler_pflanze"))
             cfg[f"{art}_sensor_pflanze"] = nr
     speichere_config(cfg)
+    if vorher != {k: v.get("kontrolle") for k, v in extra.items()}:
+        n = sensor_neu_berechnen(cfg)               # Kontrolle neu oder weg: Abgleich und Sensorwerte ändern sich
+        melde(f"Kontrollsensoren geändert, {n} Sensorwert(e) neu berechnet")
     DISPLAY_WECKEN.set()
     return T("meldung.gespeichert")
 
@@ -457,7 +659,7 @@ def sensoren_extra_abgleich_html(c):
                         + f'</div><p><button name="aktion" value="punkt"{"" if sensor_rohwerte(s) else " disabled"}>'
                         f'➕ {T("sensor.punkt")}</button></p></form>')
         teile.append(f'<details style="margin-top:10px"><summary><b>{e(sensor_name(c, s))}</b> · {sensor_werte_text(c, s)}'
-                     f'</summary><p class="klein">{formeln}</p>{tabelle}{formular}</details>')
+                     f'</summary>{kontrolle_hinweis_html(c, s["id"])}<p class="klein">{formeln}</p>{tabelle}{formular}</details>')
     return f'<h4 style="margin:14px 0 4px">{T("sensoren.weitere_abgleich")}</h4>' + "".join(teile)
 
 

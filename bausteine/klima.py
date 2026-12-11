@@ -159,7 +159,8 @@ def klima_aus_status(status, nachpruefen=False):
     temp, rlf = sensor_wert(status, "temp"), sensor_wert(status, "rlf")
     if temp is None or rlf is None:
         return
-    letzte = next((x for x in reversed(lade_klima()) if x.get("quelle") == "kamera"), None)
+    haupt = sensor_haupt(lade_config()).get("klima")
+    letzte = next((x for x in reversed(lade_klima()) if ist_haupt_eintrag(x, haupt)), None)
     if (not nachpruefen and not ausreisser_offen("klima_kamera") and letzte
             and datetime.now() - datetime.fromisoformat(letzte["zeit"]) < timedelta(minutes=KLIMA_SENSOR_MIN - 5)):
         return

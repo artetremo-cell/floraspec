@@ -557,7 +557,7 @@ def seite_sensoren():
                 if s.get("sensor"):                     # weiterer Sensor: Wert wie auf der Klima-Seite
                     wert = sensor_werte_text(c, s["sensor"])
                     zeit = info.get("zeit", "")
-                    pflanze = "–"
+                    pflanze = sensor_rolle_text(c, s["sensor"], sensor_liste(info))
                 elif s["art"] == "klima":
                     t, h = info.get("temperatur"), info.get("luftfeuchte")
                     if t is not None and h is not None:

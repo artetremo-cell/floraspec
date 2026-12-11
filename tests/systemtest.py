@@ -1097,6 +1097,35 @@ def main():
            and k["sensoren_extra"]["dht22-47"]["name"] == "Oben", "Sensoren: zurückgewechselt – Name und Abgleich wandern mit")
         ok(w.post("/k/kamera-1/klima/sensornamen", {"sensorliste": "1", "haupt_klima": "dht22-47"})[0] in (200, 302, 303, 403)
            and kam1()["sensor_haupt"]["klima"] == "dht22-21", "Sensoren: Wächter kann den Hauptsensor nicht wechseln")
+        # Zuordnung je Sensor: weiterer Klima-Sensor → eigener Klima-Verlauf; Kontrolle gleicht einen anderen an
+        b.post("/k/kamera-1/klima/sensornamen", {"sensorliste": "1", "aktion": "speichern", "rolle_dht22-47": "0",
+                                                 "rolle_ds18b20-14": "k:dht22-21", "rolle_dht22-21": "m"})
+        k = kam1()
+        ok(k["sensoren_extra"]["dht22-47"].get("pflanze") == 0 and k["sensoren_extra"]["ds18b20-14"].get("kontrolle") == "dht22-21"
+           and k.get("klima_sensor_pflanze") == 0, "Sensoren: Zuordnung je Sensor (Durchgang, Kontrolle; Hauptsensor nie „nur mitmessen“)")
+        t = b.post("/k/kamera-1/klima/sensornamen", {"sensorliste": "1", "rolle_dht22-47": "k:ds18b20-14"})[2].decode("utf-8", "replace")
+        ok(not kam1()["sensoren_extra"]["dht22-47"].get("kontrolle") and ("Kontrolle braucht" in t or "control needs" in t),
+           "Sensoren: Kontrolle einer Kontrolle abgelehnt")
+        jetzt_ = datetime.now().replace(microsecond=0)
+        sw_datei.write_text(json.dumps([{"zeit": (jetzt_ - timedelta(hours=4 - i)).isoformat(), "werte": {
+            "dht22-21": {"t": 22.0, "h": 50.0}, "dht22-47": {"t": 26.0, "h": 40.0}, "ds18b20-14": {"t": 18.0}}} for i in range(3)]),
+            encoding="utf-8")
+        b.post("/k/kamera-1/jetzt", {})
+        kl = json.loads((daten / "daten" / "kameras" / "kamera-1" / "klima.json").read_text(encoding="utf-8"))["eintraege"]
+        oben = [x for x in kl if x.get("sensor") == "dht22-47"]
+        ok(oben and oben[-1]["roh"] == [26.0, 40.0] and oben[-1]["pflanze"] == 0 and not any(x.get("sensor") == "ds18b20-14" for x in kl),
+           "Sensoren: weiterer Sensor mit Zuordnung trägt eigene Klima-Werte ein, Kontrolle nicht")
+        haupt_ = [x for x in kl if x.get("sensor") == "dht22-21" and x.get("roh")]
+        ok(haupt_ and all(x["temp"] == round(x["roh"][0] - 2.5, 1) and x["rlf"] == round(x["roh"][1] + 5, 1) for x in haupt_),
+           "Sensoren: Kontrolle gleicht den Hauptsensor an (22,0 → 19,5 wie die Kontrolle mit eigenem Abgleich), Verlauf neu berechnet")
+        t = b.get("/k/kamera-1/klima")[2].decode("utf-8", "replace")
+        ok("⚖" in t and ("Gleicht sich automatisch" in t or "Adjusts itself" in t) and ("Kontrolle für" in t or "Control for" in t),
+           "Sensoren: Hinweis auf den Abgleich über die Kontrolle")
+        b.post("/k/kamera-1/klima/sensornamen", {"sensorliste": "1", "rolle_ds18b20-14": "m", "rolle_dht22-47": "m"})
+        kl = json.loads((daten / "daten" / "kameras" / "kamera-1" / "klima.json").read_text(encoding="utf-8"))["eintraege"]
+        haupt_ = [x for x in kl if x.get("sensor") == "dht22-21" and x.get("roh")]
+        ok(haupt_ and all(x["temp"] == round(x["roh"][0] - 1, 1) for x in haupt_),
+           "Sensoren: Kontrolle entfernt – wieder Abgleich von Hand, Werte neu berechnet")
         b.post("/k/kamera-1/klima/sensornamen", {"sensorliste": "1", "aktion": "suchen"})
         ok(FAKE["suchen"] == ["neu=1"], "Sensoren: Neu suchen an die Kamera geschickt")
         FAKE.update(firmware=fw_vorher, boden=None, messwerte=[], sensoren=None)

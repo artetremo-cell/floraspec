@@ -120,7 +120,9 @@ def klima_plausibel(werte, quelle, zeit, kam=None):
     art = "klima_" + quelle
     offen = ausreisser_offen(art)
     nah = lambda a, b, teiler=1: all(abs(a[k] - b[k]) <= KLIMA_SPRUNG[k] / teiler for k in ("temp", "rlf"))
-    vorher = next((x for x in reversed(lade_klima()) if x.get("quelle") == quelle), None)
+    haupt = sensor_haupt(lade_config()).get("klima") if quelle == "kamera" else None
+    vorher = next((x for x in reversed(lade_klima()) if x.get("quelle") == quelle
+                   and (quelle != "kamera" or ist_haupt_eintrag(x, haupt))), None)
     if vorher and zeit - datetime.fromisoformat(vorher["zeit"]) > timedelta(hours=3):
         vorher = None
     if offen:

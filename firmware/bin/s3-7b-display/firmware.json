@@ -1,0 +1,31 @@
+{
+  "version": "display7b-1",
+  "typ": "7b",
+  "chip": "esp32s3",
+  "flash_groesse": "16MB",
+  "flash_modus": "dio",
+  "flash_takt": "80m",
+  "teile": [
+    {
+      "adresse": "0x0",
+      "datei": "bootloader.bin"
+    },
+    {
+      "adresse": "0x8000",
+      "datei": "partitionen.bin"
+    },
+    {
+      "adresse": "0xe000",
+      "datei": "boot_app0.bin"
+    },
+    {
+      "adresse": "0x10000",
+      "datei": "firmware.bin"
+    }
+  ],
+  "konfig_adresse": "0x610000",
+  "konfig_groesse": 65536,
+  "sha256": "3a74e9f2b300d9cbe51b22abdb9baddd3738c8b1b18c6cb0acca37dfcbf2cfd9",
+  "signatur": "3045022100b945c1fabfb3b1ba70bef60dc48d0c4f5674f1e03704e2e89079d091470a110c02200ac51a9b3bcd8a73e8e700e793a7cf64d36de5415c292d16ba36617ed4f7582e",
+  "board": "ESP32-S3-Touch-LCD-7B (1024x600, GT911-Touch, ESP32-S3 N16R8 \u2013 Waveshare oder baugleich)"
+}

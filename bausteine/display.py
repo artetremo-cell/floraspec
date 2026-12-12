@@ -1,9 +1,10 @@
-# Baustein von FloraSpec: Display – kleines Touch-Display (CYD, ESP32-2432S028R) zeigt Klima, VPD und ein
-# Vorschaubild je Kamera.
+# Baustein von FloraSpec: Display – Touch-Display zeigt Klima, VPD und ein Vorschaubild je Kamera.
+# Zwei Typen: „cyd“ (ESP32-2432S028R, 320x240) und „7b“ (ESP32-S3-Touch-LCD-7B, 1024x600). Beim Prüfen per USB
+# erkennt FloraSpec den Typ am Chip und am Flash; gleiche Sendungen, nur das Vorschaubild ist je Typ verschieden groß.
 # Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
-# Einrichten wie bei den Kameras über USB: FloraSpec spielt die fertige Firmware (firmware/bin/cyd-display) auf und
+# Einrichten wie bei den Kameras über USB: FloraSpec spielt die fertige Firmware (firmware/bin/<typ-ordner>) auf und
 # schreibt Name, WLAN der Kameras und einen neuen, zufälligen Schlüssel in die Partition „floraspec“ des Displays.
 # Danach schickt FloraSpec jede Minute die Werte an das Display (POST /daten) und, wenn sich ein Foto geändert hat,
 # das Vorschaubild (POST /bild?id=…) – nur ausgehend, „Zugriff im WLAN“ muss dafür nicht an sein. Jede Sendung trägt
@@ -14,7 +15,14 @@
 DISPLAY_FIRMWARE_ORDNER = Path(os.environ.get("FLORASPEC_DISPLAY_FIRMWARE_ORDNER")    # Umgebungsvariable nur für Tests
                                or BASIS / "firmware" / "bin" / "cyd-display")
 DISPLAY_TAKT = int(os.environ.get("FLORASPEC_DISPLAY_TAKT") or 60)    # Sekunden zwischen zwei Sendungen
-DISPLAY_BILD = (192, 144)                     # Vorschaubild (etwa 40 % der Anzeige)
+DISPLAY_BILD = (192, 144)                     # Vorschaubild CYD (etwa 40 % der Anzeige)
+# Display-Typen: Firmware-Ordner, Vorschaubild, woran man die Hardware erkennt, Präfix der Firmware-Version
+DISPLAY_TYPEN = {
+    "cyd": {"ordner": DISPLAY_FIRMWARE_ORDNER, "bild": DISPLAY_BILD, "chip": "ESP32-D", "flash": "4MB",
+            "praefix": "display-", "name": "CYD 320x240"},
+    "7b": {"ordner": DISPLAY_FIRMWARE_ORDNER.parent / "s3-7b-display", "bild": (576, 432), "chip": "ESP32-S3",
+           "flash": "16MB", "praefix": "display7b-", "name": "7\" 1024x600"},
+}
 DISPLAY_MAX = 8
 DISPLAY_TEXTE = ("alle", "temp", "rlf", "vpd", "kein_foto", "keine_werte", "offline", "mehr")   # Texte für das Display
 DISPLAY_NAH_KPA = 0.2                         # VPD bis so weit neben dem Richtwert: gelb, darüber hinaus rot
@@ -28,8 +36,14 @@ _display_sperre = threading.Lock()
 _display_zeit_sperre = threading.Lock()
 
 
-def display_firmware_info():
-    return json_lesen(DISPLAY_FIRMWARE_ORDNER / "firmware.json", {})
+def display_typ(d):
+    """Typ eines eingetragenen Displays (ältere Einträge ohne Typ sind CYDs)."""
+    t = (d or {}).get("typ")
+    return t if t in DISPLAY_TYPEN else "cyd"
+
+
+def display_firmware_info(typ="cyd"):
+    return json_lesen(DISPLAY_TYPEN[typ]["ordner"] / "firmware.json", {})
 
 
 def lade_displays():
@@ -96,15 +110,15 @@ def neuestes_foto(c):
     return max(kandidaten, key=lambda p: p.stat().st_mtime) if kandidaten else None
 
 
-def display_vorschau(pfad):
-    """(id, JPEG 192×144) des Fotos – zugeschnitten, ohne Progressive (der Decoder im Display kann das nicht)."""
+def display_vorschau(pfad, groesse=DISPLAY_BILD):
+    """(id, JPEG in groesse) des Fotos – zugeschnitten, ohne Progressive (der Decoder im Display kann das nicht)."""
     st = pfad.stat()
-    bid = hashlib.sha256(f"{pfad}|{st.st_mtime_ns}|{st.st_size}".encode()).hexdigest()[:12]
+    bid = hashlib.sha256(f"{pfad}|{st.st_mtime_ns}|{st.st_size}|{groesse}".encode()).hexdigest()[:12]
     with _display_sperre:
         if bid in _display_bilder:
             return bid, _display_bilder[bid]
     with Image.open(pfad) as roh:
-        bild = ImageOps.fit(roh.convert("RGB"), DISPLAY_BILD, Image.LANCZOS)
+        bild = ImageOps.fit(roh.convert("RGB"), tuple(groesse), Image.LANCZOS)
     puffer = io.BytesIO()
     bild.save(puffer, "JPEG", quality=80, progressive=False, optimize=False)
     daten = puffer.getvalue()
@@ -159,7 +173,7 @@ def _display_weitere_boden(c, haupt):
     return aus
 
 
-def display_kamera_seite(kam):
+def display_kamera_seite(kam, groesse=DISPLAY_BILD):
     """Seite einer Kamera für das Display (Werte als fertiger Text in der Sprache von FloraSpec)."""
     token = _aktuell.set(kam)
     try:
@@ -202,7 +216,7 @@ def display_kamera_seite(kam):
         foto = neuestes_foto(c)
         if foto:
             try:
-                seite_["bild"], _ = display_vorschau(foto)
+                seite_["bild"], _ = display_vorschau(foto, groesse)
                 t = datetime.fromtimestamp(foto.stat().st_mtime)
                 seite_["foto"] = _display_zeit(t)
                 seite_["foto_alt"] = datetime.now() - t > timedelta(minutes=max(120, 3 * int(c.get("intervall_minuten") or 30)))
@@ -217,10 +231,10 @@ def display_inhalt(d):
     """Alles, was ein Display bekommt (JSON). d: Eintrag aus „displays“."""
     auswahl = [k for k in d.get("kameras") or [] if k in KAMERAS]
     kams = [KAMERAS[k] for k in auswahl] if auswahl else list(KAMERAS.values())
-    seiten = []
+    seiten, groesse = [], DISPLAY_TYPEN[display_typ(d)]["bild"]
     for kam in kams:
         try:
-            seiten.append(display_kamera_seite(kam))
+            seiten.append(display_kamera_seite(kam, groesse))
         except KameraEntfernt:
             continue
     jetzt = datetime.now().astimezone()
@@ -337,8 +351,9 @@ def display_pruefen(port):
     mac = re.search(r"MAC:\s*([0-9a-fA-F:]{17})", text)
     info = {"port": port, "chip": chip.group(1) if chip else "?", "flash": flash.group(1) if flash else "?",
             "mac": mac.group(1).lower() if mac else "", "zeit": time.time()}
-    info["passt"] = (info["chip"].upper().startswith("ESP32-D") and info["flash"] == display_firmware_info().get("flash_groesse", "4MB")
-                     and bool(info["mac"]))
+    info["typ"] = next((t for t, x in DISPLAY_TYPEN.items()
+                        if info["chip"].upper().startswith(x["chip"]) and info["flash"] == x["flash"]), "")
+    info["passt"] = bool(info["typ"] and info["mac"])
     with flash_sperre:
         DISPLAY_FLASH["geprueft"] = info
     melde(f"USB-Gerät für ein Display geprüft: {info['chip']}, {info['flash']} Flash, MAC {info['mac']} an {port}")
@@ -378,13 +393,15 @@ def display_flash_job(port, mac, name, ssid, wlan_pw):
             if prozent is not None:
                 DISPLAY_FLASH["prozent"] = DISPLAY_FLASH.get("basis", 0) + prozent * DISPLAY_FLASH.get("anteil", 0) / 100
     try:
-        fw = display_firmware_info()
         schritt(T("usb.schritt_pruefen"), 2)
         info = display_pruefen(port)
         if info["mac"] != mac:
             raise RuntimeError(T("usb.anderes_geraet"))
         if not info["passt"]:
             raise RuntimeError(T("display.passt_nicht", chip=info["chip"], flash=info["flash"]))
+        typ = info["typ"]
+        fw, ordner_fw = display_firmware_info(typ), DISPLAY_TYPEN[typ]["ordner"]
+        chip = fw.get("chip") or "esp32"
         schluessel = secrets.token_bytes(32)
         blob = display_blob(name, ssid, wlan_pw, schluessel)
         with tempfile.TemporaryDirectory(prefix="floraspec-display-") as ordner:
@@ -395,14 +412,14 @@ def display_flash_job(port, mac, name, ssid, wlan_pw):
             try:
                 schritt(T("usb.schritt_loeschen"), 8)
                 DISPLAY_FLASH.update(basis=8, anteil=25)
-                esptool_lauf(["--port", port, "--chip", "esp32", "--before", "default_reset", "--after", "no_reset",
+                esptool_lauf(["--port", port, "--chip", chip, "--before", "default_reset", "--after", "no_reset",
                               "erase_flash"], timeout=300, fortschritt=log)
                 schritt(T("usb.schritt_schreiben", version=fw.get("version", "?")), 33)
                 DISPLAY_FLASH.update(basis=33, anteil=55)
                 teile = []
                 for t in fw["teile"]:
-                    teile += [t["adresse"], str(DISPLAY_FIRMWARE_ORDNER / t["datei"])]
-                esptool_lauf(["--port", port, "--chip", "esp32", "--before", "default_reset", "--after", "hard_reset",
+                    teile += [t["adresse"], str(ordner_fw / t["datei"])]
+                esptool_lauf(["--port", port, "--chip", chip, "--before", "default_reset", "--after", "hard_reset",
                               "write_flash", "--flash_mode", fw["flash_modus"], "--flash_freq", fw["flash_takt"],
                               "--flash_size", fw["flash_groesse"]] + teile + [fw["konfig_adresse"], str(konfig)],
                              timeout=600, fortschritt=log)
@@ -418,7 +435,7 @@ def display_flash_job(port, mac, name, ssid, wlan_pw):
         def eintragen(liste):
             alt = next((d for d in liste if d.get("mac") == mac or d.get("name") == name), None)
             if alt:
-                alt.update(name=name, adresse=f"{name}.local", schluessel=schluessel.hex(), mac=mac)
+                alt.update(name=name, adresse=f"{name}.local", schluessel=schluessel.hex(), mac=mac, typ=typ)
                 neu_id[0] = alt["id"]
                 return
             vorhanden = {d["id"] for d in liste}
@@ -427,10 +444,10 @@ def display_flash_job(port, mac, name, ssid, wlan_pw):
                 n += 1
             neu_id[0] = f"display-{n}"
             liste.append({"id": neu_id[0], "name": name, "adresse": f"{name}.local", "schluessel": schluessel.hex(),
-                          "mac": mac, "hell": 200, "aus_min": 5, "kameras": [], "an": True})
+                          "mac": mac, "typ": typ, "hell": 200, "aus_min": 5, "kameras": [], "an": True})
         displays_speichern(eintragen)
         DISPLAY_STATUS.pop(neu_id[0], None)
-        melde(f"Display per USB eingerichtet: {name} (MAC {mac}, Firmware {fw.get('version')})")
+        melde(f"Display per USB eingerichtet: {name} ({DISPLAY_TYPEN[typ]['name']}, MAC {mac}, Firmware {fw.get('version')})")
         schritt(T("display.schritt_warten"), 94)
         ende = time.time() + 120
         while time.time() < ende:
@@ -464,7 +481,7 @@ def display_einrichten(form, ip):
     if "bestaetigt" not in form:
         raise ValueError(T("usb.bestaetigen_fehlt"))
     login_bestaetigen(ip, wert("login_passwort"))
-    if not display_firmware_info().get("teile"):
+    if not display_firmware_info(g["typ"]).get("teile"):
         raise ValueError(T("usb.keine_firmware"))
     name = wert("name").strip().lower()
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,30}", name):
@@ -514,8 +531,8 @@ def display_entfernen(did):
 
 
 # ------------------------------------------------------------------ Firmware über WLAN (ab display-2)
-def display_fw_nr(text):
-    m = re.fullmatch(r"display-(\d+)", str(text or ""))
+def display_fw_nr(text, typ="cyd"):
+    m = re.fullmatch(re.escape(DISPLAY_TYPEN[typ]["praefix"]) + r"(\d+)", str(text or ""))
     return int(m.group(1)) if m else 0
 
 
@@ -523,13 +540,15 @@ def display_update_lauf(d):
     z = DISPLAY_UPDATE[d["id"]]
     st = DISPLAY_STATUS.setdefault(d["id"], {})
     try:
-        neu = str(display_firmware_info().get("version") or "")
-        daten = (DISPLAY_FIRMWARE_ORDNER / "firmware.bin").read_bytes()
+        typ = display_typ(d)
+        fw = display_firmware_info(typ)
+        neu = str(fw.get("version") or "")
+        daten = (DISPLAY_TYPEN[typ]["ordner"] / "firmware.bin").read_bytes()
         z["schritt"] = T("dfw.senden", groesse=platz_text(len(daten)))
         melde(f"Display {d['name']}: Firmware wird aktualisiert {st.get('version') or '?'} → {neu}")
         # ab display-4 Pflicht: Signatur des Releases (aus firmware.json)
         status, antwort = _display_post(d, "/ota", daten, "application/octet-stream", timeout=60,
-                                        kopf={"X-FloraSpec-Signatur": str(display_firmware_info().get("signatur") or "")})
+                                        kopf={"X-FloraSpec-Signatur": str(fw.get("signatur") or "")})
         if status == 401:
             raise RuntimeError(T("display.fehler_schluessel"))
         if status != 200:
@@ -573,9 +592,12 @@ def display_update_starten(form, ip):
     except (OSError, ValueError, http.client.HTTPException) as e:
         raise ValueError(T("display.nicht_erreicht", fehler=e)) from None
     DISPLAY_STATUS.setdefault(did, {}).update(version=str(s.get("version", ""))[:20], rssi=s.get("rssi"))
+    typ = display_typ(d)
+    if (s.get("typ") or "cyd") != typ:                               # nie Firmware eines anderen Typs schicken
+        raise ValueError(T("display.typ_falsch", ist=s.get("typ") or "cyd", soll=typ))
     if not s.get("ota"):
         raise ValueError(T("dfw.nur_usb", firmware=s.get("version") or "?"))
-    if display_fw_nr(display_firmware_info().get("version")) <= display_fw_nr(s.get("version")):
+    if display_fw_nr(display_firmware_info(typ).get("version"), typ) <= display_fw_nr(s.get("version"), typ):
         raise ValueError(T("dfw.aktuell", version=s.get("version") or "?"))
     DISPLAY_UPDATE[did] = {"laeuft": True, "schritt": T("kfw.start"), "fehler": "", "ergebnis": ""}
     threading.Thread(target=display_update_lauf, args=(d,), daemon=True, name=f"display-update-{did}").start()
@@ -584,7 +606,8 @@ def display_update_starten(form, ip):
 def _display_firmware_teil(d, st):
     """Firmware-Stand und Update-Knopf für ein Display."""
     e = html.escape
-    did, ist, neu = d["id"], st.get("version") or "", str(display_firmware_info().get("version") or "")
+    typ = display_typ(d)
+    did, ist, neu = d["id"], st.get("version") or "", str(display_firmware_info(typ).get("version") or "")
     z = DISPLAY_UPDATE.get(did, {})
     if z.get("laeuft"):
         return (f'<p><b>⏳ {e(z.get("schritt", ""))}</b></p><p class="klein">{T("dfw.nicht_ausstecken")}</p>'
@@ -595,8 +618,8 @@ def _display_firmware_teil(d, st):
     elif z.get("ergebnis"):
         teil += f'<p class="plus"><b>✅ {e(z["ergebnis"])}</b></p>'
     teil += f'<p class="klein">{T("dfw.stand", display=e(ist or "?"), neu=e(neu or "?"))}</p>'
-    if ist and display_fw_nr(neu) > display_fw_nr(ist):
-        if display_fw_nr(ist) < 2:
+    if ist and display_fw_nr(neu, typ) > display_fw_nr(ist, typ):
+        if typ == "cyd" and display_fw_nr(ist, typ) < 2:
             teil += f'<p class="klein">{T("dfw.nur_usb", firmware=e(ist))}</p>'
         else:
             frage = json.dumps(T("dfw.frage", alt=ist, neu=neu))
@@ -627,7 +650,8 @@ def _display_zeile(d):
         zustand_ = f'<span class="minus">⚠ {e(st.get("fehler") or "?")}</span>'
     else:
         zustand_ = f'<span class="klein">{T("display.noch_nicht")}</span>'
-    extra = " · ".join(x for x in (e(st.get("version") or ""), f'{st["rssi"]} dBm' if isinstance(st.get("rssi"), int) else "") if x)
+    extra = " · ".join(x for x in (e(DISPLAY_TYPEN[display_typ(d)]["name"]), e(st.get("version") or ""),
+                                   f'{st["rssi"]} dBm' if isinstance(st.get("rssi"), int) else "") if x)
     kam_wahl = "".join(
         f'<label style="display:inline-block;margin-right:12px"><input type="checkbox" name="kameras" value="{e(k.id)}"'
         f'{" checked" if k.id in (d.get("kameras") or []) else ""}> {e(kamera_name(k))}</label>' for k in KAMERAS.values())
@@ -637,7 +661,8 @@ def _display_zeile(d):
 <form method="post" action="/display/speichern"><input type="hidden" name="id" value="{e(d["id"])}">
 <label><input type="checkbox" name="an"{" checked" if d.get("an", True) else ""}> {T("display.senden_an")}</label>
 <div class="zwei" style="gap:0 12px"><div><label>{T("display.hell")}</label>
-<input type="range" name="hell" min="10" max="255" value="{int(d.get("hell") or 200)}"></div>
+<input type="range" name="hell" min="10" max="255" value="{int(d.get("hell") or 200)}">
+{f'<div class="klein">{T("display.hell_nur_cyd")}</div>' if display_typ(d) != "cyd" else ""}</div>
 <div><label>{T("display.aus_min")}</label><input type="number" name="aus_min" min="0" max="240" value="{int(d.get("aus_min", 5))}">
 <div class="klein">{T("display.aus_min_hilfe")}</div></div></div>
 <label>{T("display.kameras")}</label><div>{kam_wahl}</div><div class="klein">{T("display.kameras_hilfe")}</div>
@@ -651,7 +676,6 @@ def _display_zeile(d):
 
 def seite_display(meldung="", fehler=False):
     e = html.escape
-    fw = display_firmware_info()
     with flash_sperre:
         z = {k: (copy.deepcopy(v) if isinstance(v, (dict, list)) else v) for k, v in DISPLAY_FLASH.items()}
     if meldung:
@@ -680,7 +704,7 @@ def seite_display(meldung="", fehler=False):
         hinweise = ""
         if not esptool_befehl():
             hinweise += f'<p class="minus">⚠ {T("usb.kein_esptool")}</p>'
-        if not fw.get("teile"):
+        if not any(display_firmware_info(t).get("teile") for t in DISPLAY_TYPEN):
             hinweise += f'<p class="minus">⚠ {T("usb.keine_firmware")}</p>'
         w = lade_wlan()
         wlan = (f'<p>📶 {T("usb.wlan_nutzt", ssid=e(w.get("ssid", "")))} <a href="/usb#wlan">{T("usb.wlan_aendern")}</a></p>'
@@ -700,7 +724,8 @@ def seite_display(meldung="", fehler=False):
             if g["passt"]:
                 formular = f"""<form method="post" action="/display/einbinden" style="margin-top:12px">
 <input type="hidden" name="port" value="{e(g["port"])}"><input type="hidden" name="mac" value="{e(g["mac"])}">
-<p>✅ {T("display.geprueft", chip=e(g["chip"]), flash=e(g["flash"]), mac=e(g["mac"]), port=e(g["port"]))}</p>
+<p>✅ {T("display.geprueft", chip=e(g["chip"]), flash=e(g["flash"]), mac=e(g["mac"]), port=e(g["port"]))}
+<b>{e(DISPLAY_TYPEN[g["typ"]]["name"])}</b> · {T("display.firmware_typ", version=e(display_firmware_info(g["typ"]).get("version", "?")))}</p>
 <label>{T("usb.name")}</label><input type="text" name="name" value="{e(freier_displayname())}" required pattern="[a-z0-9][a-z0-9\\-]{{0,30}}">
 <div class="klein">{T("display.name_hilfe")}</div>{wlan}
 <label style="margin-top:12px"><input type="checkbox" name="bestaetigt" required> <b>{T("display.bestaetigen")}</b></label>
@@ -709,7 +734,8 @@ def seite_display(meldung="", fehler=False):
             else:
                 formular = f'<p class="minus">⚠ {T("display.passt_nicht", chip=e(g["chip"]), flash=e(g["flash"]))}</p>'
         einrichten = (f'<div class="karte"><h3 style="margin-top:0">🔌 {T("display.einrichten")}</h3><p>{T("display.einrichten_text")}</p>'
-                      f'<p class="klein">{T("usb.firmware", version=e(fw.get("version", "?")), board=e(fw.get("board", "")))}</p>'
+                      + "".join(f'<p class="klein">{T("usb.firmware", version=e(display_firmware_info(t).get("version", "?")), board=e(display_firmware_info(t).get("board", "")))}</p>'
+                                for t in DISPLAY_TYPEN) +
                       f'{hinweise}{tabelle}{formular}<p class="klein">{T("display.sicherheit")}</p></div>')
     return seite(T("display.titel"), kopf + liste + einrichten, aktiv="system")
 

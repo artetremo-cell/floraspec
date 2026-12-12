@@ -1754,6 +1754,10 @@ def main():
            and b.get("/k/kamera-4/")[0] == 404, "Platz gelöscht, Daten in der Sicherung (ohne Geheimnisse)")
         b.post("/kamera_loeschen", {"kamera": "kamera-2", "login_passwort": pw})
         ok(lade_kamera("kamera-2"), "Platz mit laufendem Grow nur mit Bestätigung löschbar")
+        code_, _, t_ = b.get("/display")
+        t_ = t_.decode("utf-8", "replace")
+        ok(code_ == 200 and "display-" in t_ and "display7b-" in t_ and "ESP32-S3-Touch-LCD-7B" in t_,
+           "Display-Seite lädt, Firmware für CYD und 7\"-Display mitgeliefert")
         # Kamera im WLAN einbinden (Einrichtungsmodus ab floraspec-10) – Attrappe mit FloraSpecs eigenem Zertifikat
         tls_ = daten / "daten" / "tls"
         fake_einrichtung(kwport, str(tls_ / "zertifikat.pem"), str(tls_ / "schluessel.pem"))

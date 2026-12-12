@@ -27,7 +27,7 @@ EINST_KATEGORIEN = (
                        ("display", "🖥", "s"), ("alle_sensoren", "📋", "/sensoren"))),
     ("warnungen", "⚠", (("warnungen", "⚠", "s"), ("telegram", "📨", "s"), ("brand", "🔥", "s"), ("speicher", "💽", "s"))),
     ("geraete", "🔌", (("kameraliste", "📷", "s"), ("usb", "🔌", "s"), ("kamera_wlan", "📡", "s"), ("verbund", "🔗", "s"),
-                      ("display", "🖥", "s"), ("geraetestatus", "🩺", "/geraete"))),
+                      ("display", "🖥", "s"), ("steckdosen", "🔌", "/steckdosen"), ("geraetestatus", "🩺", "/geraete"))),
     ("zugang", "👥", (("konten", "👥", "s"), ("netz", "📶", "s"), ("telegram", "📨", "s"))),
     ("aussehen", "🖌", (("darstellung", "🌓", "s"), ("hintergrund", "🖼", "s"))),
     ("wartung", "🛠", (("update", "⬆", "s"), ("protokoll", "📜", "s"), ("fehlerbericht", "🐞", "/fehlerbericht"),
@@ -221,6 +221,13 @@ def menue_html(kam, aktiv):
         d_eintraege = _a("/display", "🖥 " + T("nav.alle_displays"), aktiv == "display") + "".join(
             _a(f"/display#display-{e(d['id'])}", "🖥 " + e(d["name"])) for d in lade_displays())
         eintraege += _unter(_a("/display", "🖥 " + T("nav.displays"), aktiv == "display"), d_eintraege)
+    # Steckdosen
+    if _darf("/steckdosen"):
+        st_liste = lade_steckdosen()
+        st_eintraege = _a("/steckdosen", "🔌 " + T("nav.alle_steckdosen"), aktiv == "steckdosen") + "".join(
+            _a(f"/steckdosen#steckdose-{e(d['id'])}", STECKDOSE_SYMBOL.get(d["aufgabe"], "🔌") + " " + e(d["name"]))
+            for d in st_liste)
+        eintraege += _unter(_a("/steckdosen", "🔌 " + T("nav.steckdosen"), aktiv == "steckdosen"), st_eintraege)
     eintraege += _a("/kalender", T("nav.kalender"), aktiv == "kalender")
     if _darf("/geraete"):
         eintraege += _a("/geraete", T("nav.geraete"), aktiv == "geraete")
@@ -231,7 +238,7 @@ def menue_html(kam, aktiv):
     elif not kams and darf("kameras"):
         eintraege += "<hr>" + _a("/einrichten", T("nav.einrichten"))
     teile.append(_menue("uebersicht", _a("/", "🏠 " + T("nav.uebersicht_haupt")), eintraege,
-                        an=aktiv in ("alle", "sensoren", "display", "kalender", "geraete")))
+                        an=aktiv in ("alle", "sensoren", "display", "steckdosen", "kalender", "geraete")))
 
     # 2) Durchgang – alles rund um die Pflanzen der gewählten Kamera
     if k0:

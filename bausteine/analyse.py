@@ -14,6 +14,7 @@ from floraspec_kern.tracker import (TRACKER_BREITE, TRACKER_KLASSEN, gelbtafel_m
 from floraspec_kern.anzeige import (SEGMENTE, SEGMENT_ZONEN, ANZEIGE_GRENZEN, _otsu, segmente_binaer, _spalten, _laeufe, _ziffer, ziffern_lesen, anzeige_ausschnitt, anzeige_lesen)
 from floraspec_kern.substrat import (SUBSTRAT_STUFEN, substrat_merkmal, substrat_einordnen)
 from floraspec_kern.brand import (BRAND_GROESSE, brand_merkmale, brand_vergleich)
+from floraspec_kern.qr import (qr_matrix, qr_svg)
 
 
 

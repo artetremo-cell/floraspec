@@ -500,6 +500,19 @@ Ein **ESP32-2432S028R** („Cheap Yellow Display“, 2,8″ Touch, ca. 10 €) z
 - Pro Display einstellbar: Helligkeit, Aus-Zeit, welche Kameras, Adresse (normalerweise `<name>.local`, sonst die IP, die das Display beim Warten anzeigt).
 - Firmware selbst bauen (nur Entwickler): `python3 firmware/display.py bauen`.
 
+### Steckdosen (Licht, Lüfter & Co. schalten)
+
+FloraSpec schaltet WLAN-Steckdosen direkt im Heimnetz – ohne Cloud dazwischen: **Tuya / Smart Life** (getestet mit ANTELA, Protokoll 3.5), dazu **Shelly** und **Tasmota** (eingebaut, aber noch ungetestet). Menü: ⚙ Einstellungen › 🔌 Geräte & Netzwerk › 🔌 Steckdosen oder 🏠 Übersicht › 🔌 Steckdosen.
+
+- **Tuya einbinden (ohne Entwicklerkonto):** In der Smart-Life-App „Ich“ → Zahnrad → „Konto und Sicherheit“ → **User Code**. Den Code in FloraSpec eintragen → **QR-Code anzeigen** → in der App „Ich“ → Scan-Symbol oben rechts → scannen und bestätigen. FloraSpec holt einmalig Geräteliste und Local Keys (verschlüsselt gespeichert), sucht die Steckdosen im WLAN und zeigt sie zum Übernehmen an. Neu gekoppelte Steckdose = neuer Schlüssel → Schritt wiederholen.
+- **Aufgabe und Kamera:** Licht, Abluft, Umluft, Heizung, Kühlung, Befeuchter, Entfeuchter, Bewässerung oder Sonstiges; die Kamera liefert Lichtplan und Messwerte, Warnungen erscheinen bei ihr.
+- **Modi:** *Von Hand* (Knöpfe), *Lichtplan der Kamera* (auch 24/0), *Zeitplan* (bis 6 Fenster, auch über Mitternacht), *Intervall* (z. B. 15 Min. an / 45 Min. aus, wahlweise nur bei Licht), *Klima-Regel* (Temperatur, Luftfeuchte, VPD oder Bodenfeuchte über/unter einer Schwelle, mit Abstand gegen ständiges Klicken, Mindestpause, Tageszeit und Verhalten bei Sensorausfall). Neu eingebundene Steckdosen bleiben, wie sie sind, bis du einen Knopf drückst oder einen Modus wählst.
+- **Übersteuern:** In den automatischen Modi schalten die Knöpfe für die gewählte Zeit (15 Min. bis 8 Std.), danach gilt wieder der Modus; „Wieder automatisch“ beendet das sofort. Wird die Steckdose in der App oder am Knopf umgeschaltet, greift FloraSpec eine Stunde lang nicht ein.
+- **Sicherheit & Warnungen:** Höchstdauer am Stück (z. B. Pumpe), Warnung „kaum Strom“ (Lampe an, aber unter X Watt → kaputt?), Warnung bei nicht erreichbarer Steckdose (Desktop, Telegram-Nachricht „Steckdose“).
+- **Strom:** Steckdosen mit Messung zeigen Watt, Volt, mA und den Verbrauch des Tages (aufsummiert, 62 Tage in `daten/steckdosen.json`).
+- **Cloud abklemmen:** Tuya-Steckdosen melden sich weiter bei Tuya. Wer das nicht will, sperrt ihnen im Router das Internet (FRITZ!Box: Kindersicherung → „gesperrt“) – FloraSpec schaltet weiter, die App geht dann nur noch zu Hause, Zeitpläne in der Steckdose selbst können falsch laufen.
+- IP-Adresse gewechselt? FloraSpec sucht Tuya-Steckdosen von selbst neu (Rundruf auf UDP 6666/6667/7000) oder per Knopf **Im WLAN suchen**.
+
 ### Hygrometer im Bild ablesen
 
 Liegt ein Thermo-/Hygrometer mit Ziffernanzeige (LCD, 7-Segment) im Kamerabild, liest FloraSpec es bei jedem Foto ab. Unter **🔎 Tracker einrichten** je ein Rechteck nur um die Ziffern der Temperatur und der Luftfeuchte ziehen (ohne % und °C), **Testen** – FloraSpec zeigt, was es erkennt, und findet die Drehung (0/90/180/270°) selbst; ergeben mehrere Drehungen gültige Zahlen (z. B. 52 und auf dem Kopf 25), fragt FloraSpec nach. Dann speichern („Hygrometer ablesen“ ist durchs Markieren schon angehakt).

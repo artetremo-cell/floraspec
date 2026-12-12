@@ -13,6 +13,7 @@ GET_GLOBAL = {
     "/system": ("system", "kameras", "einstellungen"),
     "/einrichten": "kameras", "/usb": "kameras", "/usb/geraete": "kameras", "/usb/wlan_geraete": "kameras", "/wlan/netze.json": "kameras",
     "/kamera_verwalten": "kameras", "/geraete": ("kameras", "system"), "/display": "kameras",
+    "/steckdosen": ("kameras", "einstellungen"), "/steckdosen/smartlife.json": "kameras",
 }
 GET_GLOBAL_PRAEFIX = ("/profilbild/", "/logo/", "/hintergrund/", "/p/")
 GET_KAMERA = {
@@ -38,6 +39,10 @@ POST_GLOBAL = dict(POST_SYSTEM, **{
     "/display/pruefen": "kameras", "/display/einbinden": "kameras", "/display/fertig": "kameras",
     "/display/speichern": "kameras", "/display/senden": "kameras", "/display/loeschen": "kameras",
     "/display/update": "kameras",
+    "/steckdosen/neu": "kameras", "/steckdosen/speichern": "kameras", "/steckdosen/loeschen": "kameras",
+    "/steckdosen/suchen": "kameras", "/steckdosen/smartlife/start": "kameras", "/steckdosen/smartlife/abbrechen": "kameras",
+    "/steckdosen/smartlife/uebernehmen": "kameras",
+    "/steckdosen/schalten": ("kameras", "einstellungen"), "/steckdosen/automatik": ("kameras", "einstellungen"),
 })
 POST_PRAEFIX_ALLE = ("/konto/", "/kalender/")       # prüfen selbst genauer (eigenes Konto, Kalender-Aufträge)
 POST_KAMERA = dict(POST_SYSTEM, **{

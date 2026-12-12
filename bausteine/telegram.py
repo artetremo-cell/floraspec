@@ -13,11 +13,11 @@ TELEGRAM_TOKEN_MUSTER = re.compile(r"^\d{5,}:[A-Za-z0-9_-]{30,}$")
 # Nachricht einzeln, dazu die Kameras. Jede Person verbindet ihr eigenes Telegram über einen Link mit Code.
 NACHRICHTEN = {
     "pflanzen": ("gelb", "sprung", "verbunden", "licht_aus", "licht_morgen", "kaelte", "hitze"),
-    "technik": ("kamera_weg", "zertifikat", "einmessen", "speicher", "anmeldung", "zugang"),
+    "technik": ("kamera_weg", "zertifikat", "einmessen", "speicher", "anmeldung", "zugang", "steckdose"),
 }
 ALLE_NACHRICHTEN = [a for gruppe in NACHRICHTEN.values() for a in gruppe]
 # Später dazugekommene Nachrichten: wer die Pflanzen-Nachrichten schon bekommt, bekommt sie auch (einmalig ergänzt)
-NACHRICHTEN_NEU = {2: ("kaelte", "hitze")}
+NACHRICHTEN_NEU = {2: ("kaelte", "hitze"), 3: ("steckdose",)}
 NACHRICHTEN_STAND = max(NACHRICHTEN_NEU)
 TELEGRAM_LINK_TAGE = 7                  # so lange gilt ein Verbinden-Link
 TELEGRAM_WECKEN = threading.Event()     # sofort nach „/start <Code>“ sehen (neuer Link, „Prüfen“)

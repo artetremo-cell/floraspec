@@ -113,6 +113,13 @@ def sprachen_pruefen():
     benutzt |= ({f"geraet.reset.{g}" for g in NEUSTART_TEXTE} | {f"geraet.f.{c}" for c in FEHLER_CODES}
                 | {f"geraet.wlan_grund.{g}" for g in WLAN_GRUENDE} | {f"geraet.aufgabe_{a}" for a in GERAET_AUFGABEN}
                 | {f"geraet.teil_{t}" for t in ("cpu", "wlan", "kamera", "psram", "sd")})
+    benutzt |= ({f"st.aufgabe.{a}" for a in STECKDOSE_AUFGABEN} | {f"st.modus.{m}" for m in STECKDOSE_MODI}
+                | {f"st.groesse.{g}" for g in STECKDOSE_GROESSEN} | {f"st.richtung.{r}" for r in ("ueber", "unter")}
+                | {f"st.modus_text.klima_{r}" for r in ("ueber", "unter")} | {f"st.tageszeit.{x}" for x in ("immer", "tag", "nacht")}
+                | {f"st.ausfall.{x}" for x in ("aus", "an", "halten")} | {f"st.grund_lang.{x}" for x in ("kein_plan", "sensor_fehlt", "max")}
+                | {f"st.grund.{x}" for x in ("hand", "uebersteuert", "licht", "zeit", "intervall", "nacht", "klima", "klima_halten",
+                                             "tageszeit", "sensor_fehlt", "max", "fremd", "kein_plan")}
+                | {f"warnung.steckdose_{x}.{y}" for x in ("weg", "strom", "max") for y in ("titel", "text")})
     benutzt = {k for k in benutzt if not k.endswith((".", "_"))}
     fehlende_knoepfe = [k for k in HILFE_THEMEN if f'hilfe_knopf("{k}")' not in quelle]
     if fehlende_knoepfe:

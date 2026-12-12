@@ -45,6 +45,7 @@ Themen aufgeteilt:
 | `anzeige.py` | Anzeige ablesen: 7-Segment-Ziffern eines Thermo-/Hygrometers im Foto | 193 |
 | `substrat.py` | Substrat: Kennzahl der Erdoberfläche (feucht/trocken) und Einordnung | 47 |
 | `brand.py` | Rauch- und Flammenverdacht: Merkmale eines Bildes und Vergleich mit früheren Bildern | 51 |
+| `qr.py` | QR-Code (Byte-Modus, Fehlerkorrektur M, Version 1–10) als Matrix oder SVG – für den Smart-Life-Login | 239 |
 
 ## Bausteine (in Ladereihenfolge)
 
@@ -108,5 +109,6 @@ Themen aufgeteilt:
 | `kameras_verwalten.py` | Kameras zuordnen und löschen | 336 |
 | `geraete.py` | Gerätestatus: Diagnose der Kameras (Temperatur, WLAN, Speicher, Fehlerliste, Strom/INA219) und des FloraSpec-Rechners | 412 |
 | `display.py` | Display (CYD): per USB einrichten, Werte und Vorschaubild signiert ans Display schicken, Seite /display | 595 |
+| `steckdosen.py` | Steckdosen: Tuya lokal (3.3/3.4/3.5), Shelly, Tasmota; Smart-Life-QR-Login, Lichtplan/Zeitplan/Intervall/Klima-Regel, Strom, Seite /steckdosen | 1162 |
 | `webserver.py` | Webserver: Sicherheits-Kopfzeilen und Handler (alle Routen) | 1133 |
 | `start.py` | Start: alte Daten umziehen, main() | 132 |

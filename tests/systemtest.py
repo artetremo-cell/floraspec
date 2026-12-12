@@ -38,6 +38,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 HIER = Path(__file__).resolve().parent
+sys.path.insert(0, str(HIER))
 FEHLER = []
 
 
@@ -748,6 +749,10 @@ def main():
     umgebung["FLORASPEC_BRAND_SEKUNDEN"] = "2"            # Rauch-/Flammenprüfung im Test alle 2 s
     umgebung["FLORASPEC_NACHMESSEN_S"] = "4"              # Ausreißer: Kontrollfoto nach 4 s statt 10 Min.
     umgebung["FLORASPEC_PUFFER_DOPPELT_S"] = "1"          # Fotospeicher: Fotos dürfen dicht an FloraSpec-Fotos liegen
+    from fake_tuya import FakeTuya
+    steckdose = FakeTuya("3.5", "0123456789abcdef").starten()     # Tuya-Steckdose (Attrappe)
+    umgebung["FLORASPEC_TUYA_PORT"] = str(steckdose.port)
+    umgebung["FLORASPEC_STECKDOSEN_TAKT"] = "2"           # Steckdosen-Runde alle 2 s statt 30 s
     # Kamera-Firmware-Update: FloraSpec bringt im Test eine „neuere“ Firmware mit (Kopie mit höherer Versionsnummer)
     fw_test = Path(tempfile.mkdtemp(prefix="floraspec-fw-"))
     fw_echt = Path(args.floraspec).parent / "firmware" / "bin" / "esp32s3-cam"
@@ -1764,6 +1769,48 @@ def main():
         t_ = t_.decode("utf-8", "replace")
         ok(code_ == 200 and "display-" in t_ and "display7b-" in t_ and "ESP32-S3-Touch-LCD-7B" in t_,
            "Display-Seite lädt, Firmware für CYD und 7\"-Display mitgeliefert")
+        # Steckdosen: Tuya-Attrappe von Hand eintragen, schalten, Zeitplan, fremd umgeschaltet, Automatik, entfernen
+        st_cfg = lambda: json.loads((daten / "config.json").read_text(encoding="utf-8")).get("steckdosen") or []
+        st_seite = lambda: b.get("/steckdosen")[2].decode("utf-8", "replace")
+        b.post("/steckdosen/neu", {"typ": "tuya", "name": "Testlampe", "adresse": "127.0.0.1",
+                                   "tuya_id": "bf0000test0000000001", "schluessel": "0123456789abcdef"})
+        sd = st_cfg()
+        ok(len(sd) == 1 and sd[0]["version"] == "3.5" and sd[0]["schluessel"].startswith("enc1:")
+           and "0123456789abcdef" not in (daten / "config.json").read_text(encoding="utf-8"),
+           "Steckdose eingetragen: Protokoll 3.5 erkannt, Local Key verschlüsselt gespeichert")
+        ok(warten(lambda: "Testlampe" in st_seite() and any(x in st_seite() for x in ("○ aus", "○ off")), 15)
+           and steckdose.dps["1"] is False, "Steckdosen-Seite zeigt den Zustand, von Hand ohne Knopfdruck bleibt sie aus")
+        sid_ = sd[0]["id"] if sd else "s1"
+        b.post("/steckdosen/schalten", {"id": sid_, "an": "1"})
+        ok(steckdose.dps["1"] is True and warten(lambda: any(x in st_seite() for x in ("120,0 W", "120.0 W")), 10),
+           "Einschalten per Knopf, Strommessung 120 W sichtbar")
+        jetzt_ = datetime.now()
+        fenster_ = [(jetzt_ + timedelta(hours=2)).strftime("%H:%M"), (jetzt_ + timedelta(hours=3)).strftime("%H:%M")]
+        einst_ = {"id": sid_, "name": "Testlampe", "aufgabe": "licht", "kamera": "", "modus": "zeit",
+                  "zeit_an": [fenster_[0]], "zeit_aus": [fenster_[1]], "iv_an": "15", "iv_aus": "45",
+                  "kl_groesse": "temp", "kl_richtung": "ueber", "kl_schwelle": "28", "kl_abstand": "1",
+                  "kl_tageszeit": "immer", "kl_ausfall": "aus", "min_schalt_min": "2", "max_an_min": "0",
+                  "licht_min_w": "0", "adresse": "127.0.0.1"}
+        b.post("/steckdosen/speichern", einst_)
+        ok(warten(lambda: steckdose.dps["1"] is False, 15), "Zeitplan (Fenster in 2 Stunden): Steckdose geht aus")
+        steckdose.schalter(True)                                 # jemand drückt den Knopf an der Steckdose
+        time.sleep(7)
+        ok(steckdose.dps["1"] is True and any(x in st_seite() for x in ("am Knopf umgeschaltet", "with the button")),
+           "Am Knopf eingeschaltet: FloraSpec lässt sie an und zeigt den Hinweis")
+        b.post("/steckdosen/automatik", {"id": sid_})
+        ok(warten(lambda: steckdose.dps["1"] is False, 10), "„Wieder automatisch“: Zeitplan gilt wieder")
+        b.post("/steckdosen/schalten", {"id": sid_, "an": "1", "minuten": "15"})
+        ok(steckdose.dps["1"] is True and any(x in st_seite() for x in ("Von Hand an bis", "Manually on until")),
+           "Übersteuern für 15 Minuten")
+        code_, _, t_ = b.post("/steckdosen/speichern", dict(einst_, modus="klima"))
+        ok(any(x in t_.decode("utf-8", "replace") for x in ("muss eine Kamera", "need a camera")),
+           "Klima-Regel ohne Kamera abgelehnt")
+        ok(b.get("/steckdosen/smartlife.json")[2] == b'{"laeuft": false}', "Smart-Life-Status (ohne Anmeldung)")
+        code_, _, t_ = b.post("/steckdosen/smartlife/start", {"user_code": "x y"})
+        ok(any(x in t_.decode("utf-8", "replace") for x in ("Buchstaben und Ziffern", "letters and digits")),
+           "Smart Life: ungültiger User Code abgelehnt")
+        b.post("/steckdosen/loeschen", {"id": sid_})
+        ok(not st_cfg(), "Steckdose entfernt")
         # Kamera im WLAN einbinden (Einrichtungsmodus ab floraspec-10) – Attrappe mit FloraSpecs eigenem Zertifikat
         tls_ = daten / "daten" / "tls"
         fake_einrichtung(kwport, str(tls_ / "zertifikat.pem"), str(tls_ / "schluessel.pem"))

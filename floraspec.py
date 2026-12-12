@@ -87,6 +87,7 @@ BAUSTEINE = (
     "kameras_verwalten",
     "geraete",
     "display",
+    "steckdosen",
     "webserver",
     "start",
 )

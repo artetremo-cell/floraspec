@@ -500,6 +500,19 @@ An **ESP32-2432S028R** (“Cheap Yellow Display”, 2.8″ touch, about €10) s
 - Per display: brightness, off time, which cameras, address (usually `<name>.local`, otherwise the IP the display shows while waiting).
 - Build the firmware yourself (developers only): `python3 firmware/display.py bauen`.
 
+### Smart plugs (switch light, fans & co.)
+
+FloraSpec switches Wi-Fi plugs directly on your home network – no cloud in between: **Tuya / Smart Life** (tested with ANTELA, protocol 3.5), plus **Shelly** and **Tasmota** (built in, but not tested yet). Menu: ⚙ Settings › 🔌 Devices & network › 🔌 Smart plugs or 🏠 Overview › 🔌 Smart plugs.
+
+- **Add Tuya (no developer account):** in the Smart Life app “Me” → gear → “Account and Security” → **User Code**. Enter the code in FloraSpec → **Show QR code** → in the app “Me” → scan icon at the top right → scan and confirm. FloraSpec fetches the device list and local keys once (stored encrypted), looks for the plugs on the Wi-Fi and lists them to add. Plug paired again = new key → repeat this step.
+- **Task and camera:** light, exhaust fan, circulation fan, heater, cooling, humidifier, dehumidifier, watering or other; the camera provides the light schedule and readings, warnings show up there.
+- **Modes:** *Manual* (buttons), *camera light schedule* (also 24/0), *timetable* (up to 6 windows, also across midnight), *interval* (e.g. 15 min on / 45 min off, optionally only while the lights are on), *climate rule* (temperature, humidity, VPD or soil moisture above/below a threshold, with a gap against constant clicking, minimum pause, time of day and behaviour on sensor failure). Newly added plugs stay as they are until you press a button or choose a mode.
+- **Override:** in the automatic modes the buttons switch for the chosen time (15 min to 8 h), then the mode applies again; “Back to automatic” ends it right away. If the plug is switched in the app or with its button, FloraSpec stays out of it for one hour.
+- **Safety & warnings:** maximum time on in a row (e.g. pump), “hardly any power” warning (lamp on but below X watts → broken?), warning when a plug is unreachable (desktop, Telegram message “Smart plug”).
+- **Power:** plugs with metering show watts, volts, mA and today's consumption (summed up, 62 days in `daten/steckdosen.json`).
+- **Cut the cloud:** Tuya plugs keep reporting to Tuya. If you don't want that, block their internet access in your router – FloraSpec keeps switching them, the app then only works at home, schedules stored in the plug itself may run wrong.
+- IP address changed? FloraSpec finds Tuya plugs again by itself (broadcast on UDP 6666/6667/7000) or via **Search Wi-Fi**.
+
 ### Reading a hygrometer in the picture
 
 If a thermo-/hygrometer with a digital display (LCD, 7-segment) is in the camera picture, FloraSpec reads it with every photo. Under **🔎 Set up trackers** drag one rectangle around just the digits of the temperature and one around the humidity (without % and °C), **Test** – FloraSpec shows what it recognises and finds the rotation (0/90/180/270°) itself; if several rotations give valid numbers (e.g. 52 and upside down 25), FloraSpec asks. Then save (“Read the hygrometer” is already ticked by marking).

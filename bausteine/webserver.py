@@ -543,6 +543,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.senden(seite_system()) if KAMERAS else self.weiter("/einrichten")
             if u.path == "/sensoren":
                 return self.senden(seite_sensoren())
+            if u.path == "/steckdosen":
+                return self.senden(seite_steckdosen())
+            if u.path == "/steckdosen/smartlife.json":
+                return self.senden(smartlife_status_json(), "application/json; charset=utf-8")
             if u.path == "/geraete":
                 return self.senden(seite_geraete(urllib.parse.parse_qs(u.query).get("holen", [""])[0]))
             if u.path in ("/update", "/update/status"):
@@ -860,6 +864,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.senden(json.dumps(antwort), "application/json; charset=utf-8")
             if roh_pfad.startswith("/display/"):
                 return display_post(self, roh_pfad, form)
+            if roh_pfad.startswith("/steckdosen/"):
+                return steckdosen_post(self, roh_pfad, form)
             if roh_pfad == "/usb/pruefen":
                 try:
                     with flash_sperre:

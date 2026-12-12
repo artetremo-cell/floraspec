@@ -1,5 +1,5 @@
 {
-  "version": "display7b-5",
+  "version": "display7b-6",
   "typ": "7b",
   "chip": "esp32s3",
   "flash_groesse": "16MB",
@@ -25,7 +25,7 @@
   ],
   "konfig_adresse": "0x610000",
   "konfig_groesse": 65536,
-  "sha256": "48a60489e72b50408b542b509ec72254103cc964e6f562243c8807773fadef3a",
-  "signatur": "3044022061c20c8945fd64554e7343fb0016c6a80abd32a0b6a280a0180382841e568d92022075382b22861dda77197621e8a45e46ade39b1fed7d22a65c6551b847eb0f0f9b",
+  "sha256": "398fcda00a8e10126657a878a54144a1dcd9fc5e6c5ff060263103f64ead2ffb",
+  "signatur": "3046022100850316e64527e1bbbb3be806368677db447450e41f63868d89794ddf4fb16307022100f312027947b39f78c2297e8e29f13f9ccb1a07a2202dc8c6e2e0932063a07821",
   "board": "ESP32-S3-Touch-LCD-7B (1024x600, GT911-Touch, ESP32-S3 N16R8 \u2013 Waveshare oder baugleich)"
 }

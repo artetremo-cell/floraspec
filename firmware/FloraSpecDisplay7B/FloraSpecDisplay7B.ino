@@ -39,7 +39,7 @@
 #include <map>
 #include "schriften.h"
 
-#define VERSION "display7b-5"
+#define VERSION "display7b-6"
 
 constexpr int BREITE = 1024, HOEHE = 600;
 
@@ -226,6 +226,15 @@ const size_t BILD_MAX = 200 * 1024, BILDER_MAX = 16;
 // ---------- Netz: kleiner eigener HTTP-Server (feste Grenzen und Zeitlimits) ----------
 WiFiServer server(80);
 uint32_t letzteZeit = 0;
+uint32_t gesicherteZeit = 0;                  // ab display-5/display7b-6: letzteZeit übersteht einen Neustart
+// Wiederholschutz dauerhaft: bei jedem Update sofort, sonst höchstens stündlich in den Flash (schont ihn). Ohne das
+// ließe sich nach einem Neustart eine mitgeschnittene alte Sendung wiederholen – bei /ota eine ältere Firmware.
+void zeitMerken(uint32_t zeit, bool sofort) {
+  letzteZeit = zeit;
+  if (!sofort && zeit - gesicherteZeit < 3600) return;
+  Preferences p; p.begin("anzeige", false); p.putULong("zeit", zeit); p.end();
+  gesicherteZeit = zeit;
+}
 
 bool zeileLesen(WiFiClient& c, char* buf, size_t max, uint32_t bis) {
   size_t n = 0;
@@ -346,7 +355,7 @@ void anfrage(WiFiClient& c) {
     for (char* p = hash; *p; p++) *p = tolower((unsigned char)*p);
     if (!signaturHashOk("/ota", zeit, hash, sig)) { konsole.println("Update mit falscher Signatur abgelehnt"); return antwort(c, 401, "Unauthorized", "{}"); }
     if (zeit <= letzteZeit) return antwort(c, 409, "Old", "{}");
-    letzteZeit = zeit;
+    zeitMerken(zeit, true);
     if (!laengeDa) return antwort(c, 411, "Length Required", "{}");
     if (!firmwareSignaturOk(hash, fwSig)) { konsole.println("Update ohne gültige Firmware-Signatur abgelehnt"); return antwort(c, 403, "Forbidden", "{\"fehler\":\"Firmware nicht signiert\"}"); }
     return otaEmpfangen(c, laenge, hash);
@@ -368,7 +377,7 @@ void anfrage(WiFiClient& c) {
   inhalt[laenge] = 0;
   if (!signaturOk(pfad, zeit, inhalt, laenge, sig)) { free(inhalt); konsole.println("Sendung mit falscher Signatur abgelehnt"); return antwort(c, 401, "Unauthorized", "{}"); }
   if (zeit <= letzteZeit) { free(inhalt); return antwort(c, 409, "Old", "{}"); }
-  letzteZeit = zeit;
+  zeitMerken(zeit, false);
   struct timeval tv = { (time_t)zeit, 0 }; settimeofday(&tv, nullptr);
   kontaktMs = millis(); kontaktJe = true;
   if (istDaten) {
@@ -838,7 +847,8 @@ void setup() {
   delay(100);
   konsole.println("\nFloraSpec Display 7\" " VERSION);
   sperre = xSemaphoreCreateMutex();
-  { Preferences p; p.begin("anzeige", true); gedreht = p.getBool("gedreht", false); p.end(); }
+  { Preferences p; p.begin("anzeige", true); gedreht = p.getBool("gedreht", false);
+    letzteZeit = gesicherteZeit = p.getULong("zeit", 0); p.end(); }
   konfigLaden();
   konsole.printf("Konfiguration: %s (%s)\n", konfig.ok ? "ok" : "fehlt", konfig.name);
   xTaskCreatePinnedToCore(anzeigeTask, "anzeige", 16384, nullptr, 2, nullptr, 0);

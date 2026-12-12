@@ -1,5 +1,6 @@
 {
-  "version": "display-4",
+  "version": "display-5",
+  "typ": "cyd",
   "chip": "esp32",
   "flash_groesse": "4MB",
   "flash_modus": "dio",
@@ -24,7 +25,7 @@
   ],
   "konfig_adresse": "0x3d0000",
   "konfig_groesse": 65536,
-  "sha256": "bf3f2792c3239aa2f1c3342261e6a0009f8f01026ce97e3245b68bd9f792b3a8",
-  "signatur": "3045022068e2401b506e665ee56ef0876f2509faba9d4a3de7548df2599ecff9d3b56141022100d11321020d5190e36a7b7e7c13f24021f2c5c9a2d9688f84e81f44f4b1eac338",
+  "sha256": "1051b38927df6e575089e8179d2b4abbde3d980ffcbb5136450bcae832caf55e",
+  "signatur": "3045022100c44383534c5c9c6e71e44b0237eb6478b15ad23f16935aabdc98b4e09f3b62b602207c28c16d646073c3af353c91d8ba1c42331667e2ec254decbf90238d41bf4e54",
   "board": "ESP32-2432S028R (\u201eCheap Yellow Display\u201c, ILI9341 320x240, XPT2046-Touch)"
 }

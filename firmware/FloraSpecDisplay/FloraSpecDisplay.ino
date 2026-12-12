@@ -36,7 +36,7 @@
 #include <vector>
 #include "schriften.h"
 
-#define VERSION "display-4"
+#define VERSION "display-5"
 
 // ---------- Display ----------
 class LGFX : public lgfx::LGFX_Device {
@@ -140,6 +140,15 @@ char ipText[20] = "";
 // ---------- Netz: kleiner eigener HTTP-Server (feste Grenzen und Zeitlimits, ein Client hängt nichts auf) ----------
 WiFiServer server(80);
 uint32_t letzteZeit = 0;                      // Zeit der letzten angenommenen Sendung (gegen Wiederholung)
+uint32_t gesicherteZeit = 0;                  // ab display-5/display7b-6: letzteZeit übersteht einen Neustart
+// Wiederholschutz dauerhaft: bei jedem Update sofort, sonst höchstens stündlich in den Flash (schont ihn). Ohne das
+// ließe sich nach einem Neustart eine mitgeschnittene alte Sendung wiederholen – bei /ota eine ältere Firmware.
+void zeitMerken(uint32_t zeit, bool sofort) {
+  letzteZeit = zeit;
+  if (!sofort && zeit - gesicherteZeit < 3600) return;
+  Preferences p; p.begin("anzeige", false); p.putULong("zeit", zeit); p.end();
+  gesicherteZeit = zeit;
+}
 
 bool zeileLesen(WiFiClient& c, char* buf, size_t max, uint32_t bis) {
   size_t n = 0;
@@ -251,7 +260,7 @@ void anfrage(WiFiClient& c) {
     for (char* p = hash; *p; p++) *p = tolower((unsigned char)*p);
     if (!signaturHashOk("/ota", zeit, hash, sig)) { Serial.println("Update mit falscher Signatur abgelehnt"); return antwort(c, 401, "Unauthorized", "{}"); }
     if (zeit <= letzteZeit) return antwort(c, 409, "Old", "{}");
-    letzteZeit = zeit;
+    zeitMerken(zeit, true);
     if (!laengeDa) return antwort(c, 411, "Length Required", "{}");
     // ab display-4: nur signierte FloraSpec-Firmware (signatur_schluessel.h) – geprüft, bevor geschrieben wird
     if (!firmwareSignaturOk(hash, fwSig)) { Serial.println("Update ohne gültige Firmware-Signatur abgelehnt"); return antwort(c, 403, "Forbidden", "{\"fehler\":\"Firmware nicht signiert\"}"); }
@@ -274,7 +283,7 @@ void anfrage(WiFiClient& c) {
   inhalt[laenge] = 0;
   if (!signaturOk(pfad, zeit, inhalt, laenge, sig)) { free(inhalt); Serial.println("Sendung mit falscher Signatur abgelehnt"); return antwort(c, 401, "Unauthorized", "{}"); }
   if (zeit <= letzteZeit) { free(inhalt); return antwort(c, 409, "Old", "{}"); }
-  letzteZeit = zeit;
+  zeitMerken(zeit, false);
   struct timeval tv = { (time_t)zeit, 0 }; settimeofday(&tv, nullptr);
   kontaktMs = millis(); kontaktJe = true;
   if (istDaten) {
@@ -647,7 +656,8 @@ void setup() {
   pinMode(T_CLK, OUTPUT); pinMode(T_MOSI, OUTPUT); pinMode(T_CS, OUTPUT); pinMode(T_MISO, INPUT);
   digitalWrite(T_CS, HIGH); digitalWrite(T_CLK, LOW);
   sperre = xSemaphoreCreateMutex();
-  { Preferences p; p.begin("anzeige", true); gedreht = p.getBool("gedreht", false); p.end(); }
+  { Preferences p; p.begin("anzeige", true); gedreht = p.getBool("gedreht", false);
+    letzteZeit = gesicherteZeit = p.getULong("zeit", 0); p.end(); }
   lcd.init(); lcd.setRotation(gedreht ? 3 : 1); lcd.setBrightness(0);
   band.setColorDepth(16);
   if (!band.createSprite(320, BAND_H)) Serial.println("Kein Speicher für den Bildstreifen!");

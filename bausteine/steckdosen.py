@@ -326,6 +326,13 @@ def tuya_udp_lesen(daten):
         return None
 
 
+def _st_ipv4(text):
+    try:
+        return isinstance(ipaddress.ip_address(text), ipaddress.IPv4Address)
+    except ValueError:
+        return False
+
+
 def tuya_suchen(dauer=12):
     """Lauscht dauer Sekunden auf Rundrufe von Tuya-Geräten im WLAN → {gwId: {"ip", "version"}}."""
     gefunden = {}
@@ -357,11 +364,14 @@ def tuya_suchen(dauer=12):
             bereit, _, _ = select.select(socks, [], [], 0.5)
             for s in bereit:
                 try:
-                    daten, _ = s.recvfrom(4096)
+                    daten, absender = s.recvfrom(4096)
                 except OSError:
                     continue
                 j = tuya_udp_lesen(daten)
-                if j:
+                # Der Schlüssel der Rundrufe ist öffentlich: jeder im WLAN kann „Gerät X ist jetzt unter Adresse Y“
+                # rufen. Darum zählt nur, was ein Gerät über sich selbst sagt (Absender = gemeldete IPv4-Adresse) –
+                # sonst ließe sich die Steckdose auf beliebige Adressen/Namen (auch im Internet) umbiegen.
+                if j and str(j["ip"]) == absender[0] and _st_ipv4(absender[0]):
                     gefunden[str(j["gwId"])] = {"ip": str(j["ip"]), "version": str(j.get("version") or "3.3")}
     finally:
         for s in socks:
@@ -710,8 +720,14 @@ def steckdosen_neu_suchen():
     neu = {}
     for d in tuya:
         g = gefunden.get(d["tuya_id"])
-        if g and (g["ip"] != d.get("adresse") or (g["version"] != d.get("version") and g["version"] in ("3.3", "3.4", "3.5"))):
-            neu[d["id"]] = g
+        if not g:
+            continue
+        # Protokoll nur nach oben (Firmware-Update der Steckdose), nie zurück auf das schwächere 3.3: ein gefälschter
+        # Rundruf könnte sonst FloraSpec dazu bringen, unverschlüsselte Antworten ohne Schlüssel zu glauben
+        alt_v = d.get("version") if d.get("version") in ("3.3", "3.4", "3.5") else ""
+        version = g["version"] if g["version"] in ("3.3", "3.4", "3.5") and g["version"] >= alt_v else alt_v
+        if g["ip"] != d.get("adresse") or version != d.get("version"):
+            neu[d["id"]] = {"ip": g["ip"], "version": version}
 
     def aendern(liste):
         for d in liste:

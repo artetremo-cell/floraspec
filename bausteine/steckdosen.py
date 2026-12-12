@@ -923,11 +923,14 @@ def steckdose_automatik(sid):
 
 
 def steckdose_entfernen(sid):
-    steckdosen_speichern(lambda liste: liste.__setitem__(slice(None), [d for d in liste if d["id"] != sid]))
-    STECKDOSEN_ZUSTAND.pop(sid, None)
-    daten = _st_daten()
-    (daten.get("verbrauch") or {}).pop(sid, None)
-    _st_daten_schreiben(daten)
+    # unter der Sperre der Schleife: eine gerade laufende Runde schriebe sonst ihre alte Kopie (mit dieser Steckdose)
+    # zurück, und Verbrauch/Zustand der entfernten Steckdose wären wieder da
+    with _steckdosen_sperre:
+        steckdosen_speichern(lambda liste: liste.__setitem__(slice(None), [d for d in liste if d["id"] != sid]))
+        STECKDOSEN_ZUSTAND.pop(sid, None)
+        daten = _st_daten()
+        (daten.get("verbrauch") or {}).pop(sid, None)
+        _st_daten_schreiben(daten)
     melde(f"Steckdose {sid} entfernt")
 
 

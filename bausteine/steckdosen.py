@@ -144,6 +144,7 @@ class TuyaGeraet:
         self.id, self.ip, self.key = dev_id, ip, local_key.encode()
         self.version, self.timeout = str(version), timeout
         self.seq, self.sitzung, self.sock = 1, None, None
+        self.frist = None                   # Gesamtfrist je Abfrage (time.time()), gesetzt in _anfrage
         if len(self.key) != 16:
             raise TuyaFehler(T("st.fehler_schluessel_laenge"))
 
@@ -175,6 +176,13 @@ class TuyaGeraet:
     def _genau(self, n):
         puffer = b""
         while len(puffer) < n:
+            # Gesamtfrist statt nur Frist je recv(): ein (bösartiges) Gerät, das alle paar Sekunden ein Byte schickt,
+            # hielte sonst die Steckdosen-Schleife (und mit ihrer Sperre auch Schalten/Entfernen im Browser) ewig fest
+            if self.frist is not None:
+                rest = self.frist - time.time()
+                if rest <= 0:
+                    raise socket.timeout()
+                self.sock.settimeout(min(rest, self.timeout))
             teil = self.sock.recv(n - len(puffer))
             if not teil:
                 raise TuyaFehler(T("st.fehler_getrennt"))
@@ -249,6 +257,7 @@ class TuyaGeraet:
     def _anfrage(self, cmd, nutz, fertig):
         """Schickt den Befehl und sammelt die dps aller Antworten, bis fertig(dps) stimmt."""
         try:
+            self.frist = time.time() + 2 * self.timeout          # Verbinden + Aushandeln + Antworten zusammen
             self._verbinden()
             self.sock.sendall(self._packen(cmd, json.dumps(nutz, separators=(",", ":")).encode()))
             dps, ende = {}, time.time() + self.timeout

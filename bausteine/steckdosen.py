@@ -715,9 +715,12 @@ def _smartlife_warten(qr, user_code):
     try:
         while time.time() < SMARTLIFE["bis"] and SMARTLIFE["laeuft"]:
             time.sleep(3)
-            antw = _sl_json(f"{SMARTLIFE_HOST}/v1.0/m/life/home-assistant/qrcode/tokens/{urllib.parse.quote(qr)}?"
-                            + urllib.parse.urlencode({"clientid": SMARTLIFE_CLIENT, "usercode": user_code}))
-            if antw.get("success"):
+            try:
+                antw = _sl_json(f"{SMARTLIFE_HOST}/v1.0/m/life/home-assistant/qrcode/tokens/{urllib.parse.quote(qr)}?"
+                                + urllib.parse.urlencode({"clientid": SMARTLIFE_CLIENT, "usercode": user_code}))
+            except (OSError, ValueError):       # kurzer Netzaussetzer: weiter warten statt den Login abzubrechen
+                continue
+            if isinstance(antw, dict) and antw.get("success"):
                 info = antw.get("result") or {}
                 break
         else:

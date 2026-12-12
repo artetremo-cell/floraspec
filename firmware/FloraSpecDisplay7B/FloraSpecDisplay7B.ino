@@ -39,7 +39,7 @@
 #include <map>
 #include "schriften.h"
 
-#define VERSION "display7b-3"
+#define VERSION "display7b-4"
 
 constexpr int BREITE = 1024, HOEHE = 600;
 
@@ -275,7 +275,7 @@ void otaEmpfangen(WiFiClient& c, size_t laenge, const char* sollHash) {
   const esp_partition_t* ziel = esp_ota_get_next_update_partition(nullptr);
   if (!ziel || laenge < 100000 || laenge > ziel->size) return antwort(c, 413, "Too Large", "{\"fehler\":\"Größe passt nicht\"}");
   otaBildBereit = false; otaProzent = 0;
-  for (uint32_t t = millis(); !otaBildBereit && millis() - t < 4000;) delay(20);   // erst Hinweis, dann Balken
+  for (uint32_t t = millis(); !otaBildBereit && millis() - t < 4000;) delay(20);   // erst den Hinweis zeigen
   // Kern 0 ist beim Update voll ausgelastet (Panel-Interrupt, WLAN-Empfang, Flash-Pausen): dessen Leerlauf-Task kommt
   // dann über 5 s nicht dran, und der Task-Wächter startet neu. Während des Updates nur Kern 1 überwachen, 30 s Frist.
   esp_task_wdt_config_t wdt = { .timeout_ms = 30000, .idle_core_mask = 1 << 1, .trigger_panic = true };
@@ -575,6 +575,8 @@ String namePflanze(JsonObject x) {
   if (!p.length() || p.equalsIgnoreCase(n)) return n.length() ? n : p;
   return n.length() ? n + " · " + p : p;
 }
+// Bodensensor: nur die Pflanze (darum geht es ja), ohne Pflanze der Name des Sensors
+String pflanzeOderSensor(JsonObject x) { const char* p = x["p"] | ""; return p[0] ? String(p) : String(x["n"] | ""); }
 // Überschrift einer Kamera-Seite: Name des Durchgangs (von FloraSpec als „titel“), sonst Name der Kamera
 String seitenTitel(JsonObject s) { const char* t = s["titel"] | ""; return t[0] ? String(t) : String(s["name"] | "?"); }
 
@@ -618,7 +620,7 @@ void kameraSeite(int nr) {
   for (; i < rest && i < (int)plaetze.size(); i++) {
     if (i == (int)plaetze.size() - 1 && rest - i > 1) break;   // letzter Platz: Hinweis „+n weitere“
     Platz& pl = plaetze[i];
-    if (liste[i].boden) zeileBoden(pl.x0, pl.x1, pl.y, liste[i].o, namePflanze(liste[i].o));
+    if (liste[i].boden) zeileBoden(pl.x0, pl.x1, pl.y, liste[i].o, pflanzeOderSensor(liste[i].o));
     else zeileKlima(pl.x0, pl.x1, pl.y, liste[i].o, namePflanze(liste[i].o));
   }
   if (i < rest) schreib("+" + String(rest - i) + " " + txt("mehr", "weitere auf der letzten Seite"),
@@ -701,29 +703,17 @@ void drehen() {
   konsole.printf("Gedreht: %d\n", (int)gedreht);
 }
 
-// Firmware-Update: Beim Flash-Schreiben kann das Panel den Bildspeicher nicht lesen und wiederholt Stücke anderer
-// Zeilen. Unsichtbar bleibt das nur, wenn ALLE Zeilen gleich aussehen – deshalb erst 2 s ein Hinweis mit Text, dann
-// ein Balken über die ganze Höhe, der von links nach rechts wächst (jede Zeile identisch, keine Schrift).
-const uint16_t OTA_HG = 0x0841, OTA_VG = 0x2E89;
+// Firmware-Update: ein ruhiges Bild mit Hinweis, das bis zum Neustart stehen bleibt (kein Fortschritt – jedes
+// Neuzeichnen während des Flash-Schreibens flackert nur).
+void otaHinweisKopie() { memcpy(fbs[hinten], fbs[hinten ^ 1], BREITE * HOEHE * 2); }
 void otaHinweis() {
   anzeige.fillScreen(HINTERGRUND);
   anzeige.fillRect(0, 0, BREITE, KOPF_H, KOPF);
-  schreib("Firmware-Update …", BREITE / 2, KOPF_H / 2 + 4, &Fett36, TEXT, textdatum_t::middle_center);
-  schreib("Gleich füllt sich der Bildschirm grün – nicht ausstecken.", BREITE / 2, HOEHE / 2, &Text26, TEXT, textdatum_t::middle_center);
-  schreib("Danach startet das Display neu.", BREITE / 2, HOEHE / 2 + 44, &Text26, GEDIMMT, textdatum_t::middle_center);
+  schreib("Firmware-Update", BREITE / 2, KOPF_H / 2 + 4, &Fett36, TEXT, textdatum_t::middle_center);
+  schreib("Update läuft – bitte nicht ausstecken.", BREITE / 2, HOEHE / 2, &Fett28, TEXT, textdatum_t::middle_center);
+  schreib("Danach startet das Display von selbst neu.", BREITE / 2, HOEHE / 2 + 48, &Text26, GEDIMMT, textdatum_t::middle_center);
   zeigen();
-}
-int otaSpalte = 0;                            // so weit ist der Balken schon gezeichnet
-void otaBalken(int prozent) {
-  int bis = BREITE * prozent / 100;
-  for (int i = 0; i < 2; i++) {               // direkt in beide Puffer (kein Umschalten nötig)
-    for (int y = 0; y < HOEHE; y++) {
-      uint16_t* z = fbs[i] + y * BREITE;
-      if (otaSpalte == 0) for (int x = 0; x < BREITE; x++) z[x] = OTA_HG;
-      for (int x = otaSpalte; x < bis; x++) z[gedreht ? BREITE - 1 - x : x] = OTA_VG;
-    }
-  }
-  otaSpalte = max(bis, 1);
+  otaHinweisKopie();
 }
 
 // ---------- USB-Konsole ----------
@@ -788,12 +778,11 @@ void anzeigeTask(void*) {
       if (op >= 0) {
         if (otaGezeigt < 0) {
           if (!anzeigeAn) { anzeigeAn = true; licht(true); }
-          otaHinweis(); vTaskDelay(pdMS_TO_TICKS(2000));
-          otaSpalte = 0; otaBalken(0);
+          otaHinweis();
           esp_lcd_rgb_panel_set_pclk(panel, 16000000);   // weniger Arbeit für Kern 0, solange geschrieben wird
           otaBildBereit = true;
-        } else otaBalken(op);
-      } else { otaSpalte = 0; esp_lcd_rgb_panel_set_pclk(panel, 30000000); zeichnen(); }
+        }
+      } else { esp_lcd_rgb_panel_set_pclk(panel, 30000000); zeichnen(); }
       otaGezeigt = op;
     }
     if (otaGezeigt >= 0) { vTaskDelay(pdMS_TO_TICKS(20)); continue; }

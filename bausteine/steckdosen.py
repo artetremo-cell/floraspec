@@ -347,8 +347,16 @@ def tuya_suchen(dauer=12):
 
 # ------------------------------------------------------------------ Shelly / Tasmota (HTTP, ungetestet)
 def _st_http(adresse, pfad, timeout=5):
-    with urllib.request.urlopen(f"http://{adresse}{pfad}", timeout=timeout) as r:
-        return json.loads(r.read(65536) or b"{}")
+    """JSON-Objekt von der Steckdose. Alles andere (kaputte HTTP-Antwort, Liste, Text) → OSError/ValueError, damit die
+    Schleife es als „nicht erreichbar“ zählt statt den alten Zustand stehen zu lassen."""
+    try:
+        with urllib.request.urlopen(f"http://{adresse}{pfad}", timeout=timeout) as r:
+            j = json.loads(r.read(65536) or b"{}")
+    except http.client.HTTPException as e:
+        raise OSError(str(e) or type(e).__name__) from None
+    if not isinstance(j, dict):
+        raise ValueError(T("st.fehler_antwort"))
+    return j
 
 
 def shelly_gen(adresse):

@@ -2381,8 +2381,6 @@
   "warnung.steckdose_max.titel": "{name}: zu lange an",
   "warnung.steckdose_max.text": "Die Steckdose war länger als {minuten} Minuten am Stück an und wurde zur Sicherheit ausgeschaltet. Sie schaltet erst wieder ein, wenn die Regel sie einmal aus haben wollte.",
   "st.titel": "Steckdosen",
-  "st.zur_seite": "Steckdosen verwalten",
-  "st.karte_text": "WLAN-Steckdosen (Tuya/Smart Life, Shelly, Tasmota) nach Lichtplan, Zeitplan, Intervall oder Klima schalten.",
   "st.intro": "FloraSpec schaltet deine WLAN-Steckdosen direkt im Heimnetz – ohne Umweg über eine Cloud. Je Steckdose wählst du eine Aufgabe (z. B. Licht, Abluft) und einen Modus: von Hand, nach dem Lichtplan einer Kamera, nach Zeitplan, im Intervall oder nach einem Klimawert. Steckdosen mit Strommessung zeigen Watt, Spannung und den Verbrauch des Tages.",
   "st.hinweis_ungetestet": "Getestet mit Tuya-Steckdosen (Protokoll 3.5). Ältere Tuya-Steckdosen (3.3/3.4), Shelly und Tasmota sind nach Beschreibung eingebaut, aber noch nicht an echten Geräten ausprobiert – sag Bescheid, wenn etwas nicht klappt. Schaltet jemand in der App oder am Knopf der Steckdose um, lässt FloraSpec das eine Stunde lang so.",
   "st.an": "an",
@@ -2530,5 +2528,6 @@
   "st.fehler_schluessel": "Local Key passt nicht (Steckdose neu gekoppelt? Dann Smart Life erneut verbinden)",
   "st.fehler_aushandeln": "Verbindungsaufbau abgelehnt",
   "st.fehler_keine_antwort": "keine Antwort",
-  "st.fehler_suche_port": "Suche im WLAN geht nicht: die Ports 6666/6667 sind belegt (läuft Home Assistant auf diesem Rechner?). Bitte die IP-Adresse eintragen."
+  "st.fehler_suche_port": "Suche im WLAN geht nicht: die Ports 6666/6667 sind belegt (läuft Home Assistant auf diesem Rechner?). Bitte die IP-Adresse eintragen.",
+  "st.folgt_nicht": "Steckdose folgt dem Schaltbefehl nicht (Kindersicherung? Taster gesperrt?)"
 }

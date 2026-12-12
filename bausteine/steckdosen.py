@@ -29,7 +29,7 @@ STECKDOSE_WEG_RUNDEN = 4                     # so viele Runden nicht erreichbar 
 STECKDOSE_SUCHEN_S = 300                     # nicht erreichbare Tuya-Steckdose: so oft im WLAN neu suchen
 STECKDOSE_VERBRAUCH_TAGE = 62
 STECKDOSE_STANDARD = {
-    "typ": "tuya", "adresse": "", "tuya_id": "", "schluessel": "", "version": "", "kamera": "", "aufgabe": "sonstiges",
+    "name": "", "typ": "tuya", "adresse": "", "tuya_id": "", "schluessel": "", "version": "", "kamera": "", "aufgabe": "sonstiges",
     "modus": "hand", "hand_an": None, "zeiten": [["06:00", "18:00"]], "iv_an": 15, "iv_aus": 45, "iv_nur_licht": False,
     "kl_groesse": "temp", "kl_richtung": "ueber", "kl_schwelle": 28.0, "kl_abstand": 1.0, "kl_tageszeit": "immer",
     "kl_ausfall": "aus", "min_schalt_min": 2, "max_an_min": 0, "licht_min_w": 0, "uebersteuern_bis": 0,
@@ -52,7 +52,9 @@ def lade_steckdosen():
     liste = []
     for d in lade_gesamt().get("steckdosen") or []:
         if isinstance(d, dict) and d.get("id"):
-            liste.append({**copy.deepcopy(STECKDOSE_STANDARD), **d})
+            e = {**copy.deepcopy(STECKDOSE_STANDARD), **d}
+            e["name"] = str(e.get("name") or e["id"])
+            liste.append(e)
     return liste
 
 
@@ -81,12 +83,25 @@ def freie_steckdosen_id(liste):
     return f"s{n}"
 
 
+STECKDOSEN_SICHERN_S = 300                   # Verbrauch höchstens so oft auf die Platte (schont SD-Karten)
+_st_speicher = {"daten": None, "geschrieben": 0.0, "zustand": ""}
+
+
 def _st_daten():
-    return json_lesen(DATEN / "steckdosen.json", {})
+    """Verbrauch und gemerkter Zustand – im Speicher, beim ersten Mal aus daten/steckdosen.json."""
+    if _st_speicher["daten"] is None:
+        _st_speicher["daten"] = json_lesen(DATEN / "steckdosen.json", {})
+        _st_speicher["zustand"] = json.dumps(_st_speicher["daten"].get("zustand"), sort_keys=True)
+    return _st_speicher["daten"]
 
 
-def _st_daten_schreiben(daten):
+def _st_daten_schreiben(daten, sofort=True):
+    """Sichern: sofort, wenn sich der gemerkte Zustand geändert hat, sonst höchstens alle STECKDOSEN_SICHERN_S."""
+    zustand = json.dumps(daten.get("zustand"), sort_keys=True)
+    if not sofort and zustand == _st_speicher["zustand"] and time.time() - _st_speicher["geschrieben"] < STECKDOSEN_SICHERN_S:
+        return
     json_schreiben(DATEN / "steckdosen.json", daten)
+    _st_speicher.update(daten=daten, geschrieben=time.time(), zustand=zustand)
 
 
 # ------------------------------------------------------------------ Tuya lokal
@@ -382,7 +397,8 @@ def steckdose_lesen(d):
         meter = (j.get("meters") or [{}])[0]
         return {"an": bool(relais.get("ison")), "watt": meter.get("power"), "volt": None, "ma": None}
     if typ == "tasmota":
-        an = _st_http(d["adresse"], "/cm?cmnd=Power").get("POWER")
+        j = _st_http(d["adresse"], "/cm?cmnd=Power")
+        an = j.get("POWER", j.get("POWER1"))
         e = (_st_http(d["adresse"], "/cm?cmnd=Status%208").get("StatusSNS") or {}).get("ENERGY") or {}
         a = e.get("Current")
         return {"an": str(an).upper() == "ON", "watt": e.get("Power"), "volt": e.get("Voltage"),
@@ -489,11 +505,13 @@ def steckdose_klimawerte(kam):
 
     def holen():
         c = lade_config()
-        try:
-            status = json.loads(kamera_anfrage(c, "/status", 8))
-            kamera_info_merken(status)
-        except Exception:
-            pass
+        if P().foto_sperre.acquire(timeout=2):          # nicht mitten in eine Aufnahme; sonst gemerkte Werte
+            try:
+                kamera_info_merken(json.loads(kamera_anfrage(c, "/status", 8)))
+            except Exception:
+                pass
+            finally:
+                P().foto_sperre.release()
         info = kamera_info()
         try:
             alter = max(0.0, (datetime.now() - datetime.fromisoformat(info.get("zeit") or "")).total_seconds())
@@ -536,7 +554,10 @@ def _st_verbrauch_dazu(daten, sid, wh):
 
 def steckdose_runde_eine(d, jetzt, daten):
     """Eine Steckdose: lesen, Verbrauch, fremdes Umschalten erkennen, Soll berechnen, schalten, Warnungen."""
-    z = STECKDOSEN_ZUSTAND.setdefault(d["id"], {"fehlversuche": 0})
+    if d["id"] not in STECKDOSEN_ZUSTAND:                 # nach einem Neustart: „an seit“ und Höchstdauer-Sperre zurück
+        gemerkt = (daten.get("zustand") or {}).get(d["id"]) or {}
+        STECKDOSEN_ZUSTAND[d["id"]] = {"fehlversuche": 0, **{k: gemerkt[k] for k in ("an_seit", "max_sperre") if k in gemerkt}}
+    z = STECKDOSEN_ZUSTAND[d["id"]]
     ts = jetzt.timestamp()
     try:
         w = steckdose_lesen(d)
@@ -557,7 +578,7 @@ def steckdose_runde_eine(d, jetzt, daten):
     war_an = z.get("an")
     z.update(ok=True, fehler="", fehlversuche=0, zeit=ts, **w)
     ist = w["an"]
-    if ist and not war_an:
+    if ist and not war_an and not z.get("an_seit"):
         z["an_seit"] = ts
     elif not ist:
         z.pop("an_seit", None)
@@ -591,11 +612,19 @@ def steckdose_runde_eine(d, jetzt, daten):
         if ts - z.get("schalt_zeit", 0) >= min_s:
             try:
                 steckdose_setzen(d, soll)
-                z.update(befohlen=soll, befohlen_zeit=ts, schalt_zeit=ts, an=soll)
-                if soll:
-                    z["an_seit"] = ts
-                melde(f"Steckdose {d['name']} {'ein' if soll else 'aus'} ({T('st.grund.' + (z['grund'] or 'hand'))})")
-            except (TuyaFehler, OSError, ValueError) as e:
+                z["schalt_zeit"] = ts
+                neu = steckdose_lesen(d)["an"]                  # folgt sie wirklich (Kindersicherung, Taster gesperrt)?
+                z.update(befohlen=neu, befohlen_zeit=ts, an=neu)
+                if neu != soll:
+                    z.update(ok=False, fehler=T("st.folgt_nicht"))
+                    melde(f"Steckdose {d['name']}: folgt dem Schaltbefehl nicht")
+                else:
+                    if soll:
+                        z["an_seit"] = ts
+                    else:
+                        z.pop("an_seit", None)
+                    melde(f"Steckdose {d['name']} {'ein' if soll else 'aus'} ({T('st.grund.' + (z['grund'] or 'hand'))})")
+            except (TuyaFehler, OSError, ValueError, TypeError, KeyError) as e:
                 z.update(ok=False, fehler=str(e)[:200])
                 melde(f"Steckdose {d['name']}: Schalten ging nicht: {e}")
     elif befohlen is None and ist is not None:
@@ -622,7 +651,9 @@ def steckdosen_runde(nur_id=None):
                 steckdose_runde_eine(d, jetzt, daten)
             except Exception as e:                       # eine kaputte Steckdose darf die anderen nicht aufhalten
                 melde(f"Steckdose {d.get('name')}: {e}")
-        _st_daten_schreiben(daten)
+            z = STECKDOSEN_ZUSTAND.get(d["id"], {})
+            daten.setdefault("zustand", {})[d["id"]] = {k: z[k] for k in ("an_seit", "max_sperre") if z.get(k)}
+        _st_daten_schreiben(daten, sofort=False)
 
 
 def steckdosen_schleife():
@@ -746,7 +777,7 @@ def _smartlife_warten(qr, user_code):
                                     "produkt": str(g.get("product_name") or "")[:80], "online": bool(g.get("online"))})
         try:
             gefunden = tuya_suchen(10)
-        except TuyaFehler:
+        except (TuyaFehler, OSError):
             gefunden = {}
         for g in geraete:
             if g["id"] in gefunden:
@@ -864,6 +895,8 @@ def steckdose_einstellungen(form):
     if modus == "klima" and not neu["kamera"]:
         raise ValueError(T("st.fehler_kamera_noetig"))
     neu["modus"] = modus
+    if modus == "hand" and alt["modus"] != "hand":
+        neu["hand_an"] = None                           # alter Knopfdruck gilt nicht mehr – bleibt, wie sie ist
     adresse = wert("adresse")
     if adresse and not _ST_ADRESSE.fullmatch(adresse):
         raise ValueError(T("display.adresse_ungueltig"))
@@ -930,6 +963,7 @@ def steckdose_entfernen(sid):
         STECKDOSEN_ZUSTAND.pop(sid, None)
         daten = _st_daten()
         (daten.get("verbrauch") or {}).pop(sid, None)
+        (daten.get("zustand") or {}).pop(sid, None)
         _st_daten_schreiben(daten)
     melde(f"Steckdose {sid} entfernt")
 
@@ -1066,14 +1100,6 @@ _ST_SKRIPT = """<script>
 function stModus(s){var f=s.form;f.querySelectorAll('[data-modus]').forEach(function(x){x.hidden=x.dataset.modus!==s.value})}
 document.querySelectorAll('.st-form select[name=modus]').forEach(stModus);
 </script>"""
-
-
-def steckdosen_karte():
-    """Kachel auf der System-Seite."""
-    n = len(lade_steckdosen())
-    return (f'<div class="karte"><h3 style="margin-top:0">🔌 {T("st.titel")}</h3><p>{T("st.karte_text")}</p>'
-            f'<p class="klein">{T("display.anzahl", n=n)}</p>'
-            f'<p><a href="/steckdosen"><button type="button">🔌 {T("st.zur_seite")}</button></a></p></div>')
 
 
 def _smartlife_karte():

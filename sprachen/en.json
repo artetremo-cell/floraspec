@@ -2381,8 +2381,6 @@
   "warnung.steckdose_max.titel": "{name}: on for too long",
   "warnung.steckdose_max.text": "The plug was on for more than {minuten} minutes in a row and was switched off for safety. It only switches on again after the rule wanted it off once.",
   "st.titel": "Smart plugs",
-  "st.zur_seite": "Manage smart plugs",
-  "st.karte_text": "Switch Wi-Fi plugs (Tuya/Smart Life, Shelly, Tasmota) by light schedule, timetable, interval or climate.",
   "st.intro": "FloraSpec switches your Wi-Fi plugs directly on your home network – no cloud in between. For each plug you choose a task (e.g. light, exhaust fan) and a mode: manual, the light schedule of a camera, a timetable, an interval or a climate value. Plugs with power metering show watts, voltage and today's consumption.",
   "st.hinweis_ungetestet": "Tested with Tuya plugs (protocol 3.5). Older Tuya plugs (3.3/3.4), Shelly and Tasmota are built in from their documentation but not yet tried on real devices – let us know if something doesn't work. If someone switches the plug in the app or with its button, FloraSpec leaves it like that for one hour.",
   "st.an": "on",
@@ -2530,5 +2528,6 @@
   "st.fehler_schluessel": "local key doesn't match (plug paired again? Then connect Smart Life again)",
   "st.fehler_aushandeln": "connection refused",
   "st.fehler_keine_antwort": "no answer",
-  "st.fehler_suche_port": "Searching the Wi-Fi doesn't work: ports 6666/6667 are in use (is Home Assistant running on this computer?). Please enter the IP address."
+  "st.fehler_suche_port": "Searching the Wi-Fi doesn't work: ports 6666/6667 are in use (is Home Assistant running on this computer?). Please enter the IP address.",
+  "st.folgt_nicht": "Plug doesn't follow the switch command (child lock? button locked?)"
 }

@@ -39,7 +39,7 @@
 #include <map>
 #include "schriften.h"
 
-#define VERSION "display7b-4"
+#define VERSION "display7b-5"
 
 constexpr int BREITE = 1024, HOEHE = 600;
 
@@ -275,7 +275,7 @@ void otaEmpfangen(WiFiClient& c, size_t laenge, const char* sollHash) {
   const esp_partition_t* ziel = esp_ota_get_next_update_partition(nullptr);
   if (!ziel || laenge < 100000 || laenge > ziel->size) return antwort(c, 413, "Too Large", "{\"fehler\":\"Größe passt nicht\"}");
   otaBildBereit = false; otaProzent = 0;
-  for (uint32_t t = millis(); !otaBildBereit && millis() - t < 4000;) delay(20);   // erst den Hinweis zeigen
+  for (uint32_t t = millis(); !otaBildBereit && millis() - t < 4000;) delay(20);   // erst die Anzeige ausschalten
   // Kern 0 ist beim Update voll ausgelastet (Panel-Interrupt, WLAN-Empfang, Flash-Pausen): dessen Leerlauf-Task kommt
   // dann über 5 s nicht dran, und der Task-Wächter startet neu. Während des Updates nur Kern 1 überwachen, 30 s Frist.
   esp_task_wdt_config_t wdt = { .timeout_ms = 30000, .idle_core_mask = 1 << 1, .trigger_panic = true };
@@ -703,19 +703,6 @@ void drehen() {
   konsole.printf("Gedreht: %d\n", (int)gedreht);
 }
 
-// Firmware-Update: ein ruhiges Bild mit Hinweis, das bis zum Neustart stehen bleibt (kein Fortschritt – jedes
-// Neuzeichnen während des Flash-Schreibens flackert nur).
-void otaHinweisKopie() { memcpy(fbs[hinten], fbs[hinten ^ 1], BREITE * HOEHE * 2); }
-void otaHinweis() {
-  anzeige.fillScreen(HINTERGRUND);
-  anzeige.fillRect(0, 0, BREITE, KOPF_H, KOPF);
-  schreib("Firmware-Update", BREITE / 2, KOPF_H / 2 + 4, &Fett36, TEXT, textdatum_t::middle_center);
-  schreib("Update läuft – bitte nicht ausstecken.", BREITE / 2, HOEHE / 2, &Fett28, TEXT, textdatum_t::middle_center);
-  schreib("Danach startet das Display von selbst neu.", BREITE / 2, HOEHE / 2 + 48, &Text26, GEDIMMT, textdatum_t::middle_center);
-  zeigen();
-  otaHinweisKopie();
-}
-
 // ---------- USB-Konsole ----------
 volatile int fern = 0;                        // 1 tipp, 2 lang, 3 drehen, 4 zurück
 void bildschirmfoto() {
@@ -772,17 +759,22 @@ void anzeigeTask(void*) {
   int otaGezeigt = -1;
   for (;;) {
     konsoleLesen();
-    // Firmware-Update läuft: nur noch den Vorhang zeichnen
+    // Firmware-Update läuft: Anzeige aus, sonst nichts tun
     int op = otaProzent;
     if (op != otaGezeigt) {
       if (op >= 0) {
+        // Während des Updates ist die Anzeige aus: beim Flash-Schreiben würde sie ohnehin nur flackern, und mit
+        // niedrigem Pixeltakt hat Kern 0 mehr Luft. Nach dem Neustart geht sie von selbst wieder an.
         if (otaGezeigt < 0) {
-          if (!anzeigeAn) { anzeigeAn = true; licht(true); }
-          otaHinweis();
-          esp_lcd_rgb_panel_set_pclk(panel, 16000000);   // weniger Arbeit für Kern 0, solange geschrieben wird
+          licht(false);
+          esp_lcd_rgb_panel_set_pclk(panel, 6000000);
           otaBildBereit = true;
         }
-      } else { esp_lcd_rgb_panel_set_pclk(panel, 30000000); zeichnen(); }
+      } else {                                // Update abgebrochen: Anzeige wieder wie vorher
+        esp_lcd_rgb_panel_set_pclk(panel, 30000000);
+        zeichnen();
+        if (anzeigeAn) licht(true);
+      }
       otaGezeigt = op;
     }
     if (otaGezeigt >= 0) { vTaskDelay(pdMS_TO_TICKS(20)); continue; }

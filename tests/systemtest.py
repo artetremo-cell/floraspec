@@ -1802,6 +1802,10 @@ def main():
         b.post("/steckdosen/schalten", {"id": sid_, "an": "1", "minuten": "15"})
         ok(steckdose.dps["1"] is True and any(x in st_seite() for x in ("Von Hand an bis", "Manually on until")),
            "Übersteuern für 15 Minuten")
+        geraete_ = lambda: b.get("/geraete")[2].decode("utf-8", "replace")
+        ok(warten(lambda: (lambda t: f'data-geraet="st-{sid_}"' in t and "Testlampe" in t
+                           and any(x in t for x in ("120,0 W", "120.0 W")) and any(x in t for x in ("Zustand", "State")))(geraete_()), 15),
+           "Gerätestatus: Reiter für die Steckdose mit Zustand und Strom")
         code_, _, t_ = b.post("/steckdosen/speichern", dict(einst_, modus="klima"))
         ok(any(x in t_.decode("utf-8", "replace") for x in ("muss eine Kamera", "need a camera")),
            "Klima-Regel ohne Kamera abgelehnt")

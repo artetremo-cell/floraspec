@@ -23,7 +23,8 @@ GROB = (200, 150)                   # Raster für zusammenhängende Flächen
 SUCHRADIUS = 25                     # so weit (Rasterpunkte) darf eine Markierung neben der Pflanze liegen
 ANALYSE_GROESSE = (800, 600)
 RAND_SCHWELLE = 0.02                # schwach grün (Blattrand, Halbschatten) …
-RAND_SCHRITTE = 4                   # … zählt bis so viele Pixel neben sicherem Grün
+RAND_SCHRITTE = 10                  # … zählt bis so viele Pixel neben sicherem Grün (starkes Licht: blasse Blätter)
+STARK_SCHWELLE = 0.15               # kräftig grün: entscheidet, welche Fläche „die Pflanze“ ist (nicht Folie/Kabel)
 
 
 def pixel(bild):
@@ -31,8 +32,9 @@ def pixel(bild):
     return bild.get_flattened_data() if hasattr(bild, "get_flattened_data") else bild.getdata()
 
 
-def gruen_maske(bild, cfg):
-    """Grüne Pixel im Messbereich → (Maske, Helligkeit, Anzahl Pixel im Messbereich)."""
+def gruen_maske(bild, cfg, stark=False):
+    """Grüne Pixel im Messbereich → (Maske, Helligkeit, Anzahl Pixel im Messbereich).
+    stark=True: dazu als viertes die Maske der kräftig grünen Pixel (STARK_SCHWELLE)."""
     w, h = bild.size
     px = pixel(bild)
     th = cfg["gruen_schwelle"]
@@ -41,6 +43,7 @@ def gruen_maske(bild, cfg):
     rx1, ry1, rx2, ry2 = int(x1 * w), int(y1 * h), int(x2 * w), int(y2 * h)
     werte = bytearray(w * h)
     schwach = bytearray(w * h)          # nur leicht grün: zählt nur, wenn es an sicherem Grün hängt
+    kraeftig = bytearray(w * h) if stark else None
     summe = 0
     ths = min(th, RAND_SCHWELLE)
     for i, (r, g, b) in enumerate(px):
@@ -51,6 +54,8 @@ def gruen_maske(bild, cfg):
             if rx1 <= x < rx2 and ry1 <= y < ry2:
                 if (2 * g - r - b) > th * s and g > r * gr:
                     werte[i] = 255
+                    if stark and (2 * g - r - b) > STARK_SCHWELLE * s:
+                        kraeftig[i] = 255
                 elif b < g and (not gr or (g >= 0.97 * r and not ist_gelb(r, g, b))):
                     schwach[i] = 255
     helligkeit = summe / (3 * w * h)
@@ -62,13 +67,17 @@ def gruen_maske(bild, cfg):
         schwach = Image.frombytes("L", (w, h), bytes(schwach))
         for _ in range(RAND_SCHRITTE):
             maske = ImageChops.lighter(maske, ImageChops.multiply(maske.filter(ImageFilter.MaxFilter(3)), schwach))
-    return maske, helligkeit, max(1, (rx2 - rx1) * (ry2 - ry1))
+    erg = (maske, helligkeit, max(1, (rx2 - rx1) * (ry2 - ry1)))
+    return erg + (Image.frombytes("L", (w, h), bytes(kraeftig)),) if stark else erg
 
 
 def komponenten(maske):
     """Zusammenhängende grüne Flächen auf einem groben Raster (Blätter einer Pflanze werden
-    leicht verbunden). Gibt (Label je Rasterpunkt, {Label: Größe}) zurück."""
+    leicht verbunden). Gibt (Label je Rasterpunkt, {Label: Größe}) zurück.
+    Vorher fallen Krümel unter 3 px weg (Öffnen): Grünstich-Rauschen in Folie, Zeltwand und Schatten würde sonst
+    über das grobe Raster mal an der Pflanze hängen und mal nicht – die Fläche spränge von Foto zu Foto."""
     kw, kh = GROB
+    maske = maske.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MaxFilter(3))
     klein = maske.resize((kw, kh), Image.BOX).point(lambda v: 255 if v > 20 else 0)
     klein = klein.filter(ImageFilter.MaxFilter(5))
     p = klein.tobytes()
@@ -143,16 +152,22 @@ def messen(bild, cfg, punkte=None):
     bild = bild.convert("RGB")
     if bild.size != ANALYSE_GROESSE:
         bild = bild.resize(ANALYSE_GROESSE, Image.BILINEAR)
-    maske, hell, roi_pixel = gruen_maske(bild, cfg)
+    maske, hell, roi_pixel, kraeftig = gruen_maske(bild, cfg, stark=True)
     n = max(1, len(cfg["pflanzen"]))
     punkte = [p for p in (punkte or [])][:n]
     erg = {"helligkeit": hell, "einzeln": [None] * n, "verbunden": "", "teile": []}
     if n == 1 and not (punkte and punkte[0]):
-        # Eine Pflanze ohne Markierung: größte grüne Fläche (oder alles Grüne)
+        # Eine Pflanze ohne Markierung: die Fläche mit den meisten kräftig grünen Pixeln (oder alles Grüne).
+        # Nicht die mit den meisten Rasterpunkten: verstreutes Rauschen in der Silberfolie oder ein grünes Kabel
+        # belegen viele Rasterpunkte, ein kleiner Keimling wenige – sie sind aber nur schwach grünlich.
         if cfg["nur_groesste_pflanze"]:
             label, groessen = komponenten(maske)
             if groessen:
-                maske = komponenten_maske(maske, label, [max(groessen, key=groessen.get)])
+                gewicht = dict.fromkeys(groessen, 0)
+                for l, v in zip(label, kraeftig.resize(GROB, Image.BOX).tobytes()):
+                    if l and v:
+                        gewicht[l] += v
+                maske = komponenten_maske(maske, label, [max(groessen, key=lambda k: (gewicht[k], groessen[k]))])
         f = maske.histogram()[255] / roi_pixel * 100
         erg.update(maske=maske, flaeche=f, einzeln=[f], teile=[(maske, [1])])
         return erg

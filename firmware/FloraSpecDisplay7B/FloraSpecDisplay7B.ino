@@ -16,6 +16,7 @@
 //   (bleibt gespeichert). Aus nach der in FloraSpec eingestellten Zeit ohne Berührung.
 // - Firmware-Update über WLAN: POST /ota mit X-Zeit, X-Sha256, X-Signatur (HMAC) und X-FloraSpec-Signatur
 //   (ECDSA des Releases, signatur_schluessel.h) – beides wird geprüft, bevor etwas geschrieben wird.
+//   display7b-1/-2 stürzten beim Update ab (Löschen auf einen Schlag) – von dort aus einmal per USB neu einrichten.
 // - USB-Konsole (UART-Buchse 115200 Baud und native USB-Buchse): info, tipp, zurueck, lang, drehen, bild.
 #define LGFX_USE_V1
 #include <LovyanGFX.hpp>
@@ -27,6 +28,7 @@
 #include <esp_wifi.h>
 #include <Preferences.h>
 #include <esp_ota_ops.h>
+#include <esp_task_wdt.h>
 #include <esp_lcd_panel_rgb.h>
 #include <esp_lcd_panel_ops.h>
 #include "signatur_schluessel.h"
@@ -37,7 +39,7 @@
 #include <map>
 #include "schriften.h"
 
-#define VERSION "display7b-2"
+#define VERSION "display7b-3"
 
 constexpr int BREITE = 1024, HOEHE = 600;
 
@@ -264,15 +266,26 @@ bool signaturOk(const char* pfad, uint32_t zeit, const uint8_t* inhalt, size_t l
   return signaturHashOk(pfad, zeit, hx, sig);
 }
 volatile int otaProzent = -1;
+volatile bool otaBildBereit = false;          // Anzeige zeigt den Update-Bildschirm, Schreiben darf beginnen
+void wdtNormal() {
+  esp_task_wdt_config_t wdt = { .timeout_ms = 5000, .idle_core_mask = (1 << 0) | (1 << 1), .trigger_panic = true };
+  esp_task_wdt_reconfigure(&wdt);
+}
 void otaEmpfangen(WiFiClient& c, size_t laenge, const char* sollHash) {
   const esp_partition_t* ziel = esp_ota_get_next_update_partition(nullptr);
   if (!ziel || laenge < 100000 || laenge > ziel->size) return antwort(c, 413, "Too Large", "{\"fehler\":\"Größe passt nicht\"}");
-  otaProzent = 0;
-  delay(200);                                 // Anzeige zeigt erst den Update-Bildschirm (Flash-Schreiben stört das Bild)
+  otaBildBereit = false; otaProzent = 0;
+  for (uint32_t t = millis(); !otaBildBereit && millis() - t < 4000;) delay(20);   // erst Hinweis, dann Balken
+  // Kern 0 ist beim Update voll ausgelastet (Panel-Interrupt, WLAN-Empfang, Flash-Pausen): dessen Leerlauf-Task kommt
+  // dann über 5 s nicht dran, und der Task-Wächter startet neu. Während des Updates nur Kern 1 überwachen, 30 s Frist.
+  esp_task_wdt_config_t wdt = { .timeout_ms = 30000, .idle_core_mask = 1 << 1, .trigger_panic = true };
+  esp_task_wdt_reconfigure(&wdt);
+  // Sektor für Sektor löschen, während geschrieben wird – nicht alles auf einmal: das hält Kern 0 sekundenlang an,
+  // und der Task-Wächter startet das Display neu (Fehler in display7b-1/-2).
   esp_ota_handle_t ota;
-  if (esp_ota_begin(ziel, laenge, &ota) != ESP_OK) { otaProzent = -1; return antwort(c, 500, "Error", "{\"fehler\":\"esp_ota_begin\"}"); }
+  if (esp_ota_begin(ziel, OTA_WITH_SEQUENTIAL_WRITES, &ota) != ESP_OK) { otaProzent = -1; wdtNormal(); return antwort(c, 500, "Error", "{\"fehler\":\"esp_ota_begin\"}"); }
   uint8_t* puffer = (uint8_t*)malloc(4096);
-  if (!puffer) { esp_ota_abort(ota); otaProzent = -1; return antwort(c, 503, "No Memory", "{}"); }
+  if (!puffer) { esp_ota_abort(ota); otaProzent = -1; wdtNormal(); return antwort(c, 503, "No Memory", "{}"); }
   konsole.printf("Firmware-Update: %u Bytes\n", (unsigned)laenge);
   SHA256Builder sha; sha.begin();
   size_t da = 0; bool ok = true; uint32_t bis = millis() + 180000, still = millis();
@@ -285,10 +298,10 @@ void otaEmpfangen(WiFiClient& c, size_t laenge, const char* sollHash) {
     otaProzent = (int)(da * 100 / laenge);
   }
   free(puffer);
-  if (!ok) { esp_ota_abort(ota); otaProzent = -1; konsole.println("Update abgebrochen"); return antwort(c, 400, "Bad Request", "{\"fehler\":\"Übertragung abgebrochen\"}"); }
+  if (!ok) { esp_ota_abort(ota); otaProzent = -1; wdtNormal(); konsole.println("Update abgebrochen"); return antwort(c, 400, "Bad Request", "{\"fehler\":\"Übertragung abgebrochen\"}"); }
   sha.calculate(); char ist[65]; sha.getChars(ist);
-  if (strcasecmp(ist, sollHash)) { esp_ota_abort(ota); otaProzent = -1; return antwort(c, 400, "Bad Request", "{\"fehler\":\"Prüfsumme falsch\"}"); }
-  if (esp_ota_end(ota) != ESP_OK || esp_ota_set_boot_partition(ziel) != ESP_OK) { otaProzent = -1; return antwort(c, 400, "Bad Request", "{\"fehler\":\"Firmware ungültig\"}"); }
+  if (strcasecmp(ist, sollHash)) { esp_ota_abort(ota); otaProzent = -1; wdtNormal(); return antwort(c, 400, "Bad Request", "{\"fehler\":\"Prüfsumme falsch\"}"); }
+  if (esp_ota_end(ota) != ESP_OK || esp_ota_set_boot_partition(ziel) != ESP_OK) { otaProzent = -1; wdtNormal(); return antwort(c, 400, "Bad Request", "{\"fehler\":\"Firmware ungültig\"}"); }
   antwort(c, 200, "OK", "{\"ok\":true,\"neustart\":true}");
   c.flush(); delay(500); c.stop();
   konsole.println("Firmware-Update übernommen – Neustart");
@@ -688,31 +701,29 @@ void drehen() {
   konsole.printf("Gedreht: %d\n", (int)gedreht);
 }
 
-// Firmware-Update: nur waagerechte, einfarbige Zeilen zeichnen (beim Flash-Schreiben wiederholt das Panel kurz alte
-// Zeilen – bei einfarbigen Zeilen sieht man davon nichts). Der Vorhang füllt sich von oben nach unten.
-void otaBild(int prozent, bool erstesMal) {
-  if (erstesMal) {
-    anzeige.fillScreen(HINTERGRUND);
-    anzeige.fillRect(0, 0, BREITE, KOPF_H, KOPF);
-    schreib("Firmware-Update …", BREITE / 2, KOPF_H / 2 + 4, &Fett36, TEXT, textdatum_t::middle_center);
-    schreib("Nicht ausstecken", BREITE / 2, HOEHE - 40, &Text26, GEDIMMT, textdatum_t::middle_center);
-    zeigen();
-    anzeige.fillScreen(HINTERGRUND);          // beide Puffer gleich
-    anzeige.fillRect(0, 0, BREITE, KOPF_H, KOPF);
-    schreib("Firmware-Update …", BREITE / 2, KOPF_H / 2 + 4, &Fett36, TEXT, textdatum_t::middle_center);
-    schreib("Nicht ausstecken", BREITE / 2, HOEHE - 40, &Text26, GEDIMMT, textdatum_t::middle_center);
-    zeigen();
-  }
-  int y1 = KOPF_H + 20, y2 = HOEHE - 80;
-  int h = (y2 - y1) * prozent / 100;
-  for (int i = 0; i < 2; i++) {               // direkt in beide Puffer (kein Tausch nötig)
-    uint16_t* fb = fbs[i];
-    for (int y = y1; y < y1 + h; y++) {
-      int zy = gedreht ? HOEHE - 1 - y : y;
-      uint16_t* z = fb + zy * BREITE;
-      for (int x = 0; x < BREITE; x++) z[x] = 0x1A85;   // dunkles Grün
+// Firmware-Update: Beim Flash-Schreiben kann das Panel den Bildspeicher nicht lesen und wiederholt Stücke anderer
+// Zeilen. Unsichtbar bleibt das nur, wenn ALLE Zeilen gleich aussehen – deshalb erst 2 s ein Hinweis mit Text, dann
+// ein Balken über die ganze Höhe, der von links nach rechts wächst (jede Zeile identisch, keine Schrift).
+const uint16_t OTA_HG = 0x0841, OTA_VG = 0x2E89;
+void otaHinweis() {
+  anzeige.fillScreen(HINTERGRUND);
+  anzeige.fillRect(0, 0, BREITE, KOPF_H, KOPF);
+  schreib("Firmware-Update …", BREITE / 2, KOPF_H / 2 + 4, &Fett36, TEXT, textdatum_t::middle_center);
+  schreib("Gleich füllt sich der Bildschirm grün – nicht ausstecken.", BREITE / 2, HOEHE / 2, &Text26, TEXT, textdatum_t::middle_center);
+  schreib("Danach startet das Display neu.", BREITE / 2, HOEHE / 2 + 44, &Text26, GEDIMMT, textdatum_t::middle_center);
+  zeigen();
+}
+int otaSpalte = 0;                            // so weit ist der Balken schon gezeichnet
+void otaBalken(int prozent) {
+  int bis = BREITE * prozent / 100;
+  for (int i = 0; i < 2; i++) {               // direkt in beide Puffer (kein Umschalten nötig)
+    for (int y = 0; y < HOEHE; y++) {
+      uint16_t* z = fbs[i] + y * BREITE;
+      if (otaSpalte == 0) for (int x = 0; x < BREITE; x++) z[x] = OTA_HG;
+      for (int x = otaSpalte; x < bis; x++) z[gedreht ? BREITE - 1 - x : x] = OTA_VG;
     }
   }
+  otaSpalte = max(bis, 1);
 }
 
 // ---------- USB-Konsole ----------
@@ -775,9 +786,14 @@ void anzeigeTask(void*) {
     int op = otaProzent;
     if (op != otaGezeigt) {
       if (op >= 0) {
-        if (!anzeigeAn) { anzeigeAn = true; licht(true); }
-        otaBild(op, otaGezeigt < 0);
-      } else zeichnen();
+        if (otaGezeigt < 0) {
+          if (!anzeigeAn) { anzeigeAn = true; licht(true); }
+          otaHinweis(); vTaskDelay(pdMS_TO_TICKS(2000));
+          otaSpalte = 0; otaBalken(0);
+          esp_lcd_rgb_panel_set_pclk(panel, 16000000);   // weniger Arbeit für Kern 0, solange geschrieben wird
+          otaBildBereit = true;
+        } else otaBalken(op);
+      } else { otaSpalte = 0; esp_lcd_rgb_panel_set_pclk(panel, 30000000); zeichnen(); }
       otaGezeigt = op;
     }
     if (otaGezeigt >= 0) { vTaskDelay(pdMS_TO_TICKS(20)); continue; }

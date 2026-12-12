@@ -372,12 +372,37 @@ def tuya_suchen(dauer=12):
 # ------------------------------------------------------------------ Shelly / Tasmota (HTTP, ungetestet)
 def _st_http(adresse, pfad, timeout=5):
     """JSON-Objekt von der Steckdose. Alles andere (kaputte HTTP-Antwort, Liste, Text) → OSError/ValueError, damit die
-    Schleife es als „nicht erreichbar“ zählt statt den alten Zustand stehen zu lassen."""
+    Schleife es als „nicht erreichbar“ zählt statt den alten Zustand stehen zu lassen.
+    Ohne Weiterleitungen (eine Antwort „302 → http://127.0.0.1:…“ schickte FloraSpec sonst an beliebige Adressen und
+    Ports) und mit Gesamtfrist (ein Gerät, das Kopfzeilen tröpfelt, hielte sonst die Steckdosen-Schleife fest)."""
+    verb = http.client.HTTPConnection(adresse, timeout=timeout)
+    abgelaufen = threading.Event()
+
+    def abbrechen():
+        abgelaufen.set()
+        s = verb.sock
+        if s:
+            try:
+                s.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+    wecker = threading.Timer(2 * timeout, abbrechen)
+    wecker.daemon = True
+    wecker.start()
     try:
-        with urllib.request.urlopen(f"http://{adresse}{pfad}", timeout=timeout) as r:
-            j = json.loads(r.read(65536) or b"{}")
+        verb.request("GET", pfad, headers={"User-Agent": "floraspec"})
+        r = verb.getresponse()
+        if r.status != 200:
+            raise OSError(f"HTTP {r.status} {r.reason}"[:100])
+        roh = r.read(65536)
     except http.client.HTTPException as e:
         raise OSError(str(e) or type(e).__name__) from None
+    finally:
+        wecker.cancel()
+        verb.close()
+    if abgelaufen.is_set():                     # abgeschnittene Antwort zählt nicht
+        raise OSError(T("st.fehler_keine_antwort"))
+    j = json.loads(roh or b"{}")
     if not isinstance(j, dict):
         raise ValueError(T("st.fehler_antwort"))
     return j

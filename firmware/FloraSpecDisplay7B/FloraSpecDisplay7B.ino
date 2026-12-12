@@ -37,7 +37,7 @@
 #include <map>
 #include "schriften.h"
 
-#define VERSION "display7b-1"
+#define VERSION "display7b-2"
 
 constexpr int BREITE = 1024, HOEHE = 600;
 
@@ -556,11 +556,18 @@ void zeileBoden(int x0, int x1, int y, JsonObject b, const String& links) {
   schreib(b["w"] | "–", rechts, y, &Fett22, warn ? GELB : TEXT, textdatum_t::middle_right);
   schreib(links, x0, y, &Text20, TEXT, textdatum_t::middle_left, rechts - 100 - x0);
 }
-String namePflanze(JsonObject x) { return String(x["n"] | "") + (strlen(x["p"] | "") ? String(" · ") + (x["p"] | "") : String("")); }
+// „Sensor · Pflanze“ – heißt der Sensor wie seine Pflanze, nur einmal
+String namePflanze(JsonObject x) {
+  String n = x["n"] | "", p = x["p"] | "";
+  if (!p.length() || p.equalsIgnoreCase(n)) return n.length() ? n : p;
+  return n.length() ? n + " · " + p : p;
+}
+// Überschrift einer Kamera-Seite: Name des Durchgangs (von FloraSpec als „titel“), sonst Name der Kamera
+String seitenTitel(JsonObject s) { const char* t = s["titel"] | ""; return t[0] ? String(t) : String(s["name"] | "?"); }
 
 void kameraSeite(int nr) {
   JsonObject s = (*doc)["seiten"][nr];
-  kopfzeile(s["name"] | "?", seite + 1, anzahlSeiten());
+  kopfzeile(seitenTitel(s), seite + 1, anzahlSeiten());
   if (bildDa) bildSprite.pushSprite(&anzeige, BX, BY);
   else {
     anzeige.fillRoundRect(BX, BY, BILD_W, BILD_H, 14, KACHEL);
@@ -588,15 +595,18 @@ void kameraSeite(int nr) {
   struct Platz { int x0, x1, y; };
   std::vector<Platz> plaetze = { { BX + 4, BX + BILD_W - 4, BY + BILD_H + 34 }, { SX + 4, BREITE - RAND - 4, ky + 52 } };
   if (ky + 92 < HOEHE - 10) plaetze.push_back({ SX + 4, BREITE - RAND - 4, ky + 92 });
-  int rest = max(0, (int)w.size() - 1) + (int)b.size(), i = 0;
+  // Bodensensoren zuerst (unter dem Foto: Pflanze und Bodenfeuchte), danach weitere Klima-Sensoren
+  struct Eintrag { JsonObject o; bool boden; };
+  std::vector<Eintrag> liste;
+  for (JsonObject x : b) liste.push_back({ x, true });
+  for (size_t k = 1; k < w.size(); k++) liste.push_back({ w[k], false });
+  int rest = liste.size(), i = 0;
   if (!h && !b.size()) schreib(txt("keine_werte", "keine Sensorwerte"), BX + 4, BY + BILD_H + 34, &Text20, GEDIMMT);
-  for (size_t k = 1; k < w.size() && i < (int)plaetze.size(); k++, i++) {
-    if (i == (int)plaetze.size() - 1 && rest - i > 1) break;
-    zeileKlima(plaetze[i].x0, plaetze[i].x1, plaetze[i].y, w[k], namePflanze(w[k]));
-  }
-  for (size_t k = 0; k < b.size() && i < (int)plaetze.size(); k++, i++) {
-    if (i == (int)plaetze.size() - 1 && rest - i > 1) break;
-    zeileBoden(plaetze[i].x0, plaetze[i].x1, plaetze[i].y, b[k], namePflanze(b[k]));
+  for (; i < rest && i < (int)plaetze.size(); i++) {
+    if (i == (int)plaetze.size() - 1 && rest - i > 1) break;   // letzter Platz: Hinweis „+n weitere“
+    Platz& pl = plaetze[i];
+    if (liste[i].boden) zeileBoden(pl.x0, pl.x1, pl.y, liste[i].o, namePflanze(liste[i].o));
+    else zeileKlima(pl.x0, pl.x1, pl.y, liste[i].o, namePflanze(liste[i].o));
   }
   if (i < rest) schreib("+" + String(rest - i) + " " + txt("mehr", "weitere auf der letzten Seite"),
                         plaetze[i].x0, plaetze[i].y, &Text20, GEDIMMT, textdatum_t::middle_left, plaetze[i].x1 - plaetze[i].x0);
@@ -613,7 +623,7 @@ void alleSeite(int teil) {
     Zeile& r = z[idx];
     int y = Y0 + k * (ZH + 7);
     anzeige.fillRoundRect(RAND, y, BREITE - 2 * RAND, ZH, 12, KACHEL);
-    String name = String(r.seite["name"] | "") + " · " + (r.eintrag["n"] | "");
+    String name = seitenTitel(r.seite) + " · " + (r.eintrag["n"] | "");
     String unter = String(r.eintrag["p"] | "");
     const char* zt = r.eintrag["z"] | "";
     schreib(name, RAND + 18, y + 22, &Fett28, TEXT, textdatum_t::middle_left, 560);

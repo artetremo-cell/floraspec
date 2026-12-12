@@ -179,6 +179,8 @@ def display_kamera_seite(kam, groesse=DISPLAY_BILD):
     try:
         c = lade_config()
         seite_ = {"id": kam.id, "name": c["name"], "w": [], "b": []}
+        if c["grow_laeuft"] and c.get("grow_name"):
+            seite_["titel"] = c["grow_name"]                               # Überschrift am Display (ab display7b-2)
         if c["grow_laeuft"] and c.get("modus") != "frei":
             liste = lade_klima()
             werte = []

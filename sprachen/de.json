@@ -2529,5 +2529,6 @@
   "st.fehler_aushandeln": "Verbindungsaufbau abgelehnt",
   "st.fehler_keine_antwort": "keine Antwort",
   "st.fehler_suche_port": "Suche im WLAN geht nicht: die Ports 6666/6667 sind belegt (läuft Home Assistant auf diesem Rechner?). Bitte die IP-Adresse eintragen.",
-  "st.folgt_nicht": "Steckdose folgt dem Schaltbefehl nicht (Kindersicherung? Taster gesperrt?)"
+  "st.folgt_nicht": "Steckdose folgt dem Schaltbefehl nicht (Kindersicherung? Taster gesperrt?)",
+  "st.fehler_nur_lan": "Shelly/Tasmota: nur Geräte im eigenen Heimnetz (private IP-Adresse) sind erlaubt."
 }

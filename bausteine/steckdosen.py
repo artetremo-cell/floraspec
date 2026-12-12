@@ -39,8 +39,8 @@ STECKDOSEN_ZUSTAND = {}                      # id → {ok, fehler, an, watt, vol
 STECKDOSEN_WECKEN = threading.Event()
 _steckdosen_sperre = threading.Lock()
 _st_klima_cache = {}                         # Kamera-id → (zeit, werte)
-_st_suche_zeit = {}                          # id → letzte Suche im WLAN
-SMARTLIFE = {"laeuft": False, "qr": "", "fehler": "", "geraete": None, "bis": 0}
+_st_suche = {"zeit": 0.0, "noetig": False}   # Suche im WLAN: eine für alle, außerhalb der Schleifen-Sperre
+SMARTLIFE = {"laeuft": False, "qr": "", "fehler": "", "geraete": None, "bis": 0, "lauf": 0}
 SMARTLIFE_CLIENT = "HA_3y9q4ak7g4ephrvke"   # öffentliche Client-ID der Home-Assistant-Tuya-Integration
 SMARTLIFE_SCHEMA = "haauthorize"
 SMARTLIFE_HOST = "https://apigw.iotbing.com"
@@ -380,12 +380,25 @@ def tuya_suchen(dauer=12):
 
 
 # ------------------------------------------------------------------ Shelly / Tasmota (HTTP, ungetestet)
+def steckdose_ip_im_lan(adresse):
+    """Shelly/Tasmota: Adresse → IPv4 im eigenen Netz (privat oder Link-Local, nicht dieser Rechner, nicht Internet).
+    Sonst ValueError – so lässt sich FloraSpec nicht als Sprungbrett zu fremden Diensten benutzen."""
+    try:
+        ip = ipaddress.ip_address(socket.getaddrinfo(adresse, 80, socket.AF_INET, socket.SOCK_STREAM)[0][4][0])
+    except (OSError, IndexError, ValueError):
+        raise OSError(T("st.fehler_keine_antwort")) from None
+    if not (ip.is_private or ip.is_link_local) or ip.is_loopback or ip.is_unspecified or ip.is_multicast:
+        raise ValueError(T("st.fehler_nur_lan"))
+    return str(ip)
+
+
 def _st_http(adresse, pfad, timeout=5):
     """JSON-Objekt von der Steckdose. Alles andere (kaputte HTTP-Antwort, Liste, Text) → OSError/ValueError, damit die
     Schleife es als „nicht erreichbar“ zählt statt den alten Zustand stehen zu lassen.
     Ohne Weiterleitungen (eine Antwort „302 → http://127.0.0.1:…“ schickte FloraSpec sonst an beliebige Adressen und
     Ports) und mit Gesamtfrist (ein Gerät, das Kopfzeilen tröpfelt, hielte sonst die Steckdosen-Schleife fest)."""
-    verb = http.client.HTTPConnection(adresse, timeout=timeout)
+    ip = steckdose_ip_im_lan(adresse)
+    verb = http.client.HTTPConnection(ip, timeout=timeout)
     abgelaufen = threading.Event()
 
     def abbrechen():
@@ -400,13 +413,13 @@ def _st_http(adresse, pfad, timeout=5):
     wecker.daemon = True
     wecker.start()
     try:
-        verb.request("GET", pfad, headers={"User-Agent": "floraspec"})
+        verb.request("GET", pfad, headers={"User-Agent": "floraspec", "Host": adresse})
         r = verb.getresponse()
         if r.status != 200:
             raise OSError(f"HTTP {r.status} {r.reason}"[:100])
         roh = r.read(65536)
-    except http.client.HTTPException as e:
-        raise OSError(str(e) or type(e).__name__) from None
+    except (http.client.HTTPException, OSError):
+        raise OSError(T("st.fehler_keine_antwort")) from None   # ohne Einzelheiten (kein Port-Scanner über FloraSpec)
     finally:
         wecker.cancel()
         verb.close()
@@ -478,11 +491,8 @@ def tuya_version_finden(d):
 
 # ------------------------------------------------------------------ Soll-Zustand
 def _st_minuten(text):
-    try:
-        h, m = (int(x) for x in str(text).split(":"))
-    except ValueError:
-        return None
-    return h * 60 + m if 0 <= h < 24 and 0 <= m < 60 else None
+    m = re.fullmatch(r"([01]?[0-9]|2[0-3]):([0-5][0-9])", str(text or ""), re.ASCII)
+    return int(m.group(1)) * 60 + int(m.group(2)) if m else None
 
 
 def _st_im_fenster(m, an, aus):
@@ -610,9 +620,8 @@ def steckdose_runde_eine(d, jetzt, daten):
         z["fehlversuche"] = z.get("fehlversuche", 0) + 1
         if z["fehlversuche"] == STECKDOSE_WEG_RUNDEN:
             _st_warnen(d, "warnung.steckdose_weg", fehler=z["fehler"])
-        if d.get("typ") == "tuya" and ts - _st_suche_zeit.get(d["id"], 0) > STECKDOSE_SUCHEN_S:
-            _st_suche_zeit[d["id"]] = ts
-            steckdosen_neu_suchen()
+        if d.get("typ") == "tuya":
+            _st_suche["noetig"] = True
         return
     if z.get("fehlversuche", 0) >= STECKDOSE_WEG_RUNDEN:
         melde(f"Steckdose {d['name']} wieder erreichbar")
@@ -705,6 +714,9 @@ def steckdosen_schleife():
         try:
             if lade_steckdosen():
                 steckdosen_runde()
+                if _st_suche["noetig"] and time.time() - _st_suche["zeit"] > STECKDOSE_SUCHEN_S:
+                    _st_suche.update(noetig=False, zeit=time.time())
+                    steckdosen_neu_suchen()
         except Exception as e:                           # die Schleife darf nie sterben
             melde(f"Steckdosen: {e}")
         STECKDOSEN_WECKEN.wait(STECKDOSEN_TAKT)
@@ -796,13 +808,15 @@ def smartlife_starten(user_code):
             raise ValueError(T("st.sl_fehler", grund=str(antw.get("msg") or antw.get("code"))[:200]))
         qr = antw["result"]["qrcode"]
         SMARTLIFE.update(laeuft=True, qr=f"tuyaSmart--qrLogin?token={qr}", fehler="", geraete=None,
-                         bis=time.time() + 300)
-    threading.Thread(target=_smartlife_warten, args=(qr, user_code), daemon=True, name="smartlife").start()
+                         bis=time.time() + 300, lauf=SMARTLIFE["lauf"] + 1)
+        lauf = SMARTLIFE["lauf"]
+    threading.Thread(target=_smartlife_warten, args=(qr, user_code, lauf), daemon=True, name="smartlife").start()
 
 
-def _smartlife_warten(qr, user_code):
+def _smartlife_warten(qr, user_code, lauf=0):
+    aktuell = lambda: SMARTLIFE["lauf"] == lauf          # abgebrochen und neu gestartet: dieser Faden ist überholt
     try:
-        while time.time() < SMARTLIFE["bis"] and SMARTLIFE["laeuft"]:
+        while time.time() < SMARTLIFE["bis"] and SMARTLIFE["laeuft"] and aktuell():
             time.sleep(3)
             try:
                 antw = _sl_json(f"{SMARTLIFE_HOST}/v1.0/m/life/home-assistant/qrcode/tokens/{urllib.parse.quote(qr)}?"
@@ -813,16 +827,18 @@ def _smartlife_warten(qr, user_code):
                 info = antw.get("result") or {}
                 break
         else:
-            if SMARTLIFE["laeuft"]:
+            if SMARTLIFE["laeuft"] and aktuell():
                 SMARTLIFE.update(laeuft=False, fehler=T("st.sl_zeit"), qr="")
             return
+        if not str(info.get("endpoint") or "").startswith("https://"):
+            raise ValueError("endpoint")
         token = {"access_token": info["access_token"], "refresh_token": info["refresh_token"]}
         geraete = []
         for heim in _sl_anfrage(info["endpoint"], token, "/v1.0/m/life/users/homes") or []:
             for g in _sl_anfrage(info["endpoint"], token, "/v1.0/m/life/ha/home/devices",
                                  {"homeId": str(heim.get("ownerId"))}) or []:
                 if g.get("id") and g.get("local_key"):
-                    geraete.append({"id": str(g["id"]), "name": str(g.get("name") or g["id"])[:60],
+                    geraete.append({"id": str(g["id"]), "name": steckdose_name(g.get("name")) or str(g["id"])[:40],
                                     "schluessel": str(g["local_key"]), "kategorie": str(g.get("category") or ""),
                                     "produkt": str(g.get("product_name") or "")[:80], "online": bool(g.get("online"))})
         try:
@@ -832,10 +848,13 @@ def _smartlife_warten(qr, user_code):
         for g in geraete:
             if g["id"] in gefunden:
                 g.update(adresse=gefunden[g["id"]]["ip"], version=gefunden[g["id"]]["version"])
+        if not aktuell():
+            return
         SMARTLIFE.update(laeuft=False, qr="", geraete=geraete)
         melde(f"Smart Life: {len(geraete)} Gerät(e) gefunden")
     except Exception as e:
-        SMARTLIFE.update(laeuft=False, qr="", fehler=T("st.sl_fehler", grund=str(e)[:200]))
+        if aktuell():
+            SMARTLIFE.update(laeuft=False, qr="", fehler=T("st.sl_fehler", grund=str(e)[:200]))
 
 
 def smartlife_uebernehmen(form):
@@ -866,6 +885,11 @@ def smartlife_uebernehmen(form):
 
 
 # ------------------------------------------------------------------ Formulare
+def steckdose_name(text):
+    """Name ohne Steuerzeichen (Zeilenumbrüche fälschten sonst Protokollzeilen), höchstens 40 Zeichen."""
+    return "".join(ch for ch in str(text or "") if unicodedata.category(ch)[0] != "C").strip()[:40]
+
+
 _ST_ADRESSE = re.compile(r"[A-Za-z0-9][A-Za-z0-9.\-]{0,62}")
 
 
@@ -877,7 +901,7 @@ def steckdose_neu(form):
     adresse = wert("adresse")
     if adresse and not _ST_ADRESSE.fullmatch(adresse):
         raise ValueError(T("display.adresse_ungueltig"))
-    neu = {"typ": typ, "adresse": adresse, "name": wert("name")[:40] or T("st.standardname"), "modus": "hand",
+    neu = {"typ": typ, "adresse": adresse, "name": steckdose_name(wert("name")) or T("st.standardname"), "modus": "hand",
            "aufgabe": "sonstiges"}
     if typ == "tuya":
         tid, key = wert("tuya_id"), wert("schluessel")
@@ -931,7 +955,7 @@ def steckdose_einstellungen(form):
     alt = next((d for d in lade_steckdosen() if d["id"] == sid), None)
     if not alt:
         raise ValueError(T("st.unbekannt"))
-    neu = {"name": wert("name")[:40] or alt["name"]}
+    neu = {"name": steckdose_name(wert("name")) or alt["name"]}
     if wert("kamera") and wert("kamera") not in KAMERAS:
         raise ValueError(T("st.unbekannt"))
     neu["kamera"] = wert("kamera")
@@ -959,7 +983,7 @@ def steckdose_einstellungen(form):
             continue
         if _st_minuten(an) is None or _st_minuten(aus) is None:
             raise ValueError(T("st.fehler_zeit"))
-        zeiten.append([an, aus])
+        zeiten.append([f"{_st_minuten(x) // 60:02d}:{_st_minuten(x) % 60:02d}" for x in (an, aus)])
     if modus == "zeit" and not zeiten:
         raise ValueError(T("st.fehler_zeit"))
     neu["zeiten"] = zeiten[:STECKDOSE_ZEITEN_MAX] or alt["zeiten"]
@@ -1237,7 +1261,7 @@ def steckdosen_post(handler, pfad, form):
         elif pfad == "/steckdosen/smartlife/start":
             smartlife_starten(wert("user_code"))
         elif pfad == "/steckdosen/smartlife/abbrechen":
-            SMARTLIFE.update(laeuft=False, qr="", geraete=None, fehler="")
+            SMARTLIFE.update(laeuft=False, qr="", geraete=None, fehler="", lauf=SMARTLIFE["lauf"] + 1)
         elif pfad == "/steckdosen/smartlife/uebernehmen":
             n = smartlife_uebernehmen(form)
             return handler.senden(seite_steckdosen(T("st.sl_uebernommen", n=n)))

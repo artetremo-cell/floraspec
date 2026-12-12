@@ -352,6 +352,7 @@ def P():
 
 def melde(text):
     """Schreibt eine Zeile ins dauerhafte Protokoll der Kamera (sonst ins allgemeine)."""
+    text = str(text).replace("\r", " ").replace("\n", " ⏎ ")          # eine Meldung = eine Zeile (keine gefälschten Zeilen)
     zeile = f"{datetime.now():%Y-%m-%d %H:%M:%S}  {text}"
     kam = _aktuell.get()
     ziel, datei = (kam.log, kam.logdatei) if kam else (global_log, GLOBAL_LOGDATEI)

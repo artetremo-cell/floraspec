@@ -63,7 +63,11 @@ def sensor_typ_text(s):
     if s.get("typ") == "analog":
         name = T("sensoren.typ_analog")
     if isinstance(s.get("pin2"), int):
-        return f'{name} · I²C {s.get("pin")}/{s.get("pin2")} (0x{int(s.get("adr") or 0):02x})'
+        try:
+            adr = f'0x{int(s.get("adr") or 0):02x}'
+        except (TypeError, ValueError):                  # Unsinn von der Kamera: Seite trotzdem zeigen
+            adr = "?"
+        return f'{name} · I²C {s.get("pin")}/{s.get("pin2")} ({adr})'
     return f'{name} · GPIO {s.get("pin")}'
 
 

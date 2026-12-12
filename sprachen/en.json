@@ -2529,5 +2529,6 @@
   "st.fehler_aushandeln": "connection refused",
   "st.fehler_keine_antwort": "no answer",
   "st.fehler_suche_port": "Searching the Wi-Fi doesn't work: ports 6666/6667 are in use (is Home Assistant running on this computer?). Please enter the IP address.",
-  "st.folgt_nicht": "Plug doesn't follow the switch command (child lock? button locked?)"
+  "st.folgt_nicht": "Plug doesn't follow the switch command (child lock? button locked?)",
+  "st.fehler_nur_lan": "Shelly/Tasmota: only devices on your own home network (private IP address) are allowed."
 }

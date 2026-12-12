@@ -9,4 +9,4 @@ Module: bild, wachstum, schaerfe, bewegung, marke, sonne, klima, tracker, anzeig
 
 # Stand der Messung (Blattfläche, Gelb). Um 1 erhöhen, wenn ein Update an Erkennung oder Messen etwas ändert,
 # das alte Werte anders aussehen ließe: FloraSpec misst dann nach dem Start alle Fotos des laufenden Grows neu.
-MESS_VERSION = 5
+MESS_VERSION = 6

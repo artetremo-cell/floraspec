@@ -23,7 +23,7 @@ GROB = (200, 150)                   # Raster für zusammenhängende Flächen
 SUCHRADIUS = 25                     # so weit (Rasterpunkte) darf eine Markierung neben der Pflanze liegen
 ANALYSE_GROESSE = (800, 600)
 RAND_SCHWELLE = 0.02                # schwach grün (Blattrand, Halbschatten) …
-RAND_SCHRITTE = 10                  # … zählt bis so viele Pixel neben sicherem Grün (starkes Licht: blasse Blätter)
+RAND_SCHRITTE = 30                  # … zählt bis so viele Pixel neben sicherem Grün (starkes Licht: blasse Blätter, Glanzlichter)
 STARK_SCHWELLE = 0.15               # kräftig grün: entscheidet, welche Fläche „die Pflanze“ ist (nicht Folie/Kabel)
 
 

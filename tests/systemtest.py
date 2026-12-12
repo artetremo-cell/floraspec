@@ -1531,8 +1531,14 @@ def main():
         # erst weiter, wenn die Kamera den Plan mit „behalten“ bekommen hat (langsame Windows-Läufer)
         ok(warten(lambda: (FAKE["plan"] or {}).get("beh") == ["1"], 30), "Plan mit „behalten“ an die Kamera geschickt")
         raster_abwarten()
-        vorher = len(zeilen())
-        name = puffer_foto(FAKE["boot"], fake_uptime() - 20, 1000000000 + 7, "e")
+        belegt = zeilen()
+        vorher = len(belegt)
+        # Eine Sekunde wählen, in der (±1 s) noch kein Foto liegt – sonst wertet FloraSpec es zu Recht als doppelt nicht
+        # aus (so wackelte die Windows-CI: das automatisch abgeholte Foto von eben lag zufällig genau dort)
+        belegt = {datetime.fromisoformat(z[:19]).timestamp() for z in belegt}
+        jetzt = time.time()
+        abstand = next(s_ for s_ in range(20, 80) if all(abs(jetzt - s_ - v) > 2 for v in belegt))
+        name = puffer_foto(FAKE["boot"], fake_uptime() - abstand, 1000000000 + 7, "e")
         b.post("/k/kamera-1/puffer", {"aktion": "abholen"})
         ok(name in FAKE["puffer"] and len(zeilen()) == vorher + 1, "SD-Karte „behalten“: Foto bleibt auf der Kamera")
         ok(FAKE["zeit_aufrufe"] and FAKE["zeit_aufrufe"][-1][0] == name and FAKE["zeit_aufrufe"][-1][2] == "p"

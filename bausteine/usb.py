@@ -425,6 +425,9 @@ def einbinden_formular(aktion, titel, kopfzeile, versteckt, kamera_id, verwendun
 <p class="klein">{sicherheit}</p></div>"""
 
 
+SCOUT_URL = "https://github.com/artetremo-cell/floraspec-scout"
+
+
 def seite_usb(meldung="", fehler=False, kamera_id=None, wlan=("", False), verwendung=None):
     e = html.escape
     if verwendung in USB_VERWENDUNGEN:
@@ -500,5 +503,7 @@ def seite_usb(meldung="", fehler=False, kamera_id=None, wlan=("", False), verwen
              f'<p class="klein">{T("usb.geraete_hilfe")}</p></div>'
              '<script>setInterval(function(){fetch("/usb/geraete").then(function(r){return r.text()}).then(function(t){'
              'var l=document.getElementById("usb-liste");if(l.innerHTML!==t)l.innerHTML=t})},3000)</script>')
+    scout = (f'<div class="karte"><h3 style="margin-top:0">🔍 {T("usb.scout_titel")}</h3><p>{T("usb.scout_text")}</p>'
+             f'<p><a href="{SCOUT_URL}" target="_blank" rel="noopener noreferrer">{T("usb.scout_link")}</a></p></div>')
     return seite(T("seite.usb"), kopf + form + kwlan_formular_html(kamera_id) + liste + kwlan_karte()
-                 + wlan_karte(*wlan, zurueck="/usb"), hinweise=False)
+                 + wlan_karte(*wlan, zurueck="/usb") + scout, hinweise=False)

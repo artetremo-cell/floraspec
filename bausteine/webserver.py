@@ -120,6 +120,9 @@ class Handler(BaseHTTPRequestHandler):
     def oeffentlich_get(self, u):
         """Login und Ersteinrichtung des Zugangs (ohne Anmeldung erreichbar). True = beantwortet."""
         q = urllib.parse.parse_qs(u.query)
+        if u.path.startswith("/api/smarthome/"):       # Kurzbefehle: Schlüssel statt Anmeldung
+            smarthome_api(self, "GET", u)
+            return True
         if u.path.startswith("/marke/") and u.path[7:] in MARKE_DATEIEN:
             daten = (MARKE_ORDNER / u.path[7:]).read_bytes()
             self.send_response(200)
@@ -545,6 +548,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.senden(seite_sensoren())
             if u.path == "/steckdosen":
                 return self.senden(seite_steckdosen())
+            if u.path == "/smarthome":
+                return self.senden(seite_smarthome())
             if u.path == "/steckdosen/smartlife.json":
                 return self.senden(smartlife_status_json(), "application/json; charset=utf-8")
             if u.path == "/geraete":
@@ -792,6 +797,15 @@ class Handler(BaseHTTPRequestHandler):
             self.close_connection = True
             return self.senden(T("http.ungueltig"), "text/plain; charset=utf-8", 400)
         laenge = int(laenge_text)
+        if roh_pfad.startswith("/api/smarthome/"):           # Kurzbefehle: Schlüssel statt Anmeldung
+            if laenge > 10_000:
+                self.close_connection = True
+                return self.senden(T("http.zu_gross"), "text/plain; charset=utf-8", 413)
+            try:
+                form = urllib.parse.parse_qs(self.rfile.read(laenge).decode(), max_num_fields=50)
+            except (ValueError, UnicodeDecodeError):
+                return self.senden(T("http.ungueltig"), "text/plain; charset=utf-8", 400)
+            return smarthome_api(self, "POST", urllib.parse.urlparse(self.path), form)
         # erst anmelden und Recht prüfen (Tabelle in bausteine/rechte.py), dann Daten annehmen
         if not oeffentlich and (not self.tor() or not darf_pfad("POST", roh_pfad)):
             if 0 < laenge <= 10_000:
@@ -866,6 +880,8 @@ class Handler(BaseHTTPRequestHandler):
                 return display_post(self, roh_pfad, form)
             if roh_pfad.startswith("/steckdosen/"):
                 return steckdosen_post(self, roh_pfad, form)
+            if roh_pfad.startswith("/smarthome/"):
+                return smarthome_post(self, roh_pfad, form)
             if roh_pfad == "/usb/pruefen":
                 try:
                     with flash_sperre:

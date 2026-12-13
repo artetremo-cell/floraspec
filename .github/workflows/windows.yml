@@ -28,6 +28,7 @@ jobs:
       - run: python floraspec.py --sprachen-pruefen
       - run: python tests/kern_test.py
       - run: python tests/steckdosen_test.py
+      - run: python tests/smarthome_test.py
       - run: python tests/systemtest.py
 
   windows:
@@ -41,6 +42,9 @@ jobs:
 
       - name: FloraSpec direkt aus dem Quellcode testen
         run: python tests/systemtest.py
+
+      - name: Smarthome (MQTT, HomeKit, Siri) testen
+        run: python tests/smarthome_test.py
 
       - name: Installer bauen
         shell: pwsh

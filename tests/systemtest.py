@@ -1815,6 +1815,35 @@ def main():
            "Smart Life: ungültiger User Code abgelehnt")
         b.post("/steckdosen/loeschen", {"id": sid_})
         ok(not st_cfg(), "Steckdose entfernt")
+        # Smarthome: ab Werk alles aus, Schlüssel für Kurzbefehle, Schnittstelle nur mit Schlüssel
+        sh_ = b.get("/smarthome")
+        sh_t = sh_[2].decode("utf-8", "replace")
+        ok(sh_[0] == 200 and 'action="/smarthome/mqtt"' in sh_t and 'action="/smarthome/homekit"' in sh_t
+           and 'name="an" checked' not in sh_t, "Smarthome-Seite: Home Assistant und Apple Home ab Werk aus")
+        code_, _, t_ = b.post("/smarthome/mqtt", {"an": "on", "host": ""})
+        ok(any(x in t_.decode("utf-8", "replace") for x in ("Adresse des MQTT-Brokers eintragen", "enter the MQTT broker")),
+           "Home Assistant ohne Broker-Adresse abgelehnt")
+        code_, _, t_ = b.post("/smarthome/schluessel/neu", {"name": "Test-iPhone"})
+        m_ = re.search(r"<code[^>]*>([0-9a-f]{48})</code>", t_.decode("utf-8", "replace"))
+        ok(code_ == 200 and m_, "Schlüssel für Kurzbefehle angelegt und einmal angezeigt")
+        sh_tok = m_.group(1) if m_ else "x"
+
+        def sh_api(pfad, tok, daten=None):
+            r_ = urllib.request.Request(b.basis + pfad, daten, headers={"Authorization": "Bearer " + tok})
+            return b._auf(r_)
+        code_, _, t_ = sh_api("/api/smarthome/frage?text=" + urllib.parse.quote("Wie warm ist es?"), sh_tok)
+        ok(code_ == 200 and t_, f"Siri-Frage mit Schlüssel beantwortet: {t_.decode('utf-8', 'replace')[:80]}")
+        ok(sh_api("/api/smarthome/frage?text=x", "0" * 48)[0] == 401, "Siri-Frage mit falschem Schlüssel: 401")
+        ok(b"Test-iPhone" not in b.get("/smarthome")[2] or sh_tok not in b.get("/smarthome")[2].decode(), "Schlüssel steht danach nicht mehr auf der Seite")
+        code_, _, t_ = sh_api("/api/smarthome/geraete", sh_tok)
+        sh_liste = json.loads(t_ or b"{}").get("geraete") if code_ == 200 else None
+        print("     Smarthome-Geräte:", [(g["id"], g["art"], g["name"]) for g in sh_liste or []])
+        ok(isinstance(sh_liste, list) and any(g["art"] == "klima" for g in sh_liste) and any(g["art"] == "boden" for g in sh_liste),
+           "Geräteliste als JSON mit Schlüssel (Klima und Boden der Testkamera)")
+        ok(sh_api("/api/smarthome/schalten", sh_tok, b"id=st-s1&an=1")[0] == 403, "Schlüssel ohne Schaltrecht darf nicht schalten")
+        sh_id = json.loads((daten / "daten" / "smarthome.json").read_text(encoding="utf-8"))["schluessel"][0]["id"]
+        b.post("/smarthome/schluessel/loeschen", {"id": sh_id})
+        ok(sh_api("/api/smarthome/frage?text=x", sh_tok)[0] == 401, "gelöschter Schlüssel gilt nicht mehr")
         # Kamera im WLAN einbinden (Einrichtungsmodus ab floraspec-10) – Attrappe mit FloraSpecs eigenem Zertifikat
         tls_ = daten / "daten" / "tls"
         fake_einrichtung(kwport, str(tls_ / "zertifikat.pem"), str(tls_ / "schluessel.pem"))

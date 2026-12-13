@@ -130,6 +130,8 @@ def main():
     threading.Thread(target=kalender_waechter, daemon=True, name="kalender").start()
     threading.Thread(target=display_schleife, daemon=True, name="display").start()
     threading.Thread(target=steckdosen_schleife, daemon=True, name="steckdosen").start()
+    threading.Thread(target=mqtt_schleife, daemon=True, name="smarthome-mqtt").start()
+    threading.Thread(target=homekit_schleife, daemon=True, name="smarthome-homekit").start()
     srv = FloraSpecServer((cfg["web_adresse"], cfg["web_port"]), Handler)
     PID_DATEI.write_text(str(os.getpid()), encoding="utf-8")
     PID_DATEI.with_name("planty.pid").unlink(missing_ok=True)   # ALT_PLANTY: Nummer der alten Version ist überholt

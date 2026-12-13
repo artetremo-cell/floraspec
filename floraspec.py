@@ -88,6 +88,9 @@ BAUSTEINE = (
     "geraete",
     "display",
     "steckdosen",
+    "smarthome",
+    "smarthome_mqtt",
+    "smarthome_homekit",
     "webserver",
     "start",
 )

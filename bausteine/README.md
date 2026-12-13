@@ -110,5 +110,8 @@ Themen aufgeteilt:
 | `geraete.py` | Gerätestatus: Diagnose der Kameras (Temperatur, WLAN, Speicher, Fehlerliste, Strom/INA219), des FloraSpec-Rechners, der Steckdosen und Displays | 412 |
 | `display.py` | Display (CYD): per USB einrichten, Werte und Vorschaubild signiert ans Display schicken, Seite /display | 595 |
 | `steckdosen.py` | Steckdosen: Tuya lokal (3.3/3.4/3.5), Shelly, Tasmota; Smart-Life-QR-Login, Lichtplan/Zeitplan/Intervall/Klima-Regel, Strom, Seite /steckdosen | 1162 |
+| `smarthome.py` | Smarthome: gemeinsame Geräteliste (Klima, Boden, Durchgang, Steckdosen) für alle Anbindungen, Schalten, Siri-Fragen und Schlüssel (/api/smarthome), Seite /smarthome mit Anleitungen; alle Anbindungen ab Werk aus | 601 |
+| `smarthome_mqtt.py` | Home Assistant: eigener MQTT-3.1.1-Client (ohne Zusatzpaket), MQTT Discovery, Befehle für Steckdosen | 336 |
+| `smarthome_homekit.py` | Apple Home: eigene HomeKit-Bridge (HAP über IP: mDNS, SRP-Koppeln, pair-verify, ChaCha20-Poly1305, Ereignisse) | 983 |
 | `webserver.py` | Webserver: Sicherheits-Kopfzeilen und Handler (alle Routen) | 1133 |
 | `start.py` | Start: alte Daten umziehen, main() | 132 |

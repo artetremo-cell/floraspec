@@ -182,7 +182,8 @@ def belichtung_soll(cfg):
 def bild_werte_lesen(holen, streng=True, sensor=None):
     """Bild- und Belichtungswerte aus einem Formular bzw. den Testfoto-Parametern. holen(name) → Text oder None.
     streng: Fehler melden (Einstellungen speichern); sonst passend machen (Testfoto)."""
-    neu = {"belichtung": "manuell" if holen("belichtung") == "manuell" else "auto"}
+    neu = {"belichtung": "manuell" if holen("belichtung") == "manuell" else "auto",
+           "belichtung_regeln": 1 if holen("belichtung_regeln") else 0}
 
     def zahl(k, lo, hi, titel):
         try:
@@ -387,6 +388,9 @@ def bild_formular(c, testfoto=False):
             f'<option value="auto"{"" if manuell else " selected"}>{T("form.belichtung_auto")}</option>'
             f'<option value="manuell"{" selected" if manuell else ""}>{T("form.belichtung_manuell")}</option></select>'
             f'<div id="bel-auto"{" style=display:none" if manuell else ""}>'
+            + f'<label><input type="checkbox" name="belichtung_regeln" value="1"'
+              f'{" checked" if int(c.get("belichtung_regeln", STANDARD["belichtung_regeln"])) else ""}>'
+              f' {T("form.belichtung_regeln")}</label><div class="klein">{T("form.belichtung_regeln_hilfe")}</div>'
             + regler("helligkeit_korrektur", *bereich("helligkeit_korrektur", sensor), T("form.helligkeit_korrektur"))
             + schalter("bild_nachtmodus")
             + f'<label>{bild_titel("bild_verstaerkung_max")}</label><input type="number" name="bild_verstaerkung_max" '
@@ -414,6 +418,7 @@ def bild_formular(c, testfoto=False):
     standard = {k: STANDARD[k] for k in list(BELICHTUNG_BEREICH) + ["foto_aufloesung"]}
     standard.update({b[0]: bild_standard(b[0], sensor) for b in BILD})
     standard["belichtung"] = "auto"
+    standard["belichtung_regeln"] = STANDARD["belichtung_regeln"]
     namen = json.dumps(["belichtung", "foto_aufloesung"] + list(BELICHTUNG_BEREICH) + [b[0] for b in BILD])
     js = ('<script>function belichtungZeigen(m){document.getElementById("bel-auto").style.display=m=="auto"?"":"none";'
           'document.getElementById("bel-manuell").style.display=m=="manuell"?"":"none"}'

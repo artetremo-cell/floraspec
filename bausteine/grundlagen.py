@@ -112,6 +112,7 @@ STANDARD = {
     "kamera_zertifikat": "",        # SHA-256 des Kamera-Zertifikats, beim ersten Kontakt gemerkt
     "belichtung": "auto",           # "auto" (Kamera regelt selbst) oder "manuell" (feste Werte, gleichmäßigere Fotos)
     "helligkeit_korrektur": 0,      # Automatik: -5 (dunkler) … +5 (heller)
+    "belichtung_regeln": 1,         # Automatik: FloraSpec stellt die Korrektur nach der Helligkeit der Blätter (bausteine/belichtung.py)
     "belichtungszeit": 300,         # manuell: 0–1536 (Belichtungszeit der Kamera)
     "verstaerkung": 0,              # manuell: 0–64 (Verstärkung, macht heller, aber körniger)
     "pflanzen": [{"name": "Pflanze 1", "art": ""}], # 1–16 Pflanzen im Bild dieser Kamera (je Grow)

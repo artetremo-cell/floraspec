@@ -164,6 +164,38 @@ m = marke.marke_finden(b)
 ok(m is None or m["schief"], "Marke: gekippte Karte gilt als schief")
 ok("<circle" in marke.marke_svg(30) and 'width="30mm"' in marke.marke_svg(30), "Marke: Druck-SVG in mm")
 
+# Blatterkennung: Fremdkörper mit Lücke, blasse Blatthälfte, Glanzlicht
+from floraspec_kern import belichtung  # noqa: E402
+b = Image.new("RGB", (800, 600), (110, 70, 50))                    # Erde
+d_ = ImageDraw.Draw(b)
+d_.ellipse((250, 150, 450, 350), fill=(60, 150, 60))               # Blatt
+d_.rectangle((350, 250, 450, 350), fill=(180, 186, 170))           # blasse Hälfte (nur schwach grün), 100 px breit
+d_.ellipse((300, 200, 312, 212), fill=(245, 245, 240))             # Glanzlicht (umschlossen)
+d_.rectangle((470, 300, 495, 590), fill=(170, 230, 60))            # grünes Klebeband, 20 px neben dem Blatt
+c = {"gruen_schwelle": 0.06, "gelb_ausblenden": True, "roi": [0, 0, 1, 1], "nur_groesste_pflanze": True,
+     "pflanzen": [{"name": "a"}]}
+m = bild.messen(b, c)["maske"]
+ok(m.getpixel((480, 500)) == 0, "Klebeband 20 px neben dem Blatt zählt nicht zur Pflanze")
+ok(m.getpixel((440, 340)) == 255, "blasse Blatthälfte zählt ganz (auch > 30 px vom satten Grün)")
+ok(m.getpixel((306, 206)) == 255, "umschlossenes Glanzlicht wird gefüllt")
+ok(m.getpixel((350, 400)) == 0, "Erde neben dem Blatt bleibt draußen")
+
+# Belichtung nach der Pflanze
+maske = Image.new("L", (800, 600), 0)
+ImageDraw.Draw(maske).rectangle((100, 100, 300, 300), fill=255)
+def blatt(farbe):
+    x = Image.new("RGB", (800, 600), (20, 20, 20))
+    x.paste(farbe, (100, 100, 301, 301))
+    return belichtung.blatt_helligkeit(x, maske)
+hell, gut, dunkel, weiss = blatt((200, 255, 120)), blatt((100, 150, 70)), blatt((50, 80, 40)), blatt((230, 240, 200))
+ok(hell["anschlag"] == 1 and gut["median"] == 150, f"Blatt-Helligkeit {gut} / Anschlag {hell['anschlag']}")
+ok(belichtung.belichtung_schritt([hell]) == 0, "Belichtung: ein Foto reicht nicht")
+ok(belichtung.belichtung_schritt([hell, hell]) == -1, "Belichtung: angelaufene Blätter → dunkler")
+ok(belichtung.belichtung_schritt([weiss, weiss, weiss]) == -1, "Belichtung: zu helle Blätter → dunkler")
+ok(belichtung.belichtung_schritt([gut, gut, hell]) == 0, "Belichtung: ein Ausreißer ändert nichts")
+ok(belichtung.belichtung_schritt([dunkel, dunkel]) == 1, "Belichtung: zu dunkle Blätter → heller")
+ok(belichtung.blatt_helligkeit(b, Image.new("L", (800, 600), 0)) is None, "Belichtung: ohne Pflanze kein Urteil")
+
 print()
 print("ALLES OK" if not FEHLER else f"{len(FEHLER)} FEHLER")
 sys.exit(1 if FEHLER else 0)

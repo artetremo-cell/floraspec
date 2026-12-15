@@ -113,7 +113,10 @@ def flaeche_ausreisser_pruefen(cfg, messungen, neu, jetzt):
                 warnen("sprung", "warn.sprung", {"prozent": f"{(jetzt_wert / vorher - 1) * 100:+.0f}",
                                                   "jetzt": f"{jetzt_wert:.2f}", "vorher": f"{vorher:.2f}"}, neu)
             return False
-    vorige = [m for m in messungen[:-1] if m["zaehlt"] and m["position"] == neu["position"]
+    # Hat FloraSpec die Belichtung nachgeregelt, verschiebt sich die Blattfläche etwas (Gelb, Ränder):
+    # nur mit Fotos seit der Änderung vergleichen, sonst gälte das als Sprung.
+    seit = belichtung_geaendert_seit()
+    vorige = [m for m in messungen[:-1] if m["zaehlt"] and m["position"] == neu["position"] and m["zeit"] >= seit
               and jetzt - datetime.fromisoformat(m["zeit"]) <= timedelta(hours=3)][-3:]
     if not vorige:
         return False

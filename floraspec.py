@@ -33,6 +33,7 @@ BAUSTEINE = (
     "sprache",
     "konfiguration",
     "kamera",
+    "belichtung",
     "fokus",
     "messungen",
     "warnungen",

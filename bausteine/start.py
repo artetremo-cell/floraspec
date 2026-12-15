@@ -113,6 +113,7 @@ def main():
         return
     protokoll_namen_entfernen()
     log_laden(global_log, GLOBAL_LOGDATEI)
+    belichtung_regeln_umstellen()
     alte_daten_umziehen()
     auf_kameras_umstellen()
     geheimnisse_aufraeumen()

@@ -265,7 +265,7 @@ def auswerten(cfg, zeit, daten, nachtrag=False):
     erg = messen(bild, cfg, punkte_verschieben(punkte_fuer(zeit.isoformat()), versatz))
     helligkeit, flaeche = erg["helligkeit"], erg["flaeche"]
     gemessen = helligkeit >= cfg["min_helligkeit"]
-    gelb = gelb_anteil(bild, erg["maske"])[0] if gemessen else 0.0
+    gelb, gelb_m = gelb_anteil(bild, erg["maske"]) if gemessen else (0.0, None)
     zeile = {"zeit": zeit.isoformat(), "datei": str(datei.relative_to(P().fotos).as_posix()),
              "flaeche_prozent": f"{flaeche:.4f}", "helligkeit": f"{helligkeit:.1f}",
              "gemessen": int(gemessen), "gelb_prozent": f"{gelb:.2f}" if gemessen else "",
@@ -324,6 +324,10 @@ def auswerten(cfg, zeit, daten, nachtrag=False):
             schaedlinge_nebenbei(cfg, zeit, bild)
         except Exception as e:
             melde(f"Gelbtafel zählen fehlgeschlagen: {e!r}")
+        try:
+            belichtung_nachregeln(cfg, zeit, bild, ImageChops.lighter(erg["maske"], gelb_m), helligkeit)
+        except Exception as e:
+            melde(f"Belichtung nachregeln fehlgeschlagen: {e!r}")
     if gemessen:
         einzeln = ""
         if len(cfg["pflanzen"]) > 1:

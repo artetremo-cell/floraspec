@@ -137,6 +137,7 @@ def speichere_gesamt(roh):
     except Exception as e:                  # das Protokoll darf das Speichern nie verhindern
         melde(f"Änderungsprotokoll: {e}")
     roh = copy.deepcopy(roh)
+    roh.setdefault("belichtung_regeln_eingefuehrt", 1)    # siehe belichtung_regeln_umstellen()
     for e in roh.get("kameras", []):
         if e.get("kamera_passwort"):
             e["kamera_passwort"] = verschluesseln(e["kamera_passwort"])

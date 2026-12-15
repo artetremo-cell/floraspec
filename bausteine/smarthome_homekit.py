@@ -871,8 +871,8 @@ def _hk_verbindung_laufen(v):
     HK_STATUS["verbindungen"] = len(_hk_lauf["verbindungen"])
     try:
         hk_bearbeiten(v)
-    except (ConnectionError, OSError, ValueError, UnicodeError, struct.error):
-        pass
+    except (ConnectionError, OSError, ValueError, UnicodeError, struct.error, IndexError):
+        pass                                            # kaputte Anfrage (z. B. leeres TLV): still schließen
     except Exception as e:
         if v.offen:
             melde(f"Apple Home: Verbindung {v.adresse[0]}: {type(e).__name__}: {e}")

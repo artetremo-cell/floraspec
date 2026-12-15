@@ -540,7 +540,9 @@ def smarthome_post(handler, pfad, form):
     an = lambda k: k in form
     try:
         if pfad == "/smarthome/geraete":
-            ids = [i for i in form.get("gid", []) if SH_ID.fullmatch(i)]
+            # nur Geräte, die es gibt: sonst wüchsen Namen/Ausblendungen mit erfundenen IDs ohne Grenze
+            bekannt = {g["id"] for g in smarthome_geraete(alle=True)}
+            ids = [i for i in dict.fromkeys(form.get("gid", [])) if SH_ID.fullmatch(i) and i in bekannt]
 
             def aendern(d):
                 for i in ids:

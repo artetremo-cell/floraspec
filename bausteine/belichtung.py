@@ -28,14 +28,21 @@ def belichtung_nachregeln(cfg, zeit, bild, maske, helligkeit):
     """Nach jedem gemessenen Foto: Blätter zu hell (Gelb wird grün, blasse Blätter grau) oder zu dunkel (Rauschen)?
     Dann die Korrektur der Kamera-Automatik um eine Stufe verstellen – höchstens einmal je MIN_FOTOS Fotos.
     Nur mit Schalter belichtung_regeln und Belichtung „Automatisch“."""
+    stufe = int(cfg.get("helligkeit_korrektur", 0))
+    z = belichtung_zustand()
+    if "stufe" in z and z["stufe"] != stufe:
+        # Korrektur wurde von Hand (Einstellungen) verstellt: dieses Foto ist das erste mit der neuen Stufe –
+        # die Sprungprüfung vergleicht nur ab hier (sonst gälte die neue Helligkeit als Sprung der Blattfläche)
+        z.update(geaendert=(zeit - timedelta(seconds=1)).isoformat(), von=z["stufe"], nach=stufe)
+    z["stufe"] = stufe
     if not int(cfg.get("belichtung_regeln", 0)) or cfg.get("belichtung") == "manuell":
+        belichtung_zustand(z)
         return
     from floraspec_kern.belichtung import blatt_helligkeit, belichtung_schritt
-    stufe = int(cfg.get("helligkeit_korrektur", 0))
     werte = blatt_helligkeit(bild, maske)
     if werte is None:
+        belichtung_zustand(z)
         return
-    z = belichtung_zustand()
     # nur Urteile bei der jetzigen Stufe zählen (auch wenn jemand die Korrektur von Hand verstellt hat)
     verlauf = [w for w in z.get("verlauf", []) if w.get("stufe") == stufe]
     verlauf = (verlauf + [{"zeit": zeit.isoformat(), "stufe": stufe, **werte}])[-BELICHTUNG_VERLAUF:]
@@ -51,7 +58,7 @@ def belichtung_nachregeln(cfg, zeit, bild, maske, helligkeit):
     c = lade_config()
     c["helligkeit_korrektur"] = neu
     speichere_config(c)
-    z.update(verlauf=[], geaendert=datetime.now().replace(microsecond=0).isoformat(), von=stufe, nach=neu)
+    z.update(verlauf=[], geaendert=datetime.now().replace(microsecond=0).isoformat(), von=stufe, nach=neu, stufe=neu)
     belichtung_zustand(z)
     letzte = verlauf[-1]
     melde(f"Belichtung nachgeregelt: Korrektur {stufe:+d} → {neu:+d} (Blätter "

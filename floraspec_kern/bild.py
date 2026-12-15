@@ -23,8 +23,13 @@ GROB = (200, 150)                   # Raster für zusammenhängende Flächen
 SUCHRADIUS = 25                     # so weit (Rasterpunkte) darf eine Markierung neben der Pflanze liegen
 ANALYSE_GROESSE = (800, 600)
 RAND_SCHWELLE = 0.02                # schwach grün (Blattrand, Halbschatten) …
-RAND_SCHRITTE = 30                  # … zählt bis so viele Pixel neben sicherem Grün (starkes Licht: blasse Blätter, Glanzlichter)
+RAND_SCHRITTE = 400                 # … zählt, solange es an sicherem Grün hängt (Obergrenze nur gegen Endlosschleifen;
+                                    # starkes Licht: ganze Blatthälften sind nur blassgrün)
 STARK_SCHWELLE = 0.15               # kräftig grün: entscheidet, welche Fläche „die Pflanze“ ist (nicht Folie/Kabel)
+BRUECKE = 3                         # Lücken bis ~1 Rasterpunkt (4 px) gelten als zusammenhängend – größere nicht:
+                                    # sonst hängt grünes Klebeband, ein Gießschlauch oder Folienrauschen an der Pflanze
+LOCH_MAX = 0.005                    # Löcher in der Pflanze bis 0,5 % des Bildes werden gefüllt (Glanzlichter, blasse Flecken) …
+LOCH_BRAUN = 0.3                    # … außer sie sind überwiegend braun (Erde zwischen den Blättern)
 
 
 def pixel(bild):
@@ -65,8 +70,14 @@ def gruen_maske(bild, cfg, stark=False):
         # Kamera, Reflexe, Unschärfe). Sie zählen mit, solange sie direkt an sicher erkanntem Grün hängen –
         # einzelne grünliche Krümel in der Erde bleiben draußen.
         schwach = Image.frombytes("L", (w, h), bytes(schwach))
-        for _ in range(RAND_SCHRITTE):
-            maske = ImageChops.lighter(maske, ImageChops.multiply(maske.filter(ImageFilter.MaxFilter(3)), schwach))
+        # Wächst so lange, bis nichts mehr dazukommt: Eine feste Schrittzahl schnitt große blasse Blattflächen
+        # gerade ab (eckige Lücken im Overlay).
+        for n in range(0, RAND_SCHRITTE, 10):
+            vorher = maske
+            for _ in range(10):
+                maske = ImageChops.lighter(maske, ImageChops.multiply(maske.filter(ImageFilter.MaxFilter(3)), schwach))
+            if not ImageChops.difference(maske, vorher).getbbox():
+                break
     erg = (maske, helligkeit, max(1, (rx2 - rx1) * (ry2 - ry1)))
     return erg + (Image.frombytes("L", (w, h), bytes(kraeftig)),) if stark else erg
 
@@ -79,7 +90,7 @@ def komponenten(maske):
     kw, kh = GROB
     maske = maske.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MaxFilter(3))
     klein = maske.resize((kw, kh), Image.BOX).point(lambda v: 255 if v > 20 else 0)
-    klein = klein.filter(ImageFilter.MaxFilter(5))
+    klein = klein.filter(ImageFilter.MaxFilter(BRUECKE))
     p = klein.tobytes()
     label = [0] * (kw * kh)
     groessen, aktuell = {}, 0
@@ -132,6 +143,51 @@ def suchradien(punkte):
     return erg
 
 
+def loecher_fuellen(maske, bild):
+    """Füllt Löcher in der Pflanzenmaske, die ringsum von Pflanze umschlossen sind: Glanzlichter und fast graue
+    Stellen auf Blättern bei starkem Licht. Erde zwischen überlappenden Blättern (braun), große Löcher und gelbe
+    Pixel (zählt gelb_anteil) bleiben draußen."""
+    bb = maske.getbbox()
+    if not bb:
+        return maske
+    x1, y1, _, _ = bb
+    m = maske.crop(bb)
+    w, h = m.size
+    W = bild.size[0]
+    p = m.tobytes()
+    px = pixel(bild)
+    groesste = LOCH_MAX * bild.size[0] * bild.size[1]
+    neu = bytearray(p)
+    gesehen = bytearray(w * h)
+    for start in range(w * h):
+        if p[start] or gesehen[start]:
+            continue
+        gesehen[start] = 1
+        stapel, loch, rand = [start], [], False
+        while stapel:
+            i = stapel.pop()
+            loch.append(i)
+            y, x = divmod(i, w)
+            if x == 0 or y == 0 or x == w - 1 or y == h - 1:
+                rand = True
+            for j in (i - 1 if x else -1, i + 1 if x < w - 1 else -1,
+                      i - w if y else -1, i + w if y < h - 1 else -1):
+                if j >= 0 and not p[j] and not gesehen[j]:
+                    gesehen[j] = 1
+                    stapel.append(j)
+        if rand or len(loch) > groesste:
+            continue
+        farben = [px[(y1 + i // w) * W + x1 + i % w] for i in loch]
+        if sum(1 for r, g, b in farben if r > 1.08 * g) > LOCH_BRAUN * len(loch):
+            continue
+        for i, (r, g, b) in zip(loch, farben):
+            if not ist_gelb(r, g, b):
+                neu[i] = 255
+    erg = maske.copy()
+    erg.paste(Image.frombytes("L", (w, h), bytes(neu)), bb[:2])
+    return erg
+
+
 def komponenten_maske(maske, label, ids):
     """Nur die Pixel der Maske, die zu den Flächen ids gehören."""
     kw, kh = GROB
@@ -168,6 +224,7 @@ def messen(bild, cfg, punkte=None):
                     if l and v:
                         gewicht[l] += v
                 maske = komponenten_maske(maske, label, [max(groessen, key=lambda k: (gewicht[k], groessen[k]))])
+        maske = loecher_fuellen(maske, bild)
         f = maske.histogram()[255] / roi_pixel * 100
         erg.update(maske=maske, flaeche=f, einzeln=[f], teile=[(maske, [1])])
         return erg
@@ -181,7 +238,7 @@ def messen(bild, cfg, punkte=None):
                 zu.setdefault(k, []).append(i)
     gesamt = Image.new("L", maske.size, 0)
     for k, nrn in zu.items():
-        m = komponenten_maske(maske, label, [k])
+        m = loecher_fuellen(komponenten_maske(maske, label, [k]), bild)
         if len(nrn) == 1:
             erg["einzeln"][nrn[0] - 1] = m.histogram()[255] / roi_pixel * 100
         erg["teile"].append((m, nrn))

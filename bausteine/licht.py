@@ -169,7 +169,10 @@ def licht_kontrolle(cfg):
         abweichung = max((abs(a / b - 1) for a, b in zip(jetzt_f, ref_f) if b > 0.01), default=0)
     except OSError:
         abweichung = 0
-    if hell < ref_hell * 0.7 or abweichung > 0.25:
+    # Hat FloraSpec seit den Vergleichsfotos die Belichtung nachgeregelt, sagt die Gesamthelligkeit nichts über die
+    # Lampe – dann zählt nur die Verteilung im Bild (die bleibt beim Nachregeln gleich).
+    nachgeregelt = any(m["zeit"] < belichtung_geaendert_seit() for m in ref)
+    if (hell < ref_hell * 0.7 and not nachgeregelt) or abweichung > 0.25:
         warnen("licht_morgen", "warn.licht_anders",
                {"hell": f"{hell:.0f}", "sonst": f"{ref_hell:.0f}", "abweichung": f"{abweichung * 100:.0f}"}, neu)
     else:

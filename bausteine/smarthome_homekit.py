@@ -389,6 +389,12 @@ class HkMdns:
             pass
 
     def antwort(self, daten, absender):
+        try:                                               # nur aus dem lokalen Netz (RFC 6762): sonst ließe sich die
+            quelle = ipaddress.ip_address(absender[0].split("%")[0])   # Antwort als Reflexion missbrauchen
+        except ValueError:
+            return
+        if not (quelle.is_private or quelle.is_link_local or quelle.is_loopback):
+            return
         if len(daten) < 12:
             return
         kennung, flags, n_fragen = struct.unpack(">HHH", daten[:6])

@@ -48,6 +48,7 @@ def auf_kameras_umstellen():
         pflanze = e.get("name") or f"Pflanze {nr}"
         e["name"] = f"Kamera {nr}"
         e["pflanzen"] = [{"name": pflanze}]
+        e.setdefault("belichtung_regeln", 0)       # bestehende Kamera: Belichtung bleibt wie bisher
         einrichten = False
         pause = ziel / "pause.json"
         if pause.exists() and json.loads(pause.read_text(encoding="utf-8")).get("einrichten"):
@@ -93,9 +94,11 @@ def main():
         oeffnen(cfg)
         return
     if "--zugang-zuruecksetzen" in sys.argv:
+        belichtung_regeln_umstellen()       # vor dem ersten Speichern: speichere_gesamt setzt die Marke
         zugang_cli()
         return
     if "--zertifikat-eintragen" in sys.argv:
+        belichtung_regeln_umstellen()
         zertifikat_cli()
         return
     if "--werksreset" in sys.argv:
@@ -113,9 +116,9 @@ def main():
         return
     protokoll_namen_entfernen()
     log_laden(global_log, GLOBAL_LOGDATEI)
-    belichtung_regeln_umstellen()
     alte_daten_umziehen()
     auf_kameras_umstellen()
+    belichtung_regeln_umstellen()           # nach den Umzügen, vor allem anderen, das speichert
     geheimnisse_aufraeumen()
     update_aufraeumen()
     if "--einmal" in sys.argv:

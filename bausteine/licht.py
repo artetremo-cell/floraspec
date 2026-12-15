@@ -14,7 +14,7 @@ def licht_plan(cfg):
             return an, int(round(an + float(cfg["licht_stunden"]) * 60)) % 1440
         h, m = (int(v) for v in cfg["licht_aus"].split(":"))
         return an, h * 60 + m
-    except (ValueError, AttributeError, KeyError, TypeError):
+    except (ValueError, AttributeError, KeyError, TypeError, OverflowError):
         return None
 
 

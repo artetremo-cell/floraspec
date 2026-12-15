@@ -188,7 +188,7 @@ def bild_werte_lesen(holen, streng=True, sensor=None):
     def zahl(k, lo, hi, titel):
         try:
             v = int(float((holen(k) or "").replace(",", ".")))
-        except ValueError:
+        except (ValueError, OverflowError):            # auch „inf“ und Zahlen jenseits von float
             if streng:
                 raise ValueError(T("fehler.zahl", feld=titel)) from None
             return STANDARD.get(k, 0)
@@ -355,18 +355,25 @@ def bild_formular(c, testfoto=False):
     info = kamera_info() if _aktuell.get() else {}
     sensor = info.get("sensor")
 
+    def ganz(k, standard=None):
+        # Nach einem Eingabefehler stehen hier die Texte aus dem Formular (form_werte): nie an int() scheitern
+        try:
+            return int(float(str(c.get(k, STANDARD[k] if standard is None else standard)).replace(",", ".")))
+        except (TypeError, ValueError, OverflowError):
+            return int(STANDARD[k] if standard is None else standard)
+
     def regler(k, lo, hi, titel=None):
-        v = int(c.get(k, STANDARD[k]))
+        v = ganz(k)
         return (f'<label>{titel or bild_titel(k)}</label><div style="display:flex;gap:10px;align-items:center">'
                 f'<input type="range" name="{k}" min="{lo}" max="{hi}" value="{v}" style="flex:1" '
                 f'oninput="this.nextElementSibling.value=this.value"><output style="min-width:3em">{v}</output></div>')
 
     def schalter(k):
-        return (f'<label><input type="checkbox" name="{k}" value="1"{" checked" if int(c.get(k, STANDARD[k])) else ""}>'
+        return (f'<label><input type="checkbox" name="{k}" value="1"{" checked" if ganz(k) else ""}>'
                 f' {bild_titel(k)}</label>')
 
     def auswahl(k, namen):
-        v = int(c.get(k, STANDARD[k]))
+        v = ganz(k)
         return (f'<label>{bild_titel(k)}</label><select name="{k}">'
                 + "".join(f'<option value="{w}"{" selected" if w == v else ""}>{e(n)}</option>'
                           for w, n in zip(art[k][1], namen)) + "</select>")
@@ -375,7 +382,7 @@ def bild_formular(c, testfoto=False):
         b = bereich(k, sensor)
         return regler(k, *b) if b else ""
     manuell = c.get("belichtung") == "manuell"
-    aufl = int(c.get("foto_aufloesung", 15))
+    aufl = ganz("foto_aufloesung", 15)
     aufl_html = (f'<label>{T("bild.aufloesung")}</label><select name="foto_aufloesung">'
                  + "".join(f'<option value="{w}"{" selected" if w == aufl else ""}>{n}</option>'
                            for w, n in FOTO_AUFLOESUNGEN.items()) + "</select>")
@@ -389,12 +396,12 @@ def bild_formular(c, testfoto=False):
             f'<option value="manuell"{" selected" if manuell else ""}>{T("form.belichtung_manuell")}</option></select>'
             f'<div id="bel-auto"{" style=display:none" if manuell else ""}>'
             + f'<label><input type="checkbox" name="belichtung_regeln" value="1"'
-              f'{" checked" if int(c.get("belichtung_regeln", STANDARD["belichtung_regeln"])) else ""}>'
+              f'{" checked" if ganz("belichtung_regeln") else ""}>'
               f' {T("form.belichtung_regeln")}</label><div class="klein">{T("form.belichtung_regeln_hilfe")}</div>'
             + regler("helligkeit_korrektur", *bereich("helligkeit_korrektur", sensor), T("form.helligkeit_korrektur"))
             + schalter("bild_nachtmodus")
             + f'<label>{bild_titel("bild_verstaerkung_max")}</label><input type="number" name="bild_verstaerkung_max" '
-              f'min="{lo}" max="{hi}" value="{int(c.get("bild_verstaerkung_max", STANDARD["bild_verstaerkung_max"]))}">'
+              f'min="{lo}" max="{hi}" value="{ganz("bild_verstaerkung_max")}">'
             + f'</div><div id="bel-manuell"{"" if manuell else " style=display:none"}>'
             + regler("belichtungszeit", *bereich("belichtungszeit", sensor), T("form.belichtungszeit"))
             + regler("verstaerkung", *bereich("verstaerkung", sensor), T("form.verstaerkung"))

@@ -279,7 +279,7 @@ def _hk_wert(g, schluessel, fmt):
 
 
 # ------------------------------------------------------------------ Bonjour (mDNS)
-def _dns_name(name):
+def _dns_name_bauen(name):
     aus = b""
     for teil in name.rstrip(".").split("."):
         b = teil.encode()[:63]
@@ -361,16 +361,16 @@ class HkMdns:
 
     def _rr(self, name, typ, daten, ttl, eindeutig=True):
         klasse = 0x8001 if eindeutig else 0x0001
-        return _dns_name(name) + struct.pack(">HHIH", typ, klasse, ttl, len(daten)) + daten
+        return _dns_name_bauen(name) + struct.pack(">HHIH", typ, klasse, ttl, len(daten)) + daten
 
     def eintraege(self, ttl_faktor=1):
         ip = self.ip or "0.0.0.0"
         return {
-            "ptr": self._rr("_hap._tcp.local", 12, _dns_name(self.instanz), 4500 * ttl_faktor, False),
-            "srv": self._rr(self.instanz, 33, struct.pack(">HHH", 0, 0, self.port) + _dns_name(self.rechner), 120 * ttl_faktor),
+            "ptr": self._rr("_hap._tcp.local", 12, _dns_name_bauen(self.instanz), 4500 * ttl_faktor, False),
+            "srv": self._rr(self.instanz, 33, struct.pack(">HHH", 0, 0, self.port) + _dns_name_bauen(self.rechner), 120 * ttl_faktor),
             "txt": self._rr(self.instanz, 16, self.txt(), 4500 * ttl_faktor),
             "a": self._rr(self.rechner, 1, socket.inet_aton(ip), 120 * ttl_faktor),
-            "dienste": self._rr("_services._dns-sd._udp.local", 12, _dns_name("_hap._tcp.local"), 4500 * ttl_faktor, False),
+            "dienste": self._rr("_services._dns-sd._udp.local", 12, _dns_name_bauen("_hap._tcp.local"), 4500 * ttl_faktor, False),
         }
 
     def _paket(self, antworten, zusatz=(), kennung=0, fragen=b"", n_fragen=0):

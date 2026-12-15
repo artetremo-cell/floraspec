@@ -196,6 +196,18 @@ ok(belichtung.belichtung_schritt([gut, gut, hell]) == 0, "Belichtung: ein Ausrei
 ok(belichtung.belichtung_schritt([dunkel, dunkel]) == 1, "Belichtung: zu dunkle Blätter → heller")
 ok(belichtung.blatt_helligkeit(b, Image.new("L", (800, 600), 0)) is None, "Belichtung: ohne Pflanze kein Urteil")
 
+# Bausteine teilen einen Namensraum: jeder Name nur in einem Baustein (sonst überschreibt der spätere den
+# früheren – so rief die Kamera-Suche im WLAN plötzlich die HomeKit-Funktion _dns_name auf)
+definiert = {}
+for datei in sorted((WURZEL / "bausteine").glob("*.py")):
+    for knoten in ast.parse(datei.read_text(encoding="utf-8")).body:
+        namen = [knoten.name] if isinstance(knoten, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) else \
+            [t.id for t in getattr(knoten, "targets", []) if isinstance(t, ast.Name)]
+        for n in namen:
+            definiert.setdefault(n, set()).add(datei.name)
+doppelt = {n: sorted(d) for n, d in definiert.items() if len(d) > 1}
+ok(not doppelt, f"Bausteine: jeder Name nur in einem Baustein {doppelt or ''}")
+
 print()
 print("ALLES OK" if not FEHLER else f"{len(FEHLER)} FEHLER")
 sys.exit(1 if FEHLER else 0)

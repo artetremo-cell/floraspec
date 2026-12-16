@@ -20,6 +20,7 @@ PHASEN_NACHT = {
     "bluete": {"vpd": (0.7, 0.95), "temp": (17, 21), "rlf": (45, 55)},
     "endbluete": {"vpd": (0.85, 1.1), "temp": (15, 20), "rlf": (35, 45)},
 }
+PHASEN_STILLSTAND = ("endbluete",)       # späte Blüte: Blätter wachsen kaum noch – Stillstand ist normal
 CANNABIS_GRENZEN = {"kaelte": 12.0, "hitze": 32.0}
 KLIMA_SENSOR_MIN = 30
 KLIMA_WARN_STUNDEN = 6               # Kälte-/Hitzewarnung je Art höchstens so oft, solange es nicht wieder passt

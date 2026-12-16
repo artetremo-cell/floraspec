@@ -144,7 +144,8 @@
           65,
           90
         ]
-      }
+      },
+      "stillstand": true
     },
     {
       "id": "winter",
@@ -174,7 +175,8 @@
           70,
           95
         ]
-      }
+      },
+      "stillstand": true
     }
   ],
   "uebersetzungen": {

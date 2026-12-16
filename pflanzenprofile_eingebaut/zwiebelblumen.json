@@ -55,7 +55,8 @@
           70,
           95
         ]
-      }
+      },
+      "stillstand": true
     },
     {
       "id": "austrieb",
@@ -153,7 +154,8 @@
           55,
           80
         ]
-      }
+      },
+      "stillstand": true
     }
   ],
   "uebersetzungen": {

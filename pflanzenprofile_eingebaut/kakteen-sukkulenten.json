@@ -100,7 +100,8 @@
       "licht": [
         8,
         12
-      ]
+      ],
+      "stillstand": true
     },
     {
       "id": "bluete",

@@ -1326,6 +1326,7 @@
   "pp.hitze": "Hitzegrenze (°C, optional)",
   "pp.grenzen_hilfe": "Fällt die Temperatur unter die Kältegrenze oder steigt sie über die Hitzegrenze, warnt FloraSpec – drinnen wie draußen, auch wenn der Richtwert-Vergleich aus ist.",
   "pp.nachtwerte": "Nachtwerte",
+  "pp.stillstand": "Stillstand ist in dieser Phase normal (z. B. Winterruhe, Reife) – keine Warnung, wenn die Blätter nicht mehr wachsen",
   "pp.nacht": "Nacht",
   "pp.licht": "Licht (h)",
   "pp.nacht_hilfe": "🌙 Nachtwerte gelten, wenn die Lampe laut Lichtplan aus ist (bei Tageslicht mit Ort: zwischen Sonnenunter- und -aufgang). Ohne Nachtwerte gelten Tag und Nacht dieselben Richtwerte. 💡 Licht: empfohlene Stunden Licht pro Tag (optional) – FloraSpec sagt Bescheid, wenn dein Lichtplan nicht passt.",

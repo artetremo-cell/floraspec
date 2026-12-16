@@ -1326,6 +1326,7 @@
   "pp.hitze": "Heat limit (°C, optional)",
   "pp.grenzen_hilfe": "If the temperature drops below the cold limit or rises above the heat limit, FloraSpec warns – indoors and outdoors, even when the guide value comparison is off.",
   "pp.nachtwerte": "Night values",
+  "pp.stillstand": "Standstill is normal in this phase (e.g. dormancy, ripening) – no warning when the leaves stop growing",
   "pp.nacht": "night",
   "pp.licht": "Light (h)",
   "pp.nacht_hilfe": "🌙 Night values apply while the lamp is off according to the light schedule (daylight with location: between sunset and sunrise). Without night values, day and night use the same guide values. 💡 Light: recommended hours of light per day (optional) – FloraSpec tells you if your light schedule doesn't fit.",

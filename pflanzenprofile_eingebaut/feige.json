@@ -114,7 +114,8 @@
       "licht": [
         12,
         16
-      ]
+      ],
+      "stillstand": true
     },
     {
       "id": "winterruhe",
@@ -130,7 +131,8 @@
       "rlf": [
         60,
         85
-      ]
+      ],
+      "stillstand": true
     }
   ],
   "uebersetzungen": {

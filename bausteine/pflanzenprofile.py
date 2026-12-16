@@ -37,7 +37,8 @@ def profil_eingebaut():
     return {"id": "cannabis", "name": "Cannabis", "namen": list(CANNABIS_NAMEN),
             "beschreibung": T("pp.cannabis_text"), "eingebaut": True, **CANNABIS_GRENZEN,
             "phasen": [{"id": p, "name": T("klima.phase_" + p), **{k: list(v) for k, v in PHASEN_ZIEL[p].items()},
-                        "nacht": {k: list(v) for k, v in PHASEN_NACHT[p].items()}}
+                        "nacht": {k: list(v) for k, v in PHASEN_NACHT[p].items()},
+                        **({"stillstand": True} if p in PHASEN_STILLSTAND else {})}
                        for p in PHASEN]}
 
 
@@ -107,6 +108,8 @@ def profil_pruefen(d):
             if not PROFIL_LICHT[0] <= von <= bis <= PROFIL_LICHT[1]:
                 raise ValueError(T("pp.fehler_licht", phase=pname))
             neu["licht"] = [round(von, 2), round(bis, 2)]
+        if ph.get("stillstand") is True:
+            neu["stillstand"] = True            # Wachstums-Stillstand ist in dieser Phase normal (keine Warnung)
         phasen.append(neu)
     erg = {"id": pid, "name": name, "namen": namen, "beschreibung": str(d.get("beschreibung", "")).strip()[:500]}
     for k, (unten, oben) in (("kaelte", PROFIL_KAELTE), ("hitze", PROFIL_HITZE)):
@@ -163,6 +166,10 @@ def profil_kern(p):
     return {k: p[k] for k in PROFIL_KERN if k in p}
 
 
+def profil_ohne_stillstand(kern):
+    return {**kern, "phasen": [{k: v for k, v in ph.items() if k != "stillstand"} for ph in kern.get("phasen", [])]}
+
+
 def lade_profile():
     """{id: Profil} – eingebaute (Cannabis + PROFIL_EINGEBAUT_ORDNER) und eigene (gleiche id = eingebautes
     geändert, "geaendert": True; eine unveränderte Kopie wird übergangen), alphabetisch nach Name – keine Pflanze vorn."""
@@ -177,7 +184,12 @@ def lade_profile():
             if p["id"] != datei.stem:
                 continue
             if p["id"] in alle and alle[p["id"]].get("eingebaut"):
-                if profil_kern(p) in alle[p["id"]].get("_vergleich", []):
+                vergleich = alle[p["id"]].get("_vergleich", [])
+                if profil_kern(p) in vergleich:
+                    continue
+                # Kopie von vor der Stillstand-Angabe (Dezember 2026): gilt weiter als unverändert
+                if not any(ph.get("stillstand") for ph in p["phasen"]) and \
+                        profil_kern(p) in [profil_ohne_stillstand(x) for x in vergleich]:
                     continue
                 p["geaendert"] = True
             alle[p["id"]] = p
@@ -289,7 +301,10 @@ def seite_profile(meldung="", fehler=False, bearbeiten=None, name=""):
                     f'<div style="display:flex;flex-wrap:wrap;gap:10px 22px;margin-top:8px">{werte}</div>'
                     f'<label class="klein" style="display:block;margin:8px 0 0;font-weight:normal">'
                     f'<input type="checkbox" name="nacht"{" checked" if nacht else ""} onchange="phNacht(this)"> '
-                    f'🌙 {T("pp.nachtwerte")}</label></div>')
+                    f'🌙 {T("pp.nachtwerte")}</label>'
+                    f'<label class="klein" style="display:block;margin:4px 0 0;font-weight:normal">'
+                    f'<input type="checkbox" name="stillstand"{" checked" if ph.get("stillstand") else ""}> '
+                    f'💤 {T("pp.stillstand")}</label></div>')
         leer = reihe({"id": "", "name": "", "vpd": ["", ""], "temp": ["", ""], "rlf": ["", ""]})
         namen = p["namen"] if isinstance(p["namen"], list) else p["namen"].split(",")
         weitere = ", ".join(n.strip() for n in namen if n.strip() and n.strip().lower() != p["name"].strip().lower())
@@ -336,6 +351,8 @@ def profil_aus_formular(form):
             ph["nacht"] = {k: [wert(f"n_{k}_von_{i}"), wert(f"n_{k}_bis_{i}")] for k in PROFIL_GRENZEN}
         if wert(f"licht_von_{i}") or wert(f"licht_bis_{i}"):
             ph["licht"] = [wert(f"licht_von_{i}"), wert(f"licht_bis_{i}")]
+        if f"stillstand_{i}" in form:
+            ph["stillstand"] = True
         phasen.append(ph)
     alt = wert("id")
     roh = {"id": alt, "name": wert("name"), "namen": wert("namen"), "beschreibung": wert("beschreibung"),

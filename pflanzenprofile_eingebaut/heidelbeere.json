@@ -107,7 +107,8 @@
           70,
           90
         ]
-      }
+      },
+      "stillstand": true
     },
     {
       "id": "winterruhe",
@@ -123,7 +124,8 @@
       "rlf": [
         70,
         95
-      ]
+      ],
+      "stillstand": true
     }
   ],
   "uebersetzungen": {

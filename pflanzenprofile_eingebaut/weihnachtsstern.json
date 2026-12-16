@@ -114,7 +114,8 @@
       "licht": [
         9,
         12
-      ]
+      ],
+      "stillstand": true
     },
     {
       "id": "ruhe",
@@ -148,7 +149,8 @@
       "licht": [
         10,
         12
-      ]
+      ],
+      "stillstand": true
     }
   ],
   "uebersetzungen": {

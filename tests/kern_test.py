@@ -251,6 +251,13 @@ a = A.bereich_ampel("rlf", reihe(40, 40, 40), (55, 70))
 ok(a["stufe"] == "rot" and a["zeichen"] == "▼" and a["tun"] == "rlf_niedrig" and a["wort"] == "zu_niedrig",
    f"Ampel Luftfeuchte zu trocken: rot ▼ + Was-tun-Schlüssel {a['tun']}")
 ok(A.bereich_ampel("temp", [], (20, 25))["stufe"] == "grau", "Ampel ohne Wert grau")
+stunden = lambda *w: [(t0 + _td(hours=6 * i), x) for i, x in enumerate(w)]
+a = A.bereich_ampel("boden", stunden(50, 95, 95, 95, 95), (30, 80))          # 24 Std. nass
+ok(a["stufe"] == "gruen" and a["wort"] == "gegossen" and not a["tun"], "Ampel Boden: nass nach dem Gießen – grün „gegossen“")
+a = A.bereich_ampel("boden", stunden(50, *[95] * 9), (30, 80))              # 48 Std. nass
+ok(a["stufe"] == "rot" and a["tun"] == "boden_hoch", "Ampel Boden: 48 Std. am Stück zu nass → rot")
+a = A.bereich_ampel("boden", reihe(50, 20, 20, 20), (30, 80))
+ok(a["stufe"] == "rot" and a["tun"] == "boden_niedrig", "Ampel Boden: zu trocken wie gehabt nach Minuten")
 
 # Trend: gut/schlecht statt steigt/fällt
 ok(A.trend_stufe("gelb", 1.0, 0.3) == ("rot", "↗"), "Trend: gelbe Blätter nehmen zu → ROT ↗")

@@ -25,6 +25,7 @@ STEIGT, STEHT, FAELLT = "↗", "→", "↘"
 
 TOLERANZ = 0.10             # gelb bis 10 % außerhalb des Richtwerts, darüber rot
 GLAETTEN_MIN = 10           # so viele Minuten muss ein Wert schlechter sein, bevor die Ampel schlechter wird
+BODEN_NASS_STD = 48     # Boden zu nass zählt erst nach so vielen Stunden am Stück (nach dem Gießen ist er das immer)
 
 # Trend: ist „mehr“ gut? (zuwachs = Blattfläche wächst; gelb/braun = Anteil verfärbter Blätter)
 MEHR_IST_GUT = {"zuwachs": True, "gelb": False, "braun": False}
@@ -73,12 +74,13 @@ def bereich_stufe(wert, ziel, anteil=TOLERANZ):
     return GRUEN, "✓"
 
 
-def bereich_geglaettet(werte, ziel, minuten=GLAETTEN_MIN, anteil=TOLERANZ):
+def bereich_geglaettet(werte, ziel, minuten=GLAETTEN_MIN, anteil=TOLERANZ, minuten_hoch=None):
     """werte: [(zeit, wert)] aufsteigend (zeit: datetime oder ISO-Text). Ergebnis (stufe, zeichen, letzter Wert).
     Die Ampel zeigt die schlechteste Stufe, bei der die Werte schon seit mindestens `minuten` ohne Unterbrechung
     mindestens so schlecht sind (erster schlechter Wert ≥ `minuten` vor dem neuesten). Ein einzelner Ausreißer
     springt also nicht um, bei seltenen Messungen braucht es zwei in Folge. Besser wird sie sofort.
-    Das Zeichen (▲/▼) kommt vom neuesten Wert."""
+    Das Zeichen (▲/▼) kommt vom neuesten Wert. minuten_hoch: eigene Wartezeit, wenn der Wert zu HOCH ist (Boden nach
+    dem Gießen)."""
     werte = [(_zeit(z), w) for z, w in werte if w is not None]
     if not werte:
         return GRAU, "", None
@@ -86,6 +88,8 @@ def bereich_geglaettet(werte, ziel, minuten=GLAETTEN_MIN, anteil=TOLERANZ):
     stufe, zeichen = bereich_stufe(letzt, ziel, anteil)
     if stufe in (GRUEN, GRAU):
         return stufe, zeichen, letzt
+    if zeichen == HOCH and minuten_hoch is not None:
+        minuten = minuten_hoch
     schwere = [(z, SCHWERE[bereich_stufe(w, ziel, anteil)[0]]) for z, w in werte]
     for kandidat in (ROT, GELB):
         if SCHWERE[kandidat] > SCHWERE[stufe]:
@@ -100,13 +104,17 @@ def bereich_geglaettet(werte, ziel, minuten=GLAETTEN_MIN, anteil=TOLERANZ):
     return GRUEN, "✓", letzt
 
 
-def bereich_ampel(groesse, werte, ziel, minuten=GLAETTEN_MIN, anteil=TOLERANZ):
-    """Ampel für temp, rlf, vpd, boden, licht. tun-Schlüssel: „<groesse>_hoch“ / „<groesse>_niedrig“."""
-    stufe, zeichen, letzt = bereich_geglaettet(werte, ziel, minuten, anteil)
+def bereich_ampel(groesse, werte, ziel, minuten=GLAETTEN_MIN, anteil=TOLERANZ, minuten_hoch=None):
+    """Ampel für temp, rlf, vpd, boden, licht. tun-Schlüssel: „<groesse>_hoch“ / „<groesse>_niedrig“.
+    Boden: zu nass erst nach BODEN_NASS_STD am Stück (vorher grün „frisch gegossen“)."""
+    if groesse == "boden" and minuten_hoch is None:
+        minuten_hoch = BODEN_NASS_STD * 60
+    stufe, zeichen, letzt = bereich_geglaettet(werte, ziel, minuten, anteil, minuten_hoch)
     if stufe == GRAU:
         return ampel("bereich", groesse, GRAU, "–", "kein_wert" if letzt is None else "kein_richtwert", wert=letzt)
     if stufe == GRUEN:
-        return ampel("bereich", groesse, GRUEN, "✓", "passt", wert=letzt, ziel=list(ziel))
+        wartet = groesse == "boden" and bereich_stufe(letzt, ziel, anteil)[1] == HOCH   # zu nass, noch keine 48 Std.
+        return ampel("bereich", groesse, GRUEN, "✓", "gegossen" if wartet else "passt", wert=letzt, ziel=list(ziel))
     richtung = "hoch" if zeichen == HOCH else "niedrig"
     return ampel("bereich", groesse, stufe, zeichen, "zu_" + richtung, f"{groesse}_{richtung}", wert=letzt,
                  ziel=list(ziel))

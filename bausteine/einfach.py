@@ -84,6 +84,30 @@ def _band_tage(werte, tage=BAND_TAGE):
              werte.get((heute - timedelta(days=i)).isoformat(), "grau")) for i in range(tage - 1, -1, -1)]
 
 
+def _boden_band_punkte(c, boden_liste, ziel):
+    """[(zeit, Prozent, Stufe)] fürs Farbband – nass wird wie in der Ampel erst nach BODEN_NASS_STD am Stück
+    gelb/rot, damit nicht jedes Gießen als roter Streifen erscheint."""
+    jetzt = datetime.now()
+    seit = (jetzt - timedelta(days=BAND_TAGE, hours=ampel_kern.BODEN_NASS_STD)).isoformat()
+    band_ab = (jetzt - timedelta(days=BAND_TAGE)).isoformat()
+    erg, nass_seit = [], None
+    for x in boden_liste:
+        if x["zeit"] < seit:
+            continue
+        pz = boden_schaetzung(c, x["mv"])[0]
+        stufe, zeichen = ampel_kern.bereich_stufe(pz, ziel)
+        zp = datetime.fromisoformat(x["zeit"])
+        if zeichen == ampel_kern.HOCH:
+            nass_seit = nass_seit or zp
+            if zp - nass_seit < timedelta(hours=ampel_kern.BODEN_NASS_STD):
+                stufe = "gruen"
+        else:
+            nass_seit = None
+        if x["zeit"] >= band_ab:
+            erg.append((x["zeit"], pz, stufe))
+    return erg
+
+
 def kamera_ampeln(c, messungen=None, kam=None):
     """Ampeln aller Pflanzen der aktuellen Kamera: [{"nr", "name", "ampeln": [ampel, …], "tun": [Schlüssel],
     "stufe"}]. Jede Ampel bekommt zusätzlich "zahl" (sichtbarer Wert oder None), "titel" (Tooltip), "band"
@@ -207,16 +231,17 @@ def kamera_ampeln(c, messungen=None, kam=None):
             if not _frisch(b["zeit"]):
                 a = ampel_kern.ampel("bereich", "boden", "grau", "–", "alt", wert=pz)
             else:
-                reihe = [(x["zeit"], boden_schaetzung(c, x["mv"])[0]) for x in boden_liste[-12:]]
+                # genug Verlauf für die 48-Std.-Regel (zu nass zählt erst nach BODEN_NASS_STD am Stück)
+                seit = (datetime.now() - timedelta(hours=ampel_kern.BODEN_NASS_STD + 24)).isoformat()
+                reihe = [(x["zeit"], boden_schaetzung(c, x["mv"])[0]) for x in boden_liste if x["zeit"] >= seit]
                 a = ampel_kern.bereich_ampel("boden", reihe, ziel_b)
             a["zahl"] = None if pz is None else ("≈ " if geschaetzt else "") + f"{pz:.0f} %"
             a["titel"] = a["zahl"] or ""
             a["richtwert"] = T("einfach.richtwert", von=f"{ziel_b[0]:.0f}", bis=f"{ziel_b[1]:.0f}", einheit="%")
             if geschaetzt:
                 a["richtwert"] += " · " + T("einfach.boden_schaetzung")
-            punkte = [(x["zeit"], boden_schaetzung(c, x["mv"])[0]) for x in boden_liste
-                      if x["zeit"] >= (datetime.now() - timedelta(days=BAND_TAGE)).isoformat()]
-            a["band"] = _band(punkte, lambda pkt: ampel_kern.bereich_stufe(pkt[1], ziel_b)[0]) if punkte else None
+            punkte = _boden_band_punkte(c, boden_liste, ziel_b)
+            a["band"] = _band(punkte, lambda pkt: pkt[2]) if punkte else None
             amp.append(a)
         amp.append(licht)
         amp.append(technik)

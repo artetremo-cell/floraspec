@@ -226,6 +226,101 @@ ok(belichtung.belichtung_schritt([gut, gut, hell]) == 0, "Belichtung: ein Ausrei
 ok(belichtung.belichtung_schritt([dunkel, dunkel]) == 1, "Belichtung: zu dunkle Blätter → heller")
 ok(belichtung.blatt_helligkeit(b, Image.new("L", (800, 600), 0)) is None, "Belichtung: ohne Pflanze kein Urteil")
 
+# Ampeln (einfache Ansicht): Bereich, Trend, Status, Stillstand, Blattverfärbung
+from datetime import datetime as _dt, timedelta as _td  # noqa: E402
+from floraspec_kern import ampel  # noqa: E402
+A = ampel
+ok(A.bereich_stufe(25, (22, 28)) == ("gruen", "✓"), "Ampel Bereich: im Richtwert grün ✓")
+ok(A.bereich_stufe(30, (22, 28)) == ("gelb", "▲"), "Ampel Bereich: 30 °C bei 22–28 (≤ 10 % drüber) gelb ▲")
+ok(A.bereich_stufe(31, (22, 28)) == ("rot", "▲"), "Ampel Bereich: 31 °C bei 22–28 (> 10 % drüber) rot ▲")
+ok(A.bereich_stufe(20, (22, 28)) == ("gelb", "▼"), "Ampel Bereich: 20 °C gelb ▼")
+ok(A.bereich_stufe(19.5, (22, 28)) == ("rot", "▼"), "Ampel Bereich: 19,5 °C rot ▼")
+ok(A.bereich_stufe(0.15, (0.1, 0.5))[0] == "gruen" and A.bereich_stufe(0.07, (0.1, 0.5))[0] == "gelb",
+   "Ampel Bereich: kleine Grenzen – Toleranz mindestens 10 % der Breite")
+ok(A.bereich_stufe(5, None) == ("grau", ""), "Ampel Bereich: ohne Richtwert grau")
+t0 = _dt(2026, 12, 1, 12, 0)
+reihe = lambda *w: [(t0 + _td(minutes=5 * i), x) for i, x in enumerate(w)]
+ok(A.bereich_geglaettet(reihe(25, 25, 35), (22, 28))[0] == "gruen", "Ampel geglättet: ein Ausreißer springt nicht um")
+ok(A.bereich_geglaettet(reihe(25, 35, 35, 35), (22, 28))[:2] == ("rot", "▲"), "Ampel geglättet: 10 Min. daneben → rot")
+ok(A.bereich_geglaettet(reihe(30, 35, 35), (22, 28))[0] == "gelb",
+   "Ampel geglättet: wird nur so schlecht wie der beste Wert im Fenster")
+ok(A.bereich_geglaettet(reihe(35, 35, 25), (22, 28))[0] == "gruen", "Ampel geglättet: besser wird sofort")
+selten = [(t0, 35), (t0 + _td(minutes=30), 35)]
+ok(A.bereich_geglaettet(selten, (22, 28))[0] == "rot", "Ampel geglättet: seltene Werte – zwei in Folge reichen")
+a = A.bereich_ampel("rlf", reihe(40, 40, 40), (55, 70))
+ok(a["stufe"] == "rot" and a["zeichen"] == "▼" and a["tun"] == "rlf_niedrig" and a["wort"] == "zu_niedrig",
+   f"Ampel Luftfeuchte zu trocken: rot ▼ + Was-tun-Schlüssel {a['tun']}")
+ok(A.bereich_ampel("temp", [], (20, 25))["stufe"] == "grau", "Ampel ohne Wert grau")
+
+# Trend: gut/schlecht statt steigt/fällt
+ok(A.trend_stufe("gelb", 1.0, 0.3) == ("rot", "↗"), "Trend: gelbe Blätter nehmen zu → ROT ↗")
+ok(A.trend_stufe("gelb", -1.0, 0.3) == ("gruen", "↘"), "Trend: gelbe Blätter nehmen ab → grün ↘")
+ok(A.trend_stufe("zuwachs", 1.0, 0.3) == ("gruen", "↗"), "Trend: mehr Zuwachs → grün ↗")
+ok(A.trend_stufe("gelb", 0.1, 0.3) == ("gelb", "→"), "Trend: steht → gelb →")
+
+
+def tagreihe(start, faktoren, tag0=date(2026, 12, 1)):
+    erg, w = [], start
+    for i, f in enumerate(faktoren):
+        w *= f
+        erg.append({"tag": (tag0 + _td(days=i)).isoformat(), "flaeche": w, "basis": w})
+    return erg
+
+
+jetzt = _dt(2026, 12, 8, 12, 0)
+waechst = tagreihe(10, [1, 1.03, 1.03, 1.03, 1.03, 1.03, 1.03, 1.03])
+steht = tagreihe(10, [1, 1.03, 1.03, 1.001, 1.001, 1.002, 1.001, 1.001])
+schrumpft = tagreihe(10, [1, 1.0, 1.0, 1.0, 1.0, 1.0, 0.98, 0.98])
+ok(A.zuwachs_ampel(waechst, jetzt - _td(hours=10), jetzt)["wort"] == "zu_frueh", "Zuwachs: vor 24 h grau (zu früh)")
+z = A.zuwachs_ampel(waechst, jetzt - _td(days=7), jetzt)
+ok(z["stufe"] == "gruen" and z["zeichen"] == "↗" and not z["stillstand"], f"Zuwachs: wächst 3 %/Tag → grün ↗ ({z['wert']})")
+z = A.zuwachs_ampel(steht, jetzt - _td(days=7), jetzt)
+ok(z["stufe"] == "gelb" and z["stillstand"] and z["tun"] == "zuwachs_steht", "Zuwachs: 4 Tage < 0,5 %/Tag → gelb + Stillstand")
+z = A.zuwachs_ampel(steht, jetzt - _td(days=7), jetzt, ruhephase=True)
+ok(z["stufe"] == "gruen" and not z["stillstand"] and z["tun"] is None, "Zuwachs: Stillstand in Ruhephase bleibt grün, keine Warnung")
+z = A.zuwachs_ampel(schrumpft, jetzt - _td(days=7), jetzt)
+ok(z["stufe"] == "rot" and z["zeichen"] == "↘", "Zuwachs: Blattverlust → rot ↘")
+ok(A.stillstand_pruefen(steht) and not A.stillstand_pruefen(waechst), "Stillstand: 4-Tage-Schnitt")
+ok(not A.stillstand_pruefen(steht[:3]), "Stillstand: erst nach 4 Tagen Messung")
+ok(A.stillstand_pruefen(steht, stillstand=0.05) is False, "Stillstand: Grenze einstellbar")
+kurz_steht = tagreihe(10, [1, 1.03, 1.03, 1.03, 1.03, 1.03, 1.001, 1.001])
+z = A.zuwachs_ampel(kurz_steht, jetzt - _td(days=7), jetzt)
+ok(z["stufe"] == "gelb" and not z["stillstand"] and z["tun"] is None, "Zuwachs: steht erst 2 Tage → gelb, noch keine Warnung")
+ok(A.phase_ruht({"id": "winterruhe", "stillstand": True}) and not A.phase_ruht({"id": "wachstum"}) and not A.phase_ruht(None),
+   "Phase mit normalem Stillstand erkannt")
+
+# Gelbe Blätter: deutlich (> 2 Prozentpunkte in 24 h) sofort, schleichend an 2 Tagen in Folge
+fotos = lambda werte: [(t0 + _td(hours=h), w) for h, w in werte]
+ok(A.blatt_zunahme(fotos([(0, 1.0), (1, 1.0), (2, 1.0), (24, 3.5), (25, 3.6), (26, 3.5)]), []) == "deutlich",
+   "Gelb: +2,5 Punkte in 24 h → sofort warnen")
+ok(A.blatt_zunahme(fotos([(0, 1.0), (1, 1.0), (2, 1.0), (24, 2.5), (25, 2.6), (26, 2.5)]), []) is None,
+   "Gelb: +1,5 Punkte in 24 h → noch nicht")
+ok(A.blatt_zunahme(fotos([(0, 1.0), (1, 9.0), (2, 1.0), (3, 1.2)]), []) is None, "Gelb: Ausreißer-Foto → keine Warnung")
+ok(A.blatt_zunahme([], [("2026-12-01", 1.0), ("2026-12-02", 1.5), ("2026-12-03", 2.0)]) == "schleichend",
+   "Gelb: 2 Tage in Folge mehr → schleichend")
+ok(A.blatt_zunahme([], [("2026-12-01", 1.0), ("2026-12-02", 1.5), ("2026-12-03", 1.5)]) is None,
+   "Gelb: nur 1 Tag mehr → keine Warnung")
+ok(A.blatt_zunahme([], [("2026-12-01", 1.0), ("2026-12-03", 1.5), ("2026-12-04", 2.0)]) is None,
+   "Gelb: Lücke zwischen den Tagen → keine Warnung")
+b = A.blatt_ampel("gelb", fotos([(0, 1.0), (1, 1.0), (2, 1.0), (24, 3.5), (25, 3.6), (26, 3.5)]))
+ok(b["stufe"] == "rot" and b["zeichen"] == "↗" and b["tun"] == "gelb_nimmt_zu", "Ampel gelbe Blätter nehmen zu: rot ↗")
+b = A.blatt_ampel("gelb", fotos([(0, 0.2), (1, 0.2), (2, 0.2), (24, 0.3), (25, 0.2), (26, 0.2)]))
+ok(b["stufe"] == "gruen", "Ampel gelbe Blätter: kaum gelb, steht → grün")
+b = A.blatt_ampel("gelb", fotos([(0, 5.0), (1, 5.0), (2, 5.0), (24, 5.0), (25, 5.1), (26, 5.0)]))
+ok(b["stufe"] == "gelb" and b["zeichen"] == "→", "Ampel gelbe Blätter: 5 % und steht → gelb →")
+
+# Status und Zusammenfassen
+ok(A.status_ampel("kamera", "ok")["zeichen"] == "✓" and A.status_ampel("kamera", "fehler", tun="kamera_weg")["zeichen"] == "✗",
+   "Status: ✓ / ✗")
+ok(A.status_ampel("kamera", "ok", tun="kamera_weg")["tun"] is None, "Status ok: nichts zu tun")
+liste = [A.status_ampel("kamera", "fehler", tun="kamera_weg"), A.bereich_ampel("rlf", reihe(60, 60, 60), (55, 70)),
+         A.bereich_ampel("temp", reihe(30, 30, 30), (22, 28)), None]
+ok(A.gesamt_stufe(liste) == "rot" and A.was_tun(liste) == ["kamera_weg", "temp_hoch"], f"Zusammenfassen: {A.was_tun(liste)}")
+ok([p["groesse"] for p in A.probleme(liste)] == ["kamera", "temp"], "Probleme: rot vor gelb, grün fehlt")
+ok(A.gesamt_stufe([A.ampel("trend", "zuwachs", "grau", "…", "zu_frueh")]) == "grau", "Nur graue Ampeln → grau")
+for a in liste[:3]:
+    ok(a["zeichen"] and a["wort"], f"Ampel {a['groesse']}: Farbe nie allein (Zeichen {a['zeichen']}, Wort {a['wort']})")
+
 # Bausteine teilen einen Namensraum: jeder Name nur in einem Baustein (sonst überschreibt der spätere den
 # früheren – so rief die Kamera-Suche im WLAN plötzlich die HomeKit-Funktion _dns_name auf)
 definiert = {}

@@ -48,6 +48,7 @@ Themen aufgeteilt:
 | `belichtung.py` | Belichtung nach der Pflanze: Helligkeit der Blätter (inkl. Gelb), Urteil dunkler/heller | 60 |
 | `qr.py` | QR-Code (Byte-Modus, Fehlerkorrektur M, Version 1–10) als Matrix oder SVG – für den Smart-Life-Login | 239 |
 | `beschnitt.py` | Beschneiden: Foto vorher/nachher vergleichen (entfernt, verfärbt, neu), Vergleichsbild, Urteil (Blätter weg / nur verfärbt / Kamera verrutscht / nichts) | 61 |
+| `ampel.py` | Ampeln für die einfache Ansicht: Bereich (Richtwert ±10 %, geglättet), Trend (gut/schlecht je Größe), Status, Stillstand beim Zuwachs, Zunahme gelber Blätter, „Was ist zu tun?“-Schlüssel | 290 |
 
 ## Bausteine (in Ladereihenfolge)
 

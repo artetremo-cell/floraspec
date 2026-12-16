@@ -15,6 +15,7 @@ from floraspec_kern.anzeige import (SEGMENTE, SEGMENT_ZONEN, ANZEIGE_GRENZEN, _o
 from floraspec_kern.substrat import (SUBSTRAT_STUFEN, substrat_merkmal, substrat_einordnen)
 from floraspec_kern.brand import (BRAND_GROESSE, brand_merkmale, brand_vergleich)
 from floraspec_kern.qr import (qr_matrix, qr_svg)
+from floraspec_kern.beschnitt import (unterschied as beschnitt_unterschied, urteil as beschnitt_urteil)
 
 
 

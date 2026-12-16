@@ -92,7 +92,10 @@ def _aufnahme(kam):
             alter = (datetime.now() - datetime.fromisoformat(beginn)).total_seconds()
             if alter >= PAUSE_MAX_MIN * 60 and not (pause.get("tausch") and not pause.get("eingebunden")):
                 try:
-                    umhaengen_fertig(automatisch=True)
+                    if pause.get("beschnitt"):
+                        beschnitt_fertig(automatisch=True)
+                    else:
+                        umhaengen_fertig(automatisch=True)
                 except Exception as e:
                     melde(f"Fehler beim automatischen Abschließen: {e}")
                 # Die Fotos nach dem Umhängen sind gemacht; das nächste planmäßige Foto

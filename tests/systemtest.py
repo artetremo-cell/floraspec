@@ -128,6 +128,25 @@ def testbild_verschoben(dx=80, dy=40):
     return puffer.getvalue()
 
 
+def testbild_beschnitten(stufe=1, dx=0, dy=0):
+    """Testbild mit abgeschnittenen Blättern (stufe 1: untere Hälfte der Pflanze weg, 2: dazu links oben),
+    auf Wunsch zusätzlich verrutscht."""
+    from PIL import Image, ImageDraw
+    b = Image.open(io.BytesIO(testbild())).convert("RGB")
+    d = ImageDraw.Draw(b)
+    if stufe >= 1:
+        d.rectangle([600, 640, 1000, 800], fill=(120, 85, 60))
+    if stufe >= 2:
+        d.rectangle([600, 400, 790, 640], fill=(120, 85, 60))
+    if dx or dy:
+        neu = Image.new("RGB", b.size, (120, 85, 60))
+        neu.paste(b, (dx, dy))
+        b = neu
+    puffer = io.BytesIO()
+    b.save(puffer, "JPEG", quality=85)
+    return puffer.getvalue()
+
+
 def testbild_flamme():
     """Testbild mit einer hellen orange-gelben „Flamme“ oben rechts."""
     from PIL import Image, ImageDraw, ImageFilter
@@ -1657,6 +1676,79 @@ def main():
         ok(warten(lambda: len(kj().get("positionen", [])) == vorher_pos + 2, 60), "zurückgeschoben: wieder neue Position")
         for w in warn1():
             if w["art"] == "kamera_bewegt" and w.get("offen"):
+                b.post("/k/kamera-1/warnung/ok", {"id": str(w["id"])})
+
+        # Beschneiden: Start → Fotos vorher + Pause → Blätter ab → Fertig → Fotos nachher, Vergleich, Tagebuch, kein Alarm
+        pause1 = daten / "daten" / "kameras" / "kamera-1" / "pause.json"
+        ausr_offen = lambda: json.loads(ausr.read_text(encoding="utf-8")).get("offen", {}).get("flaeche")
+        tb1 = lambda: json.loads((daten / "daten" / "kameras" / "kamera-1" / "tagebuch.json").read_text(encoding="utf-8"))["eintraege"]
+        sprung_offen = lambda: [w for w in warn1() if w["art"] == "sprung" and w.get("offen")]
+        b.post("/k/kamera-1/jetzt", {})
+        time.sleep(3)
+        t = b.get("/k/kamera-1/beschneiden")[2].decode("utf-8", "replace")
+        ok("/beschneiden/start" in t and "nachtragen" in t, "Seite Beschneiden mit Start und Nachtragen")
+        ok("/beschneiden" in b.get("/k/kamera-1/")[2].decode("utf-8", "replace"), "Knopf Beschneiden in der Übersicht")
+        n_vor = len(zeilen())
+        b.post("/k/kamera-1/beschneiden/start", {})
+        ok(pause1.exists() and json.loads(pause1.read_text()).get("beschnitt") and len(zeilen()) >= n_vor + 3,
+           "Beschneiden gestartet: Fotos von vorher, Aufnahme pausiert")
+        t = b.get("/k/kamera-1/")[2].decode("utf-8", "replace")
+        ok("/beschneiden/fertig" in t and "/ausrichten" not in teil(t, "/beschneiden/fertig", 600),
+           "Hinweis oben: Fertig – geschnitten (ohne Pflanzen markieren)")
+        FAKE["bild"] = testbild_beschnitten(1)
+        b.post("/k/kamera-1/beschneiden/fertig", {"notiz": "Testschnitt"})
+        ok(not pause1.exists(), "Fertig: Pause beendet")
+        bs = kj().get("beschnitte", [])
+        p_ = (bs[-1] if bs else {}).get("pruefung", {})
+        ok(p_.get("stufe") == "ok" and p_.get("rueckgang", 0) > 25 and p_.get("entfernt", 0) > 1 and not p_.get("bewegt"),
+           f"Vergleich: Blätter wirklich entfernt ({p_})")
+        e_ = next((e for e in tb1() if e.get("beschnitt") == bs[-1]["id"]), None) if bs else None
+        ok(e_ and e_["art"] == "pflege" and e_["fotos"] and "Testschnitt" in e_["text"], "Tagebuch: Pflege-Eintrag mit Vergleichsbild")
+        ok(not ausr_offen() and not sprung_offen(), "kein Sprung-Verdacht, kein Alarm nach dem Beschneiden")
+        b.post("/k/kamera-1/jetzt", {})
+        time.sleep(3)
+        ok(not ausr_offen() and not sprung_offen(), "nächstes Foto nach dem Beschneiden: kein Sprung")
+        t = b.get("/k/kamera-1/beschneiden")[2].decode("utf-8", "replace")
+        ok("Testschnitt" in t and "tagebuch.jpg" in t, "Liste der Beschnitte mit Ergebnis und Bild")
+        ok("✂️" in teil(b.get("/k/kamera-1/")[2].decode("utf-8", "replace"), "<svg", 200000), "Diagramm/Tage zeigen ✂️")
+        # Kamera beim Schneiden verrutscht → Warnstufe „kamera“
+        b.post("/k/kamera-1/beschneiden/start", {})
+        FAKE["bild"] = testbild_beschnitten(1, 80, 40)
+        b.post("/k/kamera-1/beschneiden/fertig", {})
+        p_ = kj()["beschnitte"][-1].get("pruefung", {})
+        ok(p_.get("stufe") == "kamera" and p_.get("bewegt"), f"verrutschte Kamera wird erkannt ({p_})")
+        b.post("/k/kamera-1/beschneiden/loeschen", {"id": kj()["beschnitte"][-1]["id"]})
+        ok(len(kj()["beschnitte"]) == 1, "Beschnitt gelöscht")
+        # Abbrechen trägt nichts ein
+        b.post("/k/kamera-1/beschneiden/start", {})
+        b.post("/k/kamera-1/beschneiden/abbrechen", {})
+        ok(not pause1.exists() and len(kj()["beschnitte"]) == 1, "Abbrechen: nichts eingetragen, Aufnahme läuft")
+        FAKE["bild"] = testbild_beschnitten(1)
+        b.post("/k/kamera-1/jetzt", {})
+        time.sleep(8)                                        # verschoben → zurück: Bewegungs-Kontrolle abklingen lassen
+        # Ohne Knopf geschnitten: Sprung-Alarm → nachtragen (Zeitraum aus der Warnung) → Alarm erledigt
+        for w in warn1():
+            if w.get("offen") and w["art"] in ("kamera_bewegt", "sprung"):
+                b.post("/k/kamera-1/warnung/ok", {"id": str(w["id"])})
+        FAKE["bild"] = testbild_beschnitten(2)
+        b.post("/k/kamera-1/jetzt", {})
+        ok(warten(lambda: sprung_offen(), 40), "ohne Knopf geschnitten: Sprung-Alarm")
+        t = b.get("/k/kamera-1/beschneiden")[2].decode("utf-8", "replace")
+        w_ = sprung_offen()[-1]
+        ok('name="ende" value="' in t and 'name="start" value="' in t, "Nachtragen: Zeitraum aus der Sprung-Warnung vorgeschlagen")
+        code, _, t = abschicken(b, "/k/kamera-1/beschneiden", "/beschneiden/nachtragen", {"notiz": "nachgetragen-test"})
+        bs = kj()["beschnitte"]
+        ok(len(bs) == 2 and bs[-1].get("nachgetragen") and bs[-1].get("pruefung", {}).get("stufe") == "ok"
+           and bs[-1]["pruefung"].get("entfernt", 0) > 1,
+           f"Beschnitt nachgetragen und verglichen ({bs[-1].get('pruefung')})")
+        ok(not sprung_offen(), "Sprung-Warnung durch das Nachtragen erledigt")
+        code, _, t = b.post("/k/kamera-1/beschneiden/nachtragen", {"start": "2001-01-01T10:00", "ende": "2001-01-01T11:00"})
+        ok('<p class="minus"><b>' in t.decode("utf-8", "replace") and len(kj()["beschnitte"]) == 2, "Nachtragen vor dem Grow abgelehnt")
+        FAKE["bild"] = normal
+        b.post("/k/kamera-1/jetzt", {})
+        time.sleep(8)
+        for w in warn1():
+            if w.get("offen") and w["art"] in ("kamera_bewegt", "sprung"):
                 b.post("/k/kamera-1/warnung/ok", {"id": str(w["id"])})
 
         # Substrat feucht/trocken: Bereich unter „Tracker einrichten“ markieren, einmessen (dunkle Erde = feucht, helle = trocken)

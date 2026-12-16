@@ -94,6 +94,8 @@ def pause_hinweis():
     pause = pause_info()
     if not pause:
         return ""
+    if pause.get("beschnitt"):
+        return beschnitt_pause_karte(pause)
     seit = datetime.fromisoformat(pause["seit"])
     ende = datetime.fromisoformat(pause.get("eingebunden") or pause["seit"]) + timedelta(minutes=PAUSE_MAX_MIN)
     if pause.get("tausch"):
@@ -123,10 +125,10 @@ def svg_diagramme(tage, messungen, infos=()):
     if not punkte:
         return f"<p>{T('start.keine_messungen')}</p>"
     serie_ = {"name": "", "farbe": "var(--akzent)", "punkt": "var(--punkt)", "punkte": punkte, "tage": tage}
-    return svg_flaeche([serie_], infos, T("diagramm.blattflaeche")) + svg_wachstum(tage)
+    return svg_flaeche([serie_], infos, T("diagramm.blattflaeche"), lade_beschnitte()) + svg_wachstum(tage)
 
 
-def svg_flaeche(serien, infos, titel):
+def svg_flaeche(serien, infos, titel, schnitte=()):
     """Liniendiagramm über die Zeit: Punkte = Einzelfotos, Linie = Tagesmedian, je Serie eine Farbe."""
     W, H, L, R, O, U = 1060, 260, 55, 15, 15, 30
     pw, ph = W - L - R, H - O - U
@@ -157,6 +159,15 @@ def svg_flaeche(serien, infos, titel):
                          f'{notiz}</title></line>'
                          + (f'<text x="{x+4:.1f}" y="{O+12}" class="leise">📷 {info["nr"]}</text>' if x < W - R - 40 else
                             f'<text x="{x-4:.1f}" y="{O+12}" text-anchor="end" class="leise">📷 {info["nr"]}</text>'))
+    for b in schnitte:          # beschnitten: gepunktete Linie
+        x = X(datetime.fromisoformat(b["ende"]))
+        if L <= x <= W - R:
+            notiz = " – " + html.escape(b["notiz"]) if b.get("notiz") else ""
+            teile.append(f'<line x1="{x:.1f}" x2="{x:.1f}" y1="{O}" y2="{O+ph}" style="stroke:var(--plus)" '
+                         f'stroke-dasharray="2 3"><title>{T("diagramm.beschnitten")} {b["ende"][:16].replace("T", " ")}'
+                         f'{notiz}</title></line>'
+                         + (f'<text x="{x+4:.1f}" y="{O+26}" class="leise">✂️</text>' if x < W - R - 40 else
+                            f'<text x="{x-4:.1f}" y="{O+26}" text-anchor="end" class="leise">✂️</text>'))
     for s in serien:
         for t, v in s["punkte"]:
             teile.append(f'<circle cx="{X(t):.1f}" cy="{Y(v):.1f}" r="2" style="fill:{s["punkt"]}"/>')
@@ -362,7 +373,7 @@ def pflanzen_status(cfg, messungen):
             art, status = "fehlt", T("status.nicht_gefunden")
         else:
             art, status = "einzeln", T("status.einzeln")
-        erg.append((name, pflanzen_farbe(i + 1), tageswerte(messungen, pflanzen_wert(i)), status, art))
+        erg.append((name, pflanzen_farbe(i + 1), tageswerte(messungen, pflanzen_wert(i), pflanzen_faktor(i)), status, art))
     return erg
 
 
@@ -379,6 +390,7 @@ def seite_start(tag=""):
     infos = korrigiere(messungen)
     tage = tageswerte(messungen)
     umgehaengt = {i["seit"][:10] for i in infos[1:]}
+    beschnitten = {b["ende"][:10] for b in lade_beschnitte()}
     letzte = messungen[-1] if messungen else None
     heute = tage[-1] if tage else None
     n = len(cfg["pflanzen"])
@@ -451,10 +463,10 @@ def seite_start(tag=""):
         pflanzen_html = f"""<div class="karte"><h3 style="margin-top:0">{T("start.einzeln.titel")}{hilfe_knopf("werte")}</h3>
 <table><tr><th>{T("start.einzeln.pflanze")}</th><th>{T("start.einzeln.flaeche")}</th><th>{T("start.einzeln.wachstum")}</th><th>{T("start.schnitt")}</th><th>{T("start.einzeln.status")}</th></tr>{zeilen_p}</table>
 {f'<p class="klein">{T("start.einzeln.verbunden")}</p>' if verbunden else ''}
-{svg_flaeche(serien, infos, T("diagramm.je_pflanze"))}</div>"""
+{svg_flaeche(serien, infos, T("diagramm.je_pflanze"), lade_beschnitte())}</div>"""
 
     zeilen = "".join(
-        f'<tr><td>{t["tag"]}{" " + T("start.laeuft") if t["laeuft"] else ""}{" 📷" if t["tag"] in umgehaengt else ""}</td><td>{t["flaeche"]:.2f} %</td><td>{pct(t["wachstum"])}</td>'
+        f'<tr><td>{t["tag"]}{" " + T("start.laeuft") if t["laeuft"] else ""}{" 📷" if t["tag"] in umgehaengt else ""}{" ✂️" if t["tag"] in beschnitten else ""}</td><td>{t["flaeche"]:.2f} %</td><td>{pct(t["wachstum"])}</td>'
         f'<td>{t["anzahl"]}</td></tr>' for t in reversed(tage))
     if keim_tage > 0:
         erster = date.fromisoformat(tage[0]["tag"]) if tage else kamera
@@ -482,6 +494,7 @@ def seite_start(tag=""):
         knoepfe = f"""<div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
 <form method="post" action="/jetzt" style="margin:0"><button>{T("start.jetzt_foto")}</button></form>
 <a href="/umhaengen"><button type="button">{T("start.umhaengen")}</button></a>
+<a href="/beschneiden"><button type="button">{T("start.beschneiden")}</button></a>
 <form method="post" action="/tauschen" style="margin:0" onsubmit="return confirm({html.escape(json.dumps(T("start.tauschen_frage")))})">
 <button title="{html.escape(T("start.tauschen_hilfe"))}">{T("start.tauschen")}</button></form>
 <span class="klein">{T("start.foto_licht", n=cfg["intervall_minuten"], licht=html.escape(licht_text(cfg)))}</span></div>"""
@@ -516,7 +529,7 @@ def kamera_kurz(kam):
         if not cfg["grow_laeuft"]:
             hinweis = T("alle.markieren") if cfg["einrichtung"] else T("alle.kein_grow")
         elif pause:
-            hinweis = T("alle.umhaengen")
+            hinweis = T("alle.beschneiden") if pause.get("beschnitt") else T("alle.umhaengen")
         elif kamera_ausfall():
             hinweis = T("alle.ausfall")
         elif offene_warnungen():

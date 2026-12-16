@@ -72,7 +72,7 @@ def seite_ausrichten(meldung=""):
     n = len(c["pflanzen"])
     if c["einrichtung"] and not c["grow_laeuft"]:
         modus, alt = "start", []
-    elif pause_info():
+    elif umhaengen_pause():
         modus, alt = "umhaengen", punkte_fuer() or []
     elif c["grow_laeuft"]:
         modus, alt = "korrigieren", punkte_fuer() or []
@@ -154,7 +154,7 @@ def ausrichten_speichern(form):
     punkte = punkte_lesen(wert("punkte"), len(c["pflanzen"]))
     if c["einrichtung"] and not c["grow_laeuft"]:
         grow_starten(punkte)
-    elif pause_info():
+    elif umhaengen_pause():
         umhaengen_fertig(wert("notiz"), "roi_zuruecksetzen" in form, punkte)
     elif c["grow_laeuft"]:
         punkte_korrigieren(punkte)

@@ -625,7 +625,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.weiter("/")
                 return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
             frei = lade_config().get("modus") == "frei"
-            if frei and pfad in ("/umhaengen", "/einrichten", "/ausrichten", "/tagebuch", "/klima", "/grows", "/foto",
+            if frei and pfad in ("/umhaengen", "/beschneiden", "/einrichten", "/ausrichten", "/tagebuch", "/klima", "/grows", "/foto",
                                  "/overlay", "/grow.zip", "/alle_grows.zip", "/grow.csv", "/daten.csv"):
                 return self.weiter("/")
             if pfad == "/":
@@ -646,7 +646,7 @@ class Handler(BaseHTTPRequestHandler):
                         b.save(puffer, "JPEG", quality=80)
                     return self.senden(puffer.getvalue(), "image/jpeg")
                 return self.senden(datei.read_bytes(), "image/jpeg")
-            seiten = {"/einstellungen": seite_einstellungen, "/umhaengen": seite_umhaengen,
+            seiten = {"/einstellungen": seite_einstellungen, "/umhaengen": seite_umhaengen, "/beschneiden": seite_beschneiden,
                       "/einrichten": seite_einrichten, "/ausrichten": seite_ausrichten}
             if pfad in seiten:
                 return self.senden(seiten[pfad]())
@@ -1213,6 +1213,28 @@ class Handler(BaseHTTPRequestHandler):
         if pfad == "/umhaengen/abbrechen":
             umhaengen_abbrechen()
             return self.weiter("/")
+        if pfad == "/beschneiden/start":
+            beschnitt_starten()
+            return self.weiter("/beschneiden")
+        if pfad == "/beschneiden/fertig":
+            beschnitt_fertig(wert("notiz"))
+            return self.weiter("/beschneiden")
+        if pfad == "/beschneiden/abbrechen":
+            beschnitt_abbrechen()
+            return self.weiter("/")
+        if pfad == "/beschneiden/pruefen":
+            if not beschnitt_pruefen(wert("id")):
+                return self.senden(seite_beschneiden(T("beschnitt.noch_keine_fotos")))
+            return self.weiter("/beschneiden")
+        if pfad == "/beschneiden/loeschen":
+            beschnitt_loeschen(wert("id"))
+            return self.weiter("/beschneiden")
+        if pfad == "/beschneiden/nachtragen":
+            try:
+                beschnitt_nachtragen(wert("start"), wert("ende"), wert("notiz"))
+            except ValueError as e:
+                return self.senden(seite_beschneiden(str(e)))
+            return self.weiter("/beschneiden")
         if pfad == "/einrichten":
             try:
                 grow_einrichten(form)

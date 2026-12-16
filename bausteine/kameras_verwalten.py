@@ -113,7 +113,7 @@ def _nach_neuer_hardware(kam, alt_url):
         else:
             melde(f"Kamera zugeordnet: {c['kamera_url']} (vorher {alt_url or 'keine'})")
         if c.get("modus") != "frei" and c["grow_laeuft"] and c["kamera_url"]:
-            pause = pause_info() or {"seit": datetime.now().replace(microsecond=0).isoformat(), "tausch": True}
+            pause = umhaengen_pause() or {"seit": datetime.now().replace(microsecond=0).isoformat(), "tausch": True}
             pause["eingebunden"] = datetime.now().replace(microsecond=0).isoformat()
             json_schreiben(kam.pause, pause)
             melde("Neue Kamera am laufenden Grow: Aufnahme pausiert, bis sie ausgerichtet ist "

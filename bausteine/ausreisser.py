@@ -115,7 +115,8 @@ def flaeche_ausreisser_pruefen(cfg, messungen, neu, jetzt):
             return False
     # Hat FloraSpec die Belichtung nachgeregelt, verschiebt sich die Blattfläche etwas (Gelb, Ränder):
     # nur mit Fotos seit der Änderung vergleichen, sonst gälte das als Sprung.
-    seit = belichtung_geaendert_seit()
+    # Ebenso nach einem Beschnitt: weniger Blätter sind kein Sprung.
+    seit = max(belichtung_geaendert_seit(), beschnitt_ende_letzter())
     vorige = [m for m in messungen[:-1] if m["zaehlt"] and m["position"] == neu["position"] and m["zeit"] >= seit
               and jetzt - datetime.fromisoformat(m["zeit"]) <= timedelta(hours=3)][-3:]
     if not vorige:

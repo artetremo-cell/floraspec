@@ -38,7 +38,15 @@ def umhaengen_starten(tausch=False):
               "werden die letzten Fotos vor dem Start verwendet. Automatische Aufnahme pausiert")
 
 
+def umhaengen_pause():
+    """Pause zum Umhängen/Tauschen (nicht zum Beschneiden) oder None."""
+    p = pause_info()
+    return p if p and not p.get("beschnitt") else None
+
+
 def umhaengen_abbrechen():
+    if beschnitt_pause():
+        return beschnitt_abbrechen()
     if pause_info():
         P().pause.unlink(missing_ok=True)
         melde("Kamera umhängen abgebrochen – Aufnahme läuft weiter")
@@ -448,6 +456,9 @@ def grow_fortsetzen(name):
             pos = {p["seit"]: p for p in kj_alt.get("positionen", []) + kj.get("positionen", [])}
             speichere_positionen(list(pos.values()),
                                  start_punkte=kj_alt.get("start_punkte", kj.get("start_punkte")))
+        schnitte = {b["id"]: b for b in lade_beschnitte(quelle / "kamera.json") + lade_beschnitte()}
+        if schnitte:
+            speichere_beschnitte(list(schnitte.values()))
         # 4. Aufräumen: die übernommenen Dateien und leere Ordner entfernen, damit kein
         #    Ordner mit veraltetem Zeitraum im Namen übrig bleibt. Liegt noch etwas anderes
         #    darin (z. B. von Hand abgelegt), bleibt der Ordner erhalten, bekommt aber den
@@ -494,7 +505,8 @@ def csv_export(ordner):
         return b""
     with pfad.open(newline="", encoding="utf-8") as f:
         zeilen = list(csv.DictReader(f))
-    korrigiere(zeilen, lade_positionen(ordner / "kamera.json"), lade_ausschluss(ordner / "ausgeschlossen.json"))
+    korrigiere(zeilen, lade_positionen(ordner / "kamera.json"), lade_ausschluss(ordner / "ausgeschlossen.json"),
+               lade_beschnitte(ordner / "kamera.json"))
     puffer = io.StringIO()
     wr = csv.writer(puffer)
     wr.writerow(FELDER + ["kamera_position", "flaeche_umgerechnet", "ausgeschlossen"])

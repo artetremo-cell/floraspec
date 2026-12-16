@@ -110,7 +110,7 @@ def einzelwerte(m):
 EINMESS_FOTOS = SERIE   # so viele helle Fotos vor/nach dem Umhängen werden verglichen
 
 
-def korrigiere(messungen, positionen=None, ausschluss=None):
+def korrigiere(messungen, positionen=None, ausschluss=None, beschnitte=None):
     """Rechnet die Blattfläche über Kamera-Umhängungen hinweg auf einen Maßstab um.
 
     Nach jedem Umhängen wird die Fläche vorher (Median der letzten 3 hellen Fotos,
@@ -120,14 +120,19 @@ def korrigiere(messungen, positionen=None, ausschluss=None):
     läuft die Kurve ohne Sprung weiter. Die Rohwerte in messungen.csv bleiben unverändert.
     Verglichen wird die Fläche aller Pflanzen zusammen; der Faktor gilt für jede einzelne.
     Ergänzt jede Messung um "position" (1, 2, …), "wert" (umgerechnete Gesamtfläche) und
-    "werte" (umgerechnet je Pflanze, None = zusammengewachsen/nicht gefunden)."""
+    "werte" (umgerechnet je Pflanze, None = zusammengewachsen/nicht gefunden).
+    Beschnitte (aus kamera.json, bei einem archivierten Grow mitgeben): "bf"/"bfw" = Ausgleich fürs Wachstum,
+    Fotos während des Schneidens zählen nicht (beschnitt_faktoren())."""
     if positionen is None:
         positionen = lade_positionen()
+        if beschnitte is None:
+            beschnitte = lade_beschnitte()
     if ausschluss is None:
         ausschluss = lade_ausschluss()
     for m in messungen:
         m["ausgeschlossen"] = m["zeit"] in ausschluss
         m["zaehlt"] = m["gemessen"] == "1" and not m["ausgeschlossen"]
+    beschnitt_fenster(messungen, beschnitte or [])
     marke_faktoren(messungen, positionen)          # Bezugsmarke: Maßstab je Foto (m["mk"], sonst 1.0)
     grenzen = sorted(p["seit"] for p in positionen)
     infos = [{"nr": 1, "seit": None, "notiz": "", "faktor": 1.0, "vorher": None, "nachher": None}]
@@ -158,6 +163,7 @@ def korrigiere(messungen, positionen=None, ausschluss=None):
     for m in messungen:
         m.setdefault("wert", None)
         m.setdefault("werte", [])
+    beschnitt_faktoren(messungen, beschnitte or [])
     return infos
 
 
@@ -312,6 +318,10 @@ def auswerten(cfg, zeit, daten, nachtrag=False):
             kamera_bewegung_pruefen(cfg, zeit, bild)
         except Exception as e:
             melde(f"Prüfung „Kamera bewegt“ fehlgeschlagen: {e!r}")
+        try:
+            beschnitt_offen()
+        except Exception as e:
+            melde(f"Beschnitt prüfen fehlgeschlagen: {e!r}")
         try:
             marke_zaehlen(cfg, zeit, marke)
         except Exception as e:

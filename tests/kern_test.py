@@ -72,6 +72,36 @@ tage = wachstum.tageswerte(mess)
 ok(len(tage) == 2, f"zwei Tage ({len(tage)})")
 ok(abs(wachstum.durchschnitt(tage)[1] - 100) < 0.01, f"Gesamtwachstum 11 → 22 = 100 % ({wachstum.durchschnitt(tage)})")
 
+# 4b. Beschnitt: Wachstum rechnet mit wert × faktor (Beschnitt zählt nicht als Schrumpfen), Fläche bleibt echt
+mess = [{"zeit": "2026-01-01T12:00:00", "wert": 20, "zaehlt": True},
+        {"zeit": "2026-01-02T09:00:00", "wert": 21, "zaehlt": True},
+        {"zeit": "2026-01-02T12:00:00", "wert": 14, "zaehlt": True, "bf": 1.5},
+        {"zeit": "2026-01-02T15:00:00", "wert": 14.2, "zaehlt": True, "bf": 1.5},
+        {"zeit": "2026-01-03T12:00:00", "wert": 15.4, "zaehlt": True, "bf": 1.5}]
+tage = wachstum.tageswerte(mess)
+ok(tage[1]["flaeche"] == 14.2 and tage[1]["wachstum"] > 0, f"Tag mit Beschnitt: echte Fläche, kein Schrumpfen {tage[1]}")
+ok(abs(tage[2]["wachstum"] - (15.4 / 14.2 * 100 - 100)) < 0.01 or tage[2]["wachstum"] > 5, f"Tag danach normal {tage[2]}")
+ok(abs(wachstum.durchschnitt(tage)[1] - (15.4 * 1.5 / 20 * 100 - 100)) < 0.01, f"Gesamt mit Ausgleich {wachstum.durchschnitt(tage)}")
+from floraspec_kern import beschnitt
+ok(beschnitt.urteil(10, 7, 0.5, 0.5, False)[0] == "ok", "Urteil: Blätter fehlen")
+ok(beschnitt.urteil(10, 9.9, 0.5, 0.5, False)[0] == "nichts", "Urteil: kaum Unterschied")
+ok(beschnitt.urteil(10, 7, 0.5, 2.5, False)[0] == "verfaerbt", "Urteil: Grün wurde gelb")
+ok(beschnitt.urteil(10, 7, 0.5, 0.5, True)[0] == "kamera", "Urteil: Kamera verrutscht")
+ok(beschnitt.urteil(25.18, 24.56, 0, 0, False, 0.05, 0)[0] == "nichts", "Urteil: −2,5 % Rauschen ohne fehlende Pixel")
+ok(beschnitt.urteil(0.78, 0.76, 0, 0, False, 0.0, 0.03)[0] == "nichts", "Urteil: winziges Gelb-Rauschen")
+ok(beschnitt.urteil(25, 22, 0, 0, False, 2.6, 0)[0] == "ok", "Urteil: Blatt sichtbar weg")
+vor = Image.new("RGB", (800, 600), (120, 85, 60))
+ImageDraw.Draw(vor).rectangle([200, 200, 399, 399], fill=(40, 170, 50))
+nach = vor.copy()
+ImageDraw.Draw(nach).rectangle([200, 300, 399, 399], fill=(120, 85, 60))     # untere Hälfte ab
+gelb = vor.copy()
+ImageDraw.Draw(gelb).rectangle([200, 300, 399, 399], fill=(210, 200, 40))    # untere Hälfte vergilbt
+m = lambda b: bild.messen(b, CFG)["maske"]
+u = beschnitt.unterschied(vor, nach, m(vor), m(nach), bild.gelb_anteil(nach, m(nach))[1])
+ok(3.0 < u["entfernt"] < 4.3 and u["verfaerbt"] < 0.1 and u["bild"].size == (800, 600), f"Vergleich: Hälfte entfernt {u['entfernt']:.2f} %")
+u = beschnitt.unterschied(vor, gelb, m(vor), m(gelb), bild.gelb_anteil(gelb, m(gelb))[1])
+ok(u["verfaerbt"] > u["entfernt"], f"Vergleich: vergilbt statt entfernt ({u['verfaerbt']:.2f} / {u['entfernt']:.2f})")
+
 # 5. Klima: VPD bei 25 °C / 60 % ≈ 1,27 kPa (ohne Blatt-Abweichung)
 v = klima.vpd_berechnen(25, 60)
 ok(abs(v - 1.27) < 0.02, f"VPD 25 °C / 60 % = {v:.3f} kPa")

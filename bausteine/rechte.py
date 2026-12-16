@@ -23,7 +23,7 @@ GET_KAMERA = {
     "/fokus/status": "einstellungen", "/anzeige": "einstellungen", "/tracker_einrichten": "einstellungen",
     "/tracker.jpg": "einstellungen",
     "/vorschau.jpg": "einstellungen",
-    "/umhaengen": "grow", "/ausrichten": "grow", "/einrichten": "grow",
+    "/umhaengen": "grow", "/ausrichten": "grow", "/einrichten": "grow", "/beschneiden": "grow",
     "/grow.csv": "herunterladen", "/grow.zip": "herunterladen", "/alle_grows.zip": "herunterladen",
     "/daten.csv": "herunterladen", "/profile/export": "herunterladen",
 }
@@ -60,6 +60,8 @@ POST_KAMERA = dict(POST_SYSTEM, **{
     "/profile/speichern": "einstellungen", "/profile/import": "einstellungen", "/profile/loeschen": "einstellungen",
     "/messbilder_loeschen": "einstellungen", "/neuberechnen": "einstellungen",
     "/umhaengen/start": "grow", "/umhaengen/abbrechen": "grow", "/einrichten": "grow", "/ausrichten": "grow",
+    "/beschneiden/start": "grow", "/beschneiden/fertig": "grow", "/beschneiden/abbrechen": "grow",
+    "/beschneiden/nachtragen": "grow", "/beschneiden/pruefen": "grow", "/beschneiden/loeschen": "grow",
     "/fortsetzen": "grow", "/grow_loeschen": "grow", "/abschliessen": "grow",
     "/tauschen": "kameras", "/kamera_update": "kameras", "/kamera_vertrauen": "kameras",
 })

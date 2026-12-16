@@ -44,6 +44,7 @@ BAUSTEINE = (
     "marke",
     "licht",
     "grow",
+    "beschnitt",
     "tagebuch",
     "grows",
     "netzwerk",

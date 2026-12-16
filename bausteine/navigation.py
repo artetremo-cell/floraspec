@@ -262,6 +262,7 @@ def menue_html(kam, aktiv):
             eintraege += "<hr>"
             if c0["grow_laeuft"]:
                 eintraege += (_a(f"{basis}/umhaengen", "🔁 " + T("nav.umhaengen"), aktiv == "umhaengen", r("/umhaengen"))
+                              + _a(f"{basis}/beschneiden", "✂️ " + T("nav.beschneiden"), aktiv == "beschneiden", r("/beschneiden"))
                               + _a(f"{basis}/ausrichten", "🎯 " + T("nav.markieren"), aktiv == "ausrichten", r("/ausrichten")))
             else:
                 eintraege += _a(f"{basis}/einrichten", "🌱 " + T("nav.neuer_grow"), rel=r("/einrichten"))
@@ -272,7 +273,7 @@ def menue_html(kam, aktiv):
         titel = T("nav.fotos") if frei else T("nav.grow")
         teile.append(_menue("grow", _a(f"{basis}/", titel, rel=r("/")), eintraege,
                             an=kam is not None and aktiv in ("start", "tagebuch", "klima", "substrat", "grows", "profile",
-                                                            "umhaengen", "ausrichten")))
+                                                            "umhaengen", "beschneiden", "ausrichten")))
 
     # 3) Einstellungen – Kategorien ▸ Themen
     kats = einst_kategorien(kam) if darf_pfad("GET", "/system") or kam else []

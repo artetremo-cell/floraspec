@@ -16,6 +16,7 @@ from floraspec_kern.substrat import (SUBSTRAT_STUFEN, substrat_merkmal, substrat
 from floraspec_kern.brand import (BRAND_GROESSE, brand_merkmale, brand_vergleich)
 from floraspec_kern.qr import (qr_matrix, qr_svg)
 from floraspec_kern.beschnitt import (unterschied as beschnitt_unterschied, urteil as beschnitt_urteil)
+from floraspec_kern import ampel as ampel_kern      # Ampeln der einfachen Ansicht (Funktionen über ampel_kern.…)
 
 
 

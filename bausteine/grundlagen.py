@@ -145,6 +145,7 @@ STANDARD = {
     "licht_warnung_stunden": 12,    # nur ohne Lichtplan: Warnung, wenn das Licht länger aus ist (0 = aus)
     "gelb_warnung_prozent": 10,     # Warnung, wenn so viel der Pflanzen gelb ist (0 = aus)
     "sprung_warnung_prozent": 25,   # Warnung, wenn die Blattfläche von Foto zu Foto so stark springt (0 = aus)
+    "stillstand_prozent": 0.5,      # Stillstand: 4 Tage im Schnitt weniger Zuwachs pro Tag als so viel % (0 = keine Warnung)
     "benachrichtigen": True,        # Warnungen auch als Desktop-Benachrichtigung
     "modus": "pflanzen",            # "pflanzen" (Grow, Wachstum messen) oder "frei" (Freecam: Livebild + Fotos nach Plan)
     "frei_intervall": 60,           # Freecam: alle so viele Minuten ein Foto (0 = keine automatischen Fotos)

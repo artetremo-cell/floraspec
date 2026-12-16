@@ -142,8 +142,11 @@ def pruefen(cfg):
             elif gelb < grenze * 0.7 and zustand("gelb_gewarnt"):
                 zustand("gelb_gewarnt", False)
                 melde(f"Gelbanteil wieder unter {grenze} % ({gelb:.1f} %)")
+        # 3. Gelbe Blätter nehmen zu, 4. Wachstum steht still (beide Ansichten)
+        blatt_zunahme_pruefen(cfg, messungen, neu)
+        stillstand_warnung_pruefen(cfg, messungen, neu)
 
-    # 3. Licht aus, obwohl es an sein sollte (nur wenn dunkle Fotos kommen, die Kamera also läuft)
+    # 5. Licht aus, obwohl es an sein sollte (nur wenn dunkle Fotos kommen, die Kamera also läuft)
     if not cfg["licht_ueberwachen"] or neu["gemessen"] == "1" or zustand("licht_gewarnt"):
         return
     if any(w["art"] == "licht_morgen" for w in offene_warnungen()):
@@ -169,6 +172,53 @@ def pruefen(cfg):
         zustand("licht_gewarnt", True)
         dauer = (jetzt - seit).total_seconds() / 3600
         warnen("licht_aus", "warn.licht_lange", {"stunden": f"{dauer:.0f}", "seit": f"{seit:%d.%m. %H:%M}"}, neu)
+
+
+BLATT_WARN_STUNDEN = 24             # Zunahme gelber Blätter: höchstens einmal in so vielen Stunden melden
+
+
+def blatt_zunahme_pruefen(cfg, messungen, neu):
+    """Gelbe Blätter nehmen zu: deutlich (mehr als 2 Prozentpunkte in 24 h) sofort, schleichend erst, wenn sie an
+    2 Tagen in Folge zunehmen (floraspec_kern/ampel.py). Höchstens einmal in BLATT_WARN_STUNDEN."""
+    if not cfg.get("grow_laeuft"):
+        return
+    werte = [(m["zeit"], float(m["gelb_prozent"])) for m in messungen if m["zaehlt"] and m.get("gelb_prozent")]
+    if len(werte) < 3:
+        return
+    tage = {}
+    for z, w in werte:
+        tage.setdefault(z[:10], []).append(w)
+    art = ampel_kern.blatt_zunahme(werte[-200:], [(t, statistics.median(v)) for t, v in sorted(tage.items())])
+    if not art:
+        return
+    letzte = zustand("gelb_zunahme_gewarnt")
+    try:
+        if letzte and datetime.fromisoformat(neu["zeit"]) - datetime.fromisoformat(letzte) < timedelta(hours=BLATT_WARN_STUNDEN):
+            return
+    except ValueError:
+        pass
+    zustand("gelb_zunahme_gewarnt", neu["zeit"])
+    jetzt = statistics.median(w for _, w in werte[-3:])
+    warnen("gelb_zunahme", "warn.gelb_" + art, {"prozent": zahl_text(jetzt, 1)}, neu)
+
+
+def stillstand_warnung_pruefen(cfg, messungen, neu):
+    """Wachstum steht still: frühestens nach 24 h Messung bewertet, Warnung, wenn die Blattfläche 4 Tage lang im
+    Schnitt weniger als stillstand_prozent (Standard 0,5 %) pro Tag zulegt – außer in Phasen, in denen Stillstand
+    laut Profil normal ist (Winterruhe, Reife, späte Blüte …). Einmal je Stillstand; wächst es wieder, ist er vorbei."""
+    if not cfg.get("grow_laeuft"):
+        return
+    grenze = float(cfg.get("stillstand_prozent", STANDARD["stillstand_prozent"]))
+    tage = tageswerte(messungen)
+    still = grenze > 0 and ampel_kern.stillstand_pruefen(tage, grenze)
+    if still and ampel_kern.phase_ruht(grow_phase(cfg)):
+        still = False
+    if still and not zustand("stillstand_gewarnt"):
+        zustand("stillstand_gewarnt", neu["zeit"])
+        warnen("stillstand", "warn.stillstand", {"tage": ampel_kern.STILLSTAND_TAGE, "prozent": zahl_text(grenze, 1)}, neu)
+    elif not still and zustand("stillstand_gewarnt"):
+        zustand("stillstand_gewarnt", "")
+        warnungen_erledigen(lambda w: w["art"] == "stillstand", "wächst wieder")
 
 
 def warnung_texte(w):

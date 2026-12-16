@@ -246,6 +246,9 @@ lichtInfo()</script>""")
                              'required min="0" max="100"')
                       + feld("sprung_warnung_prozent", T("form.sprung_warnung"), c["sprung_warnung_prozent"], "number",
                              'required min="0" max="500"')
+                      + feld("stillstand_prozent", T("form.stillstand"), c.get("stillstand_prozent", 0.5), "number",
+                             'required step="0.1" min="0" max="10"')
+                      + f'<div class="klein">{T("form.stillstand_hilfe")}</div>'
                       + haken("benachrichtigen", T("form.desktop"), c["benachrichtigen"])))
     if "erkennung" in abschnitte:
         roi = ",".join(f"{v:g}" for v in c["roi"])
@@ -416,6 +419,8 @@ def formular_lesen(form, c, abschnitte, anzahl_waehlbar=False, kamera_id=None):
         neu["licht_ueberwachen"] = "licht_ueberwachen" in form
         neu["gelb_warnung_prozent"] = zahl("gelb_warnung_prozent", float, 0, 100, T("feld.gelb_warnung"))
         neu["sprung_warnung_prozent"] = zahl("sprung_warnung_prozent", float, 0, 500, T("feld.sprung_warnung"))
+        if "stillstand_prozent" in form:                # ältere Formulare (z. B. offene Seite vor dem Update) ohne Feld
+            neu["stillstand_prozent"] = zahl("stillstand_prozent", float, 0, 10, T("feld.stillstand"))
         neu["benachrichtigen"] = "benachrichtigen" in form
     if "erkennung" in abschnitte:
         neu["gruen_schwelle"] = zahl("gruen_schwelle", float, 0, 1, T("feld.gruen_schwelle"))

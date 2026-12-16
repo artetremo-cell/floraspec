@@ -25,6 +25,9 @@ ANALYSE_GROESSE = (800, 600)
 RAND_SCHWELLE = 0.02                # schwach grün (Blattrand, Halbschatten) …
 RAND_SCHRITTE = 400                 # … zählt, solange es an sicherem Grün hängt (Obergrenze nur gegen Endlosschleifen;
                                     # starkes Licht: ganze Blatthälften sind nur blassgrün)
+MIN_HELL = 120                      # R+G+B: dunklere Pixel zählen nie als grün (Farbrauschen der Kamera in dunklen
+                                    # Töpfen/Zeltwand: (45,47,26) wäre sonst „grün“ und hing über den Rand an der Pflanze)
+RAND_MIN_HELL = 200                 # schwach grün erst ab dieser Helligkeit (dunkles Grau mit Grünstich des Weißabgleichs)
 STARK_SCHWELLE = 0.15               # kräftig grün: entscheidet, welche Fläche „die Pflanze“ ist (nicht Folie/Kabel)
 BRUECKE = 3                         # Lücken bis ~1 Rasterpunkt (4 px) gelten als zusammenhängend – größere nicht:
                                     # sonst hängt grünes Klebeband, ein Gießschlauch oder Folienrauschen an der Pflanze
@@ -54,14 +57,14 @@ def gruen_maske(bild, cfg, stark=False):
     for i, (r, g, b) in enumerate(px):
         s = r + g + b
         summe += s
-        if s > 60 and (2 * g - r - b) > ths * s:
+        if s > MIN_HELL and (2 * g - r - b) > ths * s:
             y, x = divmod(i, w)
             if rx1 <= x < rx2 and ry1 <= y < ry2:
                 if (2 * g - r - b) > th * s and g > r * gr:
                     werte[i] = 255
                     if stark and (2 * g - r - b) > STARK_SCHWELLE * s:
                         kraeftig[i] = 255
-                elif b < g and (not gr or (g >= 0.97 * r and not ist_gelb(r, g, b))):
+                elif s > RAND_MIN_HELL and b < g and (not gr or (g >= 0.97 * r and not ist_gelb(r, g, b))):
                     schwach[i] = 255
     helligkeit = summe / (3 * w * h)
     maske = Image.frombytes("L", (w, h), bytes(werte))

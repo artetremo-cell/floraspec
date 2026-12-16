@@ -346,7 +346,8 @@ def konto_anlegen(rolle, bezeichnung):
         raise ValueError(T("konten.bezeichnung_fehlt"))
     jetzt = datetime.now().replace(microsecond=0).isoformat()
     e = {"id": secrets.token_hex(4), "rolle": rolle, "bezeichnung": verschluesseln(bezeichnung),
-         "version": secrets.token_hex(8), "erstellt": jetzt, "geaendert": jetzt}
+         "version": secrets.token_hex(8), "erstellt": jetzt, "geaendert": jetzt,
+         "ansicht": ANSICHT_NEU}             # neue Konten starten einfach (ältere ohne Angabe: erweitert)
     code = code_vergeben(e)
     with config_sperre:
         roh = lade_gesamt()

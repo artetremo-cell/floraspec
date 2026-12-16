@@ -120,6 +120,7 @@ STANDARD = {
     "einrichtung": "",              # "ausrichten" = Einrichtung fast fertig, Pflanzen noch markieren
     "grow_name": "",
     "grow_start": "",
+    "grow_beginn": "",              # Startdatum laut Einrichtungs-Assistent (nur für „Tag n“), "" = Start der Messung
     "intervall_minuten": 30,
     "foto_aufloesung": 15,          # 15 = UXGA 1600x1200 (esp32-camera framesize)
     "archiv_ordner": None,          # None = <Bilder-Ordner>/FloraSpec/<Name>

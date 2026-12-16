@@ -8,7 +8,7 @@ HILFE_THEMEN = ["uebersicht", "werte", "protokoll", "warnung", "kamera_weg", "ta
                 "einstellungen", "kamera", "pflanzen", "licht", "fotos", "bild", "belichtung", "bildwerte", "farbe",
                 "experte", "aufbewahrung", "warnungen", "erkennung", "neu_messen", "telegram", "speicher", "zugang",
                 "netz", "konten", "abschliessen", "umhaengen", "beschneiden", "ausrichten", "livebild", "einrichten", "login", "flashen", "wlan", "werksreset", "update", "klima", "anzeige", "tracker_einrichten", "tracker", "substrat", "brand",
-                "freecam", "hintergrund", "schaerfe", "profile", "kalender", "geraete"]
+                "freecam", "hintergrund", "schaerfe", "profile", "kalender", "geraete", "ansicht"]
 
 
 def hilfe_knopf(thema):
@@ -41,7 +41,7 @@ def hilfe_rahmen():
             'var x=document.getElementById("hilfe-text");x.innerHTML=j.text;x.scrollTop=0;if(!d.open)d.showModal()})}</script>')
 
 
-FAQ_THEMEN = ["einstellen", "esp32", "module", "kameras", "linse", "autofokus", "pins", "verbindungen", "dupont", "anbringen", "wackeln", "gruen", "smarthome", "smarthome_sicher", "smarthome_alexa"]
+FAQ_THEMEN = ["ansicht", "einstellen", "esp32", "module", "kameras", "linse", "autofokus", "pins", "verbindungen", "dupont", "anbringen", "wackeln", "gruen", "smarthome", "smarthome_sicher", "smarthome_alexa"]
 # Anleitungen (Seite /anleitungen): Sensoren an einen ESP32 anschließen. Reihenfolge = Reihenfolge auf der Seite.
 ANLEITUNGEN = ["pinbelegung", "i2c_klima", "ds18b20", "bodenfeuchte", "dht22"]      # Reihenfolge = Reihenfolge auf der Seite
 

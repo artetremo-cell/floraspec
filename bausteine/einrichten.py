@@ -37,6 +37,8 @@ def seite_einrichten(meldung="", form=None):
         if erst:
             intro = f"<p>{T('einrichten.intro_erst')}</p>" + intro
     else:
+        if ansicht_einfach():
+            return seite_einrichten_einfach(meldung, form)
         c = lade_config()
         if c["grow_laeuft"]:
             return seite(T("seite.neuer_grow"), f'<div class="karte"><p>{T("einrichten.laeuft_schon")}</p></div>')

@@ -293,6 +293,23 @@ class Handler(BaseHTTPRequestHandler):
                 return self.senden(seite_konto(steckbrief=antwort))
             except ValueError as e:
                 return self.senden(seite_konto(steckbrief=(str(e), True)))
+        if pfad == "/konto/ansicht":
+            try:
+                ansicht_setzen(ich["id"], wert("ansicht"))
+            except ValueError as e:
+                return self.senden(str(e), "text/plain; charset=utf-8", 400)
+            melde(f"Konto {ich['id']}: Ansicht {wert('ansicht')}")
+            return self.umleiten(sicheres_ziel(wert("weiter")))
+        if pfad == "/konto/ntfy":
+            try:
+                ntfy_setzen(ich["id"], wert("ntfy"))
+            except ValueError as e:
+                return self.senden(seite_konto(telegram=(str(e), True)))
+            melde(f"Konto {ich['id']}: ntfy {'an' if wert('ntfy').strip() else 'aus'}")
+            if wert("ntfy").strip():
+                ntfy_verteilen([next(x for x in lade_konten() if x["id"] == ich["id"])],
+                               telegram_text(socket.gethostname(), T("ntfy.test_titel"), T("ntfy.test_text"), False))
+            return self.senden(seite_konto(telegram=(T("ntfy.gespeichert" if wert("ntfy").strip() else "ntfy.aus_gespeichert"), False)))
         if pfad == "/konto/uebersicht":
             try:
                 ub_speichern(wert("anordnung"))
@@ -512,6 +529,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         _client_ip.set(self.client_address[0])
+        _seite_pfad.set(sicheres_ziel(self.path.split("#")[0]))
         if not self.erlaubt():
             return self.senden(T("http.verboten"), "text/plain; charset=utf-8", 403)
         u = urllib.parse.urlparse(self.path)
@@ -775,6 +793,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         _client_ip.set(self.client_address[0])
+        _seite_pfad.set("")
         if not self.erlaubt():
             return self.senden(T("http.verboten"), "text/plain; charset=utf-8", 403)
         try:
@@ -1235,6 +1254,12 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as e:
                 return self.senden(seite_beschneiden(str(e)))
             return self.weiter("/beschneiden")
+        if pfad == "/einrichten" and ansicht_einfach():
+            try:
+                ziel = einfach_einrichten(form)
+            except ValueError as e:
+                return self.senden(seite_einrichten_einfach(T("meldung.korrigieren", fehler=e), form))
+            return self.umleiten(ziel) if ziel.startswith("/konto") else self.weiter(ziel)
         if pfad == "/einrichten":
             try:
                 grow_einrichten(form)
@@ -1327,13 +1352,20 @@ class Handler(BaseHTTPRequestHandler):
             if not neu_messen_starten():
                 return self.senden(seite_einstellungen(T("meldung.neu_messen_laeuft")))
             return self.senden(seite_einstellungen(T("meldung.neu_messen_gestartet")))
+        if pfad == "/standard":
+            n, sicherung = alles_auf_standard()
+            P().nur_planen = True
+            P().jetzt_foto.set()
+            return self.senden(seite_einstellungen(standard=T("standard.erledigt", n=n, datei=sicherung.name)))
         if pfad == "/einstellungen":
             try:
+                # nur sichtbare Abschnitte lesen: in der einfachen Ansicht fehlen die erweiterten Felder im Formular
                 if cfg.get("modus") == "frei":
-                    cfg.update(formular_lesen(form, cfg, ("kamera", "belichtung"), kamera_id=P().id))
-                    cfg.update(frei_lesen(form, cfg, P().id))
+                    cfg.update(formular_lesen(form, cfg, abschnitte_sichtbar(("kamera", "belichtung")), kamera_id=P().id))
+                    if thema_sichtbar("frei"):
+                        cfg.update(frei_lesen(form, cfg, P().id))
                 else:
-                    cfg.update(formular_lesen(form, cfg, EINSTELLUNGEN, kamera_id=P().id))
+                    cfg.update(formular_lesen(form, cfg, abschnitte_sichtbar(EINSTELLUNGEN), kamera_id=P().id))
             except ValueError as e:
                 return self.senden(seite_einstellungen(T("meldung.nicht_gespeichert", fehler=e), form))
             speichere_config(cfg)

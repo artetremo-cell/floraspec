@@ -517,6 +517,10 @@ def zum_formular(teil, form_id="einst"):
 
 
 def thema(name, *karten):
+    """Ein Thema der Einstellungs-Zentrale. Themen nur für die erweiterte Ansicht (NUR_ERWEITERT) fehlen in der
+    einfachen ganz – samt ihren Formularfeldern (gespeichert bleibt alles, siehe bausteine/ansicht.py)."""
+    if not thema_sichtbar(name):
+        return ""
     return f'<div data-bereich="{name}">' + "".join(karten) + '</div>'
 
 
@@ -547,7 +551,7 @@ def usb_karte():
             f'<p>{T("usb.neu_text")}</p><p><a href="{ziel}"><button type="button">🔌 {T("usb.knopf")}</button></a></p></div>')
 
 
-def seite_einstellungen(meldung="", form=None, puffer=("", False), kfw=("", False)):
+def seite_einstellungen(meldung="", form=None, puffer=("", False), kfw=("", False), standard=""):
     """Einstellungen dieser Kamera in zwei Reitern: 🌱 Grow (Pflanzen, Licht, Messung, Abschluss) und 📷 Kamera
     (Verbindung, Tauschen, Fotos, Aufbewahrung, Bild, Speicherkarte, Firmware)."""
     c = lade_config()
@@ -596,7 +600,7 @@ def seite_einstellungen(meldung="", form=None, puffer=("", False), kfw=("", Fals
     if c.get("modus") != "frei":
         inhalt += thema("richtwerte", zurueck_einstellungen(klima_einstellung_karte(c)))
     return seite(T("seite.einstellungen"),
-                 einst_rahmen(inhalt, meldung, formular_ziel="/einstellungen"),
+                 einst_rahmen(inhalt, meldung, formular_ziel="/einstellungen", standard_meldung=standard),
                  aktiv="einstellungen")
 
 

@@ -226,7 +226,7 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
 <script>document.documentElement.dataset.thema=localStorage.getItem("floraspec-thema")||"auto"</script>
 <title>{html.escape(titel)}</title><link rel="icon" href="/marke/floraspec-app-icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/marke/floraspec-app-icon-180.png">
-<style>{CSS}{NAV_CSS}{EINST_CSS}{KACHEL_CSS}{LOGO_CSS}{AVATAR_CSS}{hintergrund_css(oeffentlich)}</style></head><body{' class="mit-logo"' if rahmen else ''}>
+<style>{CSS}{NAV_CSS}{EINST_CSS}{ANSICHT_CSS}{EINFACH_CSS}{EW_CSS}{EK_CSS}{KACHEL_CSS}{LOGO_CSS}{AVATAR_CSS}{hintergrund_css(oeffentlich)}</style></head><body{' class="mit-logo"' if rahmen else ''}>
 {rahmen}<header><h1><a href="/" style="color:inherit;text-decoration:none">{titel_zeichen}FloraSpec</a></h1>{menue}</header>
 <script>var th=document.getElementById("thema");if(th)th.value=document.documentElement.dataset.thema</script>
 <main>{inhalt}</main>{marke_html()}{hilfe_rahmen()}{neu}{muster_js(oeffentlich)}</body></html>"""

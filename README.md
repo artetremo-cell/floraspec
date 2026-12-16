@@ -52,8 +52,8 @@ Everything runs on your own computer or Raspberry Pi. No cloud, no account with 
 - Plant profiles with guide values per phase – 57 built in (herbs, vegetables, berries, fruit trees, flowers, houseplants, cacti, collective profiles for windowsill, balcony and garden) plus cannabis, create your own for any plant, import, export
 - Read a hygrometer in the camera picture automatically, substrate moist or dry, sticky trap tracker for pests
 
-**🔔 Warnings – on the desktop and via Telegram**
-- Camera gone, light off or lamp failed, yellow leaves, jumps, storage running low
+**🔔 Warnings – on the desktop, via Telegram or ntfy**
+- Camera gone, light off or lamp failed, yellow leaves (also when they slowly increase), growth stalled, jumps, storage running low
 - 🔥 Smoke and flame suspicion as an extra (no replacement for a smoke detector!)
 - Everyone only gets what concerns them
 
@@ -68,6 +68,7 @@ Everything runs on your own computer or Raspberry Pi. No cloud, no account with 
 - Download finished cycles as ZIP, continue or delete them
 
 **🧩 Easy to use**
+- **🚦 Simple and advanced view** per account: simple = one card per plant with traffic lights (🟢 🟡 🔴 plus symbol and word) and one clear “What to do?” sentence, setup in 4 questions, bundled messages; advanced = all numbers, charts and settings. Switch at any time, nothing is lost
 - Setup wizard, search across all settings (Ctrl+K), a **?** at every setting, FAQ and step-by-step tutorials in the app
 - Arrange the overview freely, light and dark design, your own background, English and German
 - Runs in the browser – on the PC, on a tablet and on your phone in the Wi-Fi
@@ -104,6 +105,7 @@ Then open **https://localhost:8090**. If the browser warns about the certificate
 | **Optional: camera** | ESP32-S3 camera module with PSRAM (e.g. “ESP32-S3 CAM N16R8” with OV3660 or OV5640), a USB power supply and a fixed mount above the plants. FloraSpec flashes the firmware itself – no Arduino, no programming. |
 | **Optional: sensors** | For the upcoming sensor ESP32s, e.g. SHT31/SHT4x, BME280, DS18B20 or capacitive soil moisture sensors. The **📘 Tutorials** in the app explain how to connect them. |
 | **Optional: Telegram** | For warnings and reminders on your phone via your own bot. |
+| **Optional: ntfy** | Warnings as push notifications via the “ntfy” app – can be switched on per account, off by default. |
 
 ## Help
 

@@ -367,6 +367,10 @@ def auswerten(cfg, zeit, daten, nachtrag=False):
         pruefen(cfg)
     except Exception as e:
         melde(f"Fehler bei den Prüfungen: {e}")
+    try:
+        einfach_melden(cfg, lese_messungen())       # einfache Ansicht: gebündelt, höchstens alle 6 Std. je Pflanze
+    except Exception as e:
+        melde(f"Fehler bei der Zusammenfassung (einfache Ansicht): {e!r}")
 
 
 def zusammenwachsen_melden(cfg, erg):

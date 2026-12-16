@@ -81,6 +81,7 @@ Themen aufgeteilt:
 | `zugang.py` | Zugang: Passwörter, Sitzungen, Login-Sperre | 198 |
 | `konten.py` | Konten: Chef, Rollen (bis 4, je 20 Mitglieder) mit Rechten, Erstanmeldung, Konto-Seite | 860 |
 | `rechte.py` | Rechte: welche Seite/welcher Knopf welches Recht braucht (eine Tabelle für Webserver und Ausblenden) | 170 |
+| `ansicht.py` | Ansicht je Konto: einfach (Ampeln, wenige Einstellungen) oder erweitert; Gäste immer einfach; Tabelle NUR_ERWEITERT für Einstellungen, Menü, Suche und das Lesen der Formulare; Umschalter | 139 |
 | `steckbrief.py` | Steckbrief: Profilbild und Aufgabe (Jobbeschreibung) je Konto | 102 |
 | `tls.py` | HTTPS: eigene Zertifizierungsstelle (Name Constraints), Server-Zertifikat, TLS-Kontext, Server mit Verbindungsgrenzen | 400 |
 | `zertifikat.py` | Zertifikat eintragen: Seite /zertifikat, Download, Eintragen per Knopf/Startmenü | 120 |
@@ -94,6 +95,7 @@ Themen aufgeteilt:
 | `oberflaeche.py` | Weboberfläche: CSS, Menüleiste, Seitenrahmen seite() | 334 |
 | `suche.py` | Suche (Strg+K) und Teil-Nachladen | 201 |
 | `uebersicht.py` | Übersicht: Hinweise, Diagramme, Pflanzen-Chips, Startseite, Alle Kameras | 549 |
+| `einfach.py` | Einfache Ansicht: Ampel-Karte je Pflanze (Verlauf als Farbband), Einrichtungs-Assistent mit 4 Fragen, gebündelte Nachrichten (≤ 1 je Pflanze / 6 Std.), „⚙ angepasst“ und „Alles auf Standard“ | 646 |
 | `anordnung.py` | Übersicht frei anordnen: Blöcke, Kacheln und Infos je Konto verschieben und ausblenden | 135 |
 | `kalender.py` | Kalender: Termine, Aufträge, Bestätigen, Erinnerungen per Telegram | 658 |
 | `pflanzenprofile.py` | Pflanzenprofile | 367 |

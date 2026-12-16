@@ -64,25 +64,99 @@ def telegram_konto_aendern(kid, **neu):
     konto_aendern(kid, aendern)
 
 
+def nachricht_fuer(k, art, kamera_id=None):
+    """Soll Konto k diese Nachricht bekommen (Telegram oder ntfy)? Konten in der einfachen Ansicht bekommen
+    Pflanzen-Nachrichten nicht einzeln, sondern höchstens alle 6 Stunden zusammengefasst (einfach_melden)."""
+    t = konto_telegram(k)
+    if art in NOTFALL_NACHRICHTEN:                       # Brandverdacht: an alle, egal was ausgewählt ist
+        return True
+    if art in NACHRICHTEN["pflanzen"] and konto_ansicht(k) == "einfach":
+        return False
+    return art in t["arten"] and (kamera_id is None or t["kameras"] is None or kamera_id in t["kameras"])
+
+
 def telegram_empfaenger(art, kamera_id=None):
     """Chats, die diese Nachricht bekommen sollen. kamera_id=None: betrifft keine bestimmte Kamera."""
     chats = []
     for k in lade_konten():
-        t = konto_telegram(k)
-        notfall = art in NOTFALL_NACHRICHTEN             # Brandverdacht: an alle, egal was ausgewählt ist
-        if (t["chat"] and (notfall or art in t["arten"]) and t["chat"] not in chats
-                and (notfall or kamera_id is None or t["kameras"] is None or kamera_id in t["kameras"])):
-            chats.append(t["chat"])
+        chat = konto_telegram(k)["chat"]
+        if chat and chat not in chats and nachricht_fuer(k, art, kamera_id):
+            chats.append(chat)
     return chats
 
 
 def telegram_verteilen(art, kamera_id, nachricht, foto=None):
-    """Schickt die Nachricht im Hintergrund an jeden passenden Chat."""
+    """Schickt die Nachricht im Hintergrund an jeden passenden Chat (und an jedes passende ntfy-Thema)."""
+    ntfy_verteilen([k for k in lade_konten() if nachricht_fuer(k, art, kamera_id)], nachricht)
     tg = lade_telegram()
     if not (tg["an"] and tg["token"]):
         return
     for chat in telegram_empfaenger(art, kamera_id):
         threading.Thread(target=contextvars.copy_context().run, args=(telegram_mit_wiederholung, tg, chat, nachricht, foto),
+                         daemon=True).start()
+
+
+# ntfy (ntfy.sh oder eigener Server): je Konto abschaltbar, Standard aus. Nur HTTPS, die Adresse (= Thema, wer sie
+# kennt, liest mit) steht verschlüsselt beim Konto. Es gehen dieselben Nachrichten hin wie zu Telegram.
+NTFY_MUSTER = re.compile(r"https://[A-Za-z0-9.-]+(:\d+)?/[A-Za-z0-9_-]{1,64}")
+
+
+def konto_ntfy(k):
+    """ntfy-Adresse des Kontos oder "" (= aus)."""
+    url = entschluesseln((k or {}).get("ntfy")) or ""
+    return url if NTFY_MUSTER.fullmatch(url) else ""
+
+
+def ntfy_setzen(kid, url):
+    """ntfy für ein Konto einschalten (Adresse) oder ausschalten ("")."""
+    url = (url or "").strip()
+    if url and not NTFY_MUSTER.fullmatch(url):
+        raise ValueError(T("ntfy.falsch"))
+    konto_aendern(kid, lambda e: e.update(ntfy=verschluesseln(url)) if url else e.pop("ntfy", None))
+
+
+def ntfy_text(nachricht):
+    """Telegram-HTML → (Titel, Text) für ntfy."""
+    zeilen = html.unescape(re.sub(r"<[^>]+>", "", nachricht)).split("\n")
+    titel = zeilen[0].replace("🌱", "").strip() or "FloraSpec"
+    return titel, "\n".join(zeilen[1:]).strip() or titel
+
+
+def ntfy_senden(url, titel, text):
+    """Eine Nachricht an ein ntfy-Thema (JSON an die Server-Adresse, so gehen Umlaute auch im Titel)."""
+    teile = urllib.parse.urlsplit(url)
+    daten = json.dumps({"topic": teile.path.strip("/"), "title": titel[:200], "message": text[:3500],
+                        "tags": ["seedling"]}).encode()
+    anfrage = urllib.request.Request(f"{teile.scheme}://{teile.netloc}/", data=daten, method="POST",
+                                     headers={"Content-Type": "application/json", "User-Agent": "FloraSpec"})
+    with urllib.request.urlopen(anfrage, timeout=20, context=ssl.create_default_context()) as r:
+        r.read(1000)
+
+
+def ntfy_mit_wiederholung(url, titel, text):
+    for warten in (0, 30, 120, 600):
+        time.sleep(warten)
+        try:
+            ntfy_senden(url, titel, text)
+            return
+        except urllib.error.HTTPError as e:
+            fehler = f"HTTP {e.code}"
+            if e.code < 500 and e.code != 429:
+                break
+        except (OSError, ValueError) as e:
+            fehler = str(e)
+    melde(f"ntfy-Nachricht nicht verschickt: {fehler}")
+
+
+def ntfy_verteilen(konten, nachricht):
+    adressen = []
+    for k in konten:
+        url = konto_ntfy(k)
+        if url and url not in adressen:
+            adressen.append(url)
+    titel, text = ntfy_text(nachricht)
+    for url in adressen:
+        threading.Thread(target=contextvars.copy_context().run, args=(ntfy_mit_wiederholung, url, titel, text),
                          daemon=True).start()
 
 
@@ -367,6 +441,25 @@ def telegram_eigen_karte(meldung="", fehler=False):
         farbe = "var(--gefahr)" if fehler else "var(--plus)"
         meldung = f'<p style="border-left:4px solid {farbe};padding:6px 10px;background:var(--bg)"><b>{e(meldung)}</b></p>'
     kopf = f'<div class="karte" id="telegram"><h3 style="margin-top:0">📱 {T("telegram.konto_titel")}{hilfe_knopf("telegram")}</h3>{meldung}'
+    return telegram_eigen_teil(k, t, tg, kopf).removesuffix("</div>") + ntfy_teil(k) + "</div>"
+
+
+def ntfy_teil(k):
+    """Seite Konto: ntfy ein-/ausschalten (Standard aus)."""
+    e = html.escape
+    url = konto_ntfy(k)
+    stand = T("ntfy.an", url=e(url)) if url else T("ntfy.aus")
+    aus = (f'<button name="ntfy" value="" class="zweit" formnovalidate>{T("ntfy.ausschalten")}</button>' if url else "")
+    return (f'<details style="margin-top:14px"{" open" if url else ""}><summary><b>🔔 {T("ntfy.titel")}</b> · '
+            f'<span class="klein">{stand}</span></summary><p class="klein">{T("ntfy.text")}</p>'
+            f'<form method="post" action="/konto/ntfy#telegram" style="display:flex;gap:8px;flex-wrap:wrap;margin:0">'
+            f'<input name="ntfy" type="url" value="{e(url)}" placeholder="https://ntfy.sh/…" autocomplete="off" '
+            f'style="flex:1;min-width:14em" required pattern="https://.+"><button>{T("ntfy.speichern")}</button>{aus}</form>'
+            f'</details>')
+
+
+def telegram_eigen_teil(k, t, tg, kopf):
+    e = html.escape
     if not tg["token"] or not tg["bot_name"]:
         return kopf + f'<p>{T("telegram.konto_kein_bot")}</p></div>'
     was = f'<p class="klein">{T("telegram.du_bekommst", was=e(nachrichten_text(t)))}'

@@ -62,7 +62,22 @@ def felder_finden(seite_html):
 
 def suchindex():
     """Alles, was die Suche findet: Seiten, Einstellungen (jedes Feld), Kameras, Pflanzen, Grows, Tagebuch, Hilfe, FAQ.
-    Je Eintrag: g = Gruppe, t = Titel, u = Adresse, s = wo (Unterzeile), w = weitere Suchwörter."""
+    Je Eintrag: g = Gruppe, t = Titel, u = Adresse, s = wo (Unterzeile), w = weitere Suchwörter.
+    Einfache Ansicht: dazu alles, was es nur in der erweiterten gibt, mit x = 1 – ein Klick fragt „umschalten?“."""
+    liste = _suchindex_bauen()
+    if ansicht_einfach() and not ist_gast():
+        token = _ansicht_zwang.set("erweitert")
+        try:
+            voll = _suchindex_bauen()
+        finally:
+            _ansicht_zwang.reset(token)
+        da = {(x["t"], x["u"]) for x in liste}
+        gruppe = T("ansicht.suche_gruppe")
+        liste += [dict(x, g=gruppe, x=1) for x in voll if (x["t"], x["u"]) not in da]
+    return liste
+
+
+def _suchindex_bauen():
     einst, kameras_recht = darf("einstellungen"), darf("kameras")
     liste, gesehen = [], set()
 
@@ -110,7 +125,8 @@ def suchindex():
             if einst:
                 seiten += [("nav.livebild", "/schaerfe"), ("te.titel", "/tracker_einrichten")]
             for schluessel, pfad in seiten:
-                neu(T("suche.g_seiten"), T(schluessel), k.basis + pfad, name)
+                if seite_sichtbar(pfad):
+                    neu(T("suche.g_seiten"), T(schluessel), k.basis + pfad, name)
             if not frei:
                 for i, pf in enumerate(c["pflanzen"], 1):
                     neu(T("suche.g_pflanzen"), f'🌱 {pf["name"]}', k.basis + "/", f'{name} · {sorte_text(pf)}',
@@ -130,7 +146,7 @@ def suchindex():
             _aktuell.set(None)
             themen_eintraege(seite_system(), "/system", "⚙ " + T("einst.titel"), einst_themen("s"))
         for schluessel, pfad in (("nav.update", "/update"), ("nav.protokoll", "/aenderungen"), ("nav.neue_kamera", "/usb"), ("nav.geraete", "/geraete")):
-            if darf_pfad("GET", pfad):
+            if darf_pfad("GET", pfad) and seite_sichtbar(pfad):
                 neu(T("suche.g_seiten"), T(schluessel), pfad)
     finally:
         _aktuell.set(alt)
@@ -164,9 +180,13 @@ function zeichnen(){box.replaceChildren();box.hidden=false;
   var gruppen=[],nach={};treffer.forEach(function(x){if(!nach[x.g]){nach[x.g]=[];gruppen.push(x.g)}nach[x.g].push(x)});
   var reihe=[];gruppen.forEach(function(g){box.append(neu("div","gruppe",g));nach[g].forEach(function(x){
     var a=neu("a",reihe.length===auswahl?"an":"",x.t);a.setAttribute("href",x.u);a.dataset.n=reihe.length;
-    if(x.s)a.append(neu("small","",x.s));box.append(a);reihe.push(x)})});
+    if(x.s)a.append(neu("small","",x.s));if(x.x)a.append(neu("small","erweitert",T.versteckt));box.append(a);reihe.push(x)})});
   treffer=reihe}
 function oeffnen(x){box.hidden=true;feld.blur();
+  if(x.x){if(!confirm(T.frage))return;var f=document.createElement("form");f.method="post";f.action="/konto/ansicht";
+    [["ansicht","erweitert"],["weiter",x.u.indexOf("#hilfe:")===0?location.pathname:x.u]].forEach(function(p){
+      var i=document.createElement("input");i.type="hidden";i.name=p[0];i.value=p[1];f.append(i)});
+    document.body.append(f);f.submit();return}
   if(x.u.indexOf("#hilfe:")===0){hilfe(x.u.slice(7));return}
   var u=new URL(x.u,location.href);
   if(u.pathname===location.pathname&&u.hash){if(location.hash===u.hash)location.hash="";location.hash=u.hash}else location.href=x.u}
@@ -187,7 +207,8 @@ document.addEventListener("keydown",function(ev){var t=ev.target.tagName;
 
 
 def suche_js():
-    texte = {"laedt": T("suche.laedt"), "nichts": T("suche.nichts"), "g_einstellungen": T("suche.g_einstellungen")}
+    texte = {"laedt": T("suche.laedt"), "nichts": T("suche.nichts"), "g_einstellungen": T("suche.g_einstellungen"),
+             "versteckt": T("ansicht.versteckt"), "frage": T("ansicht.suche_frage")}
     return SUCHE_JS.replace("__SUCHE_TEXTE__", json.dumps(texte, ensure_ascii=False).replace("</", "<\\/"))
 
 

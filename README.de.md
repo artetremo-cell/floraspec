@@ -50,8 +50,8 @@ Alles läuft auf deinem eigenen Rechner oder Raspberry Pi. Keine Cloud, kein Kon
 - Pflanzenprofile mit Richtwerten je Phase – 57 eingebaut (Kräuter, Gemüse, Beeren, Obstbäume, Blumen, Zimmerpflanzen, Kakteen, Sammelprofile für Fensterbrett, Balkon und Garten) plus Cannabis, eigene für jede Pflanze anlegen, importieren, exportieren
 - Hygrometer im Kamerabild automatisch ablesen, Substrat feucht oder trocken, Gelbtafel-Tracker für Schädlinge
 
-**🔔 Warnungen – auf dem Desktop und per Telegram**
-- Kamera weg, Licht aus oder Lampe ausgefallen, gelbe Blätter, Sprünge, Speicher knapp
+**🔔 Warnungen – auf dem Desktop, per Telegram oder ntfy**
+- Kamera weg, Licht aus oder Lampe ausgefallen, gelbe Blätter (auch wenn sie langsam mehr werden), Wachstum steht still, Sprünge, Speicher knapp
 - 🔥 Rauch- und Flammenverdacht als Zusatz (kein Ersatz für einen Rauchmelder!)
 - Jede Person bekommt nur, was sie betrifft
 
@@ -66,6 +66,7 @@ Alles läuft auf deinem eigenen Rechner oder Raspberry Pi. Keine Cloud, kein Kon
 - Abgeschlossene Durchgänge als ZIP herunterladen, fortsetzen oder löschen
 
 **🧩 Einfach zu bedienen**
+- **🚦 Einfache und erweiterte Ansicht** je Konto: einfach = je Pflanze eine Karte mit Ampeln (🟢 🟡 🔴 plus Zeichen und Wort) und einem klaren Satz „Was ist zu tun?“, Einrichtung in 4 Fragen, gebündelte Nachrichten; erweitert = alle Zahlen, Diagramme und Einstellungen. Umschalten jederzeit, nichts geht verloren
 - Einrichtungsassistent, Suche über alle Einstellungen (Strg+K), ein **?** an jeder Einstellung, FAQ und Schritt-für-Schritt-Anleitungen in der App
 - Übersicht frei anordnen, helles und dunkles Design, eigener Hintergrund, Deutsch und Englisch
 - Läuft im Browser – am PC, auf dem Tablet und auf dem Handy im WLAN
@@ -102,6 +103,7 @@ Danach **https://localhost:8090** öffnen. Warnt der Browser vor dem Zertifikat:
 | **Optional: Kamera** | ESP32-S3-Kameramodul mit PSRAM (z. B. „ESP32-S3 CAM N16R8“ mit OV3660 oder OV5640), ein USB-Netzteil und eine feste Halterung über den Pflanzen. FloraSpec spielt die Firmware selbst auf – ohne Arduino und ohne Programmieren. |
 | **Optional: Sensoren** | Für die kommenden Sensor-ESP32s z. B. SHT31/SHT4x, BME280, DS18B20 oder kapazitive Bodenfeuchte-Sensoren. Wie man sie anschließt, erklären die **📘 Anleitungen** in der App. |
 | **Optional: Telegram** | Für Warnungen und Erinnerungen aufs Handy über einen eigenen Bot. |
+| **Optional: ntfy** | Warnungen als Push aufs Handy über die App „ntfy“ – je Konto einschaltbar, ab Werk aus. |
 
 ## Hilfe
 

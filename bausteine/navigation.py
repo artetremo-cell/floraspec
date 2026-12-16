@@ -88,7 +88,7 @@ def einst_kategorien(kam=None):
         for th, tsym, ort in themen:
             if ort.startswith("k") and not k:
                 continue
-            if not thema_passt(th, modi):
+            if not thema_passt(th, modi) or not thema_sichtbar(th):
                 continue
             tk = k
             if not kam and (th in NUR_FREI or th in NUR_GROW):
@@ -165,7 +165,9 @@ def _menue(name, kopf, eintraege, an=False, rechts=False):
 
 
 def _darf(href):
-    return darf_recht(link_recht(href))
+    """Darf das Konto die Seite öffnen – und gehört sie zur gewählten Ansicht (einfach/erweitert)?"""
+    pfad, _ = pfad_teilen(urllib.parse.urlsplit(href).path)
+    return darf_recht(link_recht(href)) and seite_sichtbar(pfad)
 
 
 # Hilfe zur gerade offenen Seite (im Menü „Hilfe“), je hervorgehobenem Menüpunkt
@@ -201,7 +203,8 @@ def menue_html(kam, aktiv):
         kam_eintraege += _unter(_a(f"{k.basis}/", f'{kamera_symbol(k)} {e(c["name"])}', k is kam), unter)
     if darf("kameras"):
         kam_eintraege += ("<hr>" + _a("/usb", T("nav.neue_kamera"))
-                          + (_a("/usb?verwendung=tracker", "🪰 " + T("tracker.neue_trackercam")) if kams else ""))
+                          + (_a("/usb?verwendung=tracker", "🪰 " + T("tracker.neue_trackercam"))
+                             if kams and not ansicht_einfach() else ""))
     eintraege = _unter(_a("/", "📷 " + T("nav.alle_kameras"), aktiv == "alle"), kam_eintraege)
     # Alle Sensoren
     sens = alle_sensoren() if kams else []
@@ -232,6 +235,8 @@ def menue_html(kam, aktiv):
     if _darf("/geraete"):
         eintraege += _a("/geraete", T("nav.geraete"), aktiv == "geraete")
     grow_kam = next((k for k in ([kam] if kam else []) + kams if k and not ist_frei(k)), None)
+    if ansicht_einfach():
+        grow_kam = None             # die einfache Übersicht hat feste Karten (nichts anzuordnen)
     if grow_kam:
         eintraege += "<hr>" + _a(f"{grow_kam.basis}/?anpassen=1", "✏️ " + T("ub.menue"),
                                  rel=None if kam else "/?anpassen=1")
@@ -253,11 +258,12 @@ def menue_html(kam, aktiv):
         if not frei:
             eintraege += (_a(f"{basis}/tagebuch", T("nav.tagebuch"), aktiv == "tagebuch", r("/tagebuch"))
                           + _a(f"{basis}/klima", T("nav.klima"), aktiv == "klima", r("/klima")))
-        if substrat_aktiv(c0):
+        if substrat_aktiv(c0) and seite_sichtbar("/substrat"):
             eintraege += _a(f"{basis}/substrat", T("nav.substrat"), aktiv == "substrat", r("/substrat"))
         if not frei:
             eintraege += _a(f"{basis}/grows", T("nav.grows"), aktiv == "grows", r("/grows"))
-        eintraege += _a(f"{basis}/profile", T("nav.profile"), aktiv == "profile", r("/profile"))
+        if seite_sichtbar("/profile"):
+            eintraege += _a(f"{basis}/profile", T("nav.profile"), aktiv == "profile", r("/profile"))
         if not frei and darf("grow"):
             eintraege += "<hr>"
             if c0["grow_laeuft"]:
@@ -313,7 +319,8 @@ def menue_html(kam, aktiv):
                            for c, n in sprachen())
         eintraege += (f'<label class="dd-zeile">🌐 <select id="sprache" title="{T("kopf.sprache")}" '
                       f'onchange="spracheWechseln(this.value)">{optionen}</select></label>' + SPRACH_JS)
-    eintraege += (f'<label class="dd-zeile">🌓 {thema_wahl()}</label>'
+    eintraege += (f'<div class="dd-zeile">👁 {ansicht_schalter(_weiter_hier())}</div>'
+                  f'<label class="dd-zeile">🌓 {thema_wahl()}</label>'
                   f'<form method="post" action="/abmelden" class="dd-zeile"><button class="dd-abmelden">'
                   f'🚪 {T("zugang.abmelden")}</button></form>')
     teile.append(_menue("konto", f'<a href="/konto">{avatar_html(ko, 22)} <span class="mm-name">{e(konto_name(ko))}</span></a>',
@@ -323,6 +330,11 @@ def menue_html(kam, aktiv):
                  'if(basen.indexOf(b)>=0)document.querySelectorAll("a[data-kam]").forEach(function(a){a.href=b+a.dataset.kam});')
               + MENUE_JS + '})()</script>' + suche_js())
     return '<nav>' + "".join(teile) + '</nav>' + skript
+
+
+def _weiter_hier():
+    """Adresse der gerade offenen Seite (für „zurück hierher“ nach dem Umschalten der Ansicht)."""
+    return _seite_pfad.get() or "/"
 
 
 # Menüs: Maus = Darüberfahren (CSS), Klick auf den Pfeil = auf-/zuklappen (Touch, Tastatur). Immer nur ein Hauptmenü offen,
@@ -385,7 +397,7 @@ nav{display:flex;gap:4px;flex-wrap:wrap;align-items:center;flex:1}
 
 
 # ------------------------------------------------------------------ Einstellungs-Zentrale
-def einst_rahmen(inhalt, meldung="", formular_ziel="", umleiten=None):
+def einst_rahmen(inhalt, meldung="", formular_ziel="", umleiten=None, standard_meldung=""):
     """Einstellungen mit Seitenleiste (Kategorien › Themen) wie in großen Programmen. Ohne Sprungmarke zeigt die Seite
     die Startseite mit allen Kategorien; mit #thema genau dieses Thema. Jedes Stück des Inhalts trägt
     data-bereich="<thema>". Themen, die auf einer anderen Seite liegen (Kamera ↔ ganz FloraSpec), sind normale Links.
@@ -418,13 +430,17 @@ def einst_rahmen(inhalt, meldung="", formular_ziel="", umleiten=None):
             if kam else f'<p class="klein" style="margin:0 0 12px">{T("einst.start_text_global")}</p>')
     start = (f'<div data-bereich="_start"><div class="karte"><h2 style="margin:0 0 6px">⚙ {T("einst.titel")}{hilfe_knopf("einstellungen")}</h2>'
              f'{fuer}<p class="klein" style="margin:0">🔎 {T("einst.suche_tipp")}</p></div>'
+             f'{ansicht_karte()}{standard_karte(standard_meldung) if kam and kamera_modus(kam) != "frei" else ""}'
              f'<div class="einst-kacheln">{kacheln}</div></div>')
+    # Sprungmarke zu einem Thema, das es nur in der erweiterten Ansicht gibt: Hinweis „→ umschalten?“
+    versteckt = sorted(NUR_ERWEITERT) if ansicht_einfach() else []
+    versteckt_hinweis = ansicht_versteckt_hinweis(_seite_pfad.get() or "/system") if versteckt else ""
     speichern = ""
     if formular_ziel:
         speichern = (f'<div class="speichern-leiste" id="speichern-leiste"><form id="einst" method="post" action="{e(formular_ziel)}"></form>'
                      f'<span class="klein" id="geaendert" hidden>● {T("einst.geaendert")}</span>'
                      f'<button form="einst" type="submit">💾 {T("knopf.speichern")}</button></div>')
-    meldung = f'<div class="karte meldung-karte"><b>{e(meldung)}</b></div>' if meldung else ""
+    meldung = (f'<div class="karte meldung-karte"><b>{e(meldung)}</b></div>' if meldung else "") + versteckt_hinweis
     kopf = (f'<div class="karte einst-kopf" id="einst-kopf" hidden><div class="klein" id="einst-pfad"></div>'
             f'<h2 style="margin:2px 0 0" id="einst-titel"></h2></div>')
     return f"""<div class="einst"><aside class="einst-leiste" id="einst-leiste">
@@ -432,14 +448,14 @@ def einst_rahmen(inhalt, meldung="", formular_ziel="", umleiten=None):
 <div class="el-liste">{leiste}</div></aside>
 <div class="einst-inhalt">{kopf}{meldung}{start}{inhalt}{speichern}</div></div>
 <script>(function(){{
-var formular={json.dumps(list(FORM_BEREICHE))},umleiten={json.dumps(umleiten or {})},alt={json.dumps(ALTE_ANKER)},
+var versteckt={json.dumps(versteckt)},formular={json.dumps(list(FORM_BEREICHE))},umleiten={json.dumps(umleiten or {})},alt={json.dumps(ALTE_ANKER)},
 kamName={js_wert(lade_config()["name"] if kam else "")};
 var lokal={{}};document.querySelectorAll("[data-bereich]").forEach(function(x){{lokal[x.dataset.bereich]=1}});
 function link(t){{return document.querySelector('#einst-leiste a[data-thema="'+CSS.escape(t)+'"]')}}
 function themaVon(h){{
   if(!h)return "";if(alt[h])h=alt[h];if(lokal[h])return h;
   var el=document.getElementById(h)||document.querySelector('[name="'+CSS.escape(h)+'"]'),b=el&&el.closest("[data-bereich]");
-  if(b)return b.dataset.bereich;
+  if(b)return b.dataset.bereich==="_start"?"":b.dataset.bereich;
   var l=link(h);if(l&&l.pathname!==location.pathname){{location.replace(l.href);return null}}
   return "";
 }}
@@ -449,6 +465,8 @@ function zeigen(){{
   var h=decodeURIComponent(location.hash.slice(1));
   if(umleiten[h]){{location.replace(umleiten[h]);return}}
   var t=themaVon(h);if(t===null)return;
+  var vh=document.getElementById("ansicht-versteckt");if(vh){{var nur=versteckt.indexOf(alt[h]||h)>=0;vh.hidden=!nur;
+    if(nur)vh.querySelector("[name=weiter]").value=location.pathname+location.hash}}
   document.querySelectorAll("[data-bereich]").forEach(function(x){{x.hidden=x.dataset.bereich!==(t||"_start")}});
   document.querySelectorAll("#einst-leiste a[data-thema]").forEach(function(a){{a.classList.toggle("aktiv",a.dataset.thema===t)}});
   var l=t&&link(t),kopf=document.getElementById("einst-kopf");kopf.hidden=!t;
@@ -538,10 +556,12 @@ def darstellung_karte():
               '<script>var te=document.getElementById("thema-einst");if(te)te.value=document.documentElement.dataset.thema</script>')
     anpassen = "".join(
         f'<a href="{k.basis}/?anpassen=1"><button type="button">✏️ {e(kamera_name(k))}</button></a> '
-        for k in KAMERAS.values() if _kam_cfg(k).get("modus") != "frei")
+        for k in KAMERAS.values() if _kam_cfg(k).get("modus") != "frei") if not ansicht_einfach() else ""
     ub = (f'<h4 style="margin:18px 0 4px">✏️ {T("ub.menue")}</h4><p class="klein">{T("darstellung.ub_hilfe")}</p>'
           f'<p style="display:flex;gap:8px;flex-wrap:wrap">{anpassen}</p>') if anpassen else ""
-    return (f'<div class="karte"><h3 style="margin-top:0">🌓 {T("kachel.darstellung")}</h3>{thema_}{sprache}{ub}</div>')
+    ansicht = (f'<label>👁 {T("ansicht.titel")}</label>{ansicht_schalter("/system#darstellung")}'
+               f'<div class="klein">{T("ansicht.text")} {T("ansicht.bleibt")}</div>')
+    return (f'<div class="karte"><h3 style="margin-top:0">🌓 {T("kachel.darstellung")}</h3>{ansicht}{thema_}{sprache}{ub}</div>')
 
 
 # ------------------------------------------------------------------ Seite „Alle Sensoren“

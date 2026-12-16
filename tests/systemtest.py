@@ -835,6 +835,11 @@ def main():
         ok('name="profil"' not in b.get("/zugang-einrichten")[2].decode("utf-8", "replace"), "Ersteinrichtung ohne Profil-Wahl")
         code, url, _ = b.post("/zugang-einrichten", {"benutzer": "tester", "passwort": pw, "passwort2": pw})
         ok(code == 200 and "zugang" not in url, "eigene Zugangsdaten festgelegt (Chef)")
+        chef = next(k for k in json.loads((daten / "config.json").read_text(encoding="utf-8"))["konten"] if k["rolle"] == "chef")
+        ok(chef.get("ansicht") == "einfach", "Neue Installation: Chef startet mit der einfachen Ansicht")
+        # die folgenden Prüfungen gelten der erweiterten Ansicht (einfache: eigener Teil weiter unten)
+        code, url, _ = b.post("/konto/ansicht", {"ansicht": "erweitert", "weiter": "/konto"})
+        ok(code == 200 and url == "/konto", "Ansicht auf „erweitert“ umgeschaltet, zurück zur Seite")
         if os.name != "nt":
             ok((daten / "config.json").stat().st_mode & 0o077 == 0 and not list(daten.glob(".config.json.*.tmp")),
                "config.json (Passwort-Hashes) nur für den eigenen Benutzer lesbar")
@@ -980,7 +985,11 @@ def main():
             links = sorted({html.unescape(x).split("#")[0] for x in re.findall(r'<a[^>]*href="(/[^"]*)"', kopf)} - {""})
             falsch = [x for x in links if br.get(x)[1].split("?")[0] != x.split("?")[0]]
             ok(links and not falsch, f"Menü {wer}: {len(links)} Links, alle erlaubt {falsch or ''}")
+        ok(w.post("/konto/ansicht", {"ansicht": "erweitert", "weiter": "/"})[0] == 400
+           and '<form method="post" action="/konto/ansicht"' not in w.get("/k/kamera-1/")[2].decode("utf-8", "replace"),
+           "Gast (Rolle ohne Rechte): kein Umschalten, kein Schalter")
         b.post("/konto/rolle", {"aktion": "speichern", "id": rid_w, "name": "Wächter", "recht": ["einstellungen"], "aktuell": pw})
+        ok(w.post("/konto/ansicht", {"ansicht": "erweitert", "weiter": "/"})[0] == 200, "Kein Gast mehr: Umschalten geht")
         ok(w.get("/k/kamera-1/einstellungen")[0] == 200 and "/einstellungen" in w.get("/k/kamera-1/einstellungen")[1],
            "Rechte einer Rolle gelten sofort")
         url_k1 = lade_kamera("kamera-1")["kamera_url"]
@@ -1471,9 +1480,12 @@ def main():
            and re.search(r'class="ub-teil ub-aus" data-ub="tage"[^>]* hidden', t) and 'class="ub-teil" data-ub="kopf"' in t
            and re.search(r'class="ub-teil ub-aus" data-ub="gesamt"', t) and "boese" not in json.dumps(json.loads((daten / "config.json").read_text(encoding="utf-8"))),
            "Übersicht: Reihenfolge/Ausblenden gespeichert (Kopf bleibt, Unbekanntes verworfen)")
-        tw = w.get("/k/kamera-1/")[2].decode("utf-8", "replace")
-        ok(tw.index('data-ub="diagramme"') < tw.index('data-ub="protokoll"') or 'data-ub="protokoll"' not in tw,
-           "Übersicht: Anordnung gilt nur für das eigene Konto")
+        tw = w.get("/k/kamera-1/")[2].decode("utf-8", "replace")      # Wächter ist wieder Gast: einfache Ansicht
+        ok('data-ub="protokoll"' not in tw and 'class="karte ek"' in tw and 'class="ea ' in tw
+           and '<form method="post" action="/konto/ansicht"' not in tw, "Gast sieht die einfache Übersicht (Ampel-Karten, kein Umschalter)")
+        g.post("/konto/ansicht", {"ansicht": "erweitert", "weiter": "/"})
+        tg = g.get("/k/kamera-1/")[2].decode("utf-8", "replace")
+        ok(tg.index('data-ub="diagramme"') < tg.index('data-ub="protokoll"'), "Übersicht: Anordnung gilt nur für das eigene Konto")
         code, url, _ = w.post("/konto/uebersicht", {"anordnung": json.dumps({"bloecke": {"reihe": ["klima"], "aus": []}}),
                                                      "weiter": "//boese.example/"})
         ok(code == 200 and "boese" not in url, "Übersicht: Wächter darf anpassen, Weiterleitung nur auf FloraSpec")
@@ -1846,6 +1858,43 @@ def main():
            f"Grow ohne Kamera angelegt und gestartet (→ {url})")
         ok(any(x in t for x in ("läuft ohne Kamera", "runs without a camera")) and b.get("/k/kamera-5/tagebuch")[0] == 200
            and b.get("/k/kamera-5/klima")[0] == 200, "Grow ohne Kamera: Übersicht, Tagebuch, Klima")
+        # „Alles auf Standard“: Feineinstellung abweichen lassen, zurücksetzen (vorher Sicherung)
+        abschicken(b, "/k/kamera-1/einstellungen", "/einstellungen", {"archiv_uhrzeit": "11:30"})
+        t = b.get("/k/kamera-1/einstellungen")[2].decode("utf-8", "replace")
+        ok((lade_kamera("kamera-1") or {}).get("archiv_uhrzeit") == "11:30" and 'id="standard"' in t
+           and 'action="/k/kamera-1/standard"' in t, "Feineinstellungen: Abweichung erkannt, Knopf „Alles auf Standard“")
+        vorher = len(list((daten / "sicherungen").glob("floraspec-sicherung-*.zip")))
+        code, url, t = b.post("/k/kamera-1/standard", {})
+        ok(code == 200 and (lade_kamera("kamera-1") or {}).get("archiv_uhrzeit") == "12:00"
+           and len(list((daten / "sicherungen").glob("floraspec-sicherung-*.zip"))) == vorher + 1,
+           "Alles auf Standard: zurückgesetzt, vorher Sicherung angelegt")
+        # Einfache Ansicht: Einrichtungs-Assistent (4 Fragen) am Grow ohne Kamera
+        b.post("/k/kamera-5/abschliessen", {"name": "Beet 1"})
+        b.post("/konto/ansicht", {"ansicht": "einfach", "weiter": "/"})
+        t = b.get("/k/kamera-5/einrichten")[2].decode("utf-8", "replace")
+        ok('name="pflanze"' in t and 'list="ew-pflanzen"' in t and 'name="ort"' in t and 'name="start"' in t
+           and 'name="warnung"' in t and 'name="licht_stunden"' not in t, "Einfache Ansicht: Assistent mit 4 Fragen")
+        code, url, t = b.post("/k/kamera-5/einrichten", {"pflanze": "Tomate", "ort": "draussen", "warnung": "ntfy",
+                                                          "ntfy": "http://unsicher.example/x"})
+        ok(code == 200 and not (lade_kamera("kamera-5") or {}).get("grow_laeuft") and b"ntfy" in t,
+           "Assistent: ntfy nur mit https")
+        start = (datetime.now() - timedelta(days=20)).date().isoformat()
+        code, url, t = b.post("/k/kamera-5/einrichten", {"pflanze": "Tomate", "ort": "draussen", "start": start,
+                                                          "warnung": "ntfy", "ntfy": "https://ntfy.invalid/fs-systemtest"})
+        k5 = lade_kamera("kamera-5") or {}
+        roh = (daten / "config.json").read_text(encoding="utf-8")
+        ok(code == 200 and k5.get("grow_laeuft") and k5.get("standort") == "aussen" and k5.get("licht_art") == "tageslicht"
+           and k5.get("klima_vergleich") is False and k5.get("grow_beginn") == start and k5.get("phase") == "jungpflanze"
+           and (k5.get("pflanzen") or [{}])[0].get("art") == "Tomate" and "fs-systemtest" not in roh,
+           "Assistent: Grow läuft (draußen, Startdatum, Phase passend, ntfy verschlüsselt beim Konto)")
+        t = b.get("/k/kamera-5/")[2].decode("utf-8", "replace")
+        ok('class="karte ek"' in t and ("Tag 21" in t or "Day 21" in t), "Einfache Übersicht: Pflanzenkarte, Tag ab Startdatum")
+        ok(any(k.get("ntfy") for k in json.loads((daten / "config.json").read_text(encoding="utf-8"))["konten"]),
+           "ntfy beim Konto eingetragen")
+        b.post("/konto/ntfy", {"ntfy": ""})
+        ok(not any(k.get("ntfy") for k in json.loads((daten / "config.json").read_text(encoding="utf-8"))["konten"]),
+           "ntfy wieder aus")
+        b.post("/konto/ansicht", {"ansicht": "erweitert", "weiter": "/"})
         b.post("/kamera_loeschen", {"kamera": "kamera-5", "login_passwort": pw, "grow_verwerfen": "1"})
         ok(not lade_kamera("kamera-5"), "Grow ohne Kamera gelöscht")
         code, url, t = b.post("/kamera_loeschen", {"kamera": "kamera-4", "login_passwort": "falsch"})

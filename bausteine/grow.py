@@ -105,7 +105,8 @@ def punkte_korrigieren(punkte):
           "„Alle Fotos neu messen“ in den Einstellungen")
 
 
-GROW_WARN_MERKER = ("gelb_gewarnt", "licht_gewarnt", "verbunden_gemeldet", "boden_trocken", "substrat_trocken")
+GROW_WARN_MERKER = ("gelb_gewarnt", "licht_gewarnt", "verbunden_gemeldet", "boden_trocken", "substrat_trocken",
+                    "gelb_zunahme_gewarnt", "stillstand_gewarnt", "einfach_gemeldet")
 
 
 def grow_starten(punkte):
@@ -356,7 +357,7 @@ def grow_abschliessen(name="", datumsformat=None):
             P().kamera.unlink(missing_ok=True)
         bewegung_zuruecksetzen()
         # noch unter der Sperre: ein Foto, das gerade ausgewertet wird, sieht danach „kein Grow“ (auswerten)
-        cfg.update(grow_laeuft=False, einrichtung="", grow_name="", grow_start="", phase="")
+        cfg.update(grow_laeuft=False, einrichtung="", grow_name="", grow_start="", grow_beginn="", phase="")
         speichere_config(cfg)
     P().pause.unlink(missing_ok=True)
     if messungen:

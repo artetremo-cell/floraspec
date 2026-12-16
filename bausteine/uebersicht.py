@@ -243,6 +243,11 @@ def grow_tag(cfg, messungen):
     """(Tag-Nummer, Startdatum) des laufenden Grows, Tag 1 = Starttag (bzw. Tag der Aussaat)."""
     start = cfg.get("grow_start") or (messungen[0]["zeit"] if messungen else "")
     d, _ = grow_beginn(cfg["pflanzen"], start)
+    try:
+        frueher = date.fromisoformat(cfg.get("grow_beginn") or "")
+        d = min(d, frueher) if d else frueher          # Startdatum aus dem Einrichtungs-Assistenten
+    except ValueError:
+        pass
     if not d:
         return None, None
     return (date.today() - d).days + 1, d
@@ -381,6 +386,8 @@ def seite_start(tag=""):
     cfg = lade_config()
     if cfg.get("modus") == "frei":
         return seite_frei(tag)
+    if ansicht_einfach():
+        return seite_start_einfach()
     messungen = lese_messungen()
     if not cfg["grow_laeuft"] and not messungen:
         grows = fruehere_grows()
@@ -542,11 +549,21 @@ def kamera_kurz(kam):
         _aktuell.reset(token)
 
 
+def kamera_leer_karte(kam):
+    """Einfache Ansicht: Kamera ohne Grow."""
+    return (f'<a href="{kam.basis}/" style="text-decoration:none;color:inherit"><div class="karte kamkarte">'
+            f'<div class="oben">📷 {html.escape(kamera_name(kam))}</div><p>{T("alle.kein_grow")}</p></div></a>')
+
+
 def seite_alle(meldung=""):
     karten = []
+    einfach = ansicht_einfach()
     for kam in KAMERAS.values():
         if kamera_modus(kam) == "frei":
             karten.append(frei_karte(kam))
+            continue
+        if einfach:                     # einfache Ansicht: je Pflanze eine Ampel-Karte
+            karten.append(einfach_karten(kam) or kamera_leer_karte(kam))
             continue
         k = kamera_kurz(kam)
         c = k["cfg"]
@@ -570,6 +587,9 @@ def seite_alle(meldung=""):
 <div><div class="klein">{T("start.blattflaeche")}{zus}</div><div class="zahl" style="font-size:26px">{flaeche}</div></div></div>
 <p class="klein">{html.escape(k["standort"])}<br>{html.escape(c["kamera_url"])} · {T("alle.licht", plan=html.escape(k["licht"]))} · {gemessen}</p></div></a>""")
     erste = next(iter(KAMERAS.values()), None)
+    protokoll = (f'<div class="karte"><h3 style="margin-top:0">{T("alle.protokoll")}{hilfe_knopf("protokoll")}</h3>'
+                 f'<p><a href="/fehlerbericht"><button type="button">{T("fb.knopf")}</button></a></p>'
+                 f'<pre>{html.escape(chr(10).join(reversed(global_log)))}</pre></div>')
     return seite(T("seite.alle"), f"""
 {netz_status(erste.basis + "/einstellungen" if erste else "")}
 <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:20px">{democam_karte()}{"".join(karten)}</div>
@@ -578,6 +598,4 @@ def seite_alle(meldung=""):
 <p>{T("alle.hinzufuegen_text")}</p>
 <p><a href="/usb"><button type="button">🔌 {T("usb.knopf")}</button></a> <a href="/einrichten"><button type="button">{T("alle.hinzufuegen_knopf")}</button></a></p>
 <p class="klein">{T("usb.knopf_hilfe")}</p></div>
-<div class="karte"><h3 style="margin-top:0">{T("alle.protokoll")}{hilfe_knopf("protokoll")}</h3>
-<p><a href="/fehlerbericht"><button type="button">{T("fb.knopf")}</button></a></p><pre>{html.escape(chr(10).join(reversed(global_log)))}</pre></div>
-""", nachladen=True, aktiv="alle")
+{"" if einfach else protokoll}""", nachladen=True, aktiv="alle")

@@ -225,8 +225,9 @@ def kamera_ampeln(c, messungen=None, kam=None):
     return erg
 
 
-def ampel_zeile(a):
-    """Eine Ampel als aufklappbare Zeile: Punkt in der Farbe + Zeichen + Name + Zahl + Wort (Farbe nie allein)."""
+def ampel_zeile(a, ident=""):
+    """Eine Ampel als aufklappbare Zeile: Punkt in der Farbe + Zeichen + Name + Zahl + Wort (Farbe nie allein).
+    Aufgeklappt: Wert, Richtwert, Tipp („Was tun?“) und Verlauf als Farbband."""
     e = html.escape
     farbe = AMPEL_FARBE[a["stufe"]]
     zahl = f' <span class="ea-zahl">{e(a["zahl"])}</span>' if a.get("zahl") else ""
@@ -251,7 +252,8 @@ def ampel_zeile(a):
                   f'<span>{T("einfach.jetzt")}</span></div>')
     if not innen:
         innen = f'<div class="klein">{T("einfach.nichts_mehr")}</div>'
-    return f'<details class="ea ea-{a["stufe"]}">{kopf}<div class="ea-innen">{innen}</div></details>'
+    id_ = f' id="{ident}"' if ident else ""
+    return f'<details class="ea ea-{a["stufe"]}"{id_}>{kopf}<div class="ea-innen">{innen}</div></details>'
 
 
 def _band_zeit(t, nur_tag=False):
@@ -273,13 +275,22 @@ def pflanze_karte(kam, c, p, letzte=None):
     if letzte:
         q = urllib.parse.quote(letzte["datei"])
         foto = f'<a href="{kam.basis}/"><img class="foto ek-foto" src="{kam.basis}/foto?f={q}" alt=""></a>'
-    tun = (f'<div class="ek-tun" style="border-color:{farbe}"><div class="klein">{T("einfach.was_tun")}</div>'
-           f'<b>{e(tun_satz(p["tun"]))}</b></div>')
+    ident = lambda a: f'ea-{kam.id}-{p["nr"]}-{a["groesse"]}'
+    probleme = [a for a in p["ampeln"] if a["stufe"] in ("gelb", "rot") and a.get("tun")]
+    if probleme:
+        # nur kurze Knöpfe – der Tipp steht im aufgeklappten Wert (Antippen öffnet ihn)
+        knoepfe = "".join(
+            f'<button type="button" class="ek-chip" onclick="eaAuf(\'{ident(a)}\')">{AMPEL_PUNKT[a["stufe"]]} '
+            f'{T("ampel.label." + a["groesse"])} {T("ampel.wort." + a["wort"])}</button>' for a in probleme)
+        tun = (f'<div class="ek-tun" style="border-color:{farbe}"><div class="klein">{T("einfach.was_tun")} '
+               f'{T("einfach.antippen")}</div><div class="ek-chips">{knoepfe}</div></div>')
+    else:
+        tun = f'<div class="ek-tun" style="border-color:{farbe}"><b>{T("einfach.alles_gut")}</b></div>'
     angepasst = angepasst_hinweis(kam)
-    reihen = "".join(ampel_zeile(a) for a in p["ampeln"])
+    reihen = "".join(ampel_zeile(a, ident(a)) for a in p["ampeln"])
     unter = " · ".join(x for x in (e(p["art"]), e(c["name"])) if x)
-    return (f'<div class="karte ek"><div class="ek-kopf">{foto}<div><h3 style="margin:0">🌱 {e(p["name"])}{angepasst}</h3>'
-            f'<div class="klein">{unter}</div>{tun}</div></div><div class="ek-ampeln">{reihen}</div></div>')
+    return (f'<div class="karte ek">{foto}<h3 style="margin:0">🌱 {e(p["name"])}{angepasst}</h3>'
+            f'<div class="klein">{unter}</div>{tun}<div class="ek-ampeln">{reihen}</div></div>')
 
 
 def einfach_karten(kam):
@@ -291,7 +302,7 @@ def einfach_karten(kam):
         if not c["grow_laeuft"] and not messungen:
             return ""
         letzte = next((m for m in reversed(messungen) if m["gemessen"] == "1"), messungen[-1] if messungen else None)
-        return "".join(pflanze_karte(kam, c, p, letzte) for p in kamera_ampeln(c, messungen, kam))
+        return "".join(pflanze_karte(kam, c, p, letzte) for p in kamera_ampeln(c, messungen, kam)) + EINFACH_JS
     finally:
         _aktuell.reset(token)
 
@@ -318,9 +329,14 @@ def seite_start_einfach():
 
 EINFACH_CSS = """
 .ek-liste{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));gap:20px;margin-bottom:20px}
-.ek{padding:14px 16px} .ek-kopf{display:flex;gap:14px;align-items:flex-start}
-.ek-foto{width:120px;height:90px;object-fit:cover;border-radius:10px;flex:none}
+.ek{padding:14px 16px}
+.ek-foto{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:10px;margin-bottom:10px;background:var(--chip)}
 .ek-tun{margin-top:8px;border-left:5px solid;padding:6px 10px;border-radius:6px;background:var(--chip)}
+.ek-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.ek-chip{background:var(--karte);color:var(--text);border:1px solid var(--linie);border-radius:999px;padding:5px 11px;
+ font-size:14px;font-weight:600;margin:0;cursor:pointer} .ek-chip:hover{border-color:var(--akzent)}
+.ea.blinkt{animation:ea-blink 1.2s}
+@keyframes ea-blink{0%,40%{box-shadow:0 0 0 3px var(--akzent)}100%{box-shadow:0 0 0 0 transparent}}
 .ek-ampeln{margin-top:12px;display:grid;gap:2px}
 .ea{border-radius:10px} .ea[open]{background:var(--chip)}
 .ea summary{display:flex;align-items:center;gap:8px;padding:9px 8px;cursor:pointer;list-style:none;min-height:28px;border-radius:10px}
@@ -332,9 +348,12 @@ EINFACH_CSS = """
 .eband{display:flex;height:16px;border-radius:5px;overflow:hidden;gap:1px;background:var(--linie)}
 .eband span{flex:1} .eb-gruen{background:var(--plus)} .eb-gelb{background:var(--warnung)} .eb-rot{background:var(--gefahr)}
 .eb-grau{background:var(--linie)} .eband-achse{display:flex;justify-content:space-between}
-@media(max-width:500px){.ek-kopf{flex-direction:column} .ek-foto{width:100%;height:auto;max-height:220px}
- .ea summary{padding:11px 6px} .ea-innen{padding-left:12px}}
+@media(max-width:500px){.ea summary{padding:11px 6px} .ea-innen{padding-left:12px}}
 """
+# Knopf „🔴 Bodenfeuchte zu hoch“ → genau diese Ampel aufklappen und hinscrollen
+EINFACH_JS = ('<script>function eaAuf(i){var d=document.getElementById(i);if(!d)return;d.open=true;'
+              'd.scrollIntoView({block:"nearest",behavior:"smooth"});d.classList.remove("blinkt");void d.offsetWidth;'
+              'd.classList.add("blinkt")}</script>')
 
 
 # ------------------------------------------------------------------ Einrichtungs-Assistent (einfache Ansicht)

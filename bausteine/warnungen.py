@@ -199,7 +199,8 @@ def blatt_zunahme_pruefen(cfg, messungen, neu):
         pass
     zustand("gelb_zunahme_gewarnt", neu["zeit"])
     jetzt = statistics.median(w for _, w in werte[-3:])
-    warnen("gelb_zunahme", "warn.gelb_" + art, {"prozent": zahl_text(jetzt, 1)}, neu)
+    schluessel = {"deutlich": "warn.gelb_deutlich", "schleichend": "warn.gelb_schleichend"}[art]
+    warnen("gelb_zunahme", schluessel, {"prozent": zahl_text(jetzt, 1)}, neu)
 
 
 def stillstand_warnung_pruefen(cfg, messungen, neu):

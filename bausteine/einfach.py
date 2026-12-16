@@ -39,10 +39,18 @@ def _klima_fuer(liste, nr):
     return grow or liste
 
 
-def _klima_ziele(c, zeit, profil):
+def _klima_ziele(c, zeit, profil, phase):
     """Richtwerte zum Zeitpunkt (Tag/Nacht) – ohne Vergleich (z. B. draußen) für die Temperatur wenigstens die
-    Kälte-/Hitzegrenze des Profils."""
-    ziel = klima_ziel(c, zeit)
+    Kälte-/Hitzegrenze des Profils. Wie klima_ziel(), aber mit schon ermittelter Phase: das Farbband fragt das für
+    jeden Messpunkt (Tausende), klima_ziel() würde jedes Mal alle Profile von der Platte laden."""
+    ziel = phase if c.get("klima_vergleich", True) else None
+    if ziel and ziel.get("nacht"):
+        try:
+            zp = datetime.fromisoformat(zeit) if isinstance(zeit, str) else (zeit or datetime.now())
+        except ValueError:
+            zp = datetime.now()
+        if tageszeit(c, zp) == "nacht":
+            ziel = {**ziel, **ziel["nacht"]}
     if ziel:
         return {"temp": ziel["temp"], "rlf": ziel["rlf"], "vpd": ziel["vpd"]}
     if profil and profil.get("kaelte") is not None and profil.get("hitze") is not None:
@@ -166,7 +174,7 @@ def kamera_ampeln(c, messungen=None, kam=None):
         # Klima
         kl = _klima_fuer(klima_alle, nr)
         letzt = kl[-1] if kl else None
-        ziele = _klima_ziele(c, letzt["zeit"] if letzt else None, profil)
+        ziele = _klima_ziele(c, letzt["zeit"] if letzt else None, profil, phase)
         frisch = letzt and _frisch(letzt["zeit"])
         grenze = (datetime.now() - timedelta(hours=EINFACH_KLIMA_STUNDEN)).isoformat()
         jung = [x for x in kl if x["zeit"] >= grenze]
@@ -189,7 +197,7 @@ def kamera_ampeln(c, messungen=None, kam=None):
                                    einheit=einheit)
             punkte = [(x["zeit"], wert(x)) for x in kl if x["zeit"] >= (datetime.now() - timedelta(days=BAND_TAGE)).isoformat()]
             a["band"] = _band(punkte, lambda pkt, art=art: ampel_kern.bereich_stufe(
-                pkt[1], _klima_ziele(c, pkt[0], profil)[art])[0]) if punkte else None
+                pkt[1], _klima_ziele(c, pkt[0], profil, phase)[art])[0]) if punkte else None
             amp.append(a)
         # Boden (nur mit Sensor, der für diese Pflanze oder den ganzen Grow gilt)
         if boden_liste and boden_nr in (0, nr):

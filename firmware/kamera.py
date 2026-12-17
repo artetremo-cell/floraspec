@@ -26,7 +26,7 @@ FQBN = "esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,CDCOnBoot=cdc,PartitionSchem
 # Firmware-Updates über WLAN nehmen Kamera (ab floraspec-16) und Display (ab display-4) nur signiert an. Der private
 # Schlüssel gehört NICHT ins Repo; der öffentliche steht in signatur_schluessel.h.
 SIGNATUR_SCHLUESSEL = Path(os.environ.get("FLORASPEC_SIGNATUR") or
-                           Path.home() / "Schreibtisch" / "backup schlüssel global" / "planty" / "firmware-signatur.pem")
+                           Path.home() / "Schreibtisch" / "Projekte" / "Meine Infos" / "backup schlüssel global" / "planty" / "firmware-signatur.pem")
 
 
 def signieren(firmware):

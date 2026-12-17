@@ -686,9 +686,11 @@ def feld_beschriftungen(c):
 
 def alles_auf_standard():
     """Sicherung anlegen, dann die abweichenden Feineinstellungen der aktuellen Kamera zurücksetzen. → (n, Sicherung)"""
-    sicherung = sicherung_anlegen()
     c = lade_config()
     liste = angepasste_einstellungen(c)
+    if not liste:                       # nichts zurückzusetzen (z. B. Doppelklick): keine weitere Sicherung
+        return 0, None
+    sicherung = sicherung_anlegen()
     for k in liste:
         c[k] = copy.deepcopy(voreinstellung(k))
     speichere_config(c)

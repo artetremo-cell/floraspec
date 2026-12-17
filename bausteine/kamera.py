@@ -63,7 +63,7 @@ def kamera_anfrage(cfg, pfad, timeout=15, methode="GET", daten=None, kopf=None):
     if url.scheme != "https":
         anfrage = urllib.request.Request(url.geturl(), data=daten, headers=dict(kopf or {}), method=methode)
         try:
-            with urllib.request.urlopen(anfrage, timeout=timeout) as r:
+            with url_ohne_umleitung(anfrage, timeout) as r:
                 return kamera_lesen(r)
         except urllib.error.HTTPError as e:
             raise KameraHttpFehler(f"HTTP {e.code}: {e.read(300).decode('utf-8', 'replace')}") from None

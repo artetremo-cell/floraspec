@@ -604,4 +604,4 @@ def seite_alle(meldung=""):
 <p>{T("alle.hinzufuegen_text")}</p>
 <p><a href="/usb"><button type="button">🔌 {T("usb.knopf")}</button></a> <a href="/einrichten"><button type="button">{T("alle.hinzufuegen_knopf")}</button></a></p>
 <p class="klein">{T("usb.knopf_hilfe")}</p></div>
-{"" if einfach else protokoll}""", nachladen=True, aktiv="alle")
+{"" if einfach or not darf("system") else protokoll}""", nachladen=True, aktiv="alle")

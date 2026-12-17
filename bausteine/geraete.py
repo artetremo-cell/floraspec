@@ -107,7 +107,15 @@ def tabelle(zeilen):
 
 
 def kamera_diagnose_html(kam, d, fehler="", laeuft=False):
-    """Inhalt des Reiters einer Kamera."""
+    """Inhalt des Reiters einer Kamera. Schickt sie Unsinn (Text statt Zahl), steht das in ihrer Karte – die Seite
+    mit den anderen Geräten geht trotzdem."""
+    try:
+        return _kamera_diagnose_html(kam, d, fehler, laeuft)
+    except (TypeError, ValueError, KeyError, AttributeError, OverflowError) as e:
+        return _kamera_diagnose_html(kam, {}, fehler or f"{type(e).__name__}: {e}"[:200], laeuft)
+
+
+def _kamera_diagnose_html(kam, d, fehler="", laeuft=False):
     e = html.escape
     cfg = mit_kamera(kam, lade_config)
     kopf = (f'<h3 style="margin-top:0">{kamera_symbol(kam)} {e(cfg["name"])}'

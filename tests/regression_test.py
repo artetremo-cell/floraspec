@@ -7,10 +7,15 @@ Ruft die Funktionen direkt auf (ohne Webserver und Kamera), Daten in einem tempo
 """
 import json
 import os
+import socket
 import sys
 import tempfile
+import threading
 import time
+import urllib.error
+import zipfile
 from datetime import datetime, timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 WURZEL = Path(__file__).resolve().parent.parent
@@ -192,6 +197,80 @@ t0 = time.perf_counter()
 for _ in range(100):
     fs.klima_ziel(c)
 ok(time.perf_counter() - t0 < 0.5, "Richtwerte lesen nicht jedes Mal alle Profile neu")
+
+# Pentest Dezember 2026
+class Umleiter(BaseHTTPRequestHandler):
+    pfade = []
+
+    def do_GET(self):
+        self.pfade.append(self.path)
+        self.send_response(302 if self.path == "/start" else 200)
+        self.send_header("Location", "/relay/0?turn=on")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def log_message(self, *a):
+        pass
+
+
+server = ThreadingHTTPServer(("127.0.0.1", 0), Umleiter)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+try:
+    fs.url_ohne_umleitung(f"http://127.0.0.1:{server.server_port}/start", 5)
+    code = 200
+except urllib.error.HTTPError as e:
+    code = e.code
+try:
+    fs.kamera_anfrage({"kamera_url": f"http://127.0.0.1:{server.server_port}"}, "/start", 5)
+    kamera = "gefolgt"
+except fs.KameraHttpFehler:
+    kamera = "abgelehnt"
+server.shutdown()
+ok(code == 302 and kamera == "abgelehnt" and set(Umleiter.pfade) == {"/start"},
+   "Weiterleitungen von ntfy-Servern und Kameras werden nicht befolgt")
+
+senden, frei = [], threading.Event()
+fs.ntfy_senden = lambda *a: (senden.append(a), frei.wait(5))
+for _ in range(20):
+    fs.ntfy_testen("k1", "https://ntfy.example/x")
+time.sleep(0.2)
+ok(len(senden) == 1 and socket.gethostname() not in str(senden), "Testnachricht: je Konto nur eine gleichzeitig, ohne Rechnernamen")
+frei.set()
+
+M = "multipart/form-data; boundary=----abc"
+teil = lambda kopf, inhalt: b"------abc\r\nContent-Disposition: form-data; " + kopf + b"\r\n\r\n" + inhalt + b"\r\n"
+bild = bytes(range(256)) * 4 + b"\r\n\r\n--ab"
+felder, dateien = fs.multipart_lesen(M, teil('name="text"'.encode(), "Grüße\r\nZeile 2".encode())
+                                     + teil('name="f"; filename="Blüte; a.jpg"\r\nContent-Type: image/jpeg'.encode(), bild)
+                                     + teil(b'name="leer"; filename=""', b"") + b"------abc--\r\n")
+ok(felder == {"text": ["Grüße\r\nZeile 2"]} and dateien == [("Blüte; a.jpg", bild)], "Datei-Upload wird richtig zerlegt")
+
+
+def ungueltig(daten, typ=M):
+    try:
+        fs.multipart_lesen(typ, daten)
+    except ValueError:
+        return True
+    return False
+
+
+ok(ungueltig(teil(b'name="a"', b"") * 1000 + b"------abc--") and ungueltig(b"Unsinn\n" * 100)
+   and ungueltig(teil(b'name="a"', b"x")) and ungueltig(b"", "multipart/form-data"),
+   "Uploads mit zu vielen Teilen oder ohne Ende werden abgelehnt")
+ok(fs.upload_grenze("/k/kamera-1/tagebuch") == 60_000_000 and fs.upload_grenze("/konto/abmelden_alle") == fs.POST_MAX_BYTES,
+   "Große Uploads nur auf den Seiten dafür")
+
+neu()
+ok("UNSINN" not in fs.kamera_diagnose_html(fs.P(), {"quelle": "diagnose", "uptime_s": "UNSINN", "temp": [1]})
+   .replace("&#x27;UNSINN&#x27;", ""), "Unsinn in der Diagnose einer Kamera legt die Geräte-Seite nicht lahm")
+n = len(list(fs.SICHERUNG_ORDNER.glob("*.zip")))
+fs.alles_auf_standard()
+threads = [threading.Thread(target=fs.sicherung_anlegen) for _ in range(4)]
+[x.start() for x in threads]
+[x.join() for x in threads]
+zips = list(fs.SICHERUNG_ORDNER.glob("*.zip"))
+ok(fs.alles_auf_standard() == (0, None) and all(zipfile.is_zipfile(z) for z in zips) and len(zips) >= n + 4
+   and not list(fs.SICHERUNG_ORDNER.glob("*.tmp")), "Gleichzeitige Sicherungen stören sich nicht, ohne Änderung keine neue")
 
 print()
 if FEHLER:

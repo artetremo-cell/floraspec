@@ -219,10 +219,21 @@ def sicherung_name(komplett=False):
     return f"floraspec-sicherung-{datetime.now():%Y-%m-%d_%H-%M}-{v}{'-komplett' if komplett else ''}.zip"
 
 
+_sicherung_sperre = threading.Lock()
+
+
 def sicherung_anlegen():
     """Sicherung (ohne Messbilder) in <Datenordner>/sicherungen/ – vor einem Update. Gibt den Pfad zurück."""
+    with _sicherung_sperre:
+        return _sicherung_schreiben()
+
+
+def _sicherung_schreiben():
     SICHERUNG_ORDNER.mkdir(mode=0o700, parents=True, exist_ok=True)
-    ziel = SICHERUNG_ORDNER / sicherung_name()
+    name = SICHERUNG_ORDNER / sicherung_name()
+    ziel, n = name, 2
+    while ziel.exists():                    # zwei in derselben Minute: die ältere nicht überschreiben
+        ziel, n = name.with_name(f"{name.stem}-{n}.zip"), n + 1
     tmp = ziel.with_suffix(".tmp")
     tmp.touch(mode=0o600)                   # nur für den eigenen Benutzer lesbar (Schlüssel und Passwörter drin)
     os.chmod(tmp, 0o600)

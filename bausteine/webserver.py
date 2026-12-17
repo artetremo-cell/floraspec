@@ -17,6 +17,16 @@ SICHERHEITS_KOPF = (
 )
 
 
+POST_MAX_BYTES = 1_000_000              # normales Formular
+# Seiten mit Datei-Upload (ohne /k/<id>): so viel nehmen sie an. Alle anderen nur POST_MAX_BYTES.
+UPLOAD_GRENZEN = {"/tagebuch": 60_000_000, "/konto/steckbrief": 17_000_000, "/hintergrund": 17_000_000, "/logo": 17_000_000}
+_upload_plaetze = threading.BoundedSemaphore(2)
+
+
+def upload_grenze(pfad):
+    return UPLOAD_GRENZEN.get(re.sub(r"^/k/[^/]+(?=/)", "", pfad), POST_MAX_BYTES)
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "FloraSpec"                      # verrät weder Python- noch FloraSpec-Version
     sys_version = ""
@@ -307,8 +317,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.senden(seite_konto(telegram=(str(e), True)))
             melde(f"Konto {ich['id']}: ntfy {'an' if wert('ntfy').strip() else 'aus'}")
             if wert("ntfy").strip():
-                ntfy_verteilen([next(x for x in lade_konten() if x["id"] == ich["id"])],
-                               telegram_text(socket.gethostname(), T("ntfy.test_titel"), T("ntfy.test_text"), False))
+                ntfy_testen(ich["id"], wert("ntfy").strip())
             return self.senden(seite_konto(telegram=(T("ntfy.gespeichert" if wert("ntfy").strip() else "ntfy.aus_gespeichert"), False)))
         if pfad == "/konto/uebersicht":
             try:
@@ -532,6 +541,8 @@ class Handler(BaseHTTPRequestHandler):
         _seite_pfad.set(sicheres_ziel(self.path.split("#")[0]))
         if not self.erlaubt():
             return self.senden(T("http.verboten"), "text/plain; charset=utf-8", 403)
+        if "%00" in self.path or "\0" in self.path:
+            return self.senden(T("http.ungueltig"), "text/plain; charset=utf-8", 400)
         u = urllib.parse.urlparse(self.path)
         try:
             if self.oeffentlich_get(u) or not self.tor():
@@ -811,7 +822,7 @@ class Handler(BaseHTTPRequestHandler):
         roh_pfad = urllib.parse.urlparse(self.path).path
         oeffentlich = roh_pfad in ("/login", "/zugang-einrichten", "/einloesen")
         laenge_text = (self.headers.get("Content-Length") or "0").strip()
-        if not laenge_text.isdigit() or "chunked" in (self.headers.get("Transfer-Encoding") or "").lower():
+        if not re.fullmatch(r"[0-9]{1,12}", laenge_text) or "chunked" in (self.headers.get("Transfer-Encoding") or "").lower():
             # negativ/unsinnig hieße „lesen bis die Verbindung zugeht“ – unbegrenzt Speicher, auch ohne Login
             self.close_connection = True
             return self.senden(T("http.ungueltig"), "text/plain; charset=utf-8", 400)
@@ -835,10 +846,12 @@ class Handler(BaseHTTPRequestHandler):
             return
         if oeffentlich and laenge > 10_000:
             return self.senden(T("http.zu_gross"), "text/plain; charset=utf-8", 413)
-        if laenge > 60_000_000:
-            return self.senden(T("http.zu_gross"), "text/plain; charset=utf-8", 413)
         typ = self.headers.get("Content-Type", "")
-        if not typ.startswith("multipart/form-data") and laenge > 1_000_000:   # große Mengen nur als Datei-Upload
+        grenze = upload_grenze(roh_pfad) if typ.startswith("multipart/form-data") else POST_MAX_BYTES
+        if laenge > max(grenze, 60_000_000):
+            self.close_connection = True
+            return self.senden(T("http.zu_gross"), "text/plain; charset=utf-8", 413)
+        if laenge > grenze:                     # große Mengen nur als Datei-Upload auf den Seiten dafür
             rest = laenge                       # in Stücken lesen und verwerfen, damit die Ablehnung sauber ankommt
             while rest > 0:
                 stueck = self.rfile.read(min(rest, 65536))
@@ -847,10 +860,26 @@ class Handler(BaseHTTPRequestHandler):
                 rest -= len(stueck)
             self.close_connection = True
             return self.senden(T("http.zu_gross"), "text/plain; charset=utf-8", 413)
+        gross = laenge > POST_MAX_BYTES
+        if gross and not _upload_plaetze.acquire(timeout=30):       # sonst füllen gleichzeitige Uploads den Speicher
+            self.close_connection = True
+            return self.senden(T("http.zu_gross"), "text/plain; charset=utf-8", 503)
+        try:
+            self.post_lesen(roh_pfad, typ, laenge, oeffentlich)
+        finally:
+            if gross:
+                _upload_plaetze.release()
+
+    def post_lesen(self, roh_pfad, typ, laenge, oeffentlich):
+        """Daten eines geprüften POST lesen und an die Seite weitergeben."""
         roh = self.rfile.read(laenge)
         dateien = []
         if typ.startswith("multipart/form-data"):
-            form, dateien = multipart_lesen(typ, roh)
+            try:
+                form, dateien = multipart_lesen(typ, roh)
+            except ValueError:
+                return self.senden(T("http.ungueltig"), "text/plain; charset=utf-8", 400)
+            del roh
         else:
             try:
                 form = urllib.parse.parse_qs(roh.decode(), max_num_fields=5000)
@@ -1354,6 +1383,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.senden(seite_einstellungen(T("meldung.neu_messen_gestartet")))
         if pfad == "/standard":
             n, sicherung = alles_auf_standard()
+            if not n:
+                return self.umleiten(P().basis + "/einstellungen#standard")
             P().nur_planen = True
             P().jetzt_foto.set()
             return self.senden(seite_einstellungen(standard=T("standard.erledigt", n=n, datei=sicherung.name)))

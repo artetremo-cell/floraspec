@@ -55,7 +55,7 @@ Themen aufgeteilt:
 
 | Baustein | Inhalt | Zeilen |
 |---|---|---|
-| `grundlagen.py` | Grundlagen: Importe, Datenorte, Standard-Einstellungen, Kamera-Objekt, Protokoll | 378 |
+| `grundlagen.py` | Grundlagen: Importe, Datenorte, Standard-Einstellungen, Kamera-Objekt, Protokoll | 390 |
 | `analyse.py` | Auswertung: bindet floraspec_kern ein (reine Bildauswertung, auch für die App) | 22 |
 | `sprache.py` | Sprachpakete und T() für alle Texte | 142 |
 | `konfiguration.py` | Konfiguration, verschlüsselte Felder, Änderungsprotokoll, JSON sicher schreiben/lesen | 388 |
@@ -64,7 +64,7 @@ Themen aufgeteilt:
 | `fokus.py` | Schärfe & Fokus: Autofokus (OV5640) und Schärfe-Assistent | 239 |
 | `messungen.py` | Messungen: CSV, Einmessen/Korrektur, Erreichbarkeit, auswerten() nach jedem Foto | 412 |
 | `warnungen.py` | Warnungen: speichern, Desktop-Meldung, benachrichtigen, Prüfungen nach jedem Foto | 268 |
-| `telegram.py` | Telegram: Bot, Verbinden-Links, Versand, Karten auf Einstellungen/Konto | 527 |
+| `telegram.py` | Telegram: Bot, Verbinden-Links, Versand, Karten auf Einstellungen/Konto | 551 |
 | `speicherplatz.py` | Speicherplatz: Wächter, Messbilder löschen | 196 |
 | `ausreisser.py` | Ausreißer: nachmessen, dann glauben (Blattfläche und Klima) | 185 |
 | `bewegung.py` | Kamera bewegt? (App-Seite: Referenzbild, Prüfung, neu einmessen) | 92 |
@@ -93,10 +93,10 @@ Themen aufgeteilt:
 | `aussehen.py` | Aussehen: Hintergrund, eigenes Logo, Abzeichen | 263 |
 | `demo.py` | Demo: Bildergalerie vor dem ersten Login, Democam ohne eigene Kamera | 70 |
 | `hilfe.py` | Hilfe (?-Knöpfe) und FAQ | 97 |
-| `oberflaeche.py` | Weboberfläche: CSS, Menüleiste, Seitenrahmen seite() | 232 |
+| `oberflaeche.py` | Weboberfläche: CSS, Menüleiste, Seitenrahmen seite() | 247 |
 | `suche.py` | Suche (Strg+K) und Teil-Nachladen | 224 |
 | `uebersicht.py` | Übersicht: Hinweise, Diagramme, Pflanzen-Chips, Startseite, Alle Kameras | 607 |
-| `einfach.py` | Einfache Ansicht: Ampel-Karte je Pflanze (Verlauf als Farbband), Einrichtungs-Assistent mit 4 Fragen, gebündelte Nachrichten (≤ 1 je Pflanze / 6 Std.), „⚙ angepasst“ und „Alles auf Standard“ | 703 |
+| `einfach.py` | Einfache Ansicht: Ampel-Karte je Pflanze (Verlauf als Farbband), Einrichtungs-Assistent mit 4 Fragen, gebündelte Nachrichten (≤ 1 je Pflanze / 6 Std.), „⚙ angepasst“ und „Alles auf Standard“ | 705 |
 | `anordnung.py` | Übersicht frei anordnen: Blöcke, Kacheln und Infos je Konto verschieben und ausblenden | 137 |
 | `kalender.py` | Kalender: Termine, Aufträge, Bestätigen, Erinnerungen per Telegram | 658 |
 | `pflanzenprofile.py` | Pflanzenprofile | 392 |
@@ -109,17 +109,17 @@ Themen aufgeteilt:
 | `einstellungen.py` | Einstellungen: Formular, Prüfen, Reiter Grow/Kamera, System-Seite, Änderungsprotokoll | 731 |
 | `einrichten.py` | Einrichten: neue Kamera, neuer Grow, Pflanzen markieren | 204 |
 | `fehlerbericht.py` | Fehlerbericht | 242 |
-| `update.py` | Update (nur auf Knopfdruck) und Sicherung | 410 |
+| `update.py` | Update (nur auf Knopfdruck) und Sicherung | 421 |
 | `brand.py` | Rauch- und Flammenverdacht (App-Seite: Schleife, Melden) | 110 |
 | `puffer.py` | Fotospeicher der Kamera (ab floraspec-7) | 405 |
 | `verbund.py` | Kamera-Verbund (ab floraspec-8), selbstständiger Verbund, Warnungen und Handys an der Server-Kamera (ab floraspec-11) | 589 |
 | `kamera_ota.py` | Kamera-Firmware über WLAN aktualisieren | 135 |
 | `kameras_verwalten.py` | Kameras zuordnen und löschen | 340 |
-| `geraete.py` | Gerätestatus: Diagnose der Kameras (Temperatur, WLAN, Speicher, Fehlerliste, Strom/INA219), des FloraSpec-Rechners, der Steckdosen und Displays | 533 |
+| `geraete.py` | Gerätestatus: Diagnose der Kameras (Temperatur, WLAN, Speicher, Fehlerliste, Strom/INA219), des FloraSpec-Rechners, der Steckdosen und Displays | 541 |
 | `display.py` | Display (CYD): per USB einrichten, Werte und Vorschaubild signiert ans Display schicken, Seite /display | 779 |
 | `steckdosen.py` | Steckdosen: Tuya lokal (3.3/3.4/3.5), Shelly, Tasmota; Smart-Life-QR-Login, Lichtplan/Zeitplan/Intervall/Klima-Regel, Strom, Seite /steckdosen | 1276 |
 | `smarthome.py` | Smarthome: gemeinsame Geräteliste (Klima, Boden, Durchgang, Steckdosen) für alle Anbindungen, Schalten, Siri-Fragen und Schlüssel (/api/smarthome), Seite /smarthome mit Anleitungen; alle Anbindungen ab Werk aus | 602 |
 | `smarthome_mqtt.py` | Home Assistant: eigener MQTT-3.1.1-Client (ohne Zusatzpaket), MQTT Discovery, Befehle für Steckdosen | 336 |
 | `smarthome_homekit.py` | Apple Home: eigene HomeKit-Bridge (HAP über IP: mDNS, SRP-Koppeln, pair-verify, ChaCha20-Poly1305, Ereignisse) | 989 |
-| `webserver.py` | Webserver: Sicherheits-Kopfzeilen und Handler (alle Routen) | 1376 |
+| `webserver.py` | Webserver: Sicherheits-Kopfzeilen und Handler (alle Routen) | 1407 |
 | `start.py` | Start: alte Daten umziehen, main() | 145 |

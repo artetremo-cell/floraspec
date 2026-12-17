@@ -340,6 +340,18 @@ class Kamera:
 KAMERAS = {}                                   # id → Kamera
 _aktuell = contextvars.ContextVar("kamera", default=None)
 _client_ip = contextvars.ContextVar("client_ip", default="")    # IP der laufenden Anfrage (für „nur am Gerät“)
+class _KeineUmleitung(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None                         # → HTTPError mit dem 3xx-Code
+
+
+def url_ohne_umleitung(anfrage, timeout, **tls):
+    """Wie urllib.request.urlopen, folgt aber keiner Weiterleitung: Bei Adressen, die jemand einträgt (ntfy, Kamera),
+    könnte ein fremder Server FloraSpec sonst auf Geräte im Heimnetz lenken."""
+    teile = [_KeineUmleitung()] + ([urllib.request.HTTPSHandler(**tls)] if tls else [])
+    return urllib.request.build_opener(*teile).open(anfrage, timeout=timeout)
+
+
 config_sperre = threading.Lock()
 global_log = deque(maxlen=200)
 GLOBAL_LOGDATEI = log_umziehen(DATEN)

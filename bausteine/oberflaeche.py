@@ -8,24 +8,39 @@ def js_wert(wert):
     return json.dumps(wert).replace("<", "\\u003c")
 
 
+MULTIPART_MAX_TEILE = 200
+
+
 def multipart_lesen(typ, daten):
-    """multipart/form-data → ({name: [werte]}, [(dateiname, bytes)]) – für Fotos im Tagebuch."""
-    from email import policy
-    from email.parser import BytesParser
-    nachricht = BytesParser(policy=policy.HTTP).parsebytes(
-        b"Content-Type: " + typ.encode("latin-1") + b"\r\nMIME-Version: 1.0\r\n\r\n" + daten)
+    """multipart/form-data → ({name: [werte]}, [(dateiname, bytes)]) – für Fotos im Tagebuch. Zerlegt direkt an der
+    Trennmarke (der E-Mail-Parser von Python braucht ein Vielfaches an Speicher). ValueError: kein gültiges Formular."""
+    m = re.search(r'boundary=(?:"([^"]{1,200})"|([^";,\s]{1,200}))', typ, re.I)
+    if not m:
+        raise ValueError("multipart ohne Trennmarke")
+    marke = b"--" + (m[1] or m[2]).encode("latin-1")
     felder, dateien = {}, []
-    for teil in nachricht.iter_parts():
-        name = teil.get_param("name", header="content-disposition")
-        if not name:
-            continue
-        inhalt = teil.get_payload(decode=True) or b""
-        if teil.get_filename() is not None:
-            if inhalt:
-                dateien.append((teil.get_filename(), inhalt))
-        else:
-            felder.setdefault(name, []).append(inhalt.decode("utf-8", "replace"))
-    return felder, dateien
+    if not daten.startswith(marke):
+        raise ValueError("multipart: falsche Trennmarke")
+    pos = len(marke)
+    for _ in range(MULTIPART_MAX_TEILE):
+        if daten[pos:pos + 2] == b"--":                 # Schlussmarke
+            return felder, dateien
+        ende = daten.find(b"\r\n" + marke, pos)
+        kopf_ende = daten.find(b"\r\n\r\n", pos, pos + 8192)
+        if ende < 0 or kopf_ende < 0 or kopf_ende > ende:
+            raise ValueError("multipart: Teil unvollständig")
+        kopf = daten[pos:kopf_ende].decode("utf-8", "replace")
+        zeile = re.search(r"^content-disposition:[ \t]*form-data(.*)$", kopf, re.I | re.M)
+        werte = {k.lower(): a if a or not b else b
+                 for k, a, b in re.findall(r';\s*(\w+)=(?:"([^"\r\n]*)"|([^;\s"]+))', zeile[1] if zeile else "")}
+        if werte.get("name"):
+            inhalt = daten[kopf_ende + 4:ende]
+            if "filename" not in werte:
+                felder.setdefault(werte["name"], []).append(inhalt.decode("utf-8", "replace"))
+            elif inhalt:
+                dateien.append((werte["filename"], inhalt))
+        pos = ende + 2 + len(marke)
+    raise ValueError("multipart: zu viele Teile")
 
 
 HELL = ("--bg:#e4eedd;--karte:#f2f7ec;--text:#1d2a1d;--leise:#667;--linie:#d3dfca;--kopf:#2f5d34;"

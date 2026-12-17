@@ -2046,6 +2046,12 @@ def main():
                    {"aktion": "speichern", "gelbtafel_bereich": "0.15,0.12,0.85,0.72", "gelbtafel_an": "on", "tracker_schwelle": "3"})
         ok(lade_kamera("kamera-3").get("gelbtafel_an") is True and lade_kamera("kamera-3")["gelbtafel_bereich"] == [0.15, 0.12, 0.85, 0.72],
            "Gelbtafel eingerichtet")
+        # Das automatische Foto (festes Raster ab Mitternacht) soll beim Zählen der Fotos unten nicht dazwischenkommen
+        rest_ = 300 - time.time() % 300
+        if rest_ < 30:
+            time.sleep(rest_ + 5)
+        for f_ in Path(lade_kamera("kamera-3")["archiv_ordner"]).expanduser().glob("*/*.jpg"):
+            f_.unlink()
         b.post("/k/kamera-3/jetzt", {})
         ok(tr()["liste"][-1].get("n") == 5 and tr()["basis"] == 5, f"Gelbtafel erkannt, 5 Tiere gezählt ({tr()['liste'][-1].get('n')})")
         time.sleep(1.1)

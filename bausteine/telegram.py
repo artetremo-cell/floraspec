@@ -132,7 +132,7 @@ def ntfy_senden(url, titel, text):
                         "tags": ["seedling"]}).encode()
     anfrage = urllib.request.Request(f"{teile.scheme}://{teile.netloc}/", data=daten, method="POST",
                                      headers={"Content-Type": "application/json", "User-Agent": "FloraSpec"})
-    with urllib.request.urlopen(anfrage, timeout=20, context=ssl.create_default_context()) as r:
+    with url_ohne_umleitung(anfrage, 20, context=ssl.create_default_context()) as r:
         r.read(1000)
 
 
@@ -149,6 +149,30 @@ def ntfy_mit_wiederholung(url, titel, text):
         except (OSError, ValueError) as e:
             fehler = str(e)
     melde(f"ntfy-Nachricht nicht verschickt: {fehler}")
+
+
+_ntfy_tests = set()                     # Konten, deren Testnachricht gerade unterwegs ist
+_ntfy_test_sperre = threading.Lock()
+
+
+def ntfy_testen(kid, url):
+    """Testnachricht nach dem Eintragen: ein Versuch, je Konto nur eine gleichzeitig. Ohne Rechnernamen – die Adresse
+    hat gerade erst jemand eingetippt."""
+    with _ntfy_test_sperre:
+        if kid in _ntfy_tests:
+            return
+        _ntfy_tests.add(kid)
+    titel, text = ntfy_text(telegram_text("FloraSpec", T("ntfy.test_titel"), T("ntfy.test_text"), False))
+
+    def senden():
+        try:
+            ntfy_senden(url, titel, text)
+        except (OSError, ValueError, http.client.HTTPException) as e:
+            melde(f"ntfy-Testnachricht nicht verschickt: {e}")
+        finally:
+            with _ntfy_test_sperre:
+                _ntfy_tests.discard(kid)
+    threading.Thread(target=contextvars.copy_context().run, args=(senden,), daemon=True).start()
 
 
 def ntfy_verteilen(konten, nachricht):

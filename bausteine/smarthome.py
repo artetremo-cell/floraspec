@@ -150,9 +150,8 @@ def _sh_kamera_geraete(kam):
                         "alt": alter > BODEN_ALT_STD * 3600, "werte": {"boden": round(pr)}})
     # Tag im Durchgang
     try:
-        start = datetime.fromisoformat(c.get("grow_start") or "")
-        tag = (date.today() - start.date()).days + 1
-        if tag >= 1:
+        tag = grow_tag(c, [])[0] if c.get("grow_start") else None      # gleiche Zählung wie die Übersicht
+        if tag and tag >= 1:
             aus.append({"id": f"{kam.id}-grow", "art": "grow", "name": c.get("grow_name") or c.get("name") or kam.id,
                         "kamera": kam.id, "zeit": "", "alt": False, "werte": {"tag": tag}})
     except ValueError:

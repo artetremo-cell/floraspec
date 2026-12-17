@@ -31,12 +31,13 @@ def _frisch(zeit, stunden=EINFACH_KLIMA_STUNDEN):
 
 
 def _klima_fuer(liste, nr):
-    """Klimawerte, die für Pflanze nr gelten: eigene, sonst die für den ganzen Grow (pflanze 0), sonst alle."""
+    """Klimawerte, die für Pflanze nr gelten: eigene, sonst die für den ganzen Grow (pflanze 0), sonst alle. Ein
+    alter eigener Wert (z. B. einmal von Hand eingetragen) verdeckt keine frischen Werte des ganzen Grows."""
     eigene = [x for x in liste if x.get("pflanze") == nr]
-    if eigene:
-        return eigene
     grow = [x for x in liste if not x.get("pflanze")]
-    return grow or liste
+    if eigene and (_frisch(eigene[-1]["zeit"]) or not (grow and _frisch(grow[-1]["zeit"]))):
+        return eigene
+    return grow or eigene or liste
 
 
 def _klima_ziele(c, zeit, profil, phase):
@@ -49,7 +50,7 @@ def _klima_ziele(c, zeit, profil, phase):
             zp = datetime.fromisoformat(zeit) if isinstance(zeit, str) else (zeit or datetime.now())
         except ValueError:
             zp = datetime.now()
-        if tageszeit(c, zp) == "nacht":
+        if klima_tageszeit(c, zp) == "nacht":
             ziel = {**ziel, **ziel["nacht"]}
     if ziel:
         return {"temp": ziel["temp"], "rlf": ziel["rlf"], "vpd": ziel["vpd"]}
@@ -124,7 +125,7 @@ def kamera_ampeln(c, messungen=None, kam=None):
 
     # gemeinsam für alle Pflanzen: gelbe Blätter, Licht, Technik
     gelb_werte = [(m["zeit"], float(m["gelb_prozent"])) for m in gezaehlt if m.get("gelb_prozent")]
-    gelb = ampel_kern.blatt_ampel("gelb", gelb_werte[-300:])
+    gelb = ampel_kern.blatt_ampel("gelb", letzte_tage(gelb_werte))
     tage_gelb = {}
     for z, w in gelb_werte:
         tage_gelb.setdefault(z[:10], []).append(w)
@@ -163,9 +164,7 @@ def kamera_ampeln(c, messungen=None, kam=None):
         technik = ampel_kern.status_ampel("technik", "fehler", "kamera_weg", "kamera_weg")
     else:
         technik = ampel_kern.status_ampel("technik", "ok")
-        haupt = sensor_haupt(c) if c.get("sensor_haupt") else {}
-        klima_kamera = [x for x in lade_klima() if x.get("quelle") == "kamera"]
-        if haupt.get("klima") and klima_kamera and not _frisch(klima_kamera[-1]["zeit"], 2):
+        if zustand("sensor_still_gewarnt"):         # siehe sensor_still_pruefen()
             technik = ampel_kern.status_ampel("technik", "warnung", "sensor_still", "sensor_still")
     technik.update(band=None, zahl=None, titel="")
 
@@ -232,8 +231,8 @@ def kamera_ampeln(c, messungen=None, kam=None):
                 a = ampel_kern.ampel("bereich", "boden", "grau", "–", "alt", wert=pz)
             else:
                 # genug Verlauf für die 48-Std.-Regel (zu nass zählt erst nach BODEN_NASS_STD am Stück)
-                seit = (datetime.now() - timedelta(hours=ampel_kern.BODEN_NASS_STD + 24)).isoformat()
-                reihe = [(x["zeit"], boden_schaetzung(c, x["mv"])[0]) for x in boden_liste if x["zeit"] >= seit]
+                boden_seit = (datetime.now() - timedelta(hours=ampel_kern.BODEN_NASS_STD + 24)).isoformat()
+                reihe = [(x["zeit"], boden_schaetzung(c, x["mv"])[0]) for x in boden_liste if x["zeit"] >= boden_seit]
                 a = ampel_kern.bereich_ampel("boden", reihe, ziel_b)
             a["zahl"] = None if pz is None else ("≈ " if geschaetzt else "") + f"{pz:.0f} %"
             a["titel"] = a["zahl"] or ""
@@ -530,7 +529,8 @@ EW_CSS = """
 # ------------------------------------------------------------------ Zusammengefasste Warnungen (einfache Ansicht)
 # Konten in der einfachen Ansicht bekommen Pflanzen-Nachrichten nicht einzeln (nachricht_fuer), sondern je Pflanze
 # höchstens alle EINFACH_MELDEN_STUNDEN eine Nachricht, die alle Probleme in Ampel-Sprache in einem Satz zusammenfasst.
-# Neu gemeldet wird nur, wenn ein Problem dazugekommen ist. Kamera- und Sensorausfall (Technik) gehen wie bisher sofort.
+# Neu gemeldet wird nur, wenn ein Problem dazugekommen ist. Kälte/Hitze (Grenzen im Profil, EINFACH_SOFORT) sowie
+# Kamera- und Sensorausfall (Technik) gehen sofort: Nachts gibt es mit Lichtplan kein Foto und damit keine Zusammenfassung.
 EINFACH_MELDEN_STUNDEN = 6
 AMPEL_PUNKT = {"gelb": "🟡", "rot": "🔴"}
 
@@ -571,9 +571,9 @@ def einfach_melden(cfg, messungen):
         nr = str(p["nr"])
         alt = gemeldet.get(nr) or {}
         tun = sorted({a["tun"] for a in probleme})
+        if alt.get("tun"):              # Erledigtes vergessen: kommt es wieder, ist es neu – auch wenn anderes noch besteht
+            alt = gemeldet[nr] = {"zeit": alt.get("zeit", ""), "tun": [t for t in alt["tun"] if t in tun]}
         if not tun:
-            if alt.get("tun"):
-                gemeldet[nr] = {"zeit": alt.get("zeit", ""), "tun": []}     # erledigt: kommt es wieder, ist es neu
             continue
         try:
             frei = jetzt - datetime.fromisoformat(alt.get("zeit") or "") >= timedelta(hours=EINFACH_MELDEN_STUNDEN)
@@ -615,11 +615,16 @@ STANDARD_ZURUECK = (
 ) + tuple(b[0] for b in BILD)
 
 
+def voreinstellung(k):
+    """Voreinstellung für Schlüssel k bei der aktuellen Kamera (Bildwerte haben je nach Sensor andere Startwerte)."""
+    return bild_standard(k, kamera_info().get("sensor")) if k in {b[0] for b in BILD} else STANDARD[k]
+
+
 def ist_standard(k, v):
-    """Gilt v für Schlüssel k als Voreinstellung? (Bildwerte: auch der Startwert eines bestimmten Sensors.)"""
-    if v == STANDARD[k]:
+    """Gilt v für Schlüssel k als Voreinstellung? Sensor noch unbekannt: der Startwert jedes Sensors gilt."""
+    if v == voreinstellung(k):
         return True
-    return any(s.get(k) == v for s in SENSOR_STANDARD.values())
+    return not kamera_info().get("sensor") and any(s.get(k) == v for s in SENSOR_STANDARD.values())
 
 
 def angepasste_einstellungen(c):
@@ -656,7 +661,7 @@ def standard_karte(meldung=""):
         return kopf + f'<p class="klein" style="margin:0">{T("standard.alles_standard")}</p></div>'
     namen = feld_beschriftungen(c)
     zeilen = "".join(f'<li>{e(namen.get(k) or k.replace("_", " "))}: <b>{e(str(c.get(k)))}</b> '
-                     f'<span class="klein">({T("standard.statt")} {e(str(STANDARD[k]))})</span></li>' for k in liste)
+                     f'<span class="klein">({T("standard.statt")} {e(str(voreinstellung(k)))})</span></li>' for k in liste)
     frage = json.dumps(T("standard.frage", n=len(liste)))
     return kopf + (f'<p>{T("standard.text", n=len(liste))}</p><details><summary>{T("standard.zeigen")}</summary>'
                    f'<ul class="klein">{zeilen}</ul></details>'
@@ -685,7 +690,7 @@ def alles_auf_standard():
     c = lade_config()
     liste = angepasste_einstellungen(c)
     for k in liste:
-        c[k] = copy.deepcopy(STANDARD[k])
+        c[k] = copy.deepcopy(voreinstellung(k))
     speichere_config(c)
     melde(f"Alles auf Standard: {len(liste)} Einstellung(en) zurückgesetzt ({', '.join(liste)}), "
           f"Sicherung vorher: {sicherung.name}")

@@ -38,11 +38,21 @@ def beschnitt_fenster(messungen, beschnitte):
                 m["beim_schneiden"] = True
 
 
-def beschnitt_vorher_nachher(messungen, b):
-    """Die hellen, gewerteten Fotos direkt vor und direkt nach einem Beschnitt (je bis zu EINMESS_FOTOS)."""
+def beschnitt_vorher_nachher(messungen, b, beschnitte=()):
+    """Die hellen, gewerteten Fotos direkt vor und direkt nach einem Beschnitt (je bis zu EINMESS_FOTOS).
+    beschnitte: alle Beschnitte – Fotos jenseits des nächsten Beschnitts gehören nicht mehr dazu, sonst würde bei
+    zwei kurz aufeinander folgenden derselbe Rückgang doppelt ausgeglichen."""
     hell = [m for m in messungen if m["zaehlt"] and m.get("wert") is not None]
-    return ([m for m in hell if m["zeit"] < b["start"]][-EINMESS_FOTOS:],
-            [m for m in hell if m["zeit"] >= b["ende"]][:EINMESS_FOTOS])
+    alte = [m for m in hell if m["zeit"] < b["start"]]
+    neue = [m for m in hell if m["zeit"] >= b["ende"]]
+    andere = [x for x in beschnitte if x["id"] != b["id"]]
+    if alte:
+        ab = max((x["ende"] for x in andere if x["ende"] <= alte[-1]["zeit"]), default="")
+        alte = [m for m in alte if m["zeit"] >= ab]
+    naechster = min((x["start"] for x in andere if x["start"] >= b["ende"]), default=None)
+    if naechster:
+        neue = [m for m in neue if m["zeit"] < naechster]
+    return alte[-EINMESS_FOTOS:], neue[:EINMESS_FOTOS]
 
 
 def beschnitt_faktoren(messungen, beschnitte):
@@ -55,7 +65,7 @@ def beschnitt_faktoren(messungen, beschnitte):
         m["bfw"] = [1.0] * len(m.get("werte") or [])
     infos = []
     for b in sorted(beschnitte, key=lambda b: b["ende"]):
-        alte, neue = beschnitt_vorher_nachher(messungen, b)
+        alte, neue = beschnitt_vorher_nachher(messungen, b, beschnitte)
         info = {"id": b["id"], "vorher": None, "nachher": None, "faktor": 1.0, "faktoren": []}
         if alte and neue:
             v, n = statistics.median(m["wert"] for m in alte), statistics.median(m["wert"] for m in neue)
@@ -110,6 +120,8 @@ def beschnitt_fertig(notiz="", automatisch=False):
     if not pause:
         return None
     with P().sperre:
+        if not beschnitt_pause():       # Doppelklick: der erste Klick hat den Beschnitt schon eingetragen
+            return None
         ende = datetime.now().replace(microsecond=0)
         alle = lese_messungen()
         if alle:
@@ -118,6 +130,7 @@ def beschnitt_fertig(notiz="", automatisch=False):
         if automatisch:
             b["automatisch"] = True
         speichere_beschnitte(lade_beschnitte() + [b])
+        P().pause.unlink(missing_ok=True)
     # „Kamera bewegt?“ beginnt mit dem ersten Foto von nachher neu: Fehlende Blätter legen Hintergrund frei, das
     # sähe sonst wie eine verdrehte Kamera aus. Ob sie beim Schneiden verrutscht ist, prüft beschnitt_pruefen().
     z = bewegung_zustand()
@@ -125,7 +138,6 @@ def beschnitt_fertig(notiz="", automatisch=False):
     if z.get("basis"):
         json_schreiben(P().ordner / "bewegung.json", {"basis": z["basis"], "position": z.get("position")})
     ausreisser_offen("flaeche", loeschen=True)
-    P().pause.unlink(missing_ok=True)
     minuten = (ende - datetime.fromisoformat(pause["seit"])).total_seconds() / 60
     wie = f"automatisch abgeschlossen (nach {PAUSE_MAX_MIN} Min.)" if automatisch else "fertig"
     melde(f"Beschneiden {wie} nach {minuten:.0f} Min. Pause" + (f" ({notiz})" if notiz else ""))
@@ -143,8 +155,11 @@ def beschnitt_abbrechen():
 
 def _zeit_lesen(text):
     try:
-        return datetime.fromisoformat(text.strip()).replace(microsecond=0)
-    except ValueError:
+        t = datetime.fromisoformat(text.strip()).replace(microsecond=0)
+        if t.tzinfo:                    # gerechnet wird in Ortszeit ohne Zeitzone
+            t = t.astimezone().replace(tzinfo=None)
+        return t
+    except (ValueError, OverflowError):
         raise ValueError(T("beschnitt.fehler_zeit")) from None
 
 
@@ -197,7 +212,9 @@ def beschnitt_pruefen(bid):
     b = next((x for x in lade_beschnitte() if x["id"] == bid), None)
     if not b:
         return None
-    alte, neue = beschnitt_vorher_nachher(messungen, b)
+    alte, neue = beschnitt_vorher_nachher(messungen, b, lade_beschnitte())
+    if not neue:                        # gleich danach noch einmal geschnitten: mit den ersten Fotos danach vergleichen
+        alte, neue = beschnitt_vorher_nachher(messungen, b)
     if not alte or not neue:
         return None
     cfg = lade_config()

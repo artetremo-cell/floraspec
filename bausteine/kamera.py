@@ -277,6 +277,7 @@ def foto_machen(cfg, anzahl=1):
         klima_aus_status(status)
         boden_aus_status(status)
         sensorwerte_aus_status(status)
+        sensor_still_pruefen()
     except KameraFehler:
         raise                       # Passwort falsch / fremdes Zertifikat: gar nicht erst weiterprobieren
     except Exception:

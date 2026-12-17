@@ -473,11 +473,19 @@ def form_werte(c, form):
     c = copy.deepcopy(c)
     for k, v in form.items():
         if k in c and k != "roi" and not isinstance(c[k], (list, dict, bool)):
-            c[k] = v[0]
+            if isinstance(c[k], (int, float)) or k == "licht_stunden":
+                try:                    # Zahlenfeld: Unsinn nicht übernehmen, die Seite rechnet mit dem Wert
+                    z = float(v[0].replace(",", "."))
+                    c[k] = int(z) if isinstance(STANDARD.get(k), int) and z == int(z) else z
+                except (ValueError, OverflowError):
+                    pass
+            else:
+                c[k] = v[0]
     try:
         n = int(form.get("anzahl", [len(c["pflanzen"])])[0])
     except ValueError:
         n = len(c["pflanzen"])
+    n = max(1, min(MAX_PFLANZEN, n))
     c["pflanzen"] = [{"name": form.get(f"pflanze{i}", [T("pflanze.standardname", nr=i)])[0],
                       "herkunft": form.get(f"herkunft{i}", [""])[0], "art": form.get(f"art{i}", [""])[0],
                       "sorte": form.get(f"sorte{i}", [""])[0], "keimung": form.get(f"keimung{i}", [""])[0],

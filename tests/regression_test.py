@@ -1,0 +1,200 @@
+#!/usr/bin/env python3
+"""Regressionstest: Fehler, die es schon einmal gab (Fehlerprüfung Dezember 2026), dürfen nicht wiederkommen.
+
+    python3 tests/regression_test.py
+
+Ruft die Funktionen direkt auf (ohne Webserver und Kamera), Daten in einem temporären Ordner.
+"""
+import json
+import os
+import sys
+import tempfile
+import time
+from datetime import datetime, timedelta
+from pathlib import Path
+
+WURZEL = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(WURZEL))
+D = Path(tempfile.mkdtemp(prefix="floraspec-regression-"))
+os.environ["FLORASPEC_DATEN"] = str(D)
+os.environ["FLORASPEC_BILDER"] = str(D / "bilder")
+
+import floraspec as fs  # noqa: E402
+
+FEHLER = []
+JETZT = datetime.now().replace(microsecond=0)
+fs.desktop_meldung = lambda *a, **k: None
+
+
+def ok(bedingung, text):
+    print(("ok    " if bedingung else "FEHLER") + "  " + text)
+    if not bedingung:
+        FEHLER.append(text)
+
+
+def neu(pflanzen=1, **kamera):
+    """Frische Kamera mit laufendem Durchgang (Tomate)."""
+    (D / "config.json").write_text(json.dumps({
+        "web_port": 1, "konten": [{"id": "k1", "rolle": "chef", "hash": "x", "name": "", "ansicht": "einfach"}],
+        "kameras": [{"id": "kamera-1", "name": "Z", "kamera_url": "http://127.0.0.1:9", "benachrichtigen": False,
+                     "archiv_ordner": str(D / "archiv"), "grow_laeuft": True, "phase": "wachstum",
+                     "pflanzen": [{"name": "AB"[i], "art": "tomate"} for i in range(pflanzen)], **kamera}]}))
+    kam = fs.Kamera("kamera-1")
+    for datei in kam.ordner.glob("*.json"):
+        datei.unlink()
+    kam.mess_csv.unlink(missing_ok=True)
+    fs.KAMERAS["kamera-1"] = kam
+    fs._aktuell.set(kam)
+    return kam
+
+
+def messung(zeit, flaeche, **mehr):
+    r = {k: "" for k in fs.FELDER}
+    r.update(zeit=zeit.isoformat(), datei=zeit.strftime("%Y-%m-%d/%H%M%S.jpg"), flaeche_prozent=f"{flaeche:.4f}",
+             helligkeit="120", gemessen="1", gelb_prozent="0.20", **mehr)
+    return r
+
+
+def klima(*werte):
+    fs.speichere_klima([{"id": str(i), "zeit": (JETZT - timedelta(hours=h)).isoformat(), "temp": t, "rlf": 60.0,
+                         "pflanze": p, "quelle": q} for i, (h, t, p, q) in enumerate(sorted(werte, reverse=True))])
+
+
+def ampel(groesse, pflanze=0):
+    p = fs.kamera_ampeln(fs.lade_config())[pflanze]
+    return next(a for a in p["ampeln"] if a["groesse"] == groesse)
+
+
+# Einfache Übersicht: zweite Pflanze am ersten Tag
+kam = neu(pflanzen=2)
+fs.schreibe_messungen([messung(JETZT - timedelta(hours=h), 10 - 0.04 * (20 - h), pflanze1_prozent="5",
+                               pflanze2_prozent=f"{5 - 0.02 * (20 - h):.4f}") for h in (20, 15, 10, 3, 0)])
+fs.json_schreiben(kam.ordner / "boden.json",
+                  [{"zeit": (JETZT - timedelta(hours=h)).isoformat(), "mv": 1500} for h in (3, 1, 0)])
+ok([ampel("zuwachs", i)["stufe"] for i in (0, 1)] == ["grau", "grau"], "Wachstum am ersten Tag bei jeder Pflanze „zu früh“")
+
+# Alter Handwert verdeckt keine frischen Sensorwerte
+neu()
+klima((240, 22.0, 1, "manuell"), (1, 40.0, 0, "kamera"), (0.5, 40.0, 0, "kamera"), (0.1, 40.0, 0, "kamera"))
+ok(ampel("temp")["stufe"] == "rot", "Frischer Sensorwert zählt vor altem Handwert der Pflanze")
+
+# Nacht ohne Ort und Lichtplan
+c = {"licht_art": "beides"}
+ok(fs.klima_tageszeit(c, datetime(2026, 12, 1, 3)) == "nacht" and fs.klima_tageszeit(c, datetime(2026, 12, 1, 12)) == "tag",
+   "Tageslicht ohne Ort: 22 bis 6 Uhr gilt als Nacht")
+ok(fs.tageszeit(c, datetime(2026, 12, 1, 3)) is None and
+   fs.klima_tageszeit({"licht_art": "kunstlicht"}, datetime(2026, 12, 1, 3)) is None,
+   "Für Steckdosen und Kunstlicht ohne Plan bleibt die Nacht unbekannt")
+
+# Kälte erreicht Konten in der einfachen Ansicht sofort, anderes bleibt gebündelt
+neu()
+k = fs.lade_konten()[0]
+ok(fs.nachricht_fuer(k, "kaelte", "kamera-1") and fs.nachricht_fuer(k, "hitze", "kamera-1")
+   and not fs.nachricht_fuer(k, "gelb", "kamera-1") and not fs.nachricht_fuer(k, "boden_trocken", "kamera-1"),
+   "Einfache Ansicht: Kälte/Hitze sofort, der Rest zusammengefasst")
+k2 = {**k, "ansicht": "erweitert"}
+ok(all(fs.nachricht_fuer(k2, a, "kamera-1") for a in ("boden_trocken", "sensor_still", "kamera_bewegt")),
+   "Erde trocken, Sensor still und Kamera bewegt gibt es als Nachricht")
+
+# Wiederkehrendes Problem, während ein anderes bestehen bleibt
+echt = fs.kamera_ampeln, fs.einfach_empfaenger, fs.ntfy_verteilen
+gesendet = []
+fs.einfach_empfaenger = lambda kid: [{"id": "x", "ansicht": "einfach"}]
+fs.ntfy_verteilen = lambda konten, n: gesendet.append(n)
+
+
+def runde(*tun):
+    fs.kamera_ampeln = lambda c, m=None, kam=None: [{"nr": 1, "name": "A", "tun": list(tun), "ampeln": [
+        fs.ampel_kern.ampel("bereich", t.split("_")[0], "rot", "x", "zu_hoch", t, 1) for t in tun]}]
+    n = len(gesendet)
+    fs.einfach_melden(fs.lade_config(), [])
+    w = fs.lade_warnungen()
+    for x in w["zustand"].get("einfach_gemeldet", {}).values():     # einen Tag später
+        x["zeit"] = (datetime.fromisoformat(x["zeit"]) - timedelta(hours=24)).isoformat()
+    fs.speichere_warnungen(w)
+    return len(gesendet) - n
+
+
+b, t = "boden_hoch", "temp_hoch"
+ok([runde(b), runde(b, t), runde(b), runde(b, t), runde(b, t), runde(), runde(t)] == [1, 1, 0, 1, 0, 0, 1],
+   "Wiederkehrendes Problem wird neu gemeldet, bestehendes nicht")
+fs.kamera_ampeln, fs.einfach_empfaenger, fs.ntfy_verteilen = echt
+
+# Sensorausfall: erst beim zweiten Abruf, Entwarnung bei neuem Wert
+neu(sensor_haupt={"klima": "dht-1"})
+klima((5, 22.0, 0, "kamera"))
+arten = lambda: [w["art"] for w in fs.offene_warnungen()]
+fs.sensor_still_pruefen()
+erst = arten()
+fs.zustand("sensor_still_seit", (JETZT - timedelta(minutes=30)).isoformat())
+fs.sensor_still_pruefen()
+fs.sensor_still_pruefen()
+ok(erst == [] and arten() == ["sensor_still"] and ampel("technik")["wort"] == "sensor_still",
+   "Stiller Klimasensor wird einmal gemeldet, aber nicht gleich beim ersten Abruf")
+klima((5, 22.0, 0, "kamera"), (0, 22.0, 0, "kamera"))
+fs.sensor_still_pruefen()
+ok(arten() == [] and ampel("technik")["stufe"] == "gruen", "Sensor meldet wieder: Warnung erledigt")
+
+# Abschließen und fortsetzen
+start = (JETZT - timedelta(days=7)).replace(hour=10)
+neu(grow_start=start.isoformat(), grow_beginn=(JETZT - timedelta(days=46)).date().isoformat(), profil="tomate",
+    klima_vergleich=False)
+fs.schreibe_messungen([messung(start + timedelta(minutes=10), 5)])
+ok(fs.tagebuch_kontext("")[1] == fs.grow_tag(fs.lade_config(), [])[1], "Tagebuch zählt die Tage wie die Übersicht")
+name = fs.grow_abschliessen("T")
+fs.grow_fortsetzen(name)
+c = fs.lade_config()
+ok((fs.grow_tag(c, [])[0], c["phase"], c["profil"], c["klima_vergleich"]) == (47, "wachstum", "tomate", False),
+   "Fortsetzen stellt Startdatum, Phase, Profil und Vergleich wieder her")
+
+# Zwei Beschnitte kurz nacheinander
+tag = datetime(2026, 12, 10)
+ms = [messung(tag.replace(hour=10 + i), v) for i, v in enumerate((30, 30, 30, 28, 25, 25, 25))]
+schnitte = [{"id": "1", "start": "2026-12-10T12:30:00", "ende": "2026-12-10T13:00:00"},
+            {"id": "2", "start": "2026-12-10T13:30:00", "ende": "2026-12-10T14:00:00"}]
+fs.korrigiere(ms, [], set(), schnitte)
+ok(abs(ms[-1]["bf"] - 1.2) < 0.001, "Zwei Beschnitte kurz nacheinander: Rückgang nur einmal ausgeglichen")
+ms = [messung(tag.replace(hour=10 + i), v) for i, v in enumerate((30, 30, 30, 25, 25, 25))]
+fs.korrigiere(ms, [], set(), [{"id": "1", "start": "2026-12-10T12:10:00", "ende": "2026-12-10T12:20:00"},
+                              {"id": "2", "start": "2026-12-10T12:30:00", "ende": "2026-12-10T12:40:00"}])
+ok(abs(ms[-1]["bf"] - 1.2) < 0.001, "… auch ganz ohne Foto dazwischen")
+ok(fs._zeit_lesen("2026-12-10T10:00:00Z").tzinfo is None, "Zeit mit Zeitzone wird in Ortszeit umgerechnet")
+
+# Gelb-Zunahme bei kurzem Foto-Intervall
+w = [((JETZT - timedelta(minutes=5 * i)).isoformat(), 12.0 if i < 40 else 1.0) for i in range(1500)][::-1]
+ok(fs.ampel_kern.blatt_zunahme(fs.letzte_tage(w), []) == "deutlich" and len(fs.letzte_tage(w)) < 1000,
+   "Gelb-Zunahme fällt auch bei 5 Minuten Intervall auf")
+
+# Alles auf Standard je Sensor
+for sensor, soll in (("OV5640", 2), ("OV3660", fs.STANDARD["bild_saettigung"])):
+    kam = neu(bild_saettigung=1)
+    fs.json_schreiben(kam.ordner / "kamera_info.json", {"sensor": sensor})
+    vorher = fs.kamera_info().get("sensor")
+    fs.alles_auf_standard()
+    ok(vorher == sensor and fs.lade_config()["bild_saettigung"] == soll and not fs.angepasste_einstellungen(fs.lade_config()),
+       f"Alles auf Standard: Startwert passend zum Sensor {sensor}")
+
+# Ungültige Formulare
+neu()
+c = fs.lade_config()
+werte = fs.form_werte(c, {"anzahl": ["50000"], "blatt_abweichung": ["abc"], "intervall_minuten": ["15"], "name": ["X"]})
+ok(len(werte["pflanzen"]) == fs.MAX_PFLANZEN, "Pflanzenzahl aus dem Formular ist begrenzt")
+ok(werte["blatt_abweichung"] == c["blatt_abweichung"] and werte["intervall_minuten"] == 15 and werte["name"] == "X",
+   "Unsinn in Zahlenfeldern wird nicht übernommen, der Rest schon")
+
+# Geheimnisse und Tempo
+ok("enc1:b" not in str(fs.aenderungen_vergleich({"konten": [{"id": "a", "ntfy": "enc1:a"}]},
+                                                 {"konten": [{"id": "a", "ntfy": "enc1:b"}]})),
+   "ntfy-Adresse erscheint nicht im Änderungsprotokoll")
+c = fs.lade_config()
+fs.klima_ziel(c)
+t0 = time.perf_counter()
+for _ in range(100):
+    fs.klima_ziel(c)
+ok(time.perf_counter() - t0 < 0.5, "Richtwerte lesen nicht jedes Mal alle Profile neu")
+
+print()
+if FEHLER:
+    print(f"{len(FEHLER)} FEHLER")
+    sys.exit(1)
+print("Alles in Ordnung.")

@@ -239,15 +239,21 @@ def licht_jetzt(cfg, jetzt=None):
     return T("licht.ist_an", aus=z(aus)) if hell else T("licht.ist_aus", an=z(an))
 
 
+def grow_startdatum(cfg, start):
+    """Tag 1: frühestes aus Grow-Start, Keimung der Pflanzen und Startdatum aus dem Einrichtungs-Assistenten."""
+    d = grow_beginn(cfg.get("pflanzen") or [], start)[0]
+    try:
+        frueher = date.fromisoformat(cfg.get("grow_beginn") or "")
+        d = min(d, frueher) if d else frueher
+    except ValueError:
+        pass
+    return d
+
+
 def grow_tag(cfg, messungen):
     """(Tag-Nummer, Startdatum) des laufenden Grows, Tag 1 = Starttag (bzw. Tag der Aussaat)."""
     start = cfg.get("grow_start") or (messungen[0]["zeit"] if messungen else "")
-    d, _ = grow_beginn(cfg["pflanzen"], start)
-    try:
-        frueher = date.fromisoformat(cfg.get("grow_beginn") or "")
-        d = min(d, frueher) if d else frueher          # Startdatum aus dem Einrichtungs-Assistenten
-    except ValueError:
-        pass
+    d = grow_startdatum(cfg, start)
     if not d:
         return None, None
     return (date.today() - d).days + 1, d

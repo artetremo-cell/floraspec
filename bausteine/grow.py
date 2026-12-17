@@ -106,7 +106,7 @@ def punkte_korrigieren(punkte):
 
 
 GROW_WARN_MERKER = ("gelb_gewarnt", "licht_gewarnt", "verbunden_gemeldet", "boden_trocken", "substrat_trocken",
-                    "gelb_zunahme_gewarnt", "stillstand_gewarnt", "einfach_gemeldet")
+                    "gelb_zunahme_gewarnt", "stillstand_gewarnt", "einfach_gemeldet", "sensor_still_seit", "sensor_still_gewarnt")
 
 
 def grow_starten(punkte):
@@ -481,7 +481,8 @@ def grow_fortsetzen(name):
     if not cfg["grow_laeuft"]:
         # Es lief kein Grow: Pflanzen, Lichtplan und Name des alten Grows wieder übernehmen
         for k in ("pflanzen", "grow_name", "grow_start", "licht_an", "licht_aus", "licht_stunden",
-                  "standort", "licht_art", "lampe", "koordinaten", "ort"):
+                  "standort", "licht_art", "lampe", "koordinaten", "ort",
+                  "phase", "profil", "grow_beginn", "klima_vergleich"):
             if k in schnappschuss:
                 cfg[k] = schnappschuss[k]
         cfg.update(grow_laeuft=True, einrichtung="")
@@ -491,6 +492,8 @@ def grow_fortsetzen(name):
         alt_start = schnappschuss.get("grow_start") or (alt[0]["zeit"] if alt else "")
         if alt_start and (not cfg["grow_start"] or alt_start < cfg["grow_start"]):
             cfg["grow_start"] = alt_start
+            beginn = [d for d in (schnappschuss.get("grow_beginn"), cfg.get("grow_beginn")) if d]
+            cfg["grow_beginn"] = min(beginn) if beginn else ""
             speichere_config(cfg)
     melde(f"Grow „{name}“ fortgesetzt: {len(alt)} alte + {len(neu)} neue Messungen, "
           f"{zurueck} Tagesfotos zurückgeholt")

@@ -144,6 +144,38 @@ def klima_zurueckholen(quelle):
     (quelle / "klima.json").unlink(missing_ok=True)
 
 
+SENSOR_STILL_STD = 2                 # Klimasensor der Kamera liefert so lange nichts, obwohl die Kamera antwortet …
+SENSOR_STILL_MIN = 20                # … und auch bei einem zweiten Abruf so viele Minuten später nicht: Warnung
+
+
+def sensor_still_pruefen():
+    """Nach jedem gelesenen /status: Hat der Klimasensor, der schon Werte geliefert hat, aufgehört? Nur wenn die
+    Kamera antwortet – nachts ohne Abruf fehlen Werte, ohne dass etwas kaputt ist (daher die zweite Prüfung)."""
+    c = lade_config()
+    haupt = sensor_haupt(c).get("klima")
+    if not haupt or not c.get("grow_laeuft") or c.get("modus") == "frei":
+        return
+    letzte = next((x for x in reversed(lade_klima()) if ist_haupt_eintrag(x, haupt)), None)
+    if not letzte:
+        return
+    jetzt = datetime.now()
+    if jetzt - datetime.fromisoformat(letzte["zeit"]) <= timedelta(hours=SENSOR_STILL_STD):
+        if zustand("sensor_still_seit"):
+            zustand("sensor_still_seit", "")
+        if zustand("sensor_still_gewarnt"):
+            zustand("sensor_still_gewarnt", False)
+            warnungen_erledigen(lambda w: w["art"] == "sensor_still", "Sensor meldet wieder")
+        return
+    if zustand("sensor_still_gewarnt"):
+        return
+    seit = zustand("sensor_still_seit")
+    if not seit:
+        zustand("sensor_still_seit", jetzt.isoformat(timespec="seconds"))
+    elif jetzt - datetime.fromisoformat(seit) >= timedelta(minutes=SENSOR_STILL_MIN):
+        zustand("sensor_still_gewarnt", True)
+        warnen("sensor_still", "warn.sensor_still", {"zeit": datum_zeit_kurz(letzte["zeit"])})
+
+
 def sensor_wert(status, art):
     for name in SENSOR_FELDER[art]:
         v = status.get(name)
@@ -199,6 +231,19 @@ def tageszeit(cfg, t):
     return None
 
 
+KLIMA_NACHT = (22 * 60, 6 * 60)      # angenommene Nacht bei Tageslicht ohne Ort (Minuten seit Mitternacht)
+
+
+def klima_tageszeit(cfg, t):
+    """Wie tageszeit(), aber bei Tages- oder Mischlicht ohne Ort gilt 22 bis 6 Uhr als Nacht – sonst wäre jede kühlere
+    Nacht am Fenster „zu kalt“. Nur für Richtwerte, geschaltet wird danach nichts."""
+    z = tageszeit(cfg, t)
+    if z is None and cfg.get("licht_art") in ("tageslicht", "beides"):
+        m = t.hour * 60 + t.minute
+        return "nacht" if m >= KLIMA_NACHT[0] or m < KLIMA_NACHT[1] else "tag"
+    return z
+
+
 def klima_ziel(c, zeit=None):
     """Richtwerte der eingestellten Phase im Pflanzenprofil des Grows – nur mit eingeschaltetem Vergleich.
     Zum Zeitpunkt zeit (ISO-Text oder datetime, sonst jetzt): nachts die Nachtwerte der Phase, wenn es welche gibt
@@ -213,7 +258,7 @@ def klima_ziel(c, zeit=None):
             zeit = datetime.fromisoformat(zeit)
         except ValueError:
             zeit = None
-    if tageszeit(c, zeit or datetime.now()) == "nacht":
+    if klima_tageszeit(c, zeit or datetime.now()) == "nacht":
         return {**ph, **ph["nacht"], "ist_nacht": True}
     return ph
 
@@ -455,7 +500,8 @@ def seite_klima(meldung="", fehler=False):
             soll += (f'<br>🌙 {T("klima.soll_nacht", temp=z(nacht["temp"]), rlf=z(nacht["rlf"]), vpd=z(nacht["vpd"], 2))}'
                      f'{jetzt if jetzt_nacht else ""}')
             if tageszeit(c, datetime.now()) is None:
-                soll += f'<br><span style="color:var(--warnung)">{T("klima.nacht_unbekannt")}</span>'
+                unbekannt = "klima.nacht_unbekannt" if klima_tageszeit(c, datetime.now()) is None else "klima.nacht_angenommen"
+                soll += f'<br><span style="color:var(--warnung)">{T(unbekannt)}</span>'
         if phase_ziel.get("licht"):
             soll += "<br>💡 " + T("klima.soll_licht", von=zahl_text(phase_ziel["licht"][0]), bis=zahl_text(phase_ziel["licht"][1]))
         hinweis = licht_hinweis(c, phase_ziel)

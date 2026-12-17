@@ -206,7 +206,7 @@ def tagebuch_kontext(grow):
     if not grow:
         cfg = lade_config()
         start = cfg.get("grow_start") or ""
-        pflanzen = cfg["pflanzen"]
+        pflanzen, g = cfg["pflanzen"], cfg
         if not start:
             m = lese_messungen()
             start = m[0]["zeit"] if m else ""
@@ -216,7 +216,7 @@ def tagebuch_kontext(grow):
         except (OSError, ValueError):
             g = {}
         pflanzen, start = g.get("pflanzen") or [], g.get("grow_start") or ""
-    return pflanzen, grow_beginn(pflanzen, start)[0]
+    return pflanzen, grow_startdatum({**g, "pflanzen": pflanzen}, start)
 
 
 def tagebuch_eintrag_html(e, grow, pflanzen, start, knoepfe=True):

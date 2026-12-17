@@ -131,6 +131,9 @@ def profil_pruefen(d):
     return erg
 
 
+_profile_merker = {}
+
+
 def profile_mitgeliefert():
     """Profile aus PROFIL_EINGEBAUT_ORDNER, in der eingestellten Sprache. "_vergleich": dieselben Werte in allen
     Sprachen – eine unveränderte Kopie (z. B. früher importiert) gilt so nicht als „geändert“."""
@@ -138,7 +141,11 @@ def profile_mitgeliefert():
     if not PROFIL_EINGEBAUT_ORDNER.is_dir():
         return erg
     code = SPRACHE["code"]
-    for datei in sorted(PROFIL_EINGEBAUT_ORDNER.glob("*.json")):
+    dateien = sorted(PROFIL_EINGEBAUT_ORDNER.glob("*.json"))
+    stand = (code, tuple((str(d), s.st_mtime_ns, s.st_size) for d in dateien for s in [d.stat()]))
+    if _profile_merker.get("stand") == stand:       # unverändert: nicht alle Dateien neu lesen (wird oft gebraucht)
+        return [dict(p) for p in _profile_merker["profile"]]
+    for datei in dateien:
         try:
             roh = json.loads(datei.read_text(encoding="utf-8"))
             uebers = roh.get("uebersetzungen") if isinstance(roh.get("uebersetzungen"), dict) else {}
@@ -159,7 +166,8 @@ def profile_mitgeliefert():
             continue
         p.update(eingebaut=True, _vergleich=[profil_kern(x) for x in geprueft.values()])
         erg.append(p)
-    return erg
+    _profile_merker.update(profile=erg, stand=stand)
+    return [dict(p) for p in erg]
 
 
 def profil_kern(p):

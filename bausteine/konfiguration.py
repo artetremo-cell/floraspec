@@ -158,7 +158,7 @@ AENDERUNGEN = DATEN / "aenderungen.jsonl"
 AENDERUNGEN_MAX_BYTES = 3_000_000            # danach → aenderungen.1.jsonl (die vorletzte Datei wird ersetzt)
 aenderungs_sperre = threading.Lock()
 AENDERUNG_GEHEIM = {"passwort", "kamera_passwort", "schluessel", "token", "hash", "benutzer_hash", "code", "link", "chat",
-                    "chat_id", "chat_name", "einladung"}
+                    "chat_id", "chat_name", "einladung", "ntfy"}
 AENDERUNG_KONTO_VERSCHLUESSELT = {"name", "bezeichnung"}
 AENDERUNG_INTERN = {"version", "geaendert", "erstellt", "eingeloest", "zugang_zurueckgesetzt"}
 

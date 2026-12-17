@@ -12,13 +12,16 @@ TELEGRAM_TOKEN_MUSTER = re.compile(r"^\d{5,}:[A-Za-z0-9_-]{30,}$")
 # (wer sich um die Pflanzen kümmert) und „Technik“ (wer sich um Kameras, Rechner und Zugang kümmert), darunter jede
 # Nachricht einzeln, dazu die Kameras. Jede Person verbindet ihr eigenes Telegram über einen Link mit Code.
 NACHRICHTEN = {
-    "pflanzen": ("gelb", "gelb_zunahme", "stillstand", "sprung", "verbunden", "licht_aus", "licht_morgen", "kaelte", "hitze"),
-    "technik": ("kamera_weg", "zertifikat", "einmessen", "speicher", "anmeldung", "zugang", "steckdose"),
+    "pflanzen": ("gelb", "gelb_zunahme", "stillstand", "sprung", "verbunden", "licht_aus", "licht_morgen", "kaelte", "hitze",
+                 "boden_trocken"),
+    "technik": ("kamera_weg", "sensor_still", "kamera_bewegt", "zertifikat", "einmessen", "speicher", "anmeldung", "zugang", "steckdose"),
 }
 ALLE_NACHRICHTEN = [a for gruppe in NACHRICHTEN.values() for a in gruppe]
 # Später dazugekommene Nachrichten: wer die Pflanzen-Nachrichten schon bekommt, bekommt sie auch (einmalig ergänzt)
-NACHRICHTEN_NEU = {2: ("kaelte", "hitze"), 3: ("steckdose",), 4: ("gelb_zunahme", "stillstand")}
+NACHRICHTEN_NEU = {2: ("kaelte", "hitze"), 3: ("steckdose",), 4: ("gelb_zunahme", "stillstand"),
+                   5: ("boden_trocken", "sensor_still")}
 NACHRICHTEN_STAND = max(NACHRICHTEN_NEU)
+EINFACH_SOFORT = ("kaelte", "hitze")    # gehen auch an Konten in der einfachen Ansicht sofort und einzeln
 TELEGRAM_LINK_TAGE = 7                  # so lange gilt ein Verbinden-Link
 TELEGRAM_WECKEN = threading.Event()     # sofort nach „/start <Code>“ sehen (neuer Link, „Prüfen“)
 _tg_abholen = {"offset": None, "fehler": "", "sperre": threading.Lock()}
@@ -66,11 +69,11 @@ def telegram_konto_aendern(kid, **neu):
 
 def nachricht_fuer(k, art, kamera_id=None):
     """Soll Konto k diese Nachricht bekommen (Telegram oder ntfy)? Konten in der einfachen Ansicht bekommen
-    Pflanzen-Nachrichten nicht einzeln, sondern höchstens alle 6 Stunden zusammengefasst (einfach_melden)."""
+    Pflanzen-Nachrichten nicht einzeln, sondern höchstens alle 6 Stunden zusammengefasst (einfach_melden) – außer Kälte und Hitze, die eilen."""
     t = konto_telegram(k)
     if art in NOTFALL_NACHRICHTEN:                       # Brandverdacht: an alle, egal was ausgewählt ist
         return True
-    if art in NACHRICHTEN["pflanzen"] and konto_ansicht(k) == "einfach":
+    if art in NACHRICHTEN["pflanzen"] and art not in EINFACH_SOFORT and konto_ansicht(k) == "einfach":
         return False
     return art in t["arten"] and (kamera_id is None or t["kameras"] is None or kamera_id in t["kameras"])
 

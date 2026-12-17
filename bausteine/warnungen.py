@@ -177,6 +177,15 @@ def pruefen(cfg):
 BLATT_WARN_STUNDEN = 24             # Zunahme gelber Blätter: höchstens einmal in so vielen Stunden melden
 
 
+def letzte_tage(werte, tage=3):
+    """Die Werte [(zeit, …)] der letzten Tage vor dem neuesten – nach Zeit statt Anzahl, damit auch bei kurzem
+    Foto-Intervall ein Wert von vor 24 Stunden dabei ist."""
+    if not werte:
+        return []
+    ab = (datetime.fromisoformat(werte[-1][0]) - timedelta(days=tage)).isoformat()
+    return [x for x in werte if x[0] >= ab]
+
+
 def blatt_zunahme_pruefen(cfg, messungen, neu):
     """Gelbe Blätter nehmen zu: deutlich (mehr als 2 Prozentpunkte in 24 h) sofort, schleichend erst, wenn sie an
     2 Tagen in Folge zunehmen (floraspec_kern/ampel.py). Höchstens einmal in BLATT_WARN_STUNDEN."""
@@ -188,7 +197,7 @@ def blatt_zunahme_pruefen(cfg, messungen, neu):
     tage = {}
     for z, w in werte:
         tage.setdefault(z[:10], []).append(w)
-    art = ampel_kern.blatt_zunahme(werte[-200:], [(t, statistics.median(v)) for t, v in sorted(tage.items())])
+    art = ampel_kern.blatt_zunahme(letzte_tage(werte), [(t, statistics.median(v)) for t, v in sorted(tage.items())])
     if not art:
         return
     letzte = zustand("gelb_zunahme_gewarnt")

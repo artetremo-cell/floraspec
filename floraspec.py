@@ -31,6 +31,7 @@ BAUSTEINE = (
     "grundlagen",
     "analyse",
     "sprache",
+    "einhaengen",
     "konfiguration",
     "kamera",
     "belichtung",

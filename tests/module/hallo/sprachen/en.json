@@ -6,5 +6,7 @@
   "faq.was.frage": "What does the hello module do?",
   "faq.was.antwort": "It is a test module: this question only exists while the module is running.",
   "anl.titel": "Try the hello module",
-  "anl.text": "Menu Overview → open Hello module, change the greeting, save."
+  "anl.text": "Menu Overview → open Hello module, change the greeting, save.",
+  "thema.titel": "Hello greeting",
+  "thema.text": "Greeting of the test module"
 }

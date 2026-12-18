@@ -194,3 +194,6 @@ def speicher_karte(meldung="", fehler=False):
 <input type="number" name="grenze_gb" value="{s["grenze_gb"]:g}" step="0.1" min="0.5" max="10000" required>
 <label><input type="checkbox" name="voll_warnen" {"checked" if s["voll_warnen"] else ""}> {T("speicher.voll_warnen", mb=SPEICHER_VOLL_MB)}</label>
 <p><button>{T("knopf.speichern")}</button></p></form></div>"""
+
+
+aufgabe_anmelden("speicher", speicher_waechter)       # startet start.py (bausteine/einhaengen.py)

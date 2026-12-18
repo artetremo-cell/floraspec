@@ -99,7 +99,7 @@ def _suchindex_bauen():
             anzahl[feld] = anzahl.get(feld, 0) + 1
         kamera_von = {f"warn-{k.id}": k for k in KAMERAS.values()}
         for (thema_name, karte), titel, feld in treffer:
-            bereich = T("kachel." + thema_name) if thema_name in KACHEL_IDS else ""
+            bereich = T("kachel." + thema_name) if thema_name in KACHEL_IDS or einst_zusatz_recht(thema_name) is not None else ""
             unter = [wo, bereich]
             if karte in kamera_von:                 # Warnungen einer bestimmten Kamera
                 unter.append(kamera_name(kamera_von[karte]))
@@ -228,3 +228,7 @@ if(neu.dataset.laeuft==="1")floraspecTeil(id,url,ms)}).catch(function(){floraspe
 
 def teil_nachladen(element_id, url, ms):
     return f'<script>floraspecTeil({json.dumps(element_id)},{json.dumps(url)},{int(ms)})</script>'
+
+
+# Adressen (bausteine/einhaengen.py)
+route("GET", "/suche.json", lambda a: suchindex(), ALLE)

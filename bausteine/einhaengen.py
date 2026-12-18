@@ -1,0 +1,180 @@
+# Baustein von FloraSpec: Einhängepunkte – die Sammelstellen, an denen sich Bausteine und Module anmelden.
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
+#
+# Modularer Umbau, Schritt 5: Statt dass webserver, start, navigation, einstellungen, uebersicht, einfach und geraete
+# jeden Baustein kennen, melden sich die Bausteine hier an – die alten Bausteine genauso wie echte Module (über fs,
+# bausteine/module.py). Die Sammelstellen lesen nur noch diese Listen. Wer sich anmeldet, steht in „herkunft“
+# ("" = Grundprogramm/alter Baustein, sonst die Modul-id) – so verschwindet alles eines Moduls, wenn es aus ist.
+
+# Rechte-Kürzel (früher in konten.py/rechte.py; hier, weil sich Bausteine schon beim Laden mit Recht anmelden)
+CHEF = "chef"           # nur der Chef
+ALLE = None             # jedes angemeldete Konto
+
+# ------------------------------------------------------------------ Hintergrundaufgaben
+HINTERGRUND = []        # dicts: name, fn, herkunft
+
+
+def aufgabe_anmelden(name, fn, herkunft=""):
+    """Hintergrund-Faden, den der Kern beim Start startet (start.py). Stürzt er ab, startet er mit Pause neu."""
+    HINTERGRUND.append({"name": str(name), "fn": fn, "herkunft": herkunft})
+
+
+def aufgaben_starten():
+    for a in HINTERGRUND:
+        name = f"modul-{a['herkunft']}-{a['name']}" if a["herkunft"] else a["name"]
+        threading.Thread(target=_aufgabe_schleife, args=(a,), daemon=True, name=name[:40]).start()
+
+
+def _aufgabe_schleife(a):
+    pause = 5
+    wer = f"Modul {a['herkunft']}: " if a["herkunft"] else ""
+    while True:
+        try:
+            a["fn"]()
+            return                          # Aufgabe ist von selbst fertig (z. B. abgeschaltet)
+        except Exception as ex:             # noqa: BLE001 – ein Fehler darf den Faden nicht für immer beenden
+            melde(f"{wer}Hintergrundaufgabe {a['name']} abgestürzt ({type(ex).__name__}: {str(ex)[:200]}) – "
+                  f"Neustart in {pause} s")
+        time.sleep(pause)
+        pause = min(pause * 2, 600)
+
+
+# ------------------------------------------------------------------ Adressen (Seiten, Formulare, JSON)
+# Eine Anmeldung = Adresse + Recht. Der Webserver fragt hier zuerst; was (noch) nicht angemeldet ist, läuft über die
+# alten if-Ketten in webserver.py und die Tabellen in rechte.py. Die Ketten werden kürzer, je mehr Bausteine zu
+# Modulen werden (Schritt 8).
+ROUTEN = {}             # (methode, ebene, pfad) → {"fn", "recht", "herkunft"};  ebene: "global" oder "kamera" (/k/<id>/…)
+
+
+class Umleitung:
+    def __init__(self, ziel):
+        self.ziel = ziel
+
+
+class Anfrage:
+    """Was eine angemeldete Seite über die Anfrage erfährt."""
+    def __init__(self, handler, pfad, query, form=None, dateien=()):
+        self.handler = handler
+        self.pfad = pfad
+        self.query_alle = query
+        self.query = {k: v[0] for k, v in query.items()}
+        self.formular_alle = form or {}
+        self.form = {k: v[0].strip() for k, v in (form or {}).items()}
+        self.dateien = list(dateien)
+        k = _konto.get() or {}
+        self.konto = k.get("name", "")
+        self.ip = handler.client_address[0] if handler else ""
+
+    def wert(self, k):
+        return self.form.get(k, "")
+
+
+def route(methode, pfad, fn, recht, ebene="global", herkunft=""):
+    """Adresse anmelden. fn(anfrage) → HTML (str), dict/list (JSON), (bytes, typ[, kopf]), Umleitung(ziel) oder None
+    (fn hat selbst über anfrage.handler geantwortet). recht: ein Recht aus konten.RECHTE, ein Tupel davon, ALLE (jedes
+    angemeldete Konto) oder CHEF."""
+    if methode not in ("GET", "POST") or ebene not in ("global", "kamera"):
+        raise ValueError(f"route: unbekannte Methode/Ebene {methode}/{ebene}")
+    ROUTEN[(methode, ebene, pfad)] = {"fn": fn, "recht": recht, "herkunft": herkunft}
+
+
+def route_finden(methode, pfad):
+    """Angemeldete Adresse zu einem vollen Pfad (mit oder ohne /k/<id>/) → Eintrag oder None."""
+    rest, kamera = pfad_teilen(pfad)
+    return ROUTEN.get((methode, "kamera" if kamera else "global", rest))
+
+
+def route_ausfuehren(handler, eintrag, methode, pfad, query, form=None, dateien=()):
+    """Angemeldete Seite ausführen und die Antwort senden. Fehler → Fehlerseite + Protokoll (mit Herkunft)."""
+    try:
+        erg = eintrag["fn"](Anfrage(handler, pfad, query, form, dateien))
+    except Exception as ex:                 # noqa: BLE001
+        wer = f"Modul {eintrag['herkunft']}" if eintrag["herkunft"] else "FloraSpec"
+        melde(f"{wer}: Fehler auf {methode} {pfad}: {type(ex).__name__}: {str(ex)[:200]}")
+        if not eintrag["herkunft"]:
+            raise                           # alte Bausteine: wie bisher (Fehlerseite des Webservers)
+        return handler.senden(seite(T("mod.fehler_titel"), f'<div class="karte"><h2>⚠ {T("mod.fehler_titel")}</h2>'
+                                    f'<p>{T("mod.fehler_text", modul=html.escape(eintrag["herkunft"]))}</p></div>'), code=500)
+    if erg is None:
+        return None
+    if isinstance(erg, Umleitung):
+        return handler.weiter(erg.ziel)
+    if isinstance(erg, (dict, list)):
+        return handler.senden(json.dumps(erg, ensure_ascii=False), "application/json; charset=utf-8")
+    if isinstance(erg, tuple):
+        return handler.senden(erg[0], erg[1], kopf=erg[2] if len(erg) > 2 else ())
+    return handler.senden(str(erg))
+
+
+# ------------------------------------------------------------------ Menü
+# Ein Menü-Block ist eine Funktion fn(m) → HTML-Stück (oder ""), m = Menü-Kontext (dict: kam, aktiv, kams, cfgs, k0).
+# Reihenfolge: kleine Zahl = weiter oben. Bereiche: uebersicht, hilfe, konto.
+MENUE = []              # dicts: bereich, reihenfolge, fn, herkunft
+MENUE_BEREICHE = ("uebersicht", "hilfe", "konto")
+
+
+def menue_anmelden(bereich, fn, reihenfolge=500, herkunft=""):
+    if bereich not in MENUE_BEREICHE:
+        raise ValueError(f"unbekannter Menübereich {bereich!r} (erlaubt: {', '.join(MENUE_BEREICHE)})")
+    MENUE.append({"bereich": bereich, "reihenfolge": reihenfolge, "fn": fn, "herkunft": herkunft})
+    MENUE.sort(key=lambda x: x["reihenfolge"])
+
+
+def menue_teile(bereich, m):
+    teile = []
+    for eintrag in MENUE:
+        if eintrag["bereich"] != bereich:
+            continue
+        try:
+            teile.append(eintrag["fn"](m) or "")
+        except Exception as ex:             # noqa: BLE001 – ein kaputter Menüpunkt darf das Menü nicht zerstören
+            if not eintrag["herkunft"]:
+                raise
+            melde(f"Modul {eintrag['herkunft']}: Fehler im Menü: {type(ex).__name__}: {str(ex)[:200]}")
+    return "".join(teile)
+
+
+# ------------------------------------------------------------------ Texte von Modulen für gemeinsame Stellen
+# Titel von Einstellungs-Themen, Kategorien usw. holt der Kern mit T("kachel.<thema>"). Module tragen solche Texte hier
+# ein (je Sprache); T() schaut hier nach, wenn das Sprachpaket den Schlüssel nicht kennt.
+ZUSATZ_TEXTE = {}       # code → {schlüssel: text}
+
+
+def zusatz_texte(texte_je_sprache):
+    for code, texte in texte_je_sprache.items():
+        ZUSATZ_TEXTE.setdefault(code, {}).update(texte)
+
+
+# ------------------------------------------------------------------ Einstellungs-Themen
+# Feste Themen stehen in EINST_KATEGORIEN (navigation.py). Angemeldete Themen kommen dazu: Sie stehen auf der Seite
+# /system (für ganz FloraSpec), in der Seitenleiste, im Menü „Einstellungen“ und in der Suche.
+EINST_ZUSATZ = []       # dicts: kat, thema, symbol, fn (→ HTML der Karten), recht, herkunft
+
+
+def einst_thema_anmelden(kat, thema, symbol, fn, recht, herkunft=""):
+    if not re.fullmatch(r"[a-z][a-z0-9_-]{1,60}", thema):
+        raise ValueError(f"ungültiger Themenname {thema!r}")
+    if recht is ALLE:
+        raise ValueError("Einstellungs-Themen brauchen ein Recht (z. B. \"einstellungen\" oder \"system\")")
+    EINST_ZUSATZ.append({"kat": kat, "thema": thema, "symbol": symbol, "fn": fn, "recht": recht, "herkunft": herkunft})
+
+
+def einst_zusatz_recht(thema):
+    """Recht für ein angemeldetes Thema, sonst None."""
+    return next((t["recht"] for t in EINST_ZUSATZ if t["thema"] == thema), None)
+
+
+def einst_zusatz_html():
+    """Karten aller angemeldeten Themen, die das Konto sehen darf (für /system)."""
+    teile = []
+    for t in EINST_ZUSATZ:
+        if not darf_recht(t["recht"]):
+            continue
+        try:
+            teile.append(thema(t["thema"], t["fn"]()))
+        except Exception as ex:         # noqa: BLE001
+            if not t["herkunft"]:
+                raise
+            melde(f"Modul {t['herkunft']}: Fehler im Einstellungs-Thema {t['thema']}: {type(ex).__name__}: {str(ex)[:200]}")
+    return "".join(teile)

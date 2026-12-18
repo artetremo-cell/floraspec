@@ -683,7 +683,8 @@ def seite_system(meldung="", telegram=("", False), speicher=("", False), netz=""
               + th("darstellung", darstellung_karte)
               + th("hintergrund", lambda: logo_karte(*logo), lambda: hintergrund_karte(*hintergrund))
               + th("update", update_karte) + th("protokoll", aenderungen_karte) + th("dienst", lambda: dienst_karte(dienst))
-              + th("werksreset", lambda: werksreset_karte(_client_ip.get(), reset)))
+              + th("werksreset", lambda: werksreset_karte(_client_ip.get(), reset))
+              + einst_zusatz_html())          # angemeldete Themen (Module), bausteine/einhaengen.py
     return seite(T("einst.titel"), einst_rahmen(inhalt, meldung), aktiv="system")
 
 
@@ -729,3 +730,7 @@ def seite_aenderungen(seite_nr=1):
 {f'<div style="overflow-x:auto"><table><tr><th>{T("aend.wann")}</th><th>{T("aend.wer")}</th><th style="text-align:left">{T("aend.was")}</th></tr>{zeilen}</table></div>' if zeilen else f'<p class="klein">{T("aend.leer")}</p>'}
 </div>"""
     return seite(T("aend.titel"), inhalt, hinweise=False)
+
+
+# Adressen (bausteine/einhaengen.py)
+route("GET", "/aenderungen", lambda a: seite_aenderungen(int(a.query.get("seite", "1")) if a.query.get("seite", "1").isdigit() else 1), "system")

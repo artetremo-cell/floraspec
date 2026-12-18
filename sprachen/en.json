@@ -2930,5 +2930,6 @@
   "mod.f_mitgeliefert": "“{id}” is a built-in module and can only be replaced by an official one.",
   "mod.f_nicht_entfernbar": "Built-in modules can only be switched off, not removed.",
   "mod.f_verstanden": "Please confirm the warning first.",
-  "kachel.module_text": "Switch modules on and off, upload them, allow third-party modules"
+  "kachel.module_text": "Switch modules on and off, upload them, allow third-party modules",
+  "einst.kat.module": "Modules"
 }

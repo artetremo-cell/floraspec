@@ -334,3 +334,6 @@ def mqtt_schleife():
         while time.time() < ende and SH_STAND["nr"] == stand:
             time.sleep(1)
         pause = min(pause * 2, 300)
+
+
+aufgabe_anmelden("smarthome-mqtt", mqtt_schleife)       # startet start.py (bausteine/einhaengen.py)

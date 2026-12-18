@@ -119,7 +119,10 @@ shutil.rmtree(fs.MODUL_INSTALLIERT, ignore_errors=True)
 print("— Teil 2: im laufenden FloraSpec —")
 daten = Path(tempfile.mkdtemp(prefix="floraspec-module-srv-"))
 port = freier_port()
-(daten / "config.json").write_text(json.dumps({"web_port": port, "kameras": []}), encoding="utf-8")
+# eine Kamera ohne Gerät dahinter (die System-Seite gibt es erst mit Kamera; Fotos laufen nicht, kein Grow)
+(daten / "config.json").write_text(json.dumps({"web_port": port, "kameras": [
+    {"id": "kamera-1", "name": "Testkamera", "kamera_url": "http://127.0.0.1:9", "benachrichtigen": False}]}),
+    encoding="utf-8")
 umgebung = dict(os.environ, PYTHONIOENCODING="utf-8", FLORASPEC_DATEN=str(daten), FLORASPEC_BILDER=str(daten / "bilder"))
 ausgabe = daten / "ausgabe.txt"
 log = open(ausgabe, "w", encoding="utf-8")
@@ -168,13 +171,19 @@ try:
     ok("/faq#m-hallo-was" in b.get("/suche.json")[2].decode("utf-8", "replace"), "Suche findet die FAQ des Moduls")
     t = b.get("/module")[2].decode("utf-8", "replace")
     ok("✅" in t and 'value="0"' in t, "Module: hallo offiziell, läuft, Ausschalten-Knopf")
+    t = b.get("/system")[2].decode("utf-8", "replace")
+    ok('data-bereich="m-hallo-gruss"' in t and "Hallo-Gruß" in t and 'action="/m/hallo/gruss"' in t,
+       "Einstellungs-Thema des Moduls auf der System-Seite")
+    ok('href="/system#m-hallo-gruss"' in t and "einst.kat.module" not in t, "Thema in Seitenleiste/Menü (Kategorie Module)")
+    ok("/system#m-hallo-gruss" in b.get("/suche.json")[2].decode("utf-8", "replace"), "Suche findet das Thema des Moduls")
 
     # ausschalten → weg (auch aus FAQ), einschalten → wieder da
     vorher = starts()
     b.post("/module/schalten", {"modul": "hallo", "an": "0"})
     ok(neustart_abwarten(vorher), "ausschalten → Neustart")
     ok(b.get("/m/hallo/")[0] != 200 and 'id="m-hallo-was"' not in b.get("/faq")[2].decode("utf-8", "replace")
-       and 'href="/m/hallo/"' not in b.get("/")[2].decode("utf-8", "replace"), "ausgeschaltet: Seite, Menü und FAQ weg")
+       and 'href="/m/hallo/"' not in b.get("/")[2].decode("utf-8", "replace")
+       and "m-hallo-gruss" not in b.get("/system")[2].decode("utf-8", "replace"), "ausgeschaltet: Seite, Menü, Thema und FAQ weg")
     vorher = starts()
     b.post("/module/schalten", {"modul": "hallo", "an": "1"})
     ok(neustart_abwarten(vorher) and b.get("/m/hallo/")[0] == 200, "wieder eingeschaltet")

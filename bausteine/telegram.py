@@ -549,3 +549,6 @@ def telegram_konto_html(k, bot):
 TELEGRAM_JS = ("<script>function tgAlle(c){c.form.querySelectorAll('[data-g='+c.dataset.gruppe+']').forEach("
                "function(x){x.checked=c.checked})}function tgGruppe(f,g){var l=f.querySelectorAll('[data-g='+g+']'),"
                "a=true;l.forEach(function(x){if(!x.checked)a=false});f.querySelector('[data-gruppe='+g+']').checked=a}</script>")
+
+
+aufgabe_anmelden("telegram", telegram_waechter)       # startet start.py (bausteine/einhaengen.py)

@@ -777,3 +777,6 @@ def display_post(handler, pfad, form):
     except (ValueError, RuntimeError) as e:
         return handler.senden(seite_display(str(e), True))
     return handler.weiter("/display")
+
+
+aufgabe_anmelden("display", display_schleife)       # startet start.py (bausteine/einhaengen.py)

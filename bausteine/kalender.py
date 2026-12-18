@@ -656,3 +656,10 @@ def kalender_post(handler, pfad, form):
         ok = kalender_loeschen(wert("id"))
         return handler.senden(seite_kalender(meldung=T("kal.geloescht") if ok else T("kal.unbekannt"), fehler=not ok))
     return handler.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
+
+
+aufgabe_anmelden("kalender", kalender_waechter)       # startet start.py (bausteine/einhaengen.py)
+
+
+# Adressen (bausteine/einhaengen.py)
+route("GET", "/kalender", lambda a: seite_kalender(a.query.get("monat", "")), ALLE)

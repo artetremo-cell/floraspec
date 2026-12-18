@@ -987,3 +987,6 @@ def homekit_schleife():
                         melde(f"Apple Home: {e}")
         finally:
             homekit_stoppen()
+
+
+aufgabe_anmelden("smarthome-homekit", homekit_schleife)       # startet start.py (bausteine/einhaengen.py)

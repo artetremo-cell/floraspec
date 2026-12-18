@@ -6,5 +6,7 @@
   "faq.was.frage": "Was macht das Hallo-Modul?",
   "faq.was.antwort": "Es ist ein Testmodul: Diese Frage gibt es nur, solange das Modul läuft.",
   "anl.titel": "Hallo-Modul ausprobieren",
-  "anl.text": "Menü Übersicht → Hallo-Modul öffnen, Gruß ändern, speichern."
+  "anl.text": "Menü Übersicht → Hallo-Modul öffnen, Gruß ändern, speichern.",
+  "thema.titel": "Hallo-Gruß",
+  "thema.text": "Gruß des Testmoduls"
 }

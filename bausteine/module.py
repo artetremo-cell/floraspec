@@ -25,33 +25,14 @@ MODUL_ID = re.compile(r"[a-z][a-z0-9_]{1,31}")
 MODUL_RECHTE_ERLAUBT = None             # wird in module_laden() gesetzt (RECHTE + ALLE + CHEF)
 
 MODULE = {}             # id → Eintrag (dict), alle gefundenen Module mit Zustand
-MODUL_SEITEN = {}       # ("GET"|"POST", id, pfad) → (fn, recht)
 MODUL_MENUE = []        # dicts: id, titel, pfad, symbol, recht
 MODUL_FAQ = []          # dicts: id, key, frage, antwort
 MODUL_ANLEITUNGEN = []  # dicts: id, key, titel, text
-MODUL_AUFGABEN = []     # (id, name, fn)
 _modul_zustand_sperre = threading.Lock()
 
 
 class ModulFehler(Exception):
     pass
-
-
-class Umleitung:
-    def __init__(self, ziel):
-        self.ziel = ziel
-
-
-class ModulAnfrage:
-    """Was eine Modul-Seite über die Anfrage erfährt."""
-    def __init__(self, pfad, query, form=None, dateien=()):
-        self.pfad = pfad
-        self.query = {k: v[0] for k, v in query.items()}
-        self.form = {k: v[0].strip() for k, v in (form or {}).items()}
-        self.formular_alle = form or {}
-        self.dateien = list(dateien)
-        k = _konto.get() or {}
-        self.konto = k.get("name", "")
 
 
 # ------------------------------------------------------------------ Zustand (an/aus, Bestätigungen)
@@ -220,11 +201,9 @@ def module_laden():
     global MODUL_RECHTE_ERLAUBT
     MODUL_RECHTE_ERLAUBT = set(RECHTE) | {ALLE, CHEF}
     MODULE.clear()
-    MODUL_SEITEN.clear()
     MODUL_MENUE.clear()
     MODUL_FAQ.clear()
     MODUL_ANLEITUNGEN.clear()
-    MODUL_AUFGABEN.clear()
     MODULE.update(module_finden())
     zustand = modul_zustand()["module"]
     bereit = set()
@@ -292,25 +271,6 @@ def _modul_importieren(e):
     return paket
 
 
-def module_aufgaben_starten():
-    """Hintergrund-Aufgaben der Module starten. Stürzt eine ab, startet sie mit wachsender Pause neu."""
-    for mid, name, fn in MODUL_AUFGABEN:
-        threading.Thread(target=_modul_aufgabe_schleife, args=(mid, name, fn), daemon=True,
-                         name=f"modul-{mid}-{name}").start()
-
-
-def _modul_aufgabe_schleife(mid, name, fn):
-    pause = 5
-    while True:
-        try:
-            fn()
-            return                          # Aufgabe ist von selbst fertig
-        except Exception as ex:             # noqa: BLE001
-            melde(f"Modul {mid}: Aufgabe {name} abgestürzt ({type(ex).__name__}: {str(ex)[:200]}) – Neustart in {pause} s")
-        time.sleep(pause)
-        pause = min(pause * 2, 600)
-
-
 # ------------------------------------------------------------------ Schnittstelle für Module (fs)
 class ModulKontext:
     """Das „fs“, das einrichten(fs) bekommt – die einzige Tür eines Moduls zu FloraSpec (API 1).
@@ -324,7 +284,7 @@ class ModulKontext:
         self.ordner = eintrag["ordner"]
         self._einst_standard = {}
         self._texte = {}
-        self._neu = {"seiten": {}, "menue": [], "faq": [], "anleitungen": [], "aufgaben": []}
+        self._neu = {"seiten": {}, "menue": [], "faq": [], "anleitungen": [], "aufgaben": [], "themen": []}
         for f in (self.ordner / "sprachen").glob("*.json") if (self.ordner / "sprachen").is_dir() else ():
             try:
                 d = json.loads(f.read_text(encoding="utf-8"))
@@ -346,6 +306,14 @@ class ModulKontext:
                         return text
                 return text
         return T(schluessel, **werte)
+
+    def _text_in(self, code, schluessel):
+        """Text in einer bestimmten Sprache (für Stellen, die der Kern später selbst übersetzt)."""
+        for c in (code, "en", "de"):
+            t = self._texte.get(c, {}).get(schluessel)
+            if isinstance(t, str):
+                return t
+        return schluessel
 
     def name(self):
         return _mehrsprachig(self._e["steckbrief"].get("name"), self.id)
@@ -391,17 +359,28 @@ class ModulKontext:
         return f"/m/{self.id}" + self._pfad(pfad)
 
     def seite(self, pfad, fn, recht=ALLE):
-        """GET-Seite unter /m/<id>/<pfad>. fn(anfrage) → HTML (str), dict (JSON), (bytes, typ) oder fs.umleiten()."""
-        self._neu["seiten"][("GET", self._pfad(pfad))] = (fn, self._recht(recht))
+        """GET-Seite unter /m/<id>/<pfad>. fn(anfrage) → HTML (str), dict (JSON), (bytes, typ) oder fs.umleiten().
+        anfrage (einhaengen.Anfrage): .query, .form, .dateien, .konto, .pfad"""
+        self._neu["seiten"][("GET", self.adresse(pfad))] = (fn, self._recht(recht))
 
     def post(self, pfad, fn, recht="einstellungen"):
         """Formular unter /m/<id>/<pfad>. fn(anfrage) wie bei seite(); anfrage.form = Felder."""
-        self._neu["seiten"][("POST", self._pfad(pfad))] = (fn, self._recht(recht))
+        self._neu["seiten"][("POST", self.adresse(pfad))] = (fn, self._recht(recht))
 
-    def menue(self, titel, pfad="/", symbol="🧩", recht=ALLE):
-        """Menüpunkt (vorerst unter „Übersicht“). titel = Textschlüssel des Moduls oder fertiger Text."""
+    def menue(self, titel, pfad="/", symbol="🧩", recht=ALLE, bereich="uebersicht", reihenfolge=700):
+        """Menüpunkt; titel = Textschlüssel des Moduls oder fertiger Text. bereich: uebersicht, hilfe oder konto.
+        reihenfolge: Kameras 100, Sensoren 200, Displays 300, Steckdosen 400, Kalender 500, Geräte 800."""
+        if bereich not in MENUE_BEREICHE:
+            raise ValueError(f"unbekannter Menübereich {bereich!r}")
         self._neu["menue"].append({"id": self.id, "titel": titel, "pfad": self.adresse(pfad), "symbol": symbol,
-                                   "recht": self._recht(recht)})
+                                   "recht": self._recht(recht), "bereich": bereich, "reihenfolge": reihenfolge})
+
+    def einstellungs_thema(self, key, titel, fn, symbol="🧩", text="", kategorie="module", recht="system"):
+        """Thema in den Einstellungen (für ganz FloraSpec): steht in Seitenleiste, Menü, Suche und auf /system.
+        titel/text = Textschlüssel des Moduls (text = kurze Erklärung unter dem Titel). fn() → HTML der Karte(n).
+        kategorie: "module" (Standard) oder eine vorhandene, z. B. "warnungen", "geraete", "zugang"."""
+        name = f"m-{self.id}-{key}"
+        self._neu["themen"].append((kategorie, name, symbol, fn, self._recht(recht), titel, text))
 
     def faq(self, key, frage, antwort):
         """FAQ-Eintrag des Moduls (frage/antwort = Textschlüssel). Erscheint auf /faq und in der Suche, solange das
@@ -414,7 +393,7 @@ class ModulKontext:
 
     def aufgabe(self, fn, name="aufgabe"):
         """Hintergrund-Faden; läuft, solange FloraSpec läuft. Stürzt er ab, startet der Kern ihn neu."""
-        self._neu["aufgaben"].append((self.id, str(name)[:30], fn))
+        self._neu["aufgaben"].append((str(name)[:30], fn))
 
     def rahmen(self, titel, inhalt):
         """Fertige FloraSpec-Seite (Menü, Hell/Dunkel, Rechte-Filter) um den Inhalt des Moduls."""
@@ -434,54 +413,24 @@ class ModulKontext:
         melde(f"[{self.id}] {text}")
 
     def _uebernehmen(self):
-        for (methode, pfad), wert in self._neu["seiten"].items():
-            MODUL_SEITEN[(methode, self.id, pfad)] = wert
-        for liste, ziel in (("menue", MODUL_MENUE), ("faq", MODUL_FAQ), ("anleitungen", MODUL_ANLEITUNGEN),
-                            ("aufgaben", MODUL_AUFGABEN)):
+        for (methode, pfad), (fn, recht) in self._neu["seiten"].items():
+            route(methode, pfad, fn, recht, herkunft=self.id)
+        for liste, ziel in (("menue", MODUL_MENUE), ("faq", MODUL_FAQ), ("anleitungen", MODUL_ANLEITUNGEN)):
             ziel.extend(self._neu[liste])
+        for p in self._neu["menue"]:
+            menue_anmelden(p["bereich"], lambda m, p=p: _modul_menuepunkt(p, m), p["reihenfolge"], herkunft=self.id)
+        for name, fn in self._neu["aufgaben"]:
+            aufgabe_anmelden(name, fn, herkunft=self.id)
+        for kategorie, name, symbol, fn, recht, titel, text in self._neu["themen"]:
+            einst_thema_anmelden(kategorie, name, symbol, fn, recht, herkunft=self.id)
+            zusatz_texte({code: {f"kachel.{name}": self._text_in(code, titel), f"kachel.{name}_text": self._text_in(code, text)}
+                          for code in set(self._texte) | {"de", "en"}})
 
 
 def modul_text(mid, schluessel):
     """Text eines Moduls (für Menü/FAQ, auch außerhalb seiner eigenen Seiten)."""
     fs = MODULE.get(mid, {}).get("kontext")
     return fs.T(schluessel) if fs else schluessel
-
-
-# ------------------------------------------------------------------ Webserver: /m/<id>/…
-def modul_pfad_teilen(pfad):
-    """/m/<id>/rest → (id, "/rest"); sonst None."""
-    m = re.fullmatch(r"/m/([a-z][a-z0-9_]{1,31})(/.*)?", pfad)
-    return (m.group(1), "/" + (m.group(2) or "/").strip("/")) if m else None
-
-
-def modul_recht(methode, pfad):
-    """Recht für eine Modul-Adresse; unbekannt → CHEF (wie überall: was nicht angemeldet ist, darf nur der Chef)."""
-    teile = modul_pfad_teilen(pfad)
-    if not teile:
-        return CHEF
-    eintrag = MODUL_SEITEN.get((methode, teile[0], teile[1]))
-    return eintrag[1] if eintrag else CHEF
-
-
-def modul_anfrage(handler, methode, pfad, query, form=None, dateien=()):
-    """Anfrage an eine Modul-Seite ausführen. Fehler im Modul → Fehlerseite, Eintrag im Protokoll."""
-    mid, rest = modul_pfad_teilen(pfad)
-    eintrag = MODUL_SEITEN.get((methode, mid, rest))
-    if not eintrag:
-        return handler.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
-    try:
-        erg = eintrag[0](ModulAnfrage(rest, query, form, dateien))
-    except Exception as ex:                 # noqa: BLE001
-        melde(f"Modul {mid}: Fehler auf {methode} {rest}: {type(ex).__name__}: {str(ex)[:200]}")
-        return handler.senden(seite(T("mod.fehler_titel"), f'<div class="karte"><h2>⚠ {T("mod.fehler_titel")}</h2>'
-                                    f'<p>{T("mod.fehler_text", modul=html.escape(mid))}</p></div>'), code=500)
-    if isinstance(erg, Umleitung):
-        return handler.weiter(erg.ziel)
-    if isinstance(erg, dict) or isinstance(erg, list):
-        return handler.senden(json.dumps(erg, ensure_ascii=False), "application/json; charset=utf-8")
-    if isinstance(erg, tuple) and len(erg) == 2:
-        return handler.senden(erg[0], erg[1])
-    return handler.senden(str(erg))
 
 
 # ------------------------------------------------------------------ Installieren / Entfernen
@@ -634,6 +583,13 @@ def seite_modul_neustart(text):
                  hinweise=False, oeffentlich=True)
 
 
+route("GET", "/module", lambda a: seite_module(), "system")
+# Ein/Aus mit „system“; hochladen, bestätigen, entfernen (fremder Code) nur der Chef – jeweils mit Passwort
+for _p, _r in (("/module/schalten", "system"), ("/module/bestaetigen", CHEF), ("/module/entfernen", CHEF),
+               ("/module/hochladen", CHEF)):
+    route("POST", _p, lambda a: module_post(a.handler, a.pfad, a.formular_alle, a.dateien), _r)
+
+
 def module_post(handler, pfad, form, dateien):
     """POST /module/… (Rechte: rechte.py – schalten braucht „system“, alles mit fremdem Code nur der Chef)."""
     wert = lambda k: form.get(k, [""])[0].strip()
@@ -679,7 +635,14 @@ def modul_anleitungen_liste():
     return [(a["key"], modul_text(a["id"], a["titel"]), modul_text(a["id"], a["text"])) for a in MODUL_ANLEITUNGEN]
 
 
+def _modul_menuepunkt(p, m):
+    if not darf_recht(p["recht"]) or not darf_pfad("GET", p["pfad"]):
+        return ""
+    text = f'{p["symbol"]} {html.escape(modul_text(p["id"], p["titel"]))}'
+    return f'<a href="{html.escape(p["pfad"])}"{" class=aktiv" if m["aktiv"] == "m:" + p["id"] else ""}>{text}</a>'
+
+
 def modul_menue_eintraege():
     """[(href, Text)] der Menüpunkte laufender Module, die das Konto sehen darf."""
     return [(m["pfad"], f'{m["symbol"]} {html.escape(modul_text(m["id"], m["titel"]))}')
-            for m in MODUL_MENUE if darf_recht(m["recht"]) and darf_recht(modul_recht("GET", m["pfad"]))]
+            for m in MODUL_MENUE if darf_recht(m["recht"]) and darf_pfad("GET", m["pfad"])]

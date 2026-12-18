@@ -99,3 +99,8 @@ def seite_anleitungen():
               + f'</p><p class="klein"><a href="/faq">❓ {T("faq.titel")}</a></p></div>' + "".join(teile)
               + FAQ_STIL + FAQ_JS)
     return seite(T("anl.titel"), inhalt, aktiv="anleitungen")
+
+
+# Adressen (bausteine/einhaengen.py)
+route("GET", "/faq", lambda a: seite_faq(), ALLE)
+route("GET", "/anleitungen", lambda a: seite_anleitungen(), ALLE)

@@ -600,3 +600,7 @@ def smarthome_post(handler, pfad, form):
     except ValueError as e:
         return handler.senden(seite_smarthome(str(e), True))
     return handler.senden(seite_smarthome(T("meldung.gespeichert")))
+
+
+# Adressen (bausteine/einhaengen.py)
+route("GET", "/smarthome", lambda a: seite_smarthome(), "system")

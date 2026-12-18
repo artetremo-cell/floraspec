@@ -8,7 +8,6 @@
 # Chef selbst weitergeben (z. B. richtet jemand aus der IT alles ein und übergibt dann).
 # Neue Konten bekommen einen Einmal-Code (24 Std., nur einmal gültig) und legen damit selbst Benutzernamen und
 # Passwort fest. Benutzernamen liegen verschlüsselt, Passwörter nur als Hash.
-CHEF = "chef"
 ROLLEN_MAX = 4
 MITGLIEDER_MAX = 20
 ROLLE_NAME_MAX = 40
@@ -834,3 +833,7 @@ def zugang_cli():
         print("Neues Chef-Konto angelegt.")
     json_schreiben(SITZUNGEN, {})
     print("Anmelden im Browser mit den neuen Daten.")
+
+
+# Adressen (bausteine/einhaengen.py)
+route("GET", "/konto", lambda a: seite_konto(), ALLE)

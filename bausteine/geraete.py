@@ -539,3 +539,7 @@ document.querySelectorAll("[data-reiter]").forEach(function(x){{x.classList.togg
 document.querySelectorAll("[data-geraet]").forEach(function(x){{x.hidden=x.dataset.geraet!==h}})}}
 addEventListener("hashchange",zeigen);zeigen()}})()</script>"""
     return seite(T("geraet.titel"), kopf + meldung + inhalt + skript + skripte, hinweise=False, aktiv="geraete")
+
+
+# Adressen (bausteine/einhaengen.py)
+route("GET", "/geraete", lambda a: seite_geraete(a.query.get("holen", "")), ("kameras", "system"))

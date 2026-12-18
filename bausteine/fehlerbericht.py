@@ -240,3 +240,7 @@ function fbSenden(i){{
 }}
 </script>"""
     return seite(T("fb.titel"), inhalt, hinweise=False)
+
+
+# Adressen (bausteine/einhaengen.py)
+route("GET", "/fehlerbericht", lambda a: seite_fehlerbericht(), "system")

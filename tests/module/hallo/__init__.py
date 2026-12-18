@@ -10,6 +10,7 @@ def einrichten(fs):
     fs.seite("/", lambda a: seite(fs, a))
     fs.seite("/stand.json", lambda a: {"takte": zaehler.TAKTE["n"], "gruss": fs.einstellung("gruss")})
     fs.post("/gruss", lambda a: gruss_speichern(fs, a), recht="einstellungen")
+    fs.einstellungs_thema("gruss", "thema.titel", lambda: karte(fs), symbol="👋", text="thema.text")
     fs.faq("was", "faq.was.frage", "faq.was.antwort")
     fs.anleitung("schritte", "anl.titel", "anl.text")
     fs.aufgabe(lambda: takt(fs), "takt")
@@ -19,6 +20,13 @@ def takt(fs):
     while True:
         zaehler.TAKTE["n"] += 1
         time.sleep(1)
+
+
+def karte(fs):
+    return (f'<div class="karte"><h3 style="margin-top:0">👋 {fs.T("thema.titel")}</h3>'
+            f'<form method="post" action="{fs.adresse("/gruss")}"><label>{fs.T("gruss")}</label>'
+            f'<input name="gruss" value="{fs.e(fs.einstellung("gruss"))}" maxlength="40">'
+            f'<button type="submit">{fs.T("speichern")}</button></form></div>')
 
 
 def seite(fs, anfrage):

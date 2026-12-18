@@ -5,16 +5,11 @@
 # Eine Tabelle für beides: Der Webserver lehnt Anfragen ohne Recht ab, und rechte_filter() blendet dieselben
 # Formulare und Links auf den Seiten aus. Was hier nicht steht, darf nur der Chef (sicher voreingestellt).
 # None = jedes angemeldete Konto; Tupel = eines der Rechte genügt.
-ALLE = None
-GET_GLOBAL = {
-    "/": ALLE, "/konto": ALLE, "/faq": ALLE, "/bezugsmarke": ALLE, "/anleitungen": ALLE, "/kalender": ALLE, "/suche.json": ALLE, "/sensoren": ALLE,
-    "/zertifikat": ALLE, "/floraspec-ca.crt": ALLE, "/planty-ca.crt": ALLE, "/login": ALLE, "/demo": ALLE, "/hilfe": ALLE,
-    "/fehlerbericht": "system", "/aenderungen": "system", "/update": "system", "/update/status": "system",
+GET_GLOBAL = {      # (Seiten, die sich mit route() anmelden, bringen ihr Recht selbst mit – siehe einhaengen.py)
+    "/": ALLE, "/zertifikat": ALLE, "/floraspec-ca.crt": ALLE, "/planty-ca.crt": ALLE, "/login": ALLE, "/demo": ALLE, "/hilfe": ALLE,
     "/system": ("system", "kameras", "einstellungen"),
     "/einrichten": "kameras", "/usb": "kameras", "/usb/geraete": "kameras", "/usb/wlan_geraete": "kameras", "/wlan/netze.json": "kameras",
-    "/kamera_verwalten": "kameras", "/geraete": ("kameras", "system"), "/display": "kameras",
-    "/steckdosen": ("kameras", "einstellungen"), "/steckdosen/smartlife.json": "kameras", "/smarthome": "system",
-    "/module": "system",
+    "/kamera_verwalten": "kameras", "/display": "kameras",
 }
 GET_GLOBAL_PRAEFIX = ("/profilbild/", "/logo/", "/hintergrund/", "/p/")
 GET_KAMERA = {
@@ -46,8 +41,6 @@ POST_GLOBAL = dict(POST_SYSTEM, **{
     "/steckdosen/schalten": ("kameras", "einstellungen"), "/steckdosen/automatik": ("kameras", "einstellungen"),
     "/smarthome/geraete": "system", "/smarthome/mqtt": "system", "/smarthome/homekit": "system",
     "/smarthome/homekit/zuruecksetzen": "system", "/smarthome/schluessel/neu": "system", "/smarthome/schluessel/loeschen": "system",
-    # Module: Ein/Aus mit „system“; hochladen, bestätigen, entfernen (fremder Code) nur der Chef → stehen absichtlich nicht hier
-    "/module/schalten": "system",
 })
 POST_PRAEFIX_ALLE = ("/konto/", "/kalender/")       # prüfen selbst genauer (eigenes Konto, Kalender-Aufträge)
 POST_KAMERA = dict(POST_SYSTEM, **{
@@ -87,8 +80,9 @@ def pfad_teilen(pfad):
 def recht_fuer(methode, pfad):
     """Welches Recht braucht diese Anfrage? (ALLE, ein Recht, ein Tupel oder CHEF)"""
     rest, kamera = pfad_teilen(pfad)
-    if not kamera and rest.startswith("/m/"):         # Seiten der Module: Recht meldet das Modul selbst an
-        return modul_recht(methode, rest)
+    angemeldet = ROUTEN.get((methode, "kamera" if kamera else "global", rest))
+    if angemeldet:                                   # angemeldete Adressen (einhaengen.py) bringen ihr Recht mit
+        return angemeldet["recht"]
     if methode == "GET":
         if kamera:
             return GET_KAMERA.get(rest, CHEF)
@@ -121,6 +115,8 @@ def link_recht(href):
     rest, _ = pfad_teilen(teile.path)
     if teile.path == "/system" and teile.fragment in SYSTEM_RECHT:     # Sprung zu einer Kachel der System-Seite
         return SYSTEM_RECHT[teile.fragment]
+    if teile.path == "/system" and einst_zusatz_recht(teile.fragment) is not None:     # angemeldetes Thema
+        return einst_zusatz_recht(teile.fragment)
     if "bearbeiten=" in teile.query or teile.fragment == "formular":
         return {"/tagebuch": "tagebuch", "/klima": "klima", "/profile": "einstellungen"}.get(rest, CHEF)
     return recht_fuer("GET", teile.path)

@@ -1274,3 +1274,11 @@ def steckdosen_post(handler, pfad, form):
 
 def smartlife_status_json():
     return json.dumps({"laeuft": SMARTLIFE["laeuft"]})
+
+
+aufgabe_anmelden("steckdosen", steckdosen_schleife)       # startet start.py (bausteine/einhaengen.py)
+
+
+# Adressen (bausteine/einhaengen.py)
+route("GET", "/steckdosen", lambda a: seite_steckdosen(), ("kameras", "einstellungen"))
+route("GET", "/steckdosen/smartlife.json", lambda a: (smartlife_status_json(), "application/json; charset=utf-8"), "kameras")

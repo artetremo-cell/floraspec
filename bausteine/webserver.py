@@ -552,46 +552,14 @@ class Handler(BaseHTTPRequestHandler):
                 rest, kamera = pfad_teilen(u.path)
                 ziel = u.path[:len(u.path) - len(rest)] + "/" if kamera else "/"
                 return self.umleiten(ziel if darf_pfad("GET", ziel) else "/")
-            if u.path == "/konto":
-                return self.senden(seite_konto())
-            if u.path == "/module":
-                return self.senden(seite_module())
-            if u.path.startswith("/m/"):
-                return modul_anfrage(self, "GET", u.path, urllib.parse.parse_qs(u.query))
-            if u.path == "/faq":
-                return self.senden(seite_faq())
-            if u.path == "/bezugsmarke":
-                return self.senden(seite_bezugsmarke())
-            if u.path == "/anleitungen":
-                return self.senden(seite_anleitungen())
-            if u.path == "/fehlerbericht":
-                return self.senden(seite_fehlerbericht())
-            if u.path == "/aenderungen":
-                try:
-                    nr = int(urllib.parse.parse_qs(u.query).get("seite", ["1"])[0])
-                except ValueError:
-                    nr = 1
-                return self.senden(seite_aenderungen(nr))
-            if u.path == "/kalender":
-                return self.senden(seite_kalender(urllib.parse.parse_qs(u.query).get("monat", [""])[0]))
-            if u.path == "/suche.json":
-                return self.senden(json.dumps(suchindex(), ensure_ascii=False), "application/json; charset=utf-8")
+            angemeldet = route_finden("GET", u.path)          # angemeldete Adressen (einhaengen.py)
+            if angemeldet:
+                rest, kamera = pfad_teilen(u.path)
+                if kamera and self.kamera_waehlen() is False:
+                    return self.senden(T("http.kamera_unbekannt"), "text/plain; charset=utf-8", 404)
+                return route_ausfuehren(self, angemeldet, "GET", rest, urllib.parse.parse_qs(u.query))
             if u.path == "/system":
                 return self.senden(seite_system()) if KAMERAS else self.weiter("/einrichten")
-            if u.path == "/sensoren":
-                return self.senden(seite_sensoren())
-            if u.path == "/steckdosen":
-                return self.senden(seite_steckdosen())
-            if u.path == "/smarthome":
-                return self.senden(seite_smarthome())
-            if u.path == "/steckdosen/smartlife.json":
-                return self.senden(smartlife_status_json(), "application/json; charset=utf-8")
-            if u.path == "/geraete":
-                return self.senden(seite_geraete(urllib.parse.parse_qs(u.query).get("holen", [""])[0]))
-            if u.path in ("/update", "/update/status"):
-                if u.path == "/update/status":
-                    return self.senden(update_status(), "application/json; charset=utf-8")
-                return self.senden(seite_update())
             pfad = self.kamera_waehlen()
             if pfad is False:
                 return self.senden(T("http.kamera_unbekannt"), "text/plain; charset=utf-8", 404)
@@ -909,11 +877,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.senden(seite_zertifikat(text, not ok, True, True))
         if roh_pfad.startswith("/kalender/"):
             return kalender_post(self, roh_pfad, form)
-        if roh_pfad.startswith("/module/"):
-            return module_post(self, roh_pfad, form, dateien)
-        if roh_pfad.startswith("/m/"):
-            return modul_anfrage(self, "POST", roh_pfad, urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query),
-                                 form, dateien)
+        angemeldet = route_finden("POST", roh_pfad)         # angemeldete Adressen (einhaengen.py)
+        if angemeldet:
+            rest, kamera = pfad_teilen(roh_pfad)
+            if kamera and self.kamera_waehlen() is False:
+                return self.senden(T("http.kamera_unbekannt"), "text/plain; charset=utf-8", 404)
+            return route_ausfuehren(self, angemeldet, "POST", rest,
+                                    urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query), form, dateien)
         pfad = self.kamera_waehlen()
         if pfad is False:
             return self.senden(T("http.kamera_unbekannt"), "text/plain; charset=utf-8", 404)

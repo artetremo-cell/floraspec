@@ -43,7 +43,12 @@ def T(schluessel, **werte):
         if isinstance(text, str):
             break
     else:
-        return schluessel
+        for code in (SPRACHE["code"], "en", "de"):      # Texte von Modulen (einhaengen.zusatz_texte)
+            text = ZUSATZ_TEXTE.get(code, {}).get(schluessel)
+            if isinstance(text, str):
+                break
+        else:
+            return schluessel
     if werte:
         try:
             return text.format(**werte)

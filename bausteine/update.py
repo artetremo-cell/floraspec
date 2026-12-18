@@ -419,3 +419,8 @@ def seite_update(meldung="", fehler=False):
 <p class="klein">💡 {T("upd.erst_sichern")}</p>{teil}</div>
 {sicherung}"""
     return seite(T("upd.titel"), inhalt, hinweise=False)
+
+
+# Adressen (bausteine/einhaengen.py)
+route("GET", "/update", lambda a: seite_update(), "system")
+route("GET", "/update/status", lambda a: (update_status(), "application/json; charset=utf-8"), "system")

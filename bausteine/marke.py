@@ -229,3 +229,7 @@ def seite_bezugsmarke():
               f'<p class="kein-druck"><button type="button" onclick="window.print()">🖨 {T("marke.drucken")}</button></p></div>'
               f'<div class="marke-druck">{"".join(boegen)}</div>' + stil)
     return seite(T("marke.titel"), inhalt, aktiv="faq")
+
+
+# Adressen (bausteine/einhaengen.py)
+route("GET", "/bezugsmarke", lambda a: seite_bezugsmarke(), ALLE)

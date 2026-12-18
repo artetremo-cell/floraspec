@@ -2930,5 +2930,6 @@
   "mod.f_mitgeliefert": "„{id}“ ist ein mitgeliefertes Modul und lässt sich nur durch ein offizielles ersetzen.",
   "mod.f_nicht_entfernbar": "Mitgelieferte Module lassen sich nur ausschalten, nicht entfernen.",
   "mod.f_verstanden": "Bitte bestätige zuerst den Warnhinweis.",
-  "kachel.module_text": "Module ein- und ausschalten, hochladen, fremde Module zulassen"
+  "kachel.module_text": "Module ein- und ausschalten, hochladen, fremde Module zulassen",
+  "einst.kat.module": "Module"
 }

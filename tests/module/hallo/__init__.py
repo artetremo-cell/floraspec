@@ -11,6 +11,9 @@ def einrichten(fs):
     fs.seite("/stand.json", lambda a: {"takte": zaehler.TAKTE["n"], "gruss": fs.einstellung("gruss")})
     fs.post("/gruss", lambda a: gruss_speichern(fs, a), recht="einstellungen")
     fs.einstellungs_thema("gruss", "thema.titel", lambda: karte(fs), symbol="👋", text="thema.text")
+    fs.uebersicht("karte", "menue", lambda: f'<div class="karte" id="hallo-karte">👋 {fs.e(fs.einstellung("gruss"))}</div>')
+    fs.uebersicht("kachel", "thema.titel", lambda kid: f'<div class="kachel" id="hallo-kachel-{kid}">👋 {zaehler.TAKTE["n"]}</div>',
+                  ort="kacheln")
     fs.faq("was", "faq.was.frage", "faq.was.antwort")
     fs.anleitung("schritte", "anl.titel", "anl.text")
     fs.aufgabe(lambda: takt(fs), "takt")

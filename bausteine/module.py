@@ -247,12 +247,12 @@ def module_laden():
             if not callable(einrichten):
                 raise ModulFehler(T("mod.f_einrichten"))
             einrichten(fs)
+            fs._uebernehmen()
         except Exception as ex:          # noqa: BLE001 – ein kaputtes Modul darf FloraSpec nicht mitreißen
             e.update(status="fehler", fehler=f"{type(ex).__name__}: {str(ex)[:300]}")
             sys.modules.pop(f"floraspec_modul_{mid}", None)
             melde(f"Modul {mid} abgeschaltet – Fehler beim Laden: {e['fehler']}")
             continue
-        fs._uebernehmen()
         e.update(status="an", fehler="", kontext=fs)
     an = [mid for mid, e in MODULE.items() if e["status"] == "an"]
     andere = [f"{mid} ({e['status']})" for mid, e in MODULE.items() if e["status"] != "an"]
@@ -284,7 +284,7 @@ class ModulKontext:
         self.ordner = eintrag["ordner"]
         self._einst_standard = {}
         self._texte = {}
-        self._neu = {"seiten": {}, "menue": [], "faq": [], "anleitungen": [], "aufgaben": [], "themen": []}
+        self._neu = {"seiten": {}, "menue": [], "faq": [], "anleitungen": [], "aufgaben": [], "themen": [], "uebersicht": []}
         for f in (self.ordner / "sprachen").glob("*.json") if (self.ordner / "sprachen").is_dir() else ():
             try:
                 d = json.loads(f.read_text(encoding="utf-8"))
@@ -382,6 +382,15 @@ class ModulKontext:
         name = f"m-{self.id}-{key}"
         self._neu["themen"].append((kategorie, name, symbol, fn, self._recht(recht), titel, text))
 
+    def uebersicht(self, key, titel, fn, ort="alle"):
+        """Teil der Übersicht. ort "alle": Karte auf der Startseite (Übersicht aller Kameras), fn() → HTML;
+        "bloecke" / "kacheln": Block bzw. Kachel in der Übersicht jeder Kamera, fn(kamera_id) → HTML – frei anordenbar
+        und ausblendbar wie die festen Teile. titel = Textschlüssel (Name beim Anordnen). "" = gerade nichts zeigen."""
+        if ort not in UEBERSICHT_ORTE:
+            raise ValueError(f"unbekannter Ort {ort!r} (erlaubt: {', '.join(UEBERSICHT_ORTE)})")
+        uid = f"m-{self.id}-{key}"
+        self._neu["uebersicht"].append((ort, uid, fn, titel))
+
     def faq(self, key, frage, antwort):
         """FAQ-Eintrag des Moduls (frage/antwort = Textschlüssel). Erscheint auf /faq und in der Suche, solange das
         Modul läuft – wer das Modul nicht hat, sieht auch seine Fragen nicht."""
@@ -421,6 +430,10 @@ class ModulKontext:
             menue_anmelden(p["bereich"], lambda m, p=p: _modul_menuepunkt(p, m), p["reihenfolge"], herkunft=self.id)
         for name, fn in self._neu["aufgaben"]:
             aufgabe_anmelden(name, fn, herkunft=self.id)
+        for ort, uid, fn, titel in self._neu["uebersicht"]:
+            uebersicht_anmelden(ort, uid, fn, herkunft=self.id)
+            if ort != "alle":
+                zusatz_texte({code: {f"ub.{ort}.{uid}": self._text_in(code, titel)} for code in set(self._texte) | {"de", "en"}})
         for kategorie, name, symbol, fn, recht, titel, text in self._neu["themen"]:
             einst_thema_anmelden(kategorie, name, symbol, fn, recht, herkunft=self.id)
             zusatz_texte({code: {f"kachel.{name}": self._text_in(code, titel), f"kachel.{name}_text": self._text_in(code, text)}

@@ -119,10 +119,11 @@ shutil.rmtree(fs.MODUL_INSTALLIERT, ignore_errors=True)
 print("— Teil 2: im laufenden FloraSpec —")
 daten = Path(tempfile.mkdtemp(prefix="floraspec-module-srv-"))
 port = freier_port()
-# eine Kamera ohne Gerät dahinter (die System-Seite gibt es erst mit Kamera; Fotos laufen nicht, kein Grow)
+# eine Kamera ohne Gerät dahinter, mit laufendem Grow (System-Seite und Kamera-Übersicht gibt es erst damit;
+# Fotos schlagen fehl, das ist hier egal)
 (daten / "config.json").write_text(json.dumps({"web_port": port, "kameras": [
-    {"id": "kamera-1", "name": "Testkamera", "kamera_url": "http://127.0.0.1:9", "benachrichtigen": False}]}),
-    encoding="utf-8")
+    {"id": "kamera-1", "name": "Testkamera", "kamera_url": "http://127.0.0.1:9", "benachrichtigen": False,
+     "grow_laeuft": True, "pflanzen": [{"name": "A"}]}]}), encoding="utf-8")
 umgebung = dict(os.environ, PYTHONIOENCODING="utf-8", FLORASPEC_DATEN=str(daten), FLORASPEC_BILDER=str(daten / "bilder"))
 ausgabe = daten / "ausgabe.txt"
 log = open(ausgabe, "w", encoding="utf-8")
@@ -130,6 +131,7 @@ proc = subprocess.Popen([sys.executable, str(WURZEL / "floraspec.py")], stdout=l
 starts = lambda: ausgabe.read_text(encoding="utf-8", errors="replace").count("Weboberfläche:")
 installiert = daten / "daten" / "module_installiert"
 pw = "Modul-Test #1"
+NEUSTART = 'location.href="/module"'          # Skript der Seite „startet neu“
 
 
 def neustart_abwarten(vorher):
@@ -140,7 +142,7 @@ def hochladen(b, inhalt, name="x.fsmod"):
     vorher = starts()
     code, _, t = b.post_datei("/module/hochladen", {"login_passwort": pw}, "paket", name, inhalt)
     t = t.decode("utf-8", "replace")
-    neu = "🔁" in t and neustart_abwarten(vorher)
+    neu = NEUSTART in t and neustart_abwarten(vorher)
     return code, t, neu
 
 
@@ -176,6 +178,11 @@ try:
        "Einstellungs-Thema des Moduls auf der System-Seite")
     ok('href="/system#m-hallo-gruss"' in t and "einst.kat.module" not in t, "Thema in Seitenleiste/Menü (Kategorie Module)")
     ok("/system#m-hallo-gruss" in b.get("/suche.json")[2].decode("utf-8", "replace"), "Suche findet das Thema des Moduls")
+    ok('id="hallo-karte"' in b.get("/")[2].decode("utf-8", "replace"), "Karte des Moduls auf der Startseite")
+    b.post("/konto/ansicht", {"ansicht": "erweitert", "weiter": "/konto"})
+    t = b.get("/k/kamera-1/")[2].decode("utf-8", "replace")
+    ok('id="hallo-kachel-kamera-1"' in t and 'data-ub="m-hallo-kachel"' in t and 'data-ub-name="Hallo-Gruß"' in t,
+       "Kachel des Moduls in der Kamera-Übersicht (anordenbar, mit Namen)")
 
     # ausschalten → weg (auch aus FAQ), einschalten → wieder da
     vorher = starts()
@@ -200,7 +207,7 @@ try:
     b.post("/module/schalten", {"modul": "fremd", "an": "1"})
     ok(starts() == vorher and b.get("/m/fremd/")[0] != 200, "Einschalten umgeht die Bestätigung nicht")
     code, _, t = b.post("/module/bestaetigen", {"modul": "fremd", "verstanden": "1", "login_passwort": "falsch"})
-    ok("🔁" not in t.decode("utf-8", "replace"), "Bestätigen mit falschem Passwort abgelehnt")
+    ok(NEUSTART not in t.decode("utf-8", "replace"), "Bestätigen mit falschem Passwort abgelehnt")
     vorher = starts()
     b.post("/module/bestaetigen", {"modul": "fremd", "verstanden": "1", "login_passwort": pw})
     ok(neustart_abwarten(vorher) and b.get("/m/fremd/")[2] == b"fremd-laeuft", "nach Bestätigung läuft das fremde Modul")

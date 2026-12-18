@@ -178,3 +178,35 @@ def einst_zusatz_html():
                 raise
             melde(f"Modul {t['herkunft']}: Fehler im Einstellungs-Thema {t['thema']}: {type(ex).__name__}: {str(ex)[:200]}")
     return "".join(teile)
+
+
+# ------------------------------------------------------------------ Übersicht
+# ort "bloecke"/"kacheln": in der Übersicht jeder Kamera (frei anordenbar wie die festen Teile, anordnung.py), fn(kamera_id);
+# ort "alle": Karte in der Übersicht aller Kameras (Startseite), fn(). fn → HTML oder "" (= gerade nichts zu zeigen).
+UEBERSICHT = []         # dicts: ort, id, fn, herkunft
+UEBERSICHT_ORTE = ("bloecke", "kacheln", "alle")
+
+
+def uebersicht_anmelden(ort, uid, fn, herkunft=""):
+    if ort not in UEBERSICHT_ORTE:
+        raise ValueError(f"unbekannter Ort {ort!r} (erlaubt: {', '.join(UEBERSICHT_ORTE)})")
+    UEBERSICHT.append({"ort": ort, "id": uid, "fn": fn, "herkunft": herkunft})
+
+
+def uebersicht_ids(ort):
+    return tuple(u["id"] for u in UEBERSICHT if u["ort"] == ort)
+
+
+def uebersicht_teile(ort, *args):
+    """{id: HTML} der angemeldeten Teile für diesen Ort. Fehler eines Moduls → Teil fehlt, Eintrag im Protokoll."""
+    teile = {}
+    for u in UEBERSICHT:
+        if u["ort"] != ort:
+            continue
+        try:
+            teile[u["id"]] = u["fn"](*args) or ""
+        except Exception as ex:             # noqa: BLE001
+            if not u["herkunft"]:
+                raise
+            melde(f"Modul {u['herkunft']}: Fehler in der Übersicht ({u['id']}): {type(ex).__name__}: {str(ex)[:200]}")
+    return teile

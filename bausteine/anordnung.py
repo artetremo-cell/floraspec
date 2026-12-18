@@ -22,7 +22,7 @@ def ub_reihe(liste):
     """(Reihenfolge, ausgeblendet) einer Liste für das angemeldete Konto."""
     e = ub_einstellung().get(liste)
     e = e if isinstance(e, dict) else {}
-    erlaubt = UB_LISTEN[liste]
+    erlaubt = ub_erlaubt(liste)
     reihe = [i for i in e.get("reihe", []) if i in erlaubt] if isinstance(e.get("reihe"), list) else []
     reihe = list(dict.fromkeys(reihe)) + [i for i in erlaubt if i not in reihe]
     aus = {i for i in e.get("aus", []) if i in erlaubt and i not in UB_PFLICHT.get(liste, ())} \
@@ -45,8 +45,13 @@ def ub_anordnen(liste, teile, klasse="", tag="div"):
     return f'<div class="ub-liste {klasse}" data-liste="{liste}">{"".join(stuecke)}</div>'
 
 
+def ub_erlaubt(liste):
+    """Feste Teile der Liste + angemeldete (Module, bausteine/einhaengen.py)."""
+    return UB_LISTEN[liste] + uebersicht_ids(liste)
+
+
 def ub_namen(liste):
-    return {i: T(f"ub.{liste}.{i}") for i in UB_LISTEN[liste]}
+    return {i: T(f"ub.{liste}.{i}") for i in ub_erlaubt(liste)}
 
 
 def ub_speichern(roh):
@@ -58,7 +63,8 @@ def ub_speichern(roh):
     if not isinstance(d, dict):
         raise ValueError(T("ub.ungueltig"))
     neu = {}
-    for liste, erlaubt in UB_LISTEN.items():
+    for liste in UB_LISTEN:
+        erlaubt = ub_erlaubt(liste)
         e = d.get(liste)
         if not isinstance(e, dict):
             continue

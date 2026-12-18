@@ -519,6 +519,7 @@ def seite_start(tag=""):
     tage_html = (f'<div class="karte"><h3 style="margin-top:0">{T("start.tage")}{zusammen}{hilfe_knopf("werte")}</h3><table><tr>'
                  f'<th>{T("start.tage.tag")}</th><th>{T("start.tage.flaeche")}</th><th>{T("start.tage.wachstum")}</th>'
                  f'<th>{T("start.tage.fotos")}</th></tr>{zeilen}</table></div>')
+    k_teile.update(uebersicht_teile("kacheln", P().id))       # angemeldete Kacheln (Module)
     bloecke = {
         "kopf": held, "netz": netz_status(), "kacheln": ub_anordnen("kacheln", k_teile, "kacheln"),
         "diagramme": f'<div class="karte">{svg_diagramme(tage, messungen, infos)}</div>', "pflanzen": pflanzen_html,
@@ -526,6 +527,7 @@ def seite_start(tag=""):
         "ausreisser": ausreisser_karte(), "tagebuch": tagebuch_karte(), "klima": klima_karte(),
         "kalender": kalender_karte(), "tage": tage_html, "protokoll": protokoll,
     }
+    bloecke.update(uebersicht_teile("bloecke", P().id))       # angemeldete Blöcke (Module)
     return seite(T("seite.uebersicht"), ub_anordnen("bloecke", bloecke) + ub_js(), nachladen=True, aktiv="start")
 
 
@@ -598,7 +600,7 @@ def seite_alle(meldung=""):
                  f'<pre>{html.escape(chr(10).join(reversed(global_log)))}</pre></div>')
     return seite(T("seite.alle"), f"""
 {netz_status(erste.basis + "/einstellungen" if erste else "")}
-<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:20px">{democam_karte()}{"".join(karten)}</div>
+<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:20px">{democam_karte()}{"".join(karten)}{"".join(uebersicht_teile("alle").values())}</div>
 <div class="karte"><h3 style="margin-top:0">{T("alle.hinzufuegen")}{hilfe_knopf("alle")}</h3>
 {f'<p><b>{html.escape(meldung)}</b></p>' if meldung else ""}
 <p>{T("alle.hinzufuegen_text")}</p>

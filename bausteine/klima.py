@@ -37,6 +37,8 @@ def lade_klima(ordner=None):
 
 def speichere_klima(liste, ordner=None):
     json_schreiben((ordner or P().ordner) / "klima.json", {"eintraege": liste[-KLIMA_MAX_EINTRAEGE:]}, einrueckung=1)
+    if ordner is None:
+        spiegel_aktualisieren("klima", liste[-KLIMA_MAX_EINTRAEGE:])    # Messwert-Speicher (messwerte.py)
 
 
 def klima_eintragen(temp, rlf, pflanze=0, zeit=None, quelle="manuell", roh=None, sensor=None):

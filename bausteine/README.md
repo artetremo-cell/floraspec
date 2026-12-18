@@ -65,6 +65,8 @@ Themen aufgeteilt:
 | `sprache.py` | Sprachpakete und T() für alle Texte | 142 |
 | `einhaengen.py` | Einhängepunkte: Sammelstellen, an denen sich Bausteine und Module anmelden – Hintergrundaufgaben, Adressen mit Recht (`route`), Menü-Blöcke, Einstellungs-Themen, Übersicht, Karten der Einfachen Ansicht, Gerätetypen, Ereignisse, Zusatztexte; `CHEF`/`ALLE` | 353 |
 | `konfiguration.py` | Konfiguration, verschlüsselte Felder, Änderungsprotokoll, JSON sicher schreiben/lesen | 388 |
+| `workspaces.py` | Workspaces (Zelt, Beet …): Licht, Standort, Pflanzen, Durchgang; Brücke zu den Kamera-Einträgen, Datenumzug, Geräte der Module | 494 |
+| `messwerte.py` | Messwert-Speicher und Zeitleiste je Workspace (SQLite) | 328 |
 | `kamera.py` | Kamera: Verbindung (HTTPS, Zertifikat), Bildeinstellungen, Foto machen, Livebild | 450 |
 | `belichtung.py` | Belichtung nach der Pflanze: Korrektur der Kamera-Automatik langsam nachregeln, Umstellung beim Update | 79 |
 | `fokus.py` | Schärfe & Fokus: Autofokus (OV5640) und Schärfe-Assistent | 239 |
@@ -102,6 +104,7 @@ Themen aufgeteilt:
 | `oberflaeche.py` | Weboberfläche: CSS, Menüleiste, Seitenrahmen seite() | 247 |
 | `suche.py` | Suche (Strg+K) und Teil-Nachladen | 224 |
 | `uebersicht.py` | Übersicht: Hinweise, Diagramme, Pflanzen-Chips, Startseite, Alle Kameras | 607 |
+| `workspace_seiten.py` | Seiten `/workspaces` und `/w/<id>/` | 290 |
 | `einfach.py` | Einfache Ansicht: Ampel-Karte je Pflanze (Verlauf als Farbband), Einrichtungs-Assistent mit 4 Fragen, gebündelte Nachrichten (≤ 1 je Pflanze / 6 Std.), „⚙ angepasst“ und „Alles auf Standard“ | 705 |
 | `anordnung.py` | Übersicht frei anordnen: Blöcke, Kacheln und Infos je Konto verschieben und ausblenden | 137 |
 | `kalender.py` | Kalender: Termine, Aufträge, Bestätigen, Erinnerungen per Telegram | 658 |

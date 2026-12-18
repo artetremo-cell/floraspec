@@ -44,7 +44,8 @@ def _aufgabe_schleife(a):
 # Eine Anmeldung = Adresse + Recht. Der Webserver fragt hier zuerst; was (noch) nicht angemeldet ist, läuft über die
 # alten if-Ketten in webserver.py und die Tabellen in rechte.py. Die Ketten werden kürzer, je mehr Bausteine zu
 # Modulen werden (Schritt 8).
-ROUTEN = {}             # (methode, ebene, pfad) → {"fn", "recht", "herkunft"};  ebene: "global" oder "kamera" (/k/<id>/…)
+ROUTEN = {}             # (methode, ebene, pfad) → {"fn", "recht", "herkunft"};  ebene: "global", "kamera" (/k/<id>/…)
+                        # oder "workspace" (/w/<id>/…)
 
 
 class Umleitung:
@@ -65,6 +66,7 @@ class Anfrage:
         k = _konto.get() or {}
         self.konto = k.get("name", "")
         self.ip = handler.client_address[0] if handler else ""
+        self.workspace = _workspace_id.get()        # id bei Adressen /w/<id>/…, sonst None
 
     def wert(self, k):
         return self.form.get(k, "")
@@ -74,19 +76,38 @@ def route(methode, pfad, fn, recht, ebene="global", herkunft=""):
     """Adresse anmelden. fn(anfrage) → HTML (str), dict/list (JSON), (bytes, typ[, kopf]), Umleitung(ziel) oder None
     (fn hat selbst über anfrage.handler geantwortet). recht: ein Recht aus konten.RECHTE, ein Tupel davon, ALLE (jedes
     angemeldete Konto) oder CHEF."""
-    if methode not in ("GET", "POST") or ebene not in ("global", "kamera"):
+    if methode not in ("GET", "POST") or ebene not in ("global", "kamera", "workspace"):
         raise ValueError(f"route: unbekannte Methode/Ebene {methode}/{ebene}")
     ROUTEN[(methode, ebene, pfad)] = {"fn": fn, "recht": recht, "herkunft": herkunft}
 
 
 def route_finden(methode, pfad):
-    """Angemeldete Adresse zu einem vollen Pfad (mit oder ohne /k/<id>/) → Eintrag oder None."""
+    """Angemeldete Adresse zu einem vollen Pfad (/…, /k/<id>/… oder /w/<id>/…) → Eintrag oder None."""
+    if pfad.startswith("/w/"):
+        return ROUTEN.get((methode, "workspace", workspace_pfad(pfad)[1]))
     rest, kamera = pfad_teilen(pfad)
     return ROUTEN.get((methode, "kamera" if kamera else "global", rest))
 
 
+_workspace_id = contextvars.ContextVar("workspace", default=None)      # Workspace der laufenden Anfrage (/w/<id>/…)
+
+
+def workspace_pfad(pfad):
+    """/w/<id>/rest → (id, "/rest")"""
+    teile = pfad.split("/", 3)
+    return teile[2], "/" + (teile[3] if len(teile) > 3 else "")
+
+
 def route_ausfuehren(handler, eintrag, methode, pfad, query, form=None, dateien=()):
     """Angemeldete Seite ausführen und die Antwort senden. Fehler → Fehlerseite + Protokoll (mit Herkunft)."""
+    _workspace_id.set(None)
+    voll = urllib.parse.urlparse(handler.path).path
+    if voll.startswith("/w/"):
+        wid = workspace_pfad(voll)[0]
+        if not lade_workspace(wid):                 # unbekannt oder für dieses Konto gesperrt: gleiche Antwort
+            return handler.senden(T("ws.unbekannt"), "text/plain; charset=utf-8", 404)
+        _aktuell.set(None)
+        _workspace_id.set(wid)
     try:
         erg = eintrag["fn"](Anfrage(handler, pfad, query, form, dateien))
     except Exception as ex:                 # noqa: BLE001
@@ -182,9 +203,10 @@ def einst_zusatz_html():
 
 # ------------------------------------------------------------------ Übersicht
 # ort "bloecke"/"kacheln": in der Übersicht jeder Kamera (frei anordenbar wie die festen Teile, anordnung.py), fn(kamera_id);
+# ort "workspace": Karte auf der Seite eines Workspace, fn(workspace_id);
 # ort "alle": Karte in der Übersicht aller Kameras (Startseite), fn(). fn → HTML oder "" (= gerade nichts zu zeigen).
 UEBERSICHT = []         # dicts: ort, id, fn, herkunft
-UEBERSICHT_ORTE = ("bloecke", "kacheln", "alle")
+UEBERSICHT_ORTE = ("bloecke", "kacheln", "alle", "workspace")
 
 
 def uebersicht_anmelden(ort, uid, fn, herkunft=""):

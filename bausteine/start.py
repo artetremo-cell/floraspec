@@ -93,6 +93,8 @@ def main():
     if "--oeffnen" in sys.argv:
         oeffnen(cfg)
         return
+    if "--werksreset" not in sys.argv and "--beenden" not in sys.argv:
+        workspaces_sicherung()              # vor dem ersten Speichern mit dieser Version (nur einmal)
     if "--zugang-zuruecksetzen" in sys.argv:
         belichtung_regeln_umstellen()       # vor dem ersten Speichern: speichere_gesamt setzt die Marke
         zugang_cli()
@@ -121,6 +123,7 @@ def main():
     belichtung_regeln_umstellen()           # nach den Umzügen, vor allem anderen, das speichert
     geheimnisse_aufraeumen()
     update_aufraeumen()
+    workspaces_umziehen()                   # config.json → Workspaces (einmalig, mit Sicherung)
     if "--einmal" in sys.argv:
         for e in lade_gesamt()["kameras"]:
             _aktuell.set(Kamera(e["id"]))
@@ -128,8 +131,10 @@ def main():
                 eine_runde()
         return
     module_laden()                          # Module (bausteine/module.py): Fehler schalten nur das Modul ab
-    for e in lade_gesamt()["kameras"]:
-        kamera_starten(e["id"])
+    kams = [kamera_starten(e["id"], starten=False) for e in lade_gesamt()["kameras"]]
+    messwerte_uebernehmen()                 # Klima/Boden → Messwert-Speicher, bevor neue Werte kommen
+    for kam in kams:
+        kam.starten()
     aufgaben_starten()                      # Hintergrundaufgaben aller Bausteine und Module (einhaengen.py)
     srv = FloraSpecServer((cfg["web_adresse"], cfg["web_port"]), Handler)
     PID_DATEI.write_text(str(os.getpid()), encoding="utf-8")

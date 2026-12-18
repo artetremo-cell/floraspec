@@ -50,6 +50,7 @@ def werksreset_ausfuehren(tagesfotos):
                 pass
         if DATEN.exists():
             shutil.rmtree(DATEN, ignore_errors=True)
+        _db_bereit.clear()                              # Messwert-Speicher beim nächsten Zugriff neu anlegen
         CONFIG.unlink(missing_ok=True)
         json_schreiben(CONFIG, dict(bleibt, kameras=[]), geheim=True)
         for o in ordner:

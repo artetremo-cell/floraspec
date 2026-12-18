@@ -11,7 +11,7 @@
 
 from floraspec_kern import ed25519 as _ed25519, modulpaket as _modulpaket
 
-MODUL_API = "1.0"
+MODUL_API = "1.1"           # 1.1: Workspaces, Messwerte, Geräte, Zeitleiste, Meldungen
 # öffentlicher Teil des offiziellen Modul-Schlüssels (privater Teil nur beim Entwickler, nie im Repo)
 MODUL_SCHLUESSEL_OFFIZIELL = "30ce1b2acebebef756b8b0a6bdab7e1616e203a14e1dad97945041c28dd76c5e"
 MODUL_ORDNER = BASIS / "module"
@@ -314,7 +314,7 @@ class ModulKontext:
         self._einst_standard = {}
         self._texte = {}
         self._neu = {"seiten": {}, "menue": [], "faq": [], "anleitungen": [], "aufgaben": [], "themen": [], "uebersicht": [], "karten": [], "geraete": [], "ereignisse": [],
-                    "rechte": [], "oeffentlich": {}}
+                    "rechte": [], "oeffentlich": {}, "groessen": []}
         self._oeffentlich = {}
         for f in (self.ordner / "sprachen").glob("*.json") if (self.ordner / "sprachen").is_dir() else ():
             try:
@@ -373,6 +373,64 @@ class ModulKontext:
         d.update(werte)
         json_schreiben(datei, d)
 
+    # --- Workspaces, Geräte, Messwerte (API 1.1)
+    def workspaces(self):
+        """[{"id", "name", "art", "symbol", "durchgang"}] – auf Seiten nur, was das Konto sehen darf."""
+        return [{"id": w["id"], "name": w["name"], "art": w.get("art", ""), "symbol": workspace_symbol(w),
+                 "durchgang": bool(w.get("durchgang"))} for w in lade_workspaces()]
+
+    def geraete(self):
+        """Eigene Geräte: [{"id", "typ", "name", "symbol", "workspace", "einstellungen"}] – auf Seiten nur die sichtbaren."""
+        return lade_geraete(self.id)
+
+    def geraet_speichern(self, typ, gid=None, **werte):
+        """Gerät anlegen (gid=None) oder ändern → Gerät. werte: name, symbol, workspace (id oder ""), einstellungen (dict).
+        Es steht dann beim Workspace unter „Geräte“. Passwörter vorher mit fs.geheim() verschlüsseln."""
+        return geraet_speichern(self.id, typ, gid, **werte)
+
+    def geraet_loeschen(self, gid):
+        geraet_loeschen(self.id, gid)
+
+    def groesse(self, key, titel, einheit, nachkomma=1):
+        """Eigene Messgröße → id für messwert(). Eingebaut sind temp, rlf, vpd, boden, co2, licht."""
+        gid = f"m_{self.id}_{key}"
+        if not re.fullmatch(r"[a-z][a-z0-9_]{0,40}", gid):
+            raise ValueError(f"ungültige Größe {key!r}")
+        self._neu["groessen"].append((gid, einheit, nachkomma, titel))
+        return gid
+
+    def messwert(self, workspace, groesse, wert, geraet="", name="", pflanze="", zeit=None):
+        """Messwert in den gemeinsamen Speicher. geraet = id des Geräts (je Gerät eine eigene Reihe), name = Anzeigename."""
+        messwert_eintragen(workspace, groesse, wert, f"{self.id}:{geraet}", pflanze, name, zeit)
+
+    def messwert_aktuell(self, workspace, groesse, hoechstens_min=None):
+        """Letzter Wert der Hauptreihe {"wert", "zeit", "name", …} oder None – egal, welches Modul ihn liefert."""
+        return messwert_aktuell(workspace, groesse, hoechstens_min)
+
+    def zeitleiste(self, workspace, text, art="modul"):
+        """Eintrag (Klartext) in der Zeitleiste des Workspace."""
+        ereignis_eintragen(workspace, art, text, modul=self.id)
+
+    def benachrichtigen(self, titel, text, workspace=None):
+        """Meldung auf Desktop, Telegram und ntfy an alle, die „Meldungen von Modulen“ bekommen (und den Workspace sehen)."""
+        melde(f"[{self.id}] MELDUNG: {titel} – {text}")
+        benachrichtigen_allgemein(str(titel)[:120], str(text)[:600], "modul", workspace=workspace)
+
+    @staticmethod
+    def lan_json(adresse, pfad, timeout=3):
+        """GET http://<adresse><pfad> im eigenen Heimnetz → dict. Nur private IPv4-Adressen, keine Weiterleitungen, höchstens
+        64 KB, feste Gesamtfrist. Nicht erreichbar → OSError, unbrauchbare Antwort oder fremdes Netz → ValueError."""
+        return _st_http(str(adresse), str(pfad), timeout)
+
+    @staticmethod
+    def geheim(text):
+        """Verschlüsselt speichern (z. B. Gerätepasswörter); lesen mit fs.geheim_lesen()."""
+        return verschluesseln(text)
+
+    @staticmethod
+    def geheim_lesen(text):
+        return entschluesseln(text) or ""
+
     # --- Oberfläche
     def _recht(self, recht):
         if recht not in MODUL_RECHTE_ERLAUBT:
@@ -389,14 +447,24 @@ class ModulKontext:
         """Adresse einer Seite des Moduls, z. B. fs.adresse('/einstellen') → /m/hallo/einstellen"""
         return f"/m/{self.id}" + self._pfad(pfad)
 
-    def seite(self, pfad, fn, recht=ALLE):
-        """GET-Seite unter /m/<id>/<pfad>. fn(anfrage) → HTML (str), dict (JSON), (bytes, typ) oder fs.umleiten().
-        anfrage (einhaengen.Anfrage): .query, .form, .dateien, .konto, .pfad"""
-        self._neu["seiten"][("GET", self.adresse(pfad))] = (fn, self._recht(recht))
+    def workspace_adresse(self, wid, pfad="/"):
+        """Adresse einer Workspace-Seite des Moduls: /w/<workspace>/m/<id>/<pfad>"""
+        return f"/w/{wid}" + self.adresse(pfad)
 
-    def post(self, pfad, fn, recht="einstellungen"):
+    def _route(self, methode, pfad, fn, recht, ebene):
+        if ebene not in ("global", "workspace"):
+            raise ValueError(f"unbekannte Ebene {ebene!r} (erlaubt: global, workspace)")
+        self._neu["seiten"][(methode, ebene, self.adresse(pfad))] = (fn, self._recht(recht))
+
+    def seite(self, pfad, fn, recht=ALLE, ebene="global"):
+        """GET-Seite unter /m/<id>/<pfad> – oder mit ebene="workspace" unter /w/<workspace>/m/<id>/<pfad>
+        (dann steht die id in anfrage.workspace; ob das Konto ihn sehen darf, ist schon geprüft). fn(anfrage) → HTML (str), dict (JSON), (bytes, typ) oder fs.umleiten().
+        anfrage (einhaengen.Anfrage): .query, .form, .dateien, .konto, .pfad"""
+        self._route("GET", pfad, fn, recht, ebene)
+
+    def post(self, pfad, fn, recht="einstellungen", ebene="global"):
         """Formular unter /m/<id>/<pfad>. fn(anfrage) wie bei seite(); anfrage.form = Felder."""
-        self._neu["seiten"][("POST", self.adresse(pfad))] = (fn, self._recht(recht))
+        self._route("POST", pfad, fn, recht, ebene)
 
     def menue(self, titel, pfad="/", symbol="🧩", recht=ALLE, bereich="uebersicht", reihenfolge=700):
         """Menüpunkt; titel = Textschlüssel des Moduls oder fertiger Text. bereich: uebersicht, hilfe oder konto.
@@ -415,6 +483,7 @@ class ModulKontext:
 
     def uebersicht(self, key, titel, fn, ort="alle"):
         """Teil der Übersicht. ort "alle": Karte auf der Startseite (Übersicht aller Kameras), fn() → HTML;
+        "workspace": Karte auf der Seite eines Workspace, fn(workspace_id) → HTML;
         "bloecke" / "kacheln": Block bzw. Kachel in der Übersicht jeder Kamera, fn(kamera_id) → HTML – frei anordenbar
         und ausblendbar wie die festen Teile. titel = Textschlüssel (Name beim Anordnen). "" = gerade nichts zeigen."""
         if ort not in UEBERSICHT_ORTE:
@@ -501,8 +570,11 @@ class ModulKontext:
         melde(f"[{self.id}] {text}")
 
     def _uebernehmen(self):
-        for (methode, pfad), (fn, recht) in self._neu["seiten"].items():
-            route(methode, pfad, fn, recht, herkunft=self.id)
+        for (methode, ebene, pfad), (fn, recht) in self._neu["seiten"].items():
+            route(methode, pfad, fn, recht, ebene=ebene, herkunft=self.id)
+        for gid, einheit, stellen, titel in self._neu["groessen"]:
+            groesse_anmelden(gid, einheit, stellen)
+            zusatz_texte({code: {f"groesse.{gid}": self._text_in(code, titel)} for code in set(self._texte) | {"de", "en"}})
         for liste, ziel in (("menue", MODUL_MENUE), ("faq", MODUL_FAQ), ("anleitungen", MODUL_ANLEITUNGEN)):
             ziel.extend(self._neu[liste])
         for p in self._neu["menue"]:
@@ -522,7 +594,7 @@ class ModulKontext:
             karten_anmelden(fn, herkunft=self.id)
         for ort, uid, fn, titel in self._neu["uebersicht"]:
             uebersicht_anmelden(ort, uid, fn, herkunft=self.id)
-            if ort != "alle":
+            if ort not in ("alle", "workspace"):
                 zusatz_texte({code: {f"ub.{ort}.{uid}": self._text_in(code, titel)} for code in set(self._texte) | {"de", "en"}})
         for kategorie, name, symbol, fn, recht, titel, text in self._neu["themen"]:
             einst_thema_anmelden(kategorie, name, symbol, fn, recht, herkunft=self.id)

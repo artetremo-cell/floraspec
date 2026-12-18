@@ -14,12 +14,13 @@ TELEGRAM_TOKEN_MUSTER = re.compile(r"^\d{5,}:[A-Za-z0-9_-]{30,}$")
 NACHRICHTEN = {
     "pflanzen": ("gelb", "gelb_zunahme", "stillstand", "sprung", "verbunden", "licht_aus", "licht_morgen", "kaelte", "hitze",
                  "boden_trocken"),
-    "technik": ("kamera_weg", "sensor_still", "kamera_bewegt", "zertifikat", "einmessen", "speicher", "anmeldung", "zugang", "steckdose"),
+    "technik": ("kamera_weg", "sensor_still", "kamera_bewegt", "zertifikat", "einmessen", "speicher", "anmeldung", "zugang", "steckdose",
+                "modul"),
 }
 ALLE_NACHRICHTEN = [a for gruppe in NACHRICHTEN.values() for a in gruppe]
 # Später dazugekommene Nachrichten: wer die Pflanzen-Nachrichten schon bekommt, bekommt sie auch (einmalig ergänzt)
 NACHRICHTEN_NEU = {2: ("kaelte", "hitze"), 3: ("steckdose",), 4: ("gelb_zunahme", "stillstand"),
-                   5: ("boden_trocken", "sensor_still")}
+                   5: ("boden_trocken", "sensor_still"), 6: ("modul",)}
 NACHRICHTEN_STAND = max(NACHRICHTEN_NEU)
 EINFACH_SOFORT = ("kaelte", "hitze")    # gehen auch an Konten in der einfachen Ansicht sofort und einzeln
 TELEGRAM_LINK_TAGE = 7                  # so lange gilt ein Verbinden-Link
@@ -67,34 +68,39 @@ def telegram_konto_aendern(kid, **neu):
     konto_aendern(kid, aendern)
 
 
-def nachricht_fuer(k, art, kamera_id=None):
+def nachricht_fuer(k, art, kamera_id=None, workspace=None):
     """Soll Konto k diese Nachricht bekommen (Telegram oder ntfy)? Konten in der einfachen Ansicht bekommen
     Pflanzen-Nachrichten nicht einzeln, sondern höchstens alle 6 Stunden zusammengefasst (einfach_melden) – außer Kälte und Hitze, die eilen."""
     t = konto_telegram(k)
     if art in NOTFALL_NACHRICHTEN:                       # Brandverdacht: an alle, egal was ausgewählt ist
         return True
+    workspace = workspace or (workspace_von_kamera(kamera_id) if kamera_id is not None else None)
+    if workspace and not workspace_erlaubt(workspace, k):
+        return False                                     # Rolle sieht diesen Workspace nicht – auch keine Fotos davon
+    if not workspace and kamera_id is None and art in NACHRICHTEN["technik"] and rolle_grenze(k) is not None:
+        return False                                     # betrifft den ganzen Server oder ein Gerät, das die Rolle nicht sieht
     if art in NACHRICHTEN["pflanzen"] and art not in EINFACH_SOFORT and konto_ansicht(k) == "einfach":
         return False
     return art in t["arten"] and (kamera_id is None or t["kameras"] is None or kamera_id in t["kameras"])
 
 
-def telegram_empfaenger(art, kamera_id=None):
+def telegram_empfaenger(art, kamera_id=None, workspace=None):
     """Chats, die diese Nachricht bekommen sollen. kamera_id=None: betrifft keine bestimmte Kamera."""
     chats = []
     for k in lade_konten():
         chat = konto_telegram(k)["chat"]
-        if chat and chat not in chats and nachricht_fuer(k, art, kamera_id):
+        if chat and chat not in chats and nachricht_fuer(k, art, kamera_id, workspace):
             chats.append(chat)
     return chats
 
 
-def telegram_verteilen(art, kamera_id, nachricht, foto=None):
+def telegram_verteilen(art, kamera_id, nachricht, foto=None, workspace=None):
     """Schickt die Nachricht im Hintergrund an jeden passenden Chat (und an jedes passende ntfy-Thema)."""
-    ntfy_verteilen([k for k in lade_konten() if nachricht_fuer(k, art, kamera_id)], nachricht)
+    ntfy_verteilen([k for k in lade_konten() if nachricht_fuer(k, art, kamera_id, workspace)], nachricht)
     tg = lade_telegram()
     if not (tg["an"] and tg["token"]):
         return
-    for chat in telegram_empfaenger(art, kamera_id):
+    for chat in telegram_empfaenger(art, kamera_id, workspace):
         threading.Thread(target=contextvars.copy_context().run, args=(telegram_mit_wiederholung, tg, chat, nachricht, foto),
                          daemon=True).start()
 

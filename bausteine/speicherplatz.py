@@ -167,7 +167,7 @@ def speicher_hinweis():
         return ""
     orte = speicher_orte()
     ordner, frei = min(orte, key=lambda x: x[1]) if orte else (z.get("ordner", ""), z.get("frei", 0))
-    werte = {"frei": platz_text(frei), "ordner": html.escape(str(ordner))}
+    werte = {"frei": platz_text(frei), "ordner": html.escape(str(ordner)) if kamera_grenze() is None else "…"}
     if z["stufe"] == "voll":
         titel, text, farbe = T("speicher.voll.titel", **werte), T("speicher.voll.text", **werte), "var(--gefahr)"
     else:

@@ -97,6 +97,7 @@ def grow_loeschen(name):
     archiv = archiv_von(lade_config())
     unter = archiv / d.name
     groesse = ordner_groesse(d, unter)
+    messwerte_archiv_loeschen(P().id, d)
     with P().sperre, P().tagebuch_sperre:
         shutil.rmtree(d)
         if unter.is_dir() and unter.resolve().parent == archiv.resolve():

@@ -152,6 +152,10 @@ def _suchindex_bauen():
         _aktuell.set(alt)
     neu(T("suche.g_seiten"), T("nav.alle"), "/")
     neu(T("suche.g_seiten"), T("nav.konto"), "/konto")
+    neu(T("suche.g_seiten"), "⛺ " + T("ws.titel"), "/workspaces")
+    for w in lade_workspaces():
+        neu(T("suche.g_seiten"), f'{workspace_symbol(w)} {w["name"]}', f'/w/{w["id"]}/', T("ws.titel"),
+            " ".join(str(p.get("name", "")) for p in w.get("pflanzen") or []))
     for k in FAQ_THEMEN:
         neu(T("suche.g_hilfe"), "❓ " + T(f"faq.{k}.frage"), f"/faq#{k}", T("nav.faq"), T(f"faq.{k}.antwort"))
     for k, frage, antwort in modul_faq_liste():          # FAQ der laufenden Module

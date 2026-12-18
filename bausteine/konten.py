@@ -26,6 +26,8 @@ def rollen_roh(roh):
         if isinstance(r, dict) and r.get("id") and r.get("id") != CHEF:
             erg.append({"id": str(r["id"]), "name": str(r.get("name") or "")[:ROLLE_NAME_MAX],
                         "rechte": [x for x in RECHTE if x in (r.get("rechte") or [])]})
+            if isinstance(r.get("workspaces"), list):       # beschränkt auf diese Workspaces (fehlt = alle)
+                erg[-1]["workspaces"] = [str(x) for x in r["workspaces"]]
     return erg[:ROLLEN_MAX]
 
 
@@ -38,6 +40,14 @@ def rolle_von(k, rollen=None):
     return next((r for r in (lade_rollen() if rollen is None else rollen) if r["id"] == rid), None)
 
 
+def rolle_grenze(k, rollen=None):
+    """Workspace-ids, auf die die Rolle des Kontos beschränkt ist – None = keine Grenze. Rolle weg → sieht nichts."""
+    if not k or ist_chef(k):
+        return None
+    r = rolle_von(k, rollen)
+    return r.get("workspaces") if r else []
+
+
 def ist_chef(k=None):
     k = _konto.get() if k is None else k
     return bool(k) and k.get("rolle") == CHEF
@@ -47,7 +57,27 @@ def rechte_von(k):
     if ist_chef(k):
         return set(RECHTE)
     r = rolle_von(k) if k else None
-    return set(r["rechte"]) if r else set()
+    if not r:
+        return set()
+    # Technik und Konten gelten für den ganzen Server – nichts für Rollen, die nur einzelne Workspaces sehen
+    return set(r["rechte"]) - (set() if r.get("workspaces") is None else {"kameras", "system", "konten"})
+
+
+def kamera_grenze():
+    """Kamera-ids, die das Konto der laufenden Anfrage sehen darf – None = alle."""
+    k = _konto.get()
+    if not k or ist_chef(k):
+        return None
+    roh = lade_gesamt()
+    erlaubt = rolle_grenze(k, rollen_roh(roh))
+    if erlaubt is None:
+        return None
+    return {e["id"] for e in roh.get("kameras", []) if e.get("workspace") in erlaubt}
+
+
+def _rolle_workspaces(werte):
+    """Auswahl aus dem Rollen-Formular → Liste oder None (alle). Leere Auswahl = sieht nichts."""
+    return None if werte is None else [w["id"] for w in lade_workspaces() if w["id"] in werte]
 
 
 def darf(recht, k=None):
@@ -90,8 +120,9 @@ def rollen_speichern(aendern):
     return erg
 
 
-def rolle_anlegen(name, rechte):
+def rolle_anlegen(name, rechte, workspaces=None):
     name = rolle_name_pruefen(name)
+    grenze = _rolle_workspaces(workspaces)
 
     def aendern(rollen, konten):
         if len(rollen) >= ROLLEN_MAX:
@@ -99,13 +130,16 @@ def rolle_anlegen(name, rechte):
         if any(r["name"].casefold() == name.casefold() for r in rollen):
             raise ValueError(T("rollen.name_vergeben"))
         r = {"id": "r" + secrets.token_hex(3), "name": name, "rechte": [x for x in RECHTE if x in rechte]}
+        if grenze is not None:
+            r["workspaces"] = grenze
         rollen.append(r)
         return r
     return rollen_speichern(aendern)
 
 
-def rolle_aendern(rid, name, rechte):
+def rolle_aendern(rid, name, rechte, workspaces=None):
     name = rolle_name_pruefen(name)
+    grenze = _rolle_workspaces(workspaces)
 
     def aendern(rollen, konten):
         r = next((x for x in rollen if x["id"] == rid), None)
@@ -114,6 +148,9 @@ def rolle_aendern(rid, name, rechte):
         if any(x["id"] != rid and x["name"].casefold() == name.casefold() for x in rollen):
             raise ValueError(T("rollen.name_vergeben"))
         r.update(name=name, rechte=[x for x in RECHTE if x in rechte])
+        r.pop("workspaces", None)
+        if grenze is not None:
+            r["workspaces"] = grenze
     rollen_speichern(aendern)
 
 
@@ -649,10 +686,29 @@ def rechte_felder(aktiv=()):
     return f'<p class="klein">{T("rechte.immer")}</p>' + teile
 
 
+def _rolle_ws_text(r):
+    if r.get("workspaces") is None:
+        return ""
+    namen = [w["name"] for w in lade_workspaces() if w["id"] in r["workspaces"]]
+    return " · ⛺ " + T("rollen.ws_nur", namen=html.escape(", ".join(namen) or "–"))
+
+
 def rechte_kurz(r):
     if not r["rechte"]:
         return T("rechte.nur_ansehen")
     return " · ".join(T("recht." + x) for x in r["rechte"])
+
+
+def _rolle_ws_felder(r=None):
+    """Rolle auf einzelne Workspaces beschränken (erst ab zwei Workspaces oder wenn sie es schon ist)."""
+    alle, grenze = lade_workspaces(), (r or {}).get("workspaces")
+    if len(alle) < 2 and grenze is None:
+        return ""
+    haken = "".join(f'<label style="display:block;margin:6px 0"><input type="checkbox" name="ws" value="{w["id"]}"'
+                    f'{" checked" if grenze is None or w["id"] in grenze else ""}> {html.escape(w["name"])}</label>' for w in alle)
+    return (f'<fieldset style="border:1px solid var(--linie);border-radius:10px;margin:8px 0;padding:4px 12px 8px"><legend class="klein"><b>{T("ws.titel")}</b></legend>'
+            f'<label style="display:block;margin:6px 0"><input type="checkbox" name="ws_grenze" value="1"{"" if grenze is None else " checked"}> '
+            f'<b>{T("rollen.ws_grenze")}</b><br><span class="klein">{T("rollen.ws_grenze_text")}</span></label>{haken}</fieldset>')
 
 
 def rolle_formular(r=None):
@@ -666,7 +722,7 @@ def rolle_formular(r=None):
     return (f'<form method="post" action="/konto/rolle#konten" style="text-align:left">{rid}'
             f'<label>{T("rollen.name")}</label><input type="text" name="name" maxlength="{ROLLE_NAME_MAX}" required '
             f'value="{e(r["name"]) if r else ""}" placeholder="{e(T("rollen.name_beispiel"))}">'
-            f'{rechte_felder(r["rechte"] if r else ())}{pw_feld()}'
+            f'{rechte_felder(r["rechte"] if r else ())}{_rolle_ws_felder(r)}{pw_feld()}'
             f'<p style="display:flex;gap:6px;flex-wrap:wrap"><button name="aktion" value="{"speichern" if r else "neu"}">'
             f'{"💾 " + T("knopf.speichern") if r else "➕ " + T("rollen.anlegen")}</button>{loeschen}</p></form>')
 
@@ -766,7 +822,7 @@ def konten_karte(meldung="", fehler=False, neu=None):
         teile += (f'<div style="border-top:1px solid var(--linie);margin-top:12px;padding-top:4px">'
                   f'<h4 style="margin-bottom:2px">{e(r["name"])} <span class="klein">'
                   f'({T("rollen.mitglieder", n=len(mitglieder), max=MITGLIEDER_MAX)})</span></h4>'
-                  f'<p class="klein" style="margin:0 0 6px">{T("rollen.darf")} {rechte_kurz(r)}</p>{bearbeiten}{tabelle}{einladen}</div>')
+                  f'<p class="klein" style="margin:0 0 6px">{T("rollen.darf")} {rechte_kurz(r)}{_rolle_ws_text(r)}</p>{bearbeiten}{tabelle}{einladen}</div>')
     uebergeben = ""
     kandidaten = [k for k in konten if not ist_chef(k) and eingerichtet(k) and not k.get("pw_neu")]
     if chef and kandidaten:

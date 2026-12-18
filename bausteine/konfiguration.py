@@ -128,15 +128,16 @@ def lade_gesamt():
     for d in (roh.get("displays") or []) + (roh.get("steckdosen") or []):
         if isinstance(d, dict) and d.get("schluessel"):
             d["schluessel"] = entschluesseln(d["schluessel"])
-    return roh
+    return workspaces_einblenden(roh)       # Ort, Licht, Durchgang, Pflanzen stehen beim Workspace (workspaces.py)
 
 
 def speichere_gesamt(roh):
+    alt = lade_gesamt()
     try:
-        aenderungen_merken(lade_gesamt(), roh)
+        aenderungen_merken(alt, roh)
     except Exception as e:                  # das Protokoll darf das Speichern nie verhindern
         melde(f"Änderungsprotokoll: {e}")
-    roh = copy.deepcopy(roh)
+    roh = workspaces_zuruecklegen(copy.deepcopy(roh), alt)
     roh.setdefault("belichtung_regeln_eingefuehrt", 1)    # siehe belichtung_regeln_umstellen()
     for e in roh.get("kameras", []):
         if e.get("kamera_passwort"):
@@ -151,6 +152,7 @@ def speichere_gesamt(roh):
         if isinstance(d, dict) and d.get("schluessel"):
             d["schluessel"] = verschluesseln(d["schluessel"])
     json_schreiben(CONFIG, roh, geheim=True)
+    workspaces_nach_speichern(alt, roh)
 
 
 # Jede Änderung an config.json: wer (Konto), wann, von wo, was (alt → neu). Geheimes erscheint nur als „geändert“.
@@ -187,7 +189,7 @@ def aenderungen_vergleich(alt, neu):
     _flach(neu or {}, "", n)
     erg = []
     # neue oder gelöschte Kamera/Konto als eine Zeile statt Dutzender Einzelwerte
-    gruppe = lambda pfad: (m.group(0) if (m := re.match(r"((?:kameras|konten)\[[^\]]+\])", pfad)) else None)
+    gruppe = lambda pfad: (m.group(0) if (m := re.match(r"((?:kameras|konten|workspaces|geraete)\[[^\]]+\])", pfad)) else None)
     ga, gn = {gruppe(x) for x in a} - {None}, {gruppe(x) for x in n} - {None}
     for g in sorted(gn - ga):
         erg.append((g, "", AENDERUNG_NEU))
@@ -284,10 +286,14 @@ def json_schreiben(pfad, daten, einrueckung=2, geheim=False):
                           "w", encoding="utf-8")
     else:
         datei = tmp.open("w", encoding="utf-8")
-    with datei as f:
-        f.write(json.dumps(daten, indent=einrueckung, ensure_ascii=False) + "\n")
-        f.flush()
-        os.fsync(f.fileno())
+    try:
+        with datei as f:
+            f.write(json.dumps(daten, indent=einrueckung, ensure_ascii=False) + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+    except BaseException:
+        tmp.unlink(missing_ok=True)         # Platte voll, unschreibbares Zeichen: keine halbe Datei liegen lassen
+        raise
     ersetzen(tmp, pfad)
 
 

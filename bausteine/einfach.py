@@ -579,7 +579,7 @@ def einfach_empfaenger(kamera_id):
     erg = []
     for k in lade_konten():
         t = konto_telegram(k)
-        if (konto_ansicht(k) == "einfach" and any(a in t["arten"] for a in NACHRICHTEN["pflanzen"])
+        if (konto_ansicht(k) == "einfach" and workspace_erlaubt(workspace_von_kamera(kamera_id), k) and any(a in t["arten"] for a in NACHRICHTEN["pflanzen"])
                 and (t["kameras"] is None or kamera_id in t["kameras"]) and ((t["chat"] and tg_an) or konto_ntfy(k))):
             erg.append(k)
     return erg

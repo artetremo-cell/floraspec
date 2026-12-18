@@ -76,13 +76,13 @@ def benachrichtigen(titel, text, foto=None, nachsehen=True, art="kamera_weg"):
     telegram_verteilen(art, P().id, telegram_text(cfg["name"], titel, text, nachsehen), foto)
 
 
-def benachrichtigen_allgemein(titel, text, art):
+def benachrichtigen_allgemein(titel, text, art, workspace=None):
     """Meldung, die keine bestimmte Kamera betrifft: Desktop (wenn bei einer Kamera eingeschaltet) und Telegram
     an alle Konten mit dieser Nachrichtenart (Speicher, Anmeldungen, Zugang)."""
     kameras = lade_gesamt().get("kameras", [])
     if not kameras or any(e.get("benachrichtigen", True) for e in kameras):
         desktop_meldung(f"FloraSpec – {titel}", text)
-    telegram_verteilen(art, None, telegram_text(socket.gethostname(), titel, text))
+    telegram_verteilen(art, None, telegram_text(socket.gethostname(), titel, text), workspace=workspace)
 
 
 def warnungen_erledigen(passt, grund, nr=None):

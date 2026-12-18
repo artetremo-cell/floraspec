@@ -358,7 +358,10 @@ def grow_abschliessen(name="", datumsformat=None):
             P().kamera.unlink(missing_ok=True)
         bewegung_zuruecksetzen()
         # noch unter der Sperre: ein Foto, das gerade ausgewertet wird, sieht danach „kein Grow“ (auswerten)
-        cfg.update(grow_laeuft=False, einrichtung="", grow_name="", grow_start="", grow_beginn="", phase="")
+        spiegel_abschliessen(P().id)
+        cfg.update(grow_laeuft=False, einrichtung="", grow_start="")
+        if not durchgang_kameras(cfg.get("workspace"), ausser=P().id):     # Name, Phase … gelten für den ganzen Workspace:
+            cfg.update(grow_name="", grow_beginn="", phase="")             # erst mit der letzten Kamera zurücksetzen
         speichere_config(cfg)
     P().pause.unlink(missing_ok=True)
     if messungen:
@@ -446,6 +449,7 @@ def grow_fortsetzen(name):
         klima_zurueckholen(quelle)
         with P().klima_sperre:              # boden.json schreibt der Sensor unter dieser Sperre
             grow_dateien_zurueckholen(quelle)
+            spiegel_aktualisieren("boden", lade_boden())
         # Kamera-Umhängungen und Markierungen zusammenführen
         kj_alt = lade_kamera_json(quelle / "kamera.json")
         kj = lade_kamera_json()
@@ -483,7 +487,9 @@ def grow_fortsetzen(name):
                     melde(f"Ordner „{ordner.name}“ war nicht leer – umbenannt in „{rest.name}“")
     if not cfg["grow_laeuft"]:
         # Es lief kein Grow: Pflanzen, Lichtplan und Name des alten Grows wieder übernehmen
-        for k in ("pflanzen", "grow_name", "grow_start", "licht_an", "licht_aus", "licht_stunden",
+        gemeinsam = durchgang_kameras(cfg.get("workspace"), ausser=P().id)  # im Workspace läuft schon ein Durchgang:
+        for k in ("pflanzen", "grow_start") if gemeinsam else (               # dessen Ort, Licht, Phase und Name bleiben
+                  "pflanzen", "grow_name", "grow_start", "licht_an", "licht_aus", "licht_stunden",
                   "standort", "licht_art", "lampe", "koordinaten", "ort",
                   "phase", "profil", "grow_beginn", "klima_vergleich"):
             if k in schnappschuss:

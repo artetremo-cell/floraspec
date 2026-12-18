@@ -55,6 +55,23 @@ def kalender_schluessel():
         return bytes.fromhex(d["schluessel"])
 
 
+def kalender_sichtbar():
+    """Einträge, die das Konto der Anfrage sehen darf (Rolle auf Workspaces beschränkt: ohne fremde Kameras)."""
+    offen = kamera_grenze() is None
+    return [e for e in lade_kalender()["eintraege"] if offen or not e.get("kamera") or e["kamera"] in KAMERAS]
+
+
+def termin_fuer(e, k):
+    """Darf Konto k diesen Termin sehen (Rolle auf Workspaces beschränkt, Termin an einer Kamera)?"""
+    return not e.get("kamera") or rolle_grenze(k) is None or workspace_erlaubt(workspace_von_kamera(e["kamera"]), k)
+
+
+def konten_im_kalender(konten):
+    """Konten, die das Konto der Anfrage einplanen darf – mit Grenze: nur Leute, mit denen es einen Workspace teilt."""
+    meine = rolle_grenze(_konto.get())
+    return [k for k in konten if meine is None or rolle_grenze(k) is None or set(rolle_grenze(k)) & set(meine)]
+
+
 def kalender_eintrag(eid, d=None):
     d = d or lade_kalender()
     return next((e for e in d["eintraege"] if e.get("id") == eid), None)
@@ -179,7 +196,8 @@ def kalender_lesen(form, konten):
     if start < datetime.now() - timedelta(minutes=5) and not wdh:
         raise ValueError(T("kal.fehler_vergangen"))
     art = "offen" if wert("art") == "offen" else "auftrag"
-    ids = {k["id"] for k in konten if eingerichtet(k)}
+    kamera = wert("kamera") if wert("kamera") in KAMERAS else ""
+    ids = {k["id"] for k in konten_im_kalender(konten) if eingerichtet(k) and termin_fuer({"kamera": kamera}, k)}
     an = {kid: "offen" for kid in form.get("an", []) if kid in ids}
     if art == "auftrag" and not an:
         raise ValueError(T("kal.fehler_niemand"))
@@ -192,7 +210,6 @@ def kalender_lesen(form, konten):
             raise ValueError(T("kal.fehler_bis")) from None
     plaetze = wert("plaetze")
     plaetze = int(plaetze) if plaetze.isdigit() and 0 < int(plaetze) <= 999 else 0
-    kamera = wert("kamera") if wert("kamera") in KAMERAS else ""
     return {"id": secrets.token_hex(4), "titel": titel, "text": wert("text")[:KALENDER_TEXT_MAX],
             "start": start.isoformat(timespec="minutes"), "wiederholung": wdh, "bis": bis,
             "art": art, "an": an if art == "auftrag" else {}, "dabei": [], "plaetze": plaetze if art == "offen" else 0,
@@ -231,7 +248,7 @@ def kalender_loeschen(eid):
         e = weg[0]
         if not termin_vorbei(e):
             for kid in set(e.get("an") or {}) | set(e.get("dabei", [])):
-                kalender_telegram(kid, kalender_nachricht(e, T("kal.tg_abgesagt")))
+                kalender_telegram(kid, kalender_nachricht(e, T("kal.tg_abgesagt")), termin=e)
     return bool(weg)
 
 
@@ -273,10 +290,12 @@ def kalender_nachricht(e, kopf):
     return "\n".join(zeilen)
 
 
-def kalender_telegram(kid, text, e=None):
+def kalender_telegram(kid, text, e=None, termin=None):
     """Nachricht (mit Knöpfen, wenn e angegeben) an das Telegram eines Kontos, im Hintergrund."""
     tg = lade_telegram()
     k = next((x for x in lade_konten() if x["id"] == kid), None)
+    if k and (termin or e) and not termin_fuer(termin or e, k):
+        return False
     chat = konto_telegram(k)["chat"] if k else ""
     if not (tg["an"] and tg["token"] and chat):
         return False
@@ -318,7 +337,7 @@ def kalender_admin_melden(eid, kid, aktion):
         return
     namen = {k["id"]: konto_name(k) for k in lade_konten()}
     kopf = T("kal.tg_abgelehnt" if aktion == "ablehnen" else "kal.tg_ausgetragen", name=namen.get(kid, "?"))
-    kalender_telegram(e["von"], kalender_nachricht(e, kopf))
+    kalender_telegram(e["von"], kalender_nachricht(e, kopf), termin=e)
 
 
 def kalender_wartet():
@@ -347,6 +366,8 @@ def kalender_knopf(cq, tg):
     if not k or not hmac.compare_digest(kalender_sig(teile[1], teile[2], chat).encode(), teile[3].encode()):
         melde("Kalender: ungültiger Telegram-Knopf abgelehnt")
         return antwort(T("kal.tg_ungueltig"))
+    if not termin_fuer(kalender_eintrag(teile[1]) or {}, k):
+        return antwort(T("kal.unbekannt"))
     token = _konto.set(k)
     try:
         text, fehler = kalender_antwort(k["id"], teile[1], KALENDER_AKTIONEN[teile[2]])
@@ -394,7 +415,7 @@ def kalender_erinnern(jetzt=None):
     if any((e.get("erinnerung") or {}) for e in lade_kalender()["eintraege"]):
         kalender_aendern(aendern)
     for e, kid, m in faellig:
-        kalender_telegram(kid, kalender_nachricht(e, T("kal.tg_erinnerung", n=m)))
+        kalender_telegram(kid, kalender_nachricht(e, T("kal.tg_erinnerung", n=m)), termin=e)
     return faellig
 
 
@@ -534,7 +555,7 @@ def kalender_formular(konten):
     esc = html.escape
     leute = "".join(f'<label><input type="checkbox" name="an" value="{esc(k["id"])}"> {avatar_html(k, 22)} '
                     f'{esc(konto_name(k))} <span class="klein">{esc(rolle_text(k.get("rolle")))}'
-                    f'{" · " + esc(job_text(k)) if job_text(k) else ""}</span></label>' for k in konten if eingerichtet(k))
+                    f'{" · " + esc(job_text(k)) if job_text(k) else ""}</span></label>' for k in konten_im_kalender(konten) if eingerichtet(k))
     kameras = "".join(f'<option value="{esc(kid)}">{esc(kamera_name(kam))}</option>' for kid, kam in KAMERAS.items())
     wdh = "".join(f'<option value="{w}">{T("kal.wdh_" + (w or "keine"))}</option>' for w in KALENDER_WIEDERHOLUNG)
     morgen = date.today() + timedelta(days=1)
@@ -566,7 +587,7 @@ def seite_kalender(monat="", meldung="", fehler=False):
     m = date.fromisoformat(monat + "-01") if kalender_monat_ok(monat) else date.today()
     konten = lade_konten()
     namen = {k["id"]: k for k in konten}
-    eintraege = lade_kalender()["eintraege"]
+    eintraege = kalender_sichtbar()
     if meldung:
         farbe = "var(--gefahr)" if fehler else "var(--plus)"
         meldung = f'<div class="karte" style="border-left:5px solid {farbe}"><b>{html.escape(meldung)}</b></div>'
@@ -606,7 +627,7 @@ def seite_kalender(monat="", meldung="", fehler=False):
 def kalender_karte():
     """Übersicht einer Kamera: die nächsten Termine (dieser Kamera oder ohne Kamera)."""
     try:
-        eintraege = lade_kalender()["eintraege"]
+        eintraege = kalender_sichtbar()
     except Exception:
         return ""
     kam = _aktuell.get()
@@ -635,6 +656,8 @@ def kalender_post(handler, pfad, form):
     """POST /kalender/… – Antworten dürfen alle Konten, Anlegen und Löschen nur Admins."""
     ich = _konto.get()
     wert = lambda k: (form.get(k) or [""])[0].strip()
+    if form.get("id", [""])[0] and not any(e["id"] == form["id"][0] for e in kalender_sichtbar()):
+        return handler.senden(seite_kalender(meldung=T("kal.unbekannt"), fehler=True))
     if pfad == "/kalender/antwort":
         if wert("aktion") not in ("bestaetigen", "ablehnen", "eintragen", "austragen"):
             return handler.senden(T("http.ungueltig"), "text/plain; charset=utf-8", 400)

@@ -337,7 +337,49 @@ class Kamera:
         threading.Thread(target=puffer_schleife, args=(self,), daemon=True, name=pid + "-puffer").start()
 
 
-KAMERAS = {}                                   # id → Kamera
+class KameraListe(dict):
+    """id → Kamera. Gehört die laufende Anfrage zu einem Konto, dessen Rolle auf einzelne Workspaces beschränkt ist,
+    gibt es die übrigen Kameras für sie nicht – so gilt die Grenze überall, ohne dass jede Seite daran denken muss.
+    Hintergrund-Fäden und der Chef sehen alle."""
+    def _sichtbar(self, kid):
+        grenze = kamera_grenze()
+        return grenze is None or kid in grenze
+
+    def _ids(self):
+        grenze = kamera_grenze()
+        return [k for k in dict.keys(self) if grenze is None or k in grenze]
+
+    def __getitem__(self, k):
+        if not self._sichtbar(k):
+            raise KeyError(k)
+        return dict.__getitem__(self, k)
+
+    def get(self, k, standard=None):
+        return dict.get(self, k, standard) if dict.__contains__(self, k) and self._sichtbar(k) else standard
+
+    def __contains__(self, k):
+        return dict.__contains__(self, k) and self._sichtbar(k)
+
+    def __iter__(self):
+        return iter(self._ids())
+
+    def keys(self):
+        return self._ids()
+
+    def values(self):
+        return [dict.__getitem__(self, k) for k in self._ids()]
+
+    def items(self):
+        return [(k, dict.__getitem__(self, k)) for k in self._ids()]
+
+    def __len__(self):
+        return len(self._ids())
+
+    def __bool__(self):
+        return bool(self._ids())
+
+
+KAMERAS = KameraListe()                        # id → Kamera
 _aktuell = contextvars.ContextVar("kamera", default=None)
 _client_ip = contextvars.ContextVar("client_ip", default="")    # IP der laufenden Anfrage (für „nur am Gerät“)
 class _KeineUmleitung(urllib.request.HTTPRedirectHandler):

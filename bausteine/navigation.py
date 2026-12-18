@@ -82,7 +82,7 @@ def einst_kategorien(kam=None):
         modi = {"frei" if lade_config().get("modus") == "frei" else "grow"}
     else:
         modi = {"frei" if _kam_cfg(x).get("modus") == "frei" else "grow" for x in KAMERAS.values()} or {"grow"}
-    system_seite = darf_pfad("GET", "/system") and bool(KAMERAS)
+    system_seite = darf_pfad("GET", "/system") and bool(KAMERAS or lade_workspaces())
     ergebnis = []
     for kat, sym, themen in einst_kategorien_alle():
         liste = []
@@ -202,7 +202,7 @@ def menue_html(kam, aktiv):
     # 1) Übersicht – Blöcke sind angemeldet (unten: menue_anmelden; Module über fs.menue)
     m = {"kam": kam, "aktiv": aktiv, "kams": kams, "cfgs": cfgs, "k0": k0}
     teile.append(_menue("uebersicht", _a("/", "🏠 " + T("nav.uebersicht_haupt")), menue_teile("uebersicht", m),
-                        an=aktiv in ("alle", "sensoren", "display", "steckdosen", "kalender", "geraete") or aktiv.startswith("m:")))
+                        an=aktiv in ("alle", "workspaces", "sensoren", "display", "steckdosen", "kalender", "geraete") or aktiv.startswith(("m:", "w:"))))
 
     # 2) Durchgang – alles rund um die Pflanzen der gewählten Kamera
     if k0:
@@ -241,14 +241,15 @@ def menue_html(kam, aktiv):
                                                             "umhaengen", "beschneiden", "ausrichten")))
 
     # 3) Einstellungen – Kategorien ▸ Themen
+    system_da = darf_pfad("GET", "/system") and bool(KAMERAS or lade_workspaces())
     kats = einst_kategorien(kam) if darf_pfad("GET", "/system") or kam else []
     if kats:
-        eintraege = _a("/system", "🧭 " + T("einst.start")) if darf_pfad("GET", "/system") and KAMERAS else ""
+        eintraege = _a("/system", "🧭 " + T("einst.start")) if system_da else ""
         for kat, sym, themen in kats:
             unter = "".join(_a(h, f'{s} {T("kachel." + th)}', rel=dk) for th, s, h, dk in themen)
             erstes = themen[0]
             eintraege += _unter(_a(erstes[2], f'{sym} {T("einst.kat." + kat)}', rel=erstes[3]), unter)
-        start = "/system" if darf_pfad("GET", "/system") and KAMERAS else kats[0][2][0][2]
+        start = "/system" if system_da else kats[0][2][0][2]
         teile.append(_menue("einstellungen", _a(start, "⚙ " + T("nav.einstellungen_haupt")), eintraege,
                             an=aktiv in ("einstellungen", "system", "update", "aenderungen", "schaerfe", "tracker")))
 

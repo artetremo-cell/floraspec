@@ -10,7 +10,7 @@ unter `daten/module_installiert/`. Gleiche id an beiden Orten: die höhere Versi
 - Beispiel für alle Einhängepunkte: `tests/module/hallo/`. Schnittstelle: `bausteine/module.py` (Klasse `ModulKontext`).
 - Verwaltung im Browser: Einstellungen → Wartung → Module (`/module`).
 
-## Schnittstelle API 1 (was `fs` in `einrichten(fs)` kann)
+## Schnittstelle API 1.1 (was `fs` in `einrichten(fs)` kann)
 
 | Aufruf | Wofür |
 |---|---|
@@ -22,6 +22,12 @@ unter `daten/module_installiert/`. Gleiche id an beiden Orten: die höhere Versi
 | `fs.uebersicht(key, titel, fn, ort="alle")` | Karte auf der Startseite (`alle`) oder Block/Kachel in jeder Kamera-Übersicht (`bloecke`/`kacheln`, `fn(kamera_id)`), frei anordenbar |
 | `fs.karten(fn)` | Karten der Einfachen Ansicht als **Daten** (Titel, Ampeln, Text, Knopf) – zeichnet der Kern, später auch die App |
 | `fs.geraetetyp(typ, fn, recht="kameras")` | Geräte auf der Seite Gerätestatus (Zustandszeilen als Daten) |
+| `fs.workspaces()`, `fs.seite/post(…, ebene="workspace")`, `fs.workspace_adresse(ws, pfad)`, `fs.uebersicht(…, ort="workspace")` | *1.1:* Workspaces auflisten, Seiten unter `/w/<ws>/m/<id>/…` (`anfrage.workspace`), Karte auf der Workspace-Seite |
+| `fs.geraete()`, `fs.geraet_speichern(typ, gid=None, name, symbol, workspace, einstellungen)`, `fs.geraet_loeschen(gid)` | *1.1:* eigene Geräte, einem Workspace zugeordnet |
+| `fs.messwert(ws, groesse, wert, geraet, name)`, `fs.messwert_aktuell(ws, groesse, hoechstens_min)`, `fs.groesse(key, titel, einheit, nachkomma)` | *1.1:* gemeinsamer Messwert-Speicher, eigene Messgrößen |
+| `fs.zeitleiste(ws, text)`, `fs.benachrichtigen(titel, text, workspace)` | *1.1:* Zeitleiste des Workspace; Meldung auf Desktop/Telegram/ntfy |
+| `fs.lan_json(adresse, pfad, timeout)` | *1.1:* JSON von einem Gerät im Heimnetz holen (nur private Adressen, ohne Weiterleitung) |
+| `fs.geheim(text)` / `fs.geheim_lesen(text)` | *1.1:* Passwörter verschlüsselt ablegen |
 | `fs.aufgabe(fn, name)` | Hintergrund-Faden, wird nach Absturz neu gestartet |
 | `fs.ereignis(art, fn)` / `fs.ausloesen(was, **daten)` | Ereignisse: `foto.neu`, `durchgang.gestartet`, `durchgang.abgeschlossen`, `stunde`, `tag`, `module.geladen`, eigene `<id>.<was>` |
 | `fs.recht(key, titel, text)` | eigenes Recht für die Rollenverwaltung → id für `recht=` |

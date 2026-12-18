@@ -55,6 +55,8 @@ def lade_steckdosen():
             e = {**copy.deepcopy(STECKDOSE_STANDARD), **d}
             e["name"] = str(e.get("name") or e["id"])
             liste.append(e)
+    if kamera_grenze() is not None:                 # Rolle auf Workspaces beschränkt: nur deren Steckdosen
+        liste = [e for e in liste if e.get("kamera") in KAMERAS]
     return liste
 
 
@@ -392,13 +394,16 @@ def steckdose_ip_im_lan(adresse):
     return str(ip)
 
 
+LAN_PORT = 80
+
+
 def _st_http(adresse, pfad, timeout=5):
     """JSON-Objekt von der Steckdose. Alles andere (kaputte HTTP-Antwort, Liste, Text) → OSError/ValueError, damit die
     Schleife es als „nicht erreichbar“ zählt statt den alten Zustand stehen zu lassen.
     Ohne Weiterleitungen (eine Antwort „302 → http://127.0.0.1:…“ schickte FloraSpec sonst an beliebige Adressen und
     Ports) und mit Gesamtfrist (ein Gerät, das Kopfzeilen tröpfelt, hielte sonst die Steckdosen-Schleife fest)."""
     ip = steckdose_ip_im_lan(adresse)
-    verb = http.client.HTTPConnection(ip, timeout=timeout)
+    verb = http.client.HTTPConnection(ip, LAN_PORT, timeout=timeout)
     abgelaufen = threading.Event()
 
     def abbrechen():
@@ -425,7 +430,10 @@ def _st_http(adresse, pfad, timeout=5):
         verb.close()
     if abgelaufen.is_set():                     # abgeschnittene Antwort zählt nicht
         raise OSError(T("st.fehler_keine_antwort"))
-    j = json.loads(roh or b"{}")
+    try:
+        j = json.loads(roh or b"{}")
+    except RecursionError:                      # „[[[[…“ – zählt wie jede andere unbrauchbare Antwort
+        j = None
     if not isinstance(j, dict):
         raise ValueError(T("st.fehler_antwort"))
     return j
@@ -1242,6 +1250,8 @@ def steckdosen_post(handler, pfad, form):
     """POST /steckdosen/… – gibt die Antwort des Handlers zurück."""
     wert = lambda k: form.get(k, [""])[0].strip()
     try:
+        if wert("id") and not any(d["id"] == wert("id") for d in lade_steckdosen()):
+            raise ValueError(T("st.unbekannt"))
         if pfad == "/steckdosen/neu":
             steckdose_neu(form)
             return handler.senden(seite_steckdosen(T("st.eingetragen")))

@@ -27,6 +27,7 @@ def boden_eintragen(mv, zeit=None, quelle="kamera"):
         liste.append(e)
         liste.sort(key=lambda x: x["zeit"])
         json_schreiben(P().ordner / "boden.json", liste[-BODEN_MAX:])
+        spiegel_aktualisieren("boden", liste[-BODEN_MAX:])
     return e
 
 

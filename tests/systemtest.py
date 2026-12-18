@@ -923,8 +923,14 @@ def main():
         ok('data-kam="/einstellungen#kamera"' in k and 'href="/system#warnungen"' in k and 'id="suche"' in k,
            "Menü auf der Konto-Seite: Kamera-Einstellungen, System, Suche")
         # Warnungen je Kamera unter System speichern
-        lade_kamera = lambda i: next((e for e in json.loads((daten / "config.json").read_text(encoding="utf-8"))["kameras"]
-                                      if e["id"] == i), {})
+        def lade_kamera(i):
+            """Kamera-Eintrag samt der Werte ihres Workspace (Licht, Ort, Pflanzen … stehen seit Datenversion 2 dort)"""
+            roh_ = json.loads((daten / "config.json").read_text(encoding="utf-8"))
+            e_ = next((e for e in roh_["kameras"] if e["id"] == i), None)
+            w_ = next((w for w in roh_.get("workspaces") or [] if e_ and w["id"] == e_.get("workspace")), {})
+            pfl = {p["id"]: p for p in w_.get("pflanzen") or []}
+            return {} if not e_ else {**{k: v for k, v in w_.items() if k not in ("id", "name")}, **e_,
+                           "pflanzen": [pfl[p] for p in e_.get("pflanzen_ids") or [] if p in pfl]}
         code, _, t = abschicken(b, "/system", "/k/kamera-2/warnungen", {"gelb_warnung_prozent": "33"})
         ok(code == 200 and 'value="33"' in t and lade_kamera("kamera-2").get("gelb_warnung_prozent") == 33,
            "System: Warnungen von Kamera 2 gespeichert")
@@ -1887,6 +1893,25 @@ def main():
            and k5.get("klima_vergleich") is False and k5.get("grow_beginn") == start and k5.get("phase") == "jungpflanze"
            and (k5.get("pflanzen") or [{}])[0].get("art") == "Tomate" and "fs-systemtest" not in roh,
            "Assistent: Grow läuft (draußen, Startdatum, Phase passend, ntfy verschlüsselt beim Konto)")
+        # Workspaces im Browser: Liste, ohne Kamera anlegen, Durchgang, Grenzen, löschen
+        b.post("/konto/ansicht", {"ansicht": "erweitert", "weiter": "/"})
+        code, url, t = b.post("/workspaces/neu", {"name": "Testbeet <b>", "art": "beet", "standort": "aussen"})
+        wurl = re.search(r"/w/ws-\d+/", url)
+        ok(code == 200 and wurl and "Testbeet &lt;b&gt;" in t.decode("utf-8", "replace"), "Workspace ohne Kamera angelegt, Name maskiert")
+        wurl = wurl.group(0) if wurl else "/w/ws-0/"
+        t = b.post(wurl + "durchgang/start", {"name": "Sommer", "pflanzen": "Salat, Kopfsalat\nRadi"})[2].decode("utf-8", "replace")
+        ok("Sommer" in t and "Salat" in t and "Radi" in t, "Workspace: Durchgang ohne Kamera gestartet")
+        b.post(wurl + "loeschen", {})
+        ok(b.get(wurl)[0] == 200, "Workspace mit laufendem Durchgang lässt sich nicht löschen")
+        b.post(wurl + "durchgang/ende", {"name": "Sommer 1"})
+        t = b.get(wurl)[2].decode("utf-8", "replace")
+        ok("Sommer 1" in t and "durchgang/start" in t, "Workspace: Durchgang abgeschlossen und im Archiv")
+        ok(wurl in b.get("/workspaces")[2].decode("utf-8", "replace"), "Workspace in der Liste")
+        b.post(wurl + "loeschen", {})
+        ok(b.get(wurl)[0] == 404 and b.get("/w/ws-99/")[0] == 404 and b.get("/w/../system")[0] in (303, 400, 403, 404)
+           and b.post("/w/ws-99/speichern", {"name": "x"})[0] == 404, "Workspace gelöscht; unbekannte Adressen → 404")
+        ok(all(b.get(f"/w/{(lade_kamera(k) or {}).get('workspace')}/")[0] == 200 for k in ("kamera-1", "kamera-5")), "Workspace-Seiten der Kameras")
+        b.post("/konto/ansicht", {"ansicht": "einfach", "weiter": "/"})
         t = b.get("/k/kamera-5/")[2].decode("utf-8", "replace")
         ok('class="karte ek"' in t and ("Tag 21" in t or "Day 21" in t), "Einfache Übersicht: Pflanzenkarte, Tag ab Startdatum")
         ok(any(k.get("ntfy") for k in json.loads((daten / "config.json").read_text(encoding="utf-8"))["konten"]),

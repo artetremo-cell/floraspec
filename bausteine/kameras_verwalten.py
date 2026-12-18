@@ -250,6 +250,7 @@ def kamera_loeschen(kid, ip="", passwort=None, grow_verwerfen=False):
                 roh["kameras"] = [e for e in roh["kameras"] if e["id"] != kid]
                 speichere_gesamt(roh)
             KAMERAS.pop(kid, None)
+            messwerte_stilllegen(kid)
         for ev in (kam.jetzt_foto, kam.puffer_wecken, kam.brand_wecken):
             ev.set()
         ziel = kamera_sicherung_ordner(kid, c["name"])

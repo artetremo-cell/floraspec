@@ -81,6 +81,7 @@ class Handler(BaseHTTPRequestHandler):
                 for ordner, teile in gruppen:
                     for pfad, quelle in teile:
                         ziel = f"{ordner}/{pfad}" if ordner else pfad
+                        quelle = sicherung_quelle(quelle)
                         art = zipfile.ZIP_STORED if ziel.lower().endswith(".jpg") else zipfile.ZIP_DEFLATED
                         if isinstance(quelle, bytes):
                             z.writestr(ziel, quelle, compress_type=art)
@@ -363,13 +364,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.senden(seite_konto(zugang=(T("zugang.geaendert", n=weg), False)))
         if pfad == "/konto/rolle":
             aktion, rechte = wert("aktion"), form.get("recht", [])
+            grenze = form.get("ws", []) if wert("ws_grenze") else None
             try:
                 if aktion == "neu":
-                    r = rolle_anlegen(wert("name"), rechte)
+                    r = rolle_anlegen(wert("name"), rechte, grenze)
                     melde(f"Rolle {r['id']} angelegt ({len(r['rechte'])} Rechte)")
                     text = T("rollen.angelegt", name=r["name"])
                 elif aktion == "speichern":
-                    rolle_aendern(wert("id"), wert("name"), rechte)
+                    rolle_aendern(wert("id"), wert("name"), rechte, grenze)
                     melde(f"Rolle {wert('id')} geändert")
                     text = T("rollen.gespeichert", name=wert("name").strip())
                 elif aktion == "loeschen":
@@ -559,7 +561,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.senden(T("http.kamera_unbekannt"), "text/plain; charset=utf-8", 404)
                 return route_ausfuehren(self, angemeldet, "GET", rest, urllib.parse.parse_qs(u.query))
             if u.path == "/system":
-                return self.senden(seite_system()) if KAMERAS else self.weiter("/einrichten")
+                return self.senden(seite_system()) if KAMERAS or lade_workspaces() else self.weiter("/einrichten")
             pfad = self.kamera_waehlen()
             if pfad is False:
                 return self.senden(T("http.kamera_unbekannt"), "text/plain; charset=utf-8", 404)
@@ -1308,7 +1310,11 @@ class Handler(BaseHTTPRequestHandler):
             threading.Timer(1.0, neu_starten).start()
             return
         if pfad == "/abschliessen":
-            grow_abschliessen(wert("name"))
+            wid = lade_config().get("workspace")
+            if wid and lade_config()["grow_laeuft"]:
+                durchgang_abschliessen(wid, wert("name"))       # beendet ihn an allen Kameras des Workspace
+            else:
+                grow_abschliessen(wert("name"))
             return self.weiter("/einrichten")
         if pfad == "/telegram":
             try:

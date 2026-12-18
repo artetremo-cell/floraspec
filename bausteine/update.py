@@ -207,11 +207,26 @@ def sicherung_teile(komplett=False):
     if DATEN.is_dir():
         for f in sorted(DATEN.rglob("*")):
             rel = f.relative_to(DATEN)
-            if (not f.is_file() or f.name in weg or f.suffix == ".tmp" or f.name.endswith(".kaputt")
+            if (not f.is_file() or f.name in weg or f.suffix == ".tmp" or f.name.endswith((".kaputt", ".db-journal"))
                     or (not komplett and "fotos" in rel.parts[:-1])):
                 continue
             teile.append(((Path("daten") / rel).as_posix(), f))
     return teile
+
+
+def sicherung_quelle(datei):
+    """Datei fürs ZIP. Datenbanken (.db) als in sich stimmige Kopie (bytes): mitten in einem Schreibvorgang wäre die
+    rohe Datei unbrauchbar. Geht das nicht, kommt die Datei, wie sie ist."""
+    if not isinstance(datei, Path) or datei.suffix != ".db":
+        return datei
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            kopie = Path(tmp) / datei.name
+            with _schliessend(sqlite3.connect(datei, timeout=20)) as q, _schliessend(sqlite3.connect(kopie)) as z:
+                q.backup(z)
+            return kopie.read_bytes()
+    except (sqlite3.Error, OSError):
+        return datei
 
 
 def sicherung_name(komplett=False):
@@ -240,7 +255,8 @@ def _sicherung_schreiben():
     with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, allowZip64=True) as z:
         for pfad, datei in sicherung_teile():
             try:
-                z.write(datei, pfad)
+                quelle = sicherung_quelle(datei)
+                z.writestr(pfad, quelle) if isinstance(quelle, bytes) else z.write(quelle, pfad)
             except FileNotFoundError:
                 pass
     with open(tmp, "rb+") as f:

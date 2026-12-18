@@ -111,6 +111,8 @@ def sprachen_pruefen():
     benutzt |= {f"ub.{liste}.{k}" for liste, ids in UB_LISTEN.items() for k in ids}
     benutzt |= {f"kal.wdh_{w or 'keine'}" for w in KALENDER_WIEDERHOLUNG} | {"kal.tg_abgelehnt", "kal.tg_ausgetragen"}
     benutzt |= {f"fokus.modus_{m}" for m in FOKUS_MODI}
+    benutzt |= ({f"groesse.{g}" for g in GROESSEN_FEST} | {f"ws.art_{a}" for a in ("keine",) + WS_ARTEN}
+                | {f"ws.standort_{s}" for s in STANDORTE})
     benutzt |= {f"te.werkzeug_{w}" for w, _, _ in TRACKER_WERKZEUGE} | {f"te.{a}" for a, _ in TRACKER_ARTEN_EIN}
     benutzt |= {f"usb.verwendung_{v}" for v in USB_VERWENDUNGEN}
     benutzt |= ({f"marke.{x}.{v}" for v, _ in MARKE_VARIANTEN for x in ("farbe", "fuer")}

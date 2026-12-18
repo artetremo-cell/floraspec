@@ -69,6 +69,10 @@ SYSTEM_RECHT = {"kameraliste": "kameras", "usb": "kameras", "kamera_wlan": "kame
                 "dienst": "system", "werksreset": CHEF}
 
 
+# wirkt auf alle Workspaces: nichts für Rollen, die nur einzelne sehen (system/kameras/konten verlieren sie ohnehin)
+POST_FUER_ALLE = ("/profile/speichern", "/profile/import", "/profile/loeschen")
+
+
 def pfad_teilen(pfad):
     """/k/<id>/rest → ("/rest", True); sonst (pfad, False)."""
     teile = pfad.split("/", 3)
@@ -79,6 +83,9 @@ def pfad_teilen(pfad):
 
 def recht_fuer(methode, pfad):
     """Welches Recht braucht diese Anfrage? (ALLE, ein Recht, ein Tupel oder CHEF)"""
+    if pfad.startswith("/w/"):                       # Workspace-Adressen gibt es nur angemeldet (einhaengen.py)
+        e = route_finden(methode, pfad)
+        return e["recht"] if e else CHEF
     rest, kamera = pfad_teilen(pfad)
     angemeldet = ROUTEN.get((methode, "kamera" if kamera else "global", rest))
     if angemeldet:                                   # angemeldete Adressen (einhaengen.py) bringen ihr Recht mit
@@ -106,6 +113,9 @@ def darf_recht(recht, k=None):
 
 
 def darf_pfad(methode, pfad, k=None):
+    """Darf das Konto diese Adresse? (Ob es den Workspace bzw. die Kamera sehen darf, prüft der Webserver.)"""
+    if methode == "POST" and pfad_teilen(pfad)[0] in POST_FUER_ALLE and rolle_grenze(_konto.get() if k is None else k) is not None:
+        return False
     return darf_recht(recht_fuer(methode, pfad), k)
 
 

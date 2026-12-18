@@ -136,7 +136,7 @@ def menue_teile(bereich, m):
 
 
 # ------------------------------------------------------------------ Texte von Modulen für gemeinsame Stellen
-# Titel von Einstellungs-Themen, Kategorien usw. holt der Kern mit T("kachel.<thema>"). Module tragen solche Texte hier
+# Titel von Einstellungs-Themen, Kategorien usw. holt der Kern über T() mit „kachel.“ + Thema. Module tragen solche Texte hier
 # ein (je Sprache); T() schaut hier nach, wenn das Sprachpaket den Schlüssel nicht kennt.
 ZUSATZ_TEXTE = {}       # code → {schlüssel: text}
 

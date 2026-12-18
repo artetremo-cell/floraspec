@@ -1,0 +1,35 @@
+# Testmodul „hallo“ – zeigt jeden Einhängepunkt von API 1 einmal. Vorlage für eigene Module.
+import time
+
+from . import zaehler           # relative Importe innerhalb des Moduls gehen
+
+
+def einrichten(fs):
+    fs.einstellungen({"gruss": "Hallo"})
+    fs.menue("menue", "/", symbol="👋")
+    fs.seite("/", lambda a: seite(fs, a))
+    fs.seite("/stand.json", lambda a: {"takte": zaehler.TAKTE["n"], "gruss": fs.einstellung("gruss")})
+    fs.post("/gruss", lambda a: gruss_speichern(fs, a), recht="einstellungen")
+    fs.faq("was", "faq.was.frage", "faq.was.antwort")
+    fs.anleitung("schritte", "anl.titel", "anl.text")
+    fs.aufgabe(lambda: takt(fs), "takt")
+
+
+def takt(fs):
+    while True:
+        zaehler.TAKTE["n"] += 1
+        time.sleep(1)
+
+
+def seite(fs, anfrage):
+    inhalt = (f'<div class="karte"><h2>👋 {fs.e(fs.einstellung("gruss"))}</h2>'
+              f'<p>{fs.T("text", takte=zaehler.TAKTE["n"])}</p>'
+              f'<form method="post" action="{fs.adresse("/gruss")}"><label>{fs.T("gruss")}</label>'
+              f'<input name="gruss" value="{fs.e(fs.einstellung("gruss"))}" maxlength="40">'
+              f'<button type="submit">{fs.T("speichern")}</button></form></div>')
+    return fs.rahmen(fs.T("menue"), inhalt)
+
+
+def gruss_speichern(fs, anfrage):
+    fs.einstellungen_setzen({"gruss": anfrage.form.get("gruss", "")[:40] or "Hallo"})
+    return fs.umleiten("/")

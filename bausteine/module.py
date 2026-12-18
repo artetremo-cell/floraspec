@@ -1,0 +1,685 @@
+# Baustein von FloraSpec: Module – Modulverwaltung und Lader (modularer Umbau, Schritt 4).
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
+#
+# Ein Modul ist ein Ordner mit modul.json (Steckbrief), __init__.py (einrichten(fs)) und optional sprachen/, web/ …
+# Es liegt mitgeliefert in <Programm>/module/<id>/ oder hochgeladen (.fsmod = ZIP) in <Daten>/module_installiert/<id>/.
+# Beim Start: Signatur/Vertrauen prüfen, API-Version und Abhängigkeiten prüfen, nach Abhängigkeiten sortiert laden und
+# einrichten(fs) aufrufen. Ein Fehler schaltet nur das eine Modul (und was davon abhängt) ab, FloraSpec läuft weiter.
+# Installieren, Entfernen, Ein/Aus → Neustart (heißes Nachladen von Python-Code ist fehleranfällig).
+# Entwurf: Unterlagen/modular-umbau/ENTWURF-2-API.md. Signatur-Inhalt: floraspec_kern/modulpaket.py.
+
+from floraspec_kern import ed25519 as _ed25519, modulpaket as _modulpaket
+
+MODUL_API = "1.0"
+# öffentlicher Teil des offiziellen Modul-Schlüssels (privater Teil nur beim Entwickler, nie im Repo)
+MODUL_SCHLUESSEL_OFFIZIELL = "30ce1b2acebebef756b8b0a6bdab7e1616e203a14e1dad97945041c28dd76c5e"
+MODUL_ORDNER = BASIS / "module"
+MODUL_INSTALLIERT = DATEN / "module_installiert"
+MODUL_DATEN = DATEN / "module_daten"
+MODUL_ZUSTAND = DATEN / "module.json"
+MODUL_UPLOAD_MAX = 20_000_000           # .fsmod-Datei
+MODUL_ENTPACKT_MAX = 60_000_000         # Summe aller Dateien im Modul
+MODUL_DATEIEN_MAX = 3000
+MODUL_ID = re.compile(r"[a-z][a-z0-9_]{1,31}")
+MODUL_RECHTE_ERLAUBT = None             # wird in module_laden() gesetzt (RECHTE + ALLE + CHEF)
+
+MODULE = {}             # id → Eintrag (dict), alle gefundenen Module mit Zustand
+MODUL_SEITEN = {}       # ("GET"|"POST", id, pfad) → (fn, recht)
+MODUL_MENUE = []        # dicts: id, titel, pfad, symbol, recht
+MODUL_FAQ = []          # dicts: id, key, frage, antwort
+MODUL_ANLEITUNGEN = []  # dicts: id, key, titel, text
+MODUL_AUFGABEN = []     # (id, name, fn)
+_modul_zustand_sperre = threading.Lock()
+
+
+class ModulFehler(Exception):
+    pass
+
+
+class Umleitung:
+    def __init__(self, ziel):
+        self.ziel = ziel
+
+
+class ModulAnfrage:
+    """Was eine Modul-Seite über die Anfrage erfährt."""
+    def __init__(self, pfad, query, form=None, dateien=()):
+        self.pfad = pfad
+        self.query = {k: v[0] for k, v in query.items()}
+        self.form = {k: v[0].strip() for k, v in (form or {}).items()}
+        self.formular_alle = form or {}
+        self.dateien = list(dateien)
+        k = _konto.get() or {}
+        self.konto = k.get("name", "")
+
+
+# ------------------------------------------------------------------ Zustand (an/aus, Bestätigungen)
+def modul_zustand():
+    z = json_lesen(MODUL_ZUSTAND, {})
+    return z if isinstance(z.get("module"), dict) else {"module": {}}
+
+
+def modul_zustand_aendern(mid, **werte):
+    with _modul_zustand_sperre:
+        z = modul_zustand()
+        eintrag = z["module"].setdefault(mid, {})
+        for k, v in werte.items():
+            if v is None:
+                eintrag.pop(k, None)
+            else:
+                eintrag[k] = v
+        json_schreiben(MODUL_ZUSTAND, z)
+
+
+# ------------------------------------------------------------------ Dateien, Steckbrief, Vertrauen
+def modul_dateien(ordner):
+    """{relativer Pfad: Bytes} aller Dateien im Modulordner. Verknüpfungen sind nicht erlaubt."""
+    dateien, summe = {}, 0
+    for f in sorted(ordner.rglob("*")):
+        rel = f.relative_to(ordner).as_posix()
+        if f.is_symlink():
+            raise ModulFehler(T("mod.f_verknuepfung", datei=rel))
+        if f.is_file():
+            if not _modulpaket.pfad_ok(rel):
+                raise ModulFehler(T("mod.f_dateiname", datei=rel))
+            dateien[rel] = f.read_bytes()
+            summe += len(dateien[rel])
+            if summe > MODUL_ENTPACKT_MAX or len(dateien) > MODUL_DATEIEN_MAX:
+                raise ModulFehler(T("mod.f_zu_gross"))
+    return dateien
+
+
+def _mehrsprachig(wert, standard=""):
+    if isinstance(wert, dict):
+        for code in (SPRACHE["code"], "en", "de"):
+            if isinstance(wert.get(code), str):
+                return wert[code]
+        return next((v for v in wert.values() if isinstance(v, str)), standard)
+    return wert if isinstance(wert, str) else standard
+
+
+def modul_steckbrief(dateien):
+    """modul.json lesen und prüfen → dict. Fehler → ModulFehler."""
+    if "modul.json" not in dateien or "__init__.py" not in dateien:
+        raise ModulFehler(T("mod.f_aufbau"))
+    try:
+        m = json.loads(dateien["modul.json"].decode("utf-8"))
+    except (ValueError, UnicodeDecodeError) as e:
+        raise ModulFehler(T("mod.f_steckbrief", fehler=str(e)[:200]))
+    if not isinstance(m, dict) or not MODUL_ID.fullmatch(str(m.get("id", ""))):
+        raise ModulFehler(T("mod.f_id"))
+    if not m.get("name") or not m.get("version") or not m.get("api"):
+        raise ModulFehler(T("mod.f_felder"))
+    for feld in ("braucht", "kann"):
+        if not isinstance(m.get(feld, {}), dict) or not all(MODUL_ID.fullmatch(str(k)) for k in m.get(feld, {})):
+            raise ModulFehler(T("mod.f_abhaengigkeit"))
+    if not isinstance(m.get("berechtigungen", []), list):
+        raise ModulFehler(T("mod.f_felder"))
+    return m
+
+
+def modul_vertrauen(dateien):
+    """Signaturen prüfen → {"stufe": offiziell|geprueft|entwickler|fremd, "schluessel", "kennung", "kaputt"}.
+    kaputt = es gab eine Signatur, aber keine passt zum Inhalt (verändert oder gefälscht)."""
+    inhalt = _modulpaket.inhalt(dateien)
+    erg = {"stufe": "fremd", "schluessel": "", "kennung": _modulpaket.kennung(inhalt), "kaputt": False}
+    try:
+        roh = json.loads(dateien.get(_modulpaket.SIGNATUR_DATEI, b"{}").decode("utf-8"))
+        signaturen = roh.get("signaturen", []) if isinstance(roh, dict) else []
+    except (ValueError, UnicodeDecodeError):
+        signaturen = [None]
+    gueltig = []
+    for s in signaturen if isinstance(signaturen, list) else [None]:
+        try:
+            art, pk, sig = s["art"], bytes.fromhex(s["schluessel"]), bytes.fromhex(s["signatur"])
+            if art in _modulpaket.ARTEN and _ed25519.pruefen(pk, _modulpaket.nachricht(inhalt, art), sig):
+                gueltig.append((art, pk.hex()))
+                continue
+        except (TypeError, KeyError, ValueError):
+            pass
+        erg["kaputt"] = True
+    if ("autor", MODUL_SCHLUESSEL_OFFIZIELL) in gueltig:
+        erg.update(stufe="offiziell", schluessel=MODUL_SCHLUESSEL_OFFIZIELL, kaputt=False)
+    elif ("geprueft", MODUL_SCHLUESSEL_OFFIZIELL) in gueltig:
+        erg.update(stufe="geprueft", schluessel=MODUL_SCHLUESSEL_OFFIZIELL, kaputt=False)
+    elif any(a == "autor" for a, _ in gueltig):
+        erg.update(stufe="entwickler", schluessel=next(pk for a, pk in gueltig if a == "autor"))
+    return erg
+
+
+def modul_bestaetigt(eintrag, zustand):
+    """Braucht dieses Modul (noch) eine Bestätigung des Chefs? True = darf laufen."""
+    v = eintrag["vertrauen"]
+    if v["stufe"] in ("offiziell", "geprueft"):
+        return True
+    b = zustand.get("bestaetigt") or {}
+    if v["stufe"] == "entwickler":
+        return b.get("schluessel") == v["schluessel"]
+    return b.get("kennung") == v["kennung"]
+
+
+def module_finden():
+    """Alle Modulordner einlesen (mitgeliefert + installiert; gleiche id → höhere Version gewinnt)."""
+    gefunden = {}
+    for quelle, wurzel in (("mitgeliefert", MODUL_ORDNER), ("installiert", MODUL_INSTALLIERT)):
+        if not wurzel.is_dir():
+            continue
+        for ordner in sorted(p for p in wurzel.iterdir() if p.is_dir() and not p.name.startswith((".", "_"))):
+            eintrag = {"id": ordner.name, "ordner": ordner, "quelle": quelle, "steckbrief": {}, "status": "fehler",
+                       "fehler": "", "vertrauen": {"stufe": "fremd", "schluessel": "", "kennung": "", "kaputt": False}}
+            try:
+                dateien = modul_dateien(ordner)
+                eintrag["steckbrief"] = m = modul_steckbrief(dateien)
+                if m["id"] != ordner.name:
+                    raise ModulFehler(T("mod.f_ordnername", id=m["id"]))
+                eintrag["vertrauen"] = modul_vertrauen(dateien)
+            except (ModulFehler, OSError, ValueError) as e:
+                eintrag["fehler"] = str(e)
+            alt = gefunden.get(ordner.name)
+            if alt and alt["steckbrief"] and (not eintrag["steckbrief"] or _modulpaket.version_tupel(
+                    alt["steckbrief"]["version"]) >= _modulpaket.version_tupel(eintrag["steckbrief"]["version"])):
+                continue
+            gefunden[ordner.name] = eintrag
+    return gefunden
+
+
+# ------------------------------------------------------------------ Laden
+def _api_passt(text):
+    try:
+        haupt, neben = (int(x) for x in (str(text).split(".") + ["0"])[:2])
+        k_haupt, k_neben = (int(x) for x in MODUL_API.split("."))
+    except ValueError:
+        return False
+    return haupt == k_haupt and neben <= k_neben
+
+
+def _modul_reihenfolge(ids):
+    """Nach Abhängigkeiten sortieren (braucht + kann); Kreise → ModulFehler für die Beteiligten."""
+    fertig, reihe, kreis = set(), [], set()
+
+    def besuchen(mid, weg):
+        if mid in fertig:
+            return
+        if mid in weg:
+            kreis.update(weg[weg.index(mid):])
+            return
+        m = MODULE[mid]["steckbrief"]
+        for dep in list(m.get("braucht", {})) + list(m.get("kann", {})):
+            if dep in ids:
+                besuchen(dep, weg + [mid])
+        fertig.add(mid)
+        reihe.append(mid)
+    for mid in sorted(ids):
+        besuchen(mid, [])
+    return [m for m in reihe if m not in kreis], kreis
+
+
+def module_laden():
+    """Beim Start: alle Module finden, prüfen und einrichten. Meldet Fehler ins Protokoll, bricht nie ab."""
+    global MODUL_RECHTE_ERLAUBT
+    MODUL_RECHTE_ERLAUBT = set(RECHTE) | {ALLE, CHEF}
+    MODULE.clear()
+    MODUL_SEITEN.clear()
+    MODUL_MENUE.clear()
+    MODUL_FAQ.clear()
+    MODUL_ANLEITUNGEN.clear()
+    MODUL_AUFGABEN.clear()
+    MODULE.update(module_finden())
+    zustand = modul_zustand()["module"]
+    bereit = set()
+    for mid, e in MODULE.items():
+        z = zustand.get(mid, {})
+        m = e["steckbrief"]
+        if e["fehler"]:
+            continue
+        if not _api_passt(m.get("api")):
+            e.update(status="fehler", fehler=T("mod.f_api", api=m.get("api"), kern=MODUL_API))
+        elif not modul_bestaetigt(e, z):
+            e.update(status="bestaetigen")
+        elif not z.get("an", m.get("standard_an", True) if e["vertrauen"]["stufe"] in ("offiziell", "geprueft") else True):
+            e.update(status="aus")
+        else:
+            bereit.add(mid)
+    # Abhängigkeiten: fehlt eine (oder passt die Version nicht), bleibt das Modul aus – wiederholen, bis nichts mehr wegfällt
+    while True:
+        weg = set()
+        for mid in bereit:
+            for dep, bed in MODULE[mid]["steckbrief"].get("braucht", {}).items():
+                if dep not in bereit or not _modulpaket.version_passt(MODULE[dep]["steckbrief"]["version"], bed):
+                    MODULE[mid].update(status="abhaengig", fehler=T("mod.f_braucht", modul=dep, bedingung=bed or ""))
+                    weg.add(mid)
+                    break
+        if not weg:
+            break
+        bereit -= weg
+    reihe, kreis = _modul_reihenfolge(bereit)
+    for mid in kreis:
+        MODULE[mid].update(status="fehler", fehler=T("mod.f_kreis"))
+    for mid in reihe:
+        e = MODULE[mid]
+        if any(MODULE[d]["status"] != "an" for d in e["steckbrief"].get("braucht", {})):
+            e.update(status="abhaengig", fehler=T("mod.f_braucht_fehler"))
+            continue
+        fs = ModulKontext(e)
+        try:
+            paket = _modul_importieren(e)
+            einrichten = getattr(paket, "einrichten", None)
+            if not callable(einrichten):
+                raise ModulFehler(T("mod.f_einrichten"))
+            einrichten(fs)
+        except Exception as ex:          # noqa: BLE001 – ein kaputtes Modul darf FloraSpec nicht mitreißen
+            e.update(status="fehler", fehler=f"{type(ex).__name__}: {str(ex)[:300]}")
+            sys.modules.pop(f"floraspec_modul_{mid}", None)
+            melde(f"Modul {mid} abgeschaltet – Fehler beim Laden: {e['fehler']}")
+            continue
+        fs._uebernehmen()
+        e.update(status="an", fehler="", kontext=fs)
+    an = [mid for mid, e in MODULE.items() if e["status"] == "an"]
+    andere = [f"{mid} ({e['status']})" for mid, e in MODULE.items() if e["status"] != "an"]
+    if MODULE:
+        melde(f"Module: {', '.join(an) or 'keins'} geladen" + (f"; nicht geladen: {', '.join(andere)}" if andere else ""))
+
+
+def _modul_importieren(e):
+    import importlib.util
+    name = f"floraspec_modul_{e['id']}"
+    spec = importlib.util.spec_from_file_location(name, e["ordner"] / "__init__.py",
+                                                  submodule_search_locations=[str(e["ordner"])])
+    paket = importlib.util.module_from_spec(spec)
+    sys.modules[name] = paket
+    spec.loader.exec_module(paket)
+    return paket
+
+
+def module_aufgaben_starten():
+    """Hintergrund-Aufgaben der Module starten. Stürzt eine ab, startet sie mit wachsender Pause neu."""
+    for mid, name, fn in MODUL_AUFGABEN:
+        threading.Thread(target=_modul_aufgabe_schleife, args=(mid, name, fn), daemon=True,
+                         name=f"modul-{mid}-{name}").start()
+
+
+def _modul_aufgabe_schleife(mid, name, fn):
+    pause = 5
+    while True:
+        try:
+            fn()
+            return                          # Aufgabe ist von selbst fertig
+        except Exception as ex:             # noqa: BLE001
+            melde(f"Modul {mid}: Aufgabe {name} abgestürzt ({type(ex).__name__}: {str(ex)[:200]}) – Neustart in {pause} s")
+        time.sleep(pause)
+        pause = min(pause * 2, 600)
+
+
+# ------------------------------------------------------------------ Schnittstelle für Module (fs)
+class ModulKontext:
+    """Das „fs“, das einrichten(fs) bekommt – die einzige Tür eines Moduls zu FloraSpec (API 1).
+    Anmeldungen werden erst übernommen, wenn einrichten() ohne Fehler durchläuft."""
+    api = MODUL_API
+
+    def __init__(self, eintrag):
+        self._e = eintrag
+        self.id = eintrag["id"]
+        self.version = eintrag["steckbrief"].get("version", "")
+        self.ordner = eintrag["ordner"]
+        self._einst_standard = {}
+        self._texte = {}
+        self._neu = {"seiten": {}, "menue": [], "faq": [], "anleitungen": [], "aufgaben": []}
+        for f in (self.ordner / "sprachen").glob("*.json") if (self.ordner / "sprachen").is_dir() else ():
+            try:
+                d = json.loads(f.read_text(encoding="utf-8"))
+                if isinstance(d, dict):
+                    self._texte[f.stem] = d
+            except (OSError, ValueError):
+                melde(f"Modul {self.id}: Sprachdatei {f.name} wird ignoriert")
+
+    # --- Texte
+    def T(self, schluessel, **werte):
+        """Text aus den Sprachdateien des Moduls (sprachen/<code>.json); sonst aus FloraSpec."""
+        for code in (SPRACHE["code"], "en", "de"):
+            text = self._texte.get(code, {}).get(schluessel)
+            if isinstance(text, str):
+                if werte:
+                    try:
+                        return text.format(**werte)
+                    except (KeyError, ValueError, IndexError):
+                        return text
+                return text
+        return T(schluessel, **werte)
+
+    def name(self):
+        return _mehrsprachig(self._e["steckbrief"].get("name"), self.id)
+
+    # --- Daten
+    @property
+    def daten(self):
+        """Eigener Datenordner des Moduls (bleibt beim Entfernen standardmäßig erhalten)."""
+        p = MODUL_DATEN / self.id
+        p.mkdir(parents=True, exist_ok=True)
+        return p
+
+    def einstellungen(self, standard):
+        """Standardwerte der Moduleinstellungen (global für den Server)."""
+        if not isinstance(standard, dict):
+            raise TypeError("einstellungen() erwartet ein dict")
+        self._einst_standard.update(standard)
+
+    def einstellung(self, name):
+        d = json_lesen(MODUL_DATEN / self.id / "einstellungen.json", {})
+        return d.get(name, self._einst_standard.get(name))
+
+    def einstellungen_setzen(self, werte):
+        datei = self.daten / "einstellungen.json"
+        d = json_lesen(datei, {})
+        d.update(werte)
+        json_schreiben(datei, d)
+
+    # --- Oberfläche
+    def _recht(self, recht):
+        if recht not in MODUL_RECHTE_ERLAUBT:
+            raise ValueError(f"unbekanntes Recht {recht!r} (erlaubt: {', '.join(sorted(RECHTE))}, None, 'chef')")
+        return recht
+
+    def _pfad(self, pfad):
+        pfad = "/" + str(pfad).strip("/")
+        if pfad != "/" and not re.fullmatch(r"(/[a-z0-9_.-]+)+", pfad):
+            raise ValueError(f"ungültiger Pfad {pfad!r}")
+        return pfad
+
+    def adresse(self, pfad="/"):
+        """Adresse einer Seite des Moduls, z. B. fs.adresse('/einstellen') → /m/hallo/einstellen"""
+        return f"/m/{self.id}" + self._pfad(pfad)
+
+    def seite(self, pfad, fn, recht=ALLE):
+        """GET-Seite unter /m/<id>/<pfad>. fn(anfrage) → HTML (str), dict (JSON), (bytes, typ) oder fs.umleiten()."""
+        self._neu["seiten"][("GET", self._pfad(pfad))] = (fn, self._recht(recht))
+
+    def post(self, pfad, fn, recht="einstellungen"):
+        """Formular unter /m/<id>/<pfad>. fn(anfrage) wie bei seite(); anfrage.form = Felder."""
+        self._neu["seiten"][("POST", self._pfad(pfad))] = (fn, self._recht(recht))
+
+    def menue(self, titel, pfad="/", symbol="🧩", recht=ALLE):
+        """Menüpunkt (vorerst unter „Übersicht“). titel = Textschlüssel des Moduls oder fertiger Text."""
+        self._neu["menue"].append({"id": self.id, "titel": titel, "pfad": self.adresse(pfad), "symbol": symbol,
+                                   "recht": self._recht(recht)})
+
+    def faq(self, key, frage, antwort):
+        """FAQ-Eintrag des Moduls (frage/antwort = Textschlüssel). Erscheint auf /faq und in der Suche, solange das
+        Modul läuft – wer das Modul nicht hat, sieht auch seine Fragen nicht."""
+        self._neu["faq"].append({"id": self.id, "key": f"m-{self.id}-{key}", "frage": frage, "antwort": antwort})
+
+    def anleitung(self, key, titel, text):
+        """Anleitung des Moduls (titel/text = Textschlüssel) auf /anleitungen."""
+        self._neu["anleitungen"].append({"id": self.id, "key": f"m-{self.id}-{key}", "titel": titel, "text": text})
+
+    def aufgabe(self, fn, name="aufgabe"):
+        """Hintergrund-Faden; läuft, solange FloraSpec läuft. Stürzt er ab, startet der Kern ihn neu."""
+        self._neu["aufgaben"].append((self.id, str(name)[:30], fn))
+
+    def rahmen(self, titel, inhalt):
+        """Fertige FloraSpec-Seite (Menü, Hell/Dunkel, Rechte-Filter) um den Inhalt des Moduls."""
+        return seite(titel, inhalt, aktiv=f"m:{self.id}")
+
+    def umleiten(self, pfad="/", ausserhalb=False):
+        """Weiter zu einer Seite des Moduls (fs.umleiten("/") = Startseite des Moduls). ausserhalb=True: pfad ist eine
+        Adresse von FloraSpec selbst, z. B. "/faq"."""
+        return Umleitung(sicheres_ziel(str(pfad)) if ausserhalb else self.adresse(pfad))
+
+    @staticmethod
+    def e(text):
+        """HTML-Maskierung für eigene Texte in Seiten."""
+        return html.escape(str(text))
+
+    def melde(self, text):
+        melde(f"[{self.id}] {text}")
+
+    def _uebernehmen(self):
+        for (methode, pfad), wert in self._neu["seiten"].items():
+            MODUL_SEITEN[(methode, self.id, pfad)] = wert
+        for liste, ziel in (("menue", MODUL_MENUE), ("faq", MODUL_FAQ), ("anleitungen", MODUL_ANLEITUNGEN),
+                            ("aufgaben", MODUL_AUFGABEN)):
+            ziel.extend(self._neu[liste])
+
+
+def modul_text(mid, schluessel):
+    """Text eines Moduls (für Menü/FAQ, auch außerhalb seiner eigenen Seiten)."""
+    fs = MODULE.get(mid, {}).get("kontext")
+    return fs.T(schluessel) if fs else schluessel
+
+
+# ------------------------------------------------------------------ Webserver: /m/<id>/…
+def modul_pfad_teilen(pfad):
+    """/m/<id>/rest → (id, "/rest"); sonst None."""
+    m = re.fullmatch(r"/m/([a-z][a-z0-9_]{1,31})(/.*)?", pfad)
+    return (m.group(1), "/" + (m.group(2) or "/").strip("/")) if m else None
+
+
+def modul_recht(methode, pfad):
+    """Recht für eine Modul-Adresse; unbekannt → CHEF (wie überall: was nicht angemeldet ist, darf nur der Chef)."""
+    teile = modul_pfad_teilen(pfad)
+    if not teile:
+        return CHEF
+    eintrag = MODUL_SEITEN.get((methode, teile[0], teile[1]))
+    return eintrag[1] if eintrag else CHEF
+
+
+def modul_anfrage(handler, methode, pfad, query, form=None, dateien=()):
+    """Anfrage an eine Modul-Seite ausführen. Fehler im Modul → Fehlerseite, Eintrag im Protokoll."""
+    mid, rest = modul_pfad_teilen(pfad)
+    eintrag = MODUL_SEITEN.get((methode, mid, rest))
+    if not eintrag:
+        return handler.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
+    try:
+        erg = eintrag[0](ModulAnfrage(rest, query, form, dateien))
+    except Exception as ex:                 # noqa: BLE001
+        melde(f"Modul {mid}: Fehler auf {methode} {rest}: {type(ex).__name__}: {str(ex)[:200]}")
+        return handler.senden(seite(T("mod.fehler_titel"), f'<div class="karte"><h2>⚠ {T("mod.fehler_titel")}</h2>'
+                                    f'<p>{T("mod.fehler_text", modul=html.escape(mid))}</p></div>'), code=500)
+    if isinstance(erg, Umleitung):
+        return handler.weiter(erg.ziel)
+    if isinstance(erg, dict) or isinstance(erg, list):
+        return handler.senden(json.dumps(erg, ensure_ascii=False), "application/json; charset=utf-8")
+    if isinstance(erg, tuple) and len(erg) == 2:
+        return handler.senden(erg[0], erg[1])
+    return handler.senden(str(erg))
+
+
+# ------------------------------------------------------------------ Installieren / Entfernen
+def modul_installieren(zip_bytes):
+    """.fsmod prüfen und nach module_installiert/<id> entpacken. → (Eintrag-Vorschau, ersetzt?) ; Fehler → ModulFehler.
+    Läuft noch nichts aus dem Paket – geladen wird erst nach dem Neustart."""
+    if len(zip_bytes) > MODUL_UPLOAD_MAX:
+        raise ModulFehler(T("mod.f_zu_gross"))
+    try:
+        z = zipfile.ZipFile(io.BytesIO(zip_bytes))
+        infos = [i for i in z.infolist() if not i.is_dir()]
+    except (zipfile.BadZipFile, ValueError):
+        raise ModulFehler(T("mod.f_kein_zip"))
+    if len(infos) > MODUL_DATEIEN_MAX or sum(i.file_size for i in infos) > MODUL_ENTPACKT_MAX:
+        raise ModulFehler(T("mod.f_zu_gross"))
+    dateien = {}
+    for i in infos:
+        name = unicodedata.normalize("NFC", i.filename)
+        if not _modulpaket.pfad_ok(name) or name in dateien or (i.external_attr >> 16) & 0o170000 == 0o120000:
+            raise ModulFehler(T("mod.f_dateiname", datei=i.filename[:80]))
+        with z.open(i) as f:
+            daten = f.read(MODUL_ENTPACKT_MAX + 1)
+        if len(daten) != i.file_size:
+            raise ModulFehler(T("mod.f_zu_gross"))
+        dateien[name] = daten
+    m = modul_steckbrief(dateien)
+    vertrauen = modul_vertrauen(dateien)
+    mid = m["id"]
+    mitgeliefert = MODUL_ORDNER / mid
+    if mitgeliefert.is_dir() and (MODULE.get(mid) or {}).get("quelle") == "mitgeliefert" and vertrauen["stufe"] != "offiziell":
+        raise ModulFehler(T("mod.f_mitgeliefert", id=mid))       # eingebautes Modul nicht durch fremdes ersetzen
+    MODUL_INSTALLIERT.mkdir(parents=True, exist_ok=True)
+    neu = MODUL_INSTALLIERT / f".neu-{mid}-{secrets.token_hex(4)}"
+    try:
+        for name, daten in dateien.items():
+            ziel = neu / name
+            ziel.parent.mkdir(parents=True, exist_ok=True)
+            ziel.write_bytes(daten)
+        alt = MODUL_INSTALLIERT / mid
+        ersetzt = alt.exists()
+        if ersetzt:
+            papierkorb = MODUL_INSTALLIERT / f".alt-{mid}-{secrets.token_hex(4)}"
+            alt.rename(papierkorb)
+            shutil.rmtree(papierkorb, ignore_errors=True)
+        neu.rename(alt)
+    finally:
+        if neu.exists():
+            shutil.rmtree(neu, ignore_errors=True)
+    if vertrauen["stufe"] in ("offiziell", "geprueft"):
+        modul_zustand_aendern(mid, an=True)
+    melde(f"Modul {mid} {m['version']} installiert ({vertrauen['stufe']}{', ersetzt' if ersetzt else ''})")
+    return {"steckbrief": m, "vertrauen": vertrauen}, ersetzt
+
+
+def modul_entfernen(mid, daten_loeschen=False):
+    e = MODULE.get(mid)
+    if not e or e["quelle"] != "installiert":
+        raise ModulFehler(T("mod.f_nicht_entfernbar"))
+    shutil.rmtree(MODUL_INSTALLIERT / mid)
+    if daten_loeschen and (MODUL_DATEN / mid).is_dir():
+        shutil.rmtree(MODUL_DATEN / mid)
+    modul_zustand_aendern(mid, an=None, bestaetigt=None)
+    melde(f"Modul {mid} entfernt" + (" (mit Daten)" if daten_loeschen else " (Daten behalten)"))
+
+
+def modul_bestaetigen(mid):
+    e = MODULE.get(mid)
+    if not e or e["status"] != "bestaetigen":
+        raise ModulFehler(T("http.nicht_gefunden"))
+    v = e["vertrauen"]
+    bestaetigt = {"schluessel": v["schluessel"]} if v["stufe"] == "entwickler" else {"kennung": v["kennung"]}
+    modul_zustand_aendern(mid, an=True, bestaetigt=bestaetigt)
+    melde(f"Modul {mid} als fremdes Modul bestätigt ({v['stufe']})")
+
+
+def modul_schalten(mid, an):
+    """Ein/Aus (gilt ab dem Neustart). Fremde Module, die noch nicht bestätigt sind, lassen sich so nicht einschalten."""
+    e = MODULE.get(mid)
+    if not e or not e["steckbrief"] or e["status"] == "bestaetigen":
+        raise ModulFehler(T("http.nicht_gefunden"))
+    modul_zustand_aendern(mid, an=bool(an))
+    melde(f"Modul {mid} {'eingeschaltet' if an else 'ausgeschaltet'}")
+
+
+# ------------------------------------------------------------------ Seite „Module“
+MODUL_STUFE_SYMBOL = {"offiziell": "✅", "geprueft": "☑️", "entwickler": "🔑", "fremd": "⚠️"}
+
+
+def _modul_karte(mid, e):
+    m = e["steckbrief"]
+    v = e["vertrauen"]
+    name = _mehrsprachig(m.get("name"), mid) if m else mid
+    status = e["status"]
+    stufe = v["stufe"]
+    abzeichen = f'{MODUL_STUFE_SYMBOL[stufe]} {T("mod.stufe_" + stufe)}'
+    if v.get("kaputt"):
+        abzeichen += f' · ❗ {T("mod.signatur_kaputt")}'
+    zeilen = [f'<h3 style="margin:0">{html.escape(name)} <span class="klein">{html.escape(str(m.get("version", "")))}</span></h3>',
+              f'<p class="klein">{abzeichen} · {T("mod.quelle_" + e["quelle"])} · <code>{html.escape(mid)}</code>'
+              + (f' · {T("mod.autor")}: {html.escape(str(m.get("autor", "")))}' if m.get("autor") else "") + "</p>"]
+    if m.get("beschreibung"):
+        zeilen.append(f'<p>{html.escape(_mehrsprachig(m["beschreibung"]))}</p>')
+    zeilen.append(f'<p><b>{T("mod.status_" + status)}</b>'
+                  + (f' – {html.escape(e["fehler"])}' if e["fehler"] else "") + "</p>")
+    knoepfe = []
+    if status == "bestaetigen":
+        rechte = ", ".join(html.escape(str(r)) for r in m.get("berechtigungen", [])) or T("mod.keine_angabe")
+        zeilen.append(f'<div class="karte" style="border:3px solid var(--gefahr)"><p>⚠️ <b>{T("mod.warnung_titel")}</b></p>'
+                      f'<p>{T("mod.warnung_text")}</p><p>{T("mod.berechtigungen")}: {rechte}</p>'
+                      f'<p class="klein">{T("mod.warnung_ehrlich")}</p>'
+                      f'<form method="post" action="/module/bestaetigen"><input type="hidden" name="modul" value="{html.escape(mid)}">'
+                      f'<label><input type="checkbox" name="verstanden" value="1" required> {T("mod.verstanden")}</label>'
+                      f'<label>{T("usb.login_passwort")}</label><input type="password" name="login_passwort" autocomplete="current-password" required>'
+                      f'<button type="submit" class="gefahr">{T("mod.bestaetigen")}</button></form></div>')
+    elif status in ("an", "abhaengig") or (status == "fehler" and m):
+        knoepfe.append(f'<button type="submit" name="an" value="0">⏸ {T("mod.ausschalten")}</button>')
+    elif status == "aus":
+        knoepfe.append(f'<button type="submit" name="an" value="1">▶ {T("mod.einschalten")}</button>')
+    form = (f'<form method="post" action="/module/schalten" style="display:inline"><input type="hidden" name="modul" '
+            f'value="{html.escape(mid)}">{"".join(knoepfe)}</form>' if knoepfe else "")
+    if e["quelle"] == "installiert":
+        form += (f'<details style="margin-top:8px"><summary>🗑 {T("mod.entfernen")}</summary>'
+                 f'<form method="post" action="/module/entfernen"><input type="hidden" name="modul" value="{html.escape(mid)}">'
+                 f'<label><input type="checkbox" name="daten_loeschen" value="1"> {T("mod.daten_loeschen")}</label>'
+                 f'<label>{T("usb.login_passwort")}</label><input type="password" name="login_passwort" autocomplete="current-password" required>'
+                 f'<button type="submit" class="gefahr">{T("mod.entfernen")}</button></form></details>')
+    return f'<div class="karte" id="modul-{html.escape(mid)}">{"".join(zeilen)}{form}</div>'
+
+
+def seite_module(meldung="", fehler=False):
+    karten = "".join(_modul_karte(mid, e) for mid, e in sorted(MODULE.items()))
+    hochladen = (f'<div class="karte" id="hochladen"><h3 style="margin-top:0">⬆ {T("mod.hochladen")}</h3>'
+                 f'<p class="klein">{T("mod.hochladen_text")}</p>'
+                 f'<form method="post" action="/module/hochladen" enctype="multipart/form-data">'
+                 f'<input type="file" name="paket" accept=".fsmod,.zip" required>'
+                 f'<label>{T("usb.login_passwort")}</label><input type="password" name="login_passwort" autocomplete="current-password" required>'
+                 f'<button type="submit">{T("mod.installieren")}</button></form></div>')
+    inhalt = (f'<div class="karte"><h2 style="margin-top:0">🧩 {T("mod.titel")}</h2><p>{T("mod.intro")}</p>'
+              f'<p class="klein">API {MODUL_API}</p></div>'
+              + (meldung_html(meldung, fehler) if meldung else "")
+              + (karten or f'<div class="karte"><p>{T("mod.keine")}</p></div>') + hochladen)
+    return seite(T("mod.titel"), inhalt, aktiv="module")
+
+
+def seite_modul_neustart(text):
+    inhalt = (f'<h2 style="margin-top:0">🔁 {T("dienst.startet_neu")}</h2><p>{html.escape(text)}</p><p>{T("mod.neustart_text")}</p>'
+              '<script>setTimeout(function(){setInterval(function(){fetch("/login",{cache:"no-store"})'
+              '.then(function(r){if(r.ok)location.href="/module"}).catch(function(){})},2000)},4000)</script>')
+    return seite(T("mod.titel"), f'<div class="karte" style="max-width:560px;margin:30px auto">{inhalt}</div>',
+                 hinweise=False, oeffentlich=True)
+
+
+def module_post(handler, pfad, form, dateien):
+    """POST /module/… (Rechte: rechte.py – schalten braucht „system“, alles mit fremdem Code nur der Chef)."""
+    wert = lambda k: form.get(k, [""])[0].strip()
+    mid = wert("modul")
+    try:
+        if pfad == "/module/schalten":
+            modul_schalten(mid, wert("an") == "1")
+            text = T("mod.geschaltet", modul=mid)
+        elif pfad == "/module/bestaetigen":
+            if wert("verstanden") != "1":
+                raise ModulFehler(T("mod.f_verstanden"))
+            login_bestaetigen(handler.client_address[0], wert("login_passwort"))
+            modul_bestaetigen(mid)
+            text = T("mod.bestaetigt", modul=mid)
+        elif pfad == "/module/entfernen":
+            login_bestaetigen(handler.client_address[0], wert("login_passwort"))
+            modul_entfernen(mid, wert("daten_loeschen") == "1")
+            text = T("mod.entfernt", modul=mid)
+        elif pfad == "/module/hochladen":
+            login_bestaetigen(handler.client_address[0], wert("login_passwort"))
+            if not dateien:
+                raise ModulFehler(T("mod.f_kein_zip"))
+            info, ersetzt = modul_installieren(dateien[0][1])
+            mid = info["steckbrief"]["id"]
+            text = T("mod.installiert", modul=mid, version=info["steckbrief"]["version"])
+            if info["vertrauen"]["stufe"] not in ("offiziell", "geprueft"):
+                text += " " + T("mod.installiert_fremd")
+        else:
+            return handler.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
+    except (ModulFehler, ValueError, OSError) as ex:
+        return handler.senden(seite_module(str(ex), True))
+    handler.senden(seite_modul_neustart(text))
+    threading.Thread(target=dienst_ausfuehren, args=("neustart",), daemon=True, name="dienst").start()
+
+
+# ------------------------------------------------------------------ Hilfe: FAQ und Anleitungen der Module
+def modul_faq_liste():
+    """[(key, frage, antwort)] der FAQ-Einträge laufender Module."""
+    return [(f["key"], modul_text(f["id"], f["frage"]), modul_text(f["id"], f["antwort"])) for f in MODUL_FAQ]
+
+
+def modul_anleitungen_liste():
+    return [(a["key"], modul_text(a["id"], a["titel"]), modul_text(a["id"], a["text"])) for a in MODUL_ANLEITUNGEN]
+
+
+def modul_menue_eintraege():
+    """[(href, Text)] der Menüpunkte laufender Module, die das Konto sehen darf."""
+    return [(m["pfad"], f'{m["symbol"]} {html.escape(modul_text(m["id"], m["titel"]))}')
+            for m in MODUL_MENUE if darf_recht(m["recht"]) and darf_recht(modul_recht("GET", m["pfad"]))]

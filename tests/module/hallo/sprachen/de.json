@@ -1,0 +1,10 @@
+{
+  "menue": "Hallo-Modul",
+  "text": "Die Hintergrundaufgabe hat {takte}-mal getickt.",
+  "gruss": "Gruß",
+  "speichern": "Speichern",
+  "faq.was.frage": "Was macht das Hallo-Modul?",
+  "faq.was.antwort": "Es ist ein Testmodul: Diese Frage gibt es nur, solange das Modul läuft.",
+  "anl.titel": "Hallo-Modul ausprobieren",
+  "anl.text": "Menü Übersicht → Hallo-Modul öffnen, Gruß ändern, speichern."
+}

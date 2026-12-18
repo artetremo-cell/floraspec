@@ -95,6 +95,7 @@ BAUSTEINE = (
     "smarthome",
     "smarthome_mqtt",
     "smarthome_homekit",
+    "module",
     "webserver",
     "start",
 )

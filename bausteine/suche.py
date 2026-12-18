@@ -154,6 +154,12 @@ def _suchindex_bauen():
     neu(T("suche.g_seiten"), T("nav.konto"), "/konto")
     for k in FAQ_THEMEN:
         neu(T("suche.g_hilfe"), "❓ " + T(f"faq.{k}.frage"), f"/faq#{k}", T("nav.faq"), T(f"faq.{k}.antwort"))
+    for k, frage, antwort in modul_faq_liste():          # FAQ der laufenden Module
+        neu(T("suche.g_hilfe"), "❓ " + frage, f"/faq#{k}", T("nav.faq"), antwort)
+    for k, titel, text in modul_anleitungen_liste():
+        neu(T("suche.g_hilfe"), "📘 " + titel, f"/anleitungen#{k}", T("nav.anleitungen"), text)
+    for href, text in modul_menue_eintraege():
+        neu(T("suche.g_seiten"), html.unescape(text), href)
     for k in HILFE_THEMEN:
         neu(T("suche.g_hilfe"), "📖 " + T(f"hilfe.{k}.titel"), f"#hilfe:{k}", T("nav.hilfe"), T(f"hilfe.{k}.text"))
     return liste

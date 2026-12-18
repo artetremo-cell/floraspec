@@ -1,0 +1,11 @@
+{
+  "id": "hallo",
+  "name": {"de": "Hallo (Testmodul)", "en": "Hello (test module)"},
+  "version": "1.0.0",
+  "api": "1.0",
+  "autor": "yingasamo",
+  "beschreibung": {"de": "Beispiel und Test für die Modul-Schnittstelle: Seite, Formular, Menü, Hintergrundaufgabe, FAQ.",
+                   "en": "Example and test for the module interface: page, form, menu, background task, FAQ."},
+  "berechtigungen": [],
+  "pakete": []
+}

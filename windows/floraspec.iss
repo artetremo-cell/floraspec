@@ -93,6 +93,7 @@ Type: filesandordirs; Name: "{app}\python"
 Type: filesandordirs; Name: "{app}\__pycache__"
 Type: filesandordirs; Name: "{app}\bausteine"
 Type: filesandordirs; Name: "{app}\floraspec_kern"
+Type: filesandordirs; Name: "{app}\module"
 ; Übergang vom alten Namen (Planty healthcare): alte Verknüpfungen und Programmteile
 Type: filesandordirs; Name: "{app}\planty_kern"
 Type: filesandordirs; Name: "{autoprograms}\Planty healthcare"
@@ -123,6 +124,7 @@ Filename: "{app}\python\python.exe"; Parameters: """{app}\floraspec.py"" --beend
 Type: filesandordirs; Name: "{app}\__pycache__"
 Type: filesandordirs; Name: "{app}\bausteine"
 Type: filesandordirs; Name: "{app}\floraspec_kern"
+Type: filesandordirs; Name: "{app}\module"
 ; Übergang vom alten Namen (Planty healthcare): alte Verknüpfungen und Programmteile
 Type: filesandordirs; Name: "{app}\planty_kern"
 Type: filesandordirs; Name: "{autoprograms}\Planty healthcare"

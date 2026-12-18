@@ -14,6 +14,7 @@ GET_GLOBAL = {
     "/einrichten": "kameras", "/usb": "kameras", "/usb/geraete": "kameras", "/usb/wlan_geraete": "kameras", "/wlan/netze.json": "kameras",
     "/kamera_verwalten": "kameras", "/geraete": ("kameras", "system"), "/display": "kameras",
     "/steckdosen": ("kameras", "einstellungen"), "/steckdosen/smartlife.json": "kameras", "/smarthome": "system",
+    "/module": "system",
 }
 GET_GLOBAL_PRAEFIX = ("/profilbild/", "/logo/", "/hintergrund/", "/p/")
 GET_KAMERA = {
@@ -45,6 +46,8 @@ POST_GLOBAL = dict(POST_SYSTEM, **{
     "/steckdosen/schalten": ("kameras", "einstellungen"), "/steckdosen/automatik": ("kameras", "einstellungen"),
     "/smarthome/geraete": "system", "/smarthome/mqtt": "system", "/smarthome/homekit": "system",
     "/smarthome/homekit/zuruecksetzen": "system", "/smarthome/schluessel/neu": "system", "/smarthome/schluessel/loeschen": "system",
+    # Module: Ein/Aus mit „system“; hochladen, bestätigen, entfernen (fremder Code) nur der Chef → stehen absichtlich nicht hier
+    "/module/schalten": "system",
 })
 POST_PRAEFIX_ALLE = ("/konto/", "/kalender/")       # prüfen selbst genauer (eigenes Konto, Kalender-Aufträge)
 POST_KAMERA = dict(POST_SYSTEM, **{
@@ -84,6 +87,8 @@ def pfad_teilen(pfad):
 def recht_fuer(methode, pfad):
     """Welches Recht braucht diese Anfrage? (ALLE, ein Recht, ein Tupel oder CHEF)"""
     rest, kamera = pfad_teilen(pfad)
+    if not kamera and rest.startswith("/m/"):         # Seiten der Module: Recht meldet das Modul selbst an
+        return modul_recht(methode, rest)
     if methode == "GET":
         if kamera:
             return GET_KAMERA.get(rest, CHEF)

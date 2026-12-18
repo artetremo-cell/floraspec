@@ -19,7 +19,8 @@ SICHERHEITS_KOPF = (
 
 POST_MAX_BYTES = 1_000_000              # normales Formular
 # Seiten mit Datei-Upload (ohne /k/<id>): so viel nehmen sie an. Alle anderen nur POST_MAX_BYTES.
-UPLOAD_GRENZEN = {"/tagebuch": 60_000_000, "/konto/steckbrief": 17_000_000, "/hintergrund": 17_000_000, "/logo": 17_000_000}
+UPLOAD_GRENZEN = {"/tagebuch": 60_000_000, "/konto/steckbrief": 17_000_000, "/hintergrund": 17_000_000, "/logo": 17_000_000,
+                  "/module/hochladen": 20_000_000}
 _upload_plaetze = threading.BoundedSemaphore(2)
 
 
@@ -553,6 +554,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.umleiten(ziel if darf_pfad("GET", ziel) else "/")
             if u.path == "/konto":
                 return self.senden(seite_konto())
+            if u.path == "/module":
+                return self.senden(seite_module())
+            if u.path.startswith("/m/"):
+                return modul_anfrage(self, "GET", u.path, urllib.parse.parse_qs(u.query))
             if u.path == "/faq":
                 return self.senden(seite_faq())
             if u.path == "/bezugsmarke":
@@ -904,6 +909,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.senden(seite_zertifikat(text, not ok, True, True))
         if roh_pfad.startswith("/kalender/"):
             return kalender_post(self, roh_pfad, form)
+        if roh_pfad.startswith("/module/"):
+            return module_post(self, roh_pfad, form, dateien)
+        if roh_pfad.startswith("/m/"):
+            return modul_anfrage(self, "POST", roh_pfad, urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query),
+                                 form, dateien)
         pfad = self.kamera_waehlen()
         if pfad is False:
             return self.senden(T("http.kamera_unbekannt"), "text/plain; charset=utf-8", 404)

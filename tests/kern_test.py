@@ -28,7 +28,7 @@ def ok(bedingung, text):
 
 
 # 1. Der Kern ist rein: importiert nur Standardbibliothek, Pillow und sich selbst
-ERLAUBT = {"math", "io", "statistics", "datetime", "hashlib", "PIL",
+ERLAUBT = {"math", "io", "statistics", "datetime", "hashlib", "unicodedata", "PIL",
            "cryptography"}     # nur ed25519.py, freiwillig: ohne es greift die reine Python-Fassung
 for datei in sorted((WURZEL / "floraspec_kern").glob("*.py")):
     baum = ast.parse(datei.read_text(encoding="utf-8"))

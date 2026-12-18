@@ -29,6 +29,7 @@ Themen aufgeteilt:
 
 - `python3 tests/systemtest.py` und `LANG=en_US.UTF-8 python3 tests/systemtest.py --sprache en`
 - `python3 tests/regression_test.py`: Fehler, die es schon einmal gab (schnell, ohne Webserver).
+- `python3 tests/module_test.py`: Modulverwaltung (Signatur, Hochladen, Bestätigen, Lader, FAQ der Module), ~1 Min.
 - `python3 floraspec.py --sprachen-pruefen` liest alle Bausteine und den Kern nach benutzten Texten durch.
 
 ## floraspec_kern
@@ -50,6 +51,8 @@ Themen aufgeteilt:
 | `qr.py` | QR-Code (Byte-Modus, Fehlerkorrektur M, Version 1–10) als Matrix oder SVG – für den Smart-Life-Login | 239 |
 | `beschnitt.py` | Beschneiden: Foto vorher/nachher vergleichen (entfernt, verfärbt, neu), Vergleichsbild, Urteil (Blätter weg / nur verfärbt / Kamera verrutscht / nichts) | 61 |
 | `ampel.py` | Ampeln für die einfache Ansicht: Bereich (Richtwert ±10 %, geglättet), Trend (gut/schlecht je Größe), Status, Stillstand beim Zuwachs, Zunahme gelber Blätter, „Was ist zu tun?“-Schlüssel | 298 |
+| `ed25519.py` | Ed25519-Signaturen prüfen (RFC 8032), rein in Python; nimmt `cryptography`, wenn vorhanden – für signierte Module | 100 |
+| `modulpaket.py` | Inhalt eines Moduls für die Signatur (sortierte Dateiliste mit SHA-256), Dateinamen prüfen, Versionen vergleichen – gleiche Rechnung in FloraSpec und `werkzeuge/modul_packen.py` | 90 |
 
 ## Bausteine (in Ladereihenfolge)
 
@@ -121,5 +124,6 @@ Themen aufgeteilt:
 | `smarthome.py` | Smarthome: gemeinsame Geräteliste (Klima, Boden, Durchgang, Steckdosen) für alle Anbindungen, Schalten, Siri-Fragen und Schlüssel (/api/smarthome), Seite /smarthome mit Anleitungen; alle Anbindungen ab Werk aus | 602 |
 | `smarthome_mqtt.py` | Home Assistant: eigener MQTT-3.1.1-Client (ohne Zusatzpaket), MQTT Discovery, Befehle für Steckdosen | 336 |
 | `smarthome_homekit.py` | Apple Home: eigene HomeKit-Bridge (HAP über IP: mDNS, SRP-Koppeln, pair-verify, ChaCha20-Poly1305, Ereignisse) | 989 |
+| `module.py` | Module: Lader (Signatur/Vertrauen, API-Version, Abhängigkeiten, Fehler schalten nur das Modul ab), Schnittstelle `fs` (ModulKontext), Seiten `/m/<id>/…`, Seite „Module“ (ein/aus, hochladen, fremde bestätigen), FAQ/Anleitungen der Module | 685 |
 | `webserver.py` | Webserver: Sicherheits-Kopfzeilen und Handler (alle Routen) | 1407 |
 | `start.py` | Start: alte Daten umziehen, main() | 145 |

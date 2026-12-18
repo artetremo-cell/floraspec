@@ -73,13 +73,15 @@ FAQ_JS = ('<script>function faqAuf(k){const d=document.getElementById(k);if(d)d.
 
 
 def seite_faq():
-    teile = []
-    for k in FAQ_THEMEN:
-        extra = faq_kameras_html() if k == "linse" else ""
-        teile.append(f'<details class="karte faq" id="{k}"><summary><b>{T(f"faq.{k}.frage")}</b></summary>'
-                     f'<div class="faq-text">{extra}{T(f"faq.{k}.antwort")}</div></details>')
+    # feste Einträge des Grundprogramms + Einträge der laufenden Module (fs.faq): wer ein Modul nicht hat, sieht
+    # auch seine Fragen nicht
+    eintraege = [(k, T(f"faq.{k}.frage"), (faq_kameras_html() if k == "linse" else "") + T(f"faq.{k}.antwort"))
+                 for k in FAQ_THEMEN] + modul_faq_liste()
+    teile = [f'<details class="karte faq" id="{html.escape(k)}"><summary><b>{frage}</b></summary>'
+             f'<div class="faq-text">{antwort}</div></details>' for k, frage, antwort in eintraege]
     inhalt = (f'<div class="karte"><h2 style="margin-top:0">❓ {T("faq.titel")}</h2><p>{T("faq.intro")}</p>'
-              f'<p>' + " · ".join(f'<a href="#{k}" onclick="faqAuf(\'{k}\')">{T(f"faq.{k}.frage")}</a>' for k in FAQ_THEMEN) + '</p></div>'
+              f'<p>' + " · ".join(f'<a href="#{html.escape(k)}" onclick="faqAuf(\'{html.escape(k)}\')">{frage}</a>'
+                                   for k, frage, _ in eintraege) + '</p></div>'
               + "".join(teile)
               + FAQ_STIL + FAQ_JS)
     return seite(T("faq.titel"), inhalt, aktiv="faq")
@@ -87,11 +89,13 @@ def seite_faq():
 
 def seite_anleitungen():
     """Schritt-für-Schritt-Anleitungen (für alle Konten). Texte: anl.<thema>.titel/text im Sprachpaket."""
-    teile = [f'<details class="karte faq" id="{k}"><summary><b>{T(f"anl.{k}.titel")}</b></summary>'
-             f'<div class="faq-text">{T(f"anl.{k}.text")}</div></details>' for k in ANLEITUNGEN]
+    eintraege = [(k, T(f"anl.{k}.titel"), T(f"anl.{k}.text")) for k in ANLEITUNGEN] + modul_anleitungen_liste()
+    teile = [f'<details class="karte faq" id="{html.escape(k)}"><summary><b>{titel}</b></summary>'
+             f'<div class="faq-text">{text}</div></details>' for k, titel, text in eintraege]
     inhalt = (f'<div class="karte"><h2 style="margin-top:0">📘 {T("anl.titel")}</h2><p>{T("anl.intro")}</p>'
               f'<p class="klein">⚠️ {T("anl.hinweis")}</p><p>'
-              + " · ".join(f'<a href="#{k}" onclick="faqAuf(\'{k}\')">{T(f"anl.{k}.titel")}</a>' for k in ANLEITUNGEN)
+              + " · ".join(f'<a href="#{html.escape(k)}" onclick="faqAuf(\'{html.escape(k)}\')">{titel}</a>'
+                           for k, titel, _ in eintraege)
               + f'</p><p class="klein"><a href="/faq">❓ {T("faq.titel")}</a></p></div>' + "".join(teile)
               + FAQ_STIL + FAQ_JS)
     return seite(T("anl.titel"), inhalt, aktiv="anleitungen")

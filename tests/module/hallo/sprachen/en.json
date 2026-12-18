@@ -1,0 +1,10 @@
+{
+  "menue": "Hello module",
+  "text": "The background task has ticked {takte} times.",
+  "gruss": "Greeting",
+  "speichern": "Save",
+  "faq.was.frage": "What does the hello module do?",
+  "faq.was.antwort": "It is a test module: this question only exists while the module is running.",
+  "anl.titel": "Try the hello module",
+  "anl.text": "Menu Overview → open Hello module, change the greeting, save."
+}

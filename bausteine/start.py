@@ -127,6 +127,7 @@ def main():
             if lade_config()["grow_laeuft"]:
                 eine_runde()
         return
+    module_laden()                          # Module (bausteine/module.py): Fehler schalten nur das Modul ab
     for e in lade_gesamt()["kameras"]:
         kamera_starten(e["id"])
     threading.Thread(target=speicher_waechter, daemon=True, name="speicher").start()
@@ -136,6 +137,7 @@ def main():
     threading.Thread(target=steckdosen_schleife, daemon=True, name="steckdosen").start()
     threading.Thread(target=mqtt_schleife, daemon=True, name="smarthome-mqtt").start()
     threading.Thread(target=homekit_schleife, daemon=True, name="smarthome-homekit").start()
+    module_aufgaben_starten()
     srv = FloraSpecServer((cfg["web_adresse"], cfg["web_port"]), Handler)
     PID_DATEI.write_text(str(os.getpid()), encoding="utf-8")
     PID_DATEI.with_name("planty.pid").unlink(missing_ok=True)   # ALT_PLANTY: Nummer der alten Version ist überholt

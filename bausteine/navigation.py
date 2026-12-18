@@ -31,7 +31,7 @@ EINST_KATEGORIEN = (
     ("zugang", "👥", (("konten", "👥", "s"), ("netz", "📶", "s"), ("telegram", "📨", "s"), ("smarthome", "🏠", "/smarthome"))),
     ("aussehen", "🖌", (("darstellung", "🌓", "s"), ("hintergrund", "🖼", "s"))),
     ("wartung", "🛠", (("update", "⬆", "s"), ("protokoll", "📜", "s"), ("fehlerbericht", "🐞", "/fehlerbericht"),
-                      ("dienst", "⏹", "s"), ("werksreset", "🧨", "s"))),
+                      ("dienst", "⏹", "s"), ("werksreset", "🧨", "s"), ("module", "🧩", "/module"))),
 )
 KACHEL_IDS = tuple(dict.fromkeys(th for _, _, themen in EINST_KATEGORIEN for th, _, _ in themen))
 NUR_FREI = {"frei", "modus"}                                   # nur bei Freecam/Trackercam
@@ -232,6 +232,8 @@ def menue_html(kam, aktiv):
             for d in st_liste)
         eintraege += _unter(_a("/steckdosen", "🔌 " + T("nav.steckdosen"), aktiv == "steckdosen"), st_eintraege)
     eintraege += _a("/kalender", T("nav.kalender"), aktiv == "kalender")
+    for href, text in modul_menue_eintraege():          # Menüpunkte der Module (bausteine/module.py)
+        eintraege += _a(href, text, aktiv == "m:" + href.split("/")[2])
     if _darf("/geraete"):
         eintraege += _a("/geraete", T("nav.geraete"), aktiv == "geraete")
     grow_kam = next((k for k in ([kam] if kam else []) + kams if k and not ist_frei(k)), None)

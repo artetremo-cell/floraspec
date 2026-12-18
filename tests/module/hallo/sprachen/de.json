@@ -8,5 +8,9 @@
   "anl.titel": "Hallo-Modul ausprobieren",
   "anl.text": "Menü Übersicht → Hallo-Modul öffnen, Gruß ändern, speichern.",
   "thema.titel": "Hallo-Gruß",
-  "thema.text": "Gruß des Testmoduls"
+  "thema.text": "Gruß des Testmoduls",
+  "takt": "Takt",
+  "laeuft": "läuft",
+  "tun": "Nichts zu tun – nur ein Test.",
+  "oeffnen": "Öffnen"
 }

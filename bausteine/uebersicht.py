@@ -600,7 +600,7 @@ def seite_alle(meldung=""):
                  f'<pre>{html.escape(chr(10).join(reversed(global_log)))}</pre></div>')
     return seite(T("seite.alle"), f"""
 {netz_status(erste.basis + "/einstellungen" if erste else "")}
-<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:20px">{democam_karte()}{"".join(karten)}{"".join(uebersicht_teile("alle").values())}</div>
+<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:20px">{democam_karte()}{"".join(karten)}{einfach_zusatz_karten() if einfach else "".join(uebersicht_teile("alle").values())}</div>
 <div class="karte"><h3 style="margin-top:0">{T("alle.hinzufuegen")}{hilfe_knopf("alle")}</h3>
 {f'<p><b>{html.escape(meldung)}</b></p>' if meldung else ""}
 <p>{T("alle.hinzufuegen_text")}</p>

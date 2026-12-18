@@ -14,6 +14,10 @@ def einrichten(fs):
     fs.uebersicht("karte", "menue", lambda: f'<div class="karte" id="hallo-karte">👋 {fs.e(fs.einstellung("gruss"))}</div>')
     fs.uebersicht("kachel", "thema.titel", lambda kid: f'<div class="kachel" id="hallo-kachel-{kid}">👋 {zaehler.TAKTE["n"]}</div>',
                   ort="kacheln")
+    fs.karten(lambda: [{"titel": fs.T("menue"), "symbol": "👋", "untertitel": fs.einstellung("gruss"),
+                        "ampeln": [{"name": fs.T("takt"), "stufe": "gruen" if zaehler.TAKTE["n"] else "gelb",
+                                    "wert": str(zaehler.TAKTE["n"]), "wort": fs.T("laeuft"), "tun": fs.T("tun")}],
+                        "knopf": {"text": fs.T("oeffnen"), "ziel": fs.adresse("/")}}])
     fs.faq("was", "faq.was.frage", "faq.was.antwort")
     fs.anleitung("schritte", "anl.titel", "anl.text")
     fs.aufgabe(lambda: takt(fs), "takt")

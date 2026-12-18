@@ -284,7 +284,7 @@ class ModulKontext:
         self.ordner = eintrag["ordner"]
         self._einst_standard = {}
         self._texte = {}
-        self._neu = {"seiten": {}, "menue": [], "faq": [], "anleitungen": [], "aufgaben": [], "themen": [], "uebersicht": []}
+        self._neu = {"seiten": {}, "menue": [], "faq": [], "anleitungen": [], "aufgaben": [], "themen": [], "uebersicht": [], "karten": []}
         for f in (self.ordner / "sprachen").glob("*.json") if (self.ordner / "sprachen").is_dir() else ():
             try:
                 d = json.loads(f.read_text(encoding="utf-8"))
@@ -391,6 +391,11 @@ class ModulKontext:
         uid = f"m-{self.id}-{key}"
         self._neu["uebersicht"].append((ort, uid, fn, titel))
 
+    def karten(self, fn):
+        """Karten für die Einfache Ansicht – deklarativ (Daten statt HTML, siehe einhaengen.py, Abschnitt
+        „Einfache Ansicht“). fn() → Liste von Karten-dicts. Der Kern zeichnet sie; später auch die Android-App."""
+        self._neu["karten"].append(fn)
+
     def faq(self, key, frage, antwort):
         """FAQ-Eintrag des Moduls (frage/antwort = Textschlüssel). Erscheint auf /faq und in der Suche, solange das
         Modul läuft – wer das Modul nicht hat, sieht auch seine Fragen nicht."""
@@ -430,6 +435,8 @@ class ModulKontext:
             menue_anmelden(p["bereich"], lambda m, p=p: _modul_menuepunkt(p, m), p["reihenfolge"], herkunft=self.id)
         for name, fn in self._neu["aufgaben"]:
             aufgabe_anmelden(name, fn, herkunft=self.id)
+        for fn in self._neu["karten"]:
+            karten_anmelden(fn, herkunft=self.id)
         for ort, uid, fn, titel in self._neu["uebersicht"]:
             uebersicht_anmelden(ort, uid, fn, herkunft=self.id)
             if ort != "alle":

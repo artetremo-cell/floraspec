@@ -8,5 +8,9 @@
   "anl.titel": "Try the hello module",
   "anl.text": "Menu Overview → open Hello module, change the greeting, save.",
   "thema.titel": "Hello greeting",
-  "thema.text": "Greeting of the test module"
+  "thema.text": "Greeting of the test module",
+  "takt": "Tick",
+  "laeuft": "running",
+  "tun": "Nothing to do – just a test.",
+  "oeffnen": "Open"
 }

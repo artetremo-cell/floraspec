@@ -178,8 +178,14 @@ try:
        "Einstellungs-Thema des Moduls auf der System-Seite")
     ok('href="/system#m-hallo-gruss"' in t and "einst.kat.module" not in t, "Thema in Seitenleiste/Menü (Kategorie Module)")
     ok("/system#m-hallo-gruss" in b.get("/suche.json")[2].decode("utf-8", "replace"), "Suche findet das Thema des Moduls")
-    ok('id="hallo-karte"' in b.get("/")[2].decode("utf-8", "replace"), "Karte des Moduls auf der Startseite")
+    t = b.get("/")[2].decode("utf-8", "replace")
+    ok('data-herkunft="hallo"' in t and "Servus &lt;b&gt;" in t and 'href="/m/hallo/"' in t and "Servus <b>" not in t,
+       "einfache Ansicht: deklarative Karte des Moduls gezeichnet (maskiert)")
+    k = json.loads(b.get("/einfach/karten.json")[2])
+    ok(len(k) == 1 and k[0]["herkunft"] == "hallo" and k[0]["ampeln"][0]["stufe"] == "gruen" and k[0]["ampeln"][0]["zeichen"] == "✓",
+       "/einfach/karten.json liefert die Karte als Daten (für die App)")
     b.post("/konto/ansicht", {"ansicht": "erweitert", "weiter": "/konto"})
+    ok('id="hallo-karte"' in b.get("/")[2].decode("utf-8", "replace"), "erweiterte Ansicht: Karte des Moduls auf der Startseite")
     t = b.get("/k/kamera-1/")[2].decode("utf-8", "replace")
     ok('id="hallo-kachel-kamera-1"' in t and 'data-ub="m-hallo-kachel"' in t and 'data-ub-name="Hallo-Gruß"' in t,
        "Kachel des Moduls in der Kamera-Übersicht (anordenbar, mit Namen)")

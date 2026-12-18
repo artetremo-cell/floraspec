@@ -331,6 +331,43 @@ def einfach_karten(kam):
         _aktuell.reset(token)
 
 
+def einfach_karte_html(k, nr=0):
+    """Eine deklarative Karte (einhaengen.karten_daten) zeichnen – gleiches Aussehen wie die Pflanzen-Karten."""
+    e = html.escape
+    probleme = [a for a in k["ampeln"] if a["stufe"] in ("gelb", "rot")]
+    farbe = AMPEL_FARBE["rot" if any(a["stufe"] == "rot" for a in probleme) else "gelb" if probleme else "gruen"]
+    reihen = ""
+    for i, a in enumerate(k["ampeln"]):
+        f = AMPEL_FARBE[a["stufe"]]
+        innen = "".join(x for x in (
+            f'<div class="klein">{e(a["richtwert"])}</div>' if a["richtwert"] else "",
+            f'<div>👉 {e(a["tun"])}</div>' if a["tun"] else "")) or f'<div class="klein">{T("einfach.nichts_mehr")}</div>'
+        reihen += (f'<details class="ea ea-{a["stufe"]}" id="ek-{nr}-{i}"><summary>'
+                   f'<span class="ea-punkt" style="background:{f}" aria-hidden="true"></span>'
+                   f'<span class="ea-zeichen" style="color:{f}">{e(a["zeichen"])}</span><span class="ea-name">{e(a["name"])}</span>'
+                   + (f' <span class="ea-zahl">{e(a["wert"])}</span>' if a["wert"] else "")
+                   + (f'<span class="ea-wort" style="color:{f}">{e(a["wort"])}</span>' if a["wort"] else "")
+                   + f'</summary><div class="ea-innen">{innen}</div></details>')
+    tun = ""
+    if k["ampeln"]:
+        tun = (f'<div class="ek-tun" style="border-color:{farbe}">'
+               + ("".join(f'<div>{AMPEL_PUNKT[a["stufe"]]} {e(a["name"])}: {e(a["tun"] or a["wort"])}</div>' for a in probleme)
+                  or f'<b>{T("einfach.alles_gut")}</b>') + '</div>')
+    knopf = (f'<p><a href="{e(k["knopf"]["ziel"])}"><button type="button">{e(k["knopf"]["text"])}</button></a></p>'
+             if k["knopf"] else "")
+    return (f'<div class="karte ek" data-herkunft="{e(k["herkunft"])}"><h3 style="margin:0">{e(k["symbol"])} {e(k["titel"])}</h3>'
+            + (f'<div class="klein">{e(k["untertitel"])}</div>' if k["untertitel"] else "")
+            + tun + (f'<p>{e(k["text"])}</p>' if k["text"] else "")
+            + (f'<div class="ek-ampeln">{reihen}</div>' if reihen else "") + knopf + '</div>')
+
+
+def einfach_zusatz_karten():
+    return "".join(einfach_karte_html(k, i) for i, k in enumerate(karten_daten()))
+
+
+route("GET", "/einfach/karten.json", lambda a: karten_daten(), ALLE)      # für die App (Schritt 12)
+
+
 def seite_start_einfach():
     """Übersicht einer Grow-Kamera in der einfachen Ansicht."""
     cfg = lade_config()

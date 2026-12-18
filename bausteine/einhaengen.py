@@ -210,3 +210,54 @@ def uebersicht_teile(ort, *args):
                 raise
             melde(f"Modul {u['herkunft']}: Fehler in der Übersicht ({u['id']}): {type(ex).__name__}: {str(ex)[:200]}")
     return teile
+
+
+# ------------------------------------------------------------------ Einfache Ansicht (deklarative Karten)
+# Module liefern Daten, keine HTML: fn() → Liste von Karten (dicts), der Kern zeichnet sie (einfach.py, einfach_karte_html)
+# – und später zeichnet die Android-App dieselben Karten aus /einfach/karten.json, ohne Modul-Code. Aufbau einer Karte:
+#   {"titel": "WLAN-Wächter", "symbol": "📡", "untertitel": "Zelt 1",
+#    "ampeln": [{"name": "Zelt", "stufe": "gruen|gelb|rot|grau", "wert": "zu", "wort": "passt",
+#                "zeichen": "✓", "richtwert": "…", "tun": "Zelt schließen"}],
+#    "text": "…", "knopf": {"text": "Öffnen", "ziel": "/m/wlan/"}}
+# Alles ist Klartext (wird maskiert). Fehlt "zeichen", nimmt der Kern eins passend zur Stufe (Farbe nie allein).
+KARTEN = []             # dicts: fn, herkunft
+
+
+def karten_anmelden(fn, herkunft=""):
+    KARTEN.append({"fn": fn, "herkunft": herkunft})
+
+
+def karten_daten():
+    """Alle Karten der angemeldeten Quellen (geprüft und bereinigt). Fehler einer Quelle → ihre Karten fehlen."""
+    erg = []
+    for q in KARTEN:
+        try:
+            liste = q["fn"]() or []
+            if isinstance(liste, dict):
+                liste = [liste]
+            erg.extend(karte_bereinigen(k, q["herkunft"]) for k in liste if isinstance(k, dict))
+        except Exception as ex:             # noqa: BLE001
+            if not q["herkunft"]:
+                raise
+            melde(f"Modul {q['herkunft']}: Fehler in einer Karte der einfachen Ansicht: {type(ex).__name__}: {str(ex)[:200]}")
+    return erg
+
+
+def karte_bereinigen(k, herkunft=""):
+    """Nur bekannte Felder, alles als Text, Stufen aus der festen Liste."""
+    text = lambda v, n=200: str(v)[:n] if v is not None else ""
+    ampeln = []
+    for a in k.get("ampeln") or []:
+        if isinstance(a, dict):
+            stufe = a.get("stufe") if a.get("stufe") in ("gruen", "gelb", "rot", "grau") else "grau"
+            ampeln.append({"name": text(a.get("name"), 60), "stufe": stufe, "wert": text(a.get("wert"), 40),
+                           "wort": text(a.get("wort"), 40), "zeichen": text(a.get("zeichen"), 3) or KARTEN_ZEICHEN[stufe],
+                           "richtwert": text(a.get("richtwert")), "tun": text(a.get("tun"), 300)})
+    knopf = k.get("knopf") if isinstance(k.get("knopf"), dict) else None
+    if knopf:
+        knopf = {"text": text(knopf.get("text"), 60), "ziel": sicheres_ziel(text(knopf.get("ziel"), 300))}
+    return {"titel": text(k.get("titel"), 80), "symbol": text(k.get("symbol"), 4), "untertitel": text(k.get("untertitel"), 120),
+            "ampeln": ampeln, "text": text(k.get("text"), 600), "knopf": knopf, "herkunft": herkunft}
+
+
+KARTEN_ZEICHEN = {"gruen": "✓", "gelb": "!", "rot": "‼", "grau": "–"}

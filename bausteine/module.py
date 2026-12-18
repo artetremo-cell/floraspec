@@ -22,7 +22,10 @@ MODUL_UPLOAD_MAX = 20_000_000           # .fsmod-Datei
 MODUL_ENTPACKT_MAX = 60_000_000         # Summe aller Dateien im Modul
 MODUL_DATEIEN_MAX = 3000
 MODUL_ID = re.compile(r"[a-z][a-z0-9_]{1,31}")
-MODUL_RECHTE_ERLAUBT = None             # wird in module_laden() gesetzt (RECHTE + ALLE + CHEF)
+MODUL_RECHTE_ERLAUBT = set()            # wird in module_laden() gesetzt (RECHTE + ALLE + CHEF + Rechte der Module)
+MODUL_RECHTE_NEU = []                   # Rechte, die geladene Module angemeldet haben (Gruppe „Module“)
+MODUL_EINRICHTEN_SEKUNDEN = float(os.environ.get("FLORASPEC_MODUL_EINRICHTEN_S") or 20)
+_RECHTE_FEST = None
 
 MODULE = {}             # id → Eintrag (dict), alle gefundenen Module mit Zustand
 MODUL_MENUE = []        # dicts: id, titel, pfad, symbol, recht
@@ -198,8 +201,11 @@ def _modul_reihenfolge(ids):
 
 def module_laden():
     """Beim Start: alle Module finden, prüfen und einrichten. Meldet Fehler ins Protokoll, bricht nie ab."""
-    global MODUL_RECHTE_ERLAUBT
+    global MODUL_RECHTE_ERLAUBT, RECHTE, RECHTE_GRUPPEN, _RECHTE_FEST
+    if _RECHTE_FEST is None:
+        _RECHTE_FEST = RECHTE_GRUPPEN
     MODUL_RECHTE_ERLAUBT = set(RECHTE) | {ALLE, CHEF}
+    MODUL_RECHTE_NEU.clear()
     MODULE.clear()
     MODUL_MENUE.clear()
     MODUL_FAQ.clear()
@@ -242,11 +248,7 @@ def module_laden():
             continue
         fs = ModulKontext(e)
         try:
-            paket = _modul_importieren(e)
-            einrichten = getattr(paket, "einrichten", None)
-            if not callable(einrichten):
-                raise ModulFehler(T("mod.f_einrichten"))
-            einrichten(fs)
+            _modul_einrichten_mit_zeitgrenze(e, fs)
             fs._uebernehmen()
         except Exception as ex:          # noqa: BLE001 – ein kaputtes Modul darf FloraSpec nicht mitreißen
             e.update(status="fehler", fehler=f"{type(ex).__name__}: {str(ex)[:300]}")
@@ -254,10 +256,37 @@ def module_laden():
             melde(f"Modul {mid} abgeschaltet – Fehler beim Laden: {e['fehler']}")
             continue
         e.update(status="an", fehler="", kontext=fs)
+    if MODUL_RECHTE_NEU:                    # Rechte der Module in die Rollenverwaltung (Gruppe „Module“)
+        RECHTE_GRUPPEN = _RECHTE_FEST + (("module", tuple(MODUL_RECHTE_NEU)),)
+        RECHTE = tuple(r for _, g in RECHTE_GRUPPEN for r in g)
     an = [mid for mid, e in MODULE.items() if e["status"] == "an"]
     andere = [f"{mid} ({e['status']})" for mid, e in MODULE.items() if e["status"] != "an"]
     if MODULE:
         melde(f"Module: {', '.join(an) or 'keins'} geladen" + (f"; nicht geladen: {', '.join(andere)}" if andere else ""))
+    ausloesen("module.geladen", module=an)
+
+
+def _modul_einrichten_mit_zeitgrenze(e, fs):
+    """Import + einrichten(fs) in eigenem Faden; hängt ein Modul länger als MODUL_EINRICHTEN_SEKUNDEN, wird es
+    abgeschaltet (der Faden läuft im Hintergrund aus, seine Anmeldungen werden nicht übernommen)."""
+    erg = {}
+
+    def lauf():
+        try:
+            paket = _modul_importieren(e)
+            einrichten = getattr(paket, "einrichten", None)
+            if not callable(einrichten):
+                raise ModulFehler(T("mod.f_einrichten"))
+            einrichten(fs)
+        except BaseException as ex:         # noqa: BLE001
+            erg["fehler"] = ex
+    t = threading.Thread(target=lauf, daemon=True, name=f"modul-{e['id']}-einrichten")
+    t.start()
+    t.join(MODUL_EINRICHTEN_SEKUNDEN)
+    if t.is_alive():
+        raise ModulFehler(T("mod.f_haengt", s=int(MODUL_EINRICHTEN_SEKUNDEN)))
+    if "fehler" in erg:
+        raise erg["fehler"]
 
 
 def _modul_importieren(e):
@@ -284,7 +313,9 @@ class ModulKontext:
         self.ordner = eintrag["ordner"]
         self._einst_standard = {}
         self._texte = {}
-        self._neu = {"seiten": {}, "menue": [], "faq": [], "anleitungen": [], "aufgaben": [], "themen": [], "uebersicht": [], "karten": []}
+        self._neu = {"seiten": {}, "menue": [], "faq": [], "anleitungen": [], "aufgaben": [], "themen": [], "uebersicht": [], "karten": [], "geraete": [], "ereignisse": [],
+                    "rechte": [], "oeffentlich": {}}
+        self._oeffentlich = {}
         for f in (self.ordner / "sprachen").glob("*.json") if (self.ordner / "sprachen").is_dir() else ():
             try:
                 d = json.loads(f.read_text(encoding="utf-8"))
@@ -396,6 +427,49 @@ class ModulKontext:
         „Einfache Ansicht“). fn() → Liste von Karten-dicts. Der Kern zeichnet sie; später auch die Android-App."""
         self._neu["karten"].append(fn)
 
+    def geraetetyp(self, typ, fn, recht="kameras"):
+        """Geräte des Moduls auf der Seite Gerätestatus (je Gerät ein Reiter). fn() → Liste von Geräten, Aufbau siehe
+        einhaengen.py, Abschnitt „Gerätetypen“ (Zustandszeilen als Daten)."""
+        if not re.fullmatch(r"[a-z][a-z0-9_]{0,20}", typ):
+            raise ValueError(f"ungültiger Gerätetyp {typ!r}")
+        self._neu["geraete"].append((f"m-{self.id}-{typ}", fn, self._recht(recht)))
+
+    def ereignis(self, art, fn):
+        """Ereignis abonnieren, z. B. "foto.neu", "durchgang.abgeschlossen", "stunde", "tag" oder "<anderes_modul>.<was>".
+        fn(daten) läuft in einem eigenen Faden (nie im Foto- oder Webseiten-Ablauf)."""
+        self._neu["ereignisse"].append((str(art), fn))
+
+    def ausloesen(self, was, **daten):
+        """Eigenes Ereignis auslösen – heißt für andere "<modul-id>.<was>"."""
+        ausloesen(f"{self.id}.{was}", modul=self.id, **daten)
+
+    def recht(self, key, titel, text=""):
+        """Eigenes Recht für die Rollenverwaltung (Gruppe „Module“). → id zum Verwenden in seite/post/menue (recht=…).
+        titel/text = Textschlüssel des Moduls. Der Chef hat es immer; Rollen bekommen es, wenn man das Häkchen setzt."""
+        if not re.fullmatch(r"[a-z][a-z0-9_]{0,20}", key):
+            raise ValueError(f"ungültiger Rechte-Name {key!r}")
+        rid = f"m_{self.id}_{key}"
+        MODUL_RECHTE_ERLAUBT.add(rid)
+        self._neu["rechte"].append((rid, titel, text))
+        return rid
+
+    def oeffentlich(self, funktionen):
+        """Funktionen, die andere Module mit fs.modul("<diese id>") aufrufen dürfen: {"name": funktion}."""
+        if not isinstance(funktionen, dict) or not all(callable(f) for f in funktionen.values()):
+            raise TypeError("oeffentlich() erwartet {name: funktion}")
+        self._neu["oeffentlich"].update(funktionen)
+
+    def modul(self, mid):
+        """Freigegebene Funktionen eines anderen Moduls (nur wenn es in modul.json unter „braucht“ oder „kann“ steht).
+        None, wenn es nicht läuft (bei „kann“ normal). Aufruf: fs.modul("kamera").bild_holen(...)"""
+        m = self._e["steckbrief"]
+        if mid not in m.get("braucht", {}) and mid not in m.get("kann", {}):
+            raise ValueError(f"Modul {mid!r} steht nicht in braucht/kann von {self.id}")
+        e = MODULE.get(mid)
+        if not e or e["status"] != "an":
+            return None
+        return ModulSchnittstelle(mid, e["kontext"]._oeffentlich)
+
     def faq(self, key, frage, antwort):
         """FAQ-Eintrag des Moduls (frage/antwort = Textschlüssel). Erscheint auf /faq und in der Suche, solange das
         Modul läuft – wer das Modul nicht hat, sieht auch seine Fragen nicht."""
@@ -435,6 +509,15 @@ class ModulKontext:
             menue_anmelden(p["bereich"], lambda m, p=p: _modul_menuepunkt(p, m), p["reihenfolge"], herkunft=self.id)
         for name, fn in self._neu["aufgaben"]:
             aufgabe_anmelden(name, fn, herkunft=self.id)
+        for art, fn in self._neu["ereignisse"]:
+            ereignis_anmelden(art, fn, herkunft=self.id)
+        for rid, titel, text in self._neu["rechte"]:
+            MODUL_RECHTE_NEU.append(rid)
+            zusatz_texte({code: {f"recht.{rid}": self._text_in(code, titel), f"recht.{rid}_text": self._text_in(code, text)}
+                          for code in set(self._texte) | {"de", "en"}})
+        self._oeffentlich = dict(self._neu["oeffentlich"])
+        for typ, fn, recht in self._neu["geraete"]:
+            geraetetyp_anmelden(typ, fn, recht, herkunft=self.id)
         for fn in self._neu["karten"]:
             karten_anmelden(fn, herkunft=self.id)
         for ort, uid, fn, titel in self._neu["uebersicht"]:
@@ -445,6 +528,17 @@ class ModulKontext:
             einst_thema_anmelden(kategorie, name, symbol, fn, recht, herkunft=self.id)
             zusatz_texte({code: {f"kachel.{name}": self._text_in(code, titel), f"kachel.{name}_text": self._text_in(code, text)}
                           for code in set(self._texte) | {"de", "en"}})
+
+
+class ModulSchnittstelle:
+    """Was ein Modul von einem anderen sieht: nur dessen freigegebene Funktionen (fs.oeffentlich)."""
+    def __init__(self, mid, funktionen):
+        self._mid, self._f = mid, funktionen
+
+    def __getattr__(self, name):
+        if name.startswith("_") or name not in self._f:
+            raise AttributeError(f"Modul {self._mid} gibt {name!r} nicht frei")
+        return self._f[name]
 
 
 def modul_text(mid, schluessel):

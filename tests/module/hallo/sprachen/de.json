@@ -12,5 +12,7 @@
   "takt": "Takt",
   "laeuft": "läuft",
   "tun": "Nichts zu tun – nur ein Test.",
-  "oeffnen": "Öffnen"
+  "oeffnen": "Öffnen",
+  "recht.titel": "Hallo-Gruß ändern",
+  "recht.text": "Den Gruß des Testmoduls ändern."
 }

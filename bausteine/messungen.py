@@ -247,6 +247,8 @@ def eine_runde(anzahl=1):
     for zeit, daten in fotos:
         auswerten(cfg, zeit, daten)
     aufraeumen(cfg)
+    if fotos:
+        ausloesen("foto.neu", kamera=P().id, zeit=fotos[-1][0].isoformat(), anzahl=len(fotos))
     return len(fotos)
 
 

@@ -127,6 +127,7 @@ def grow_starten(punkte):
     speichere_config(cfg)
     P().pause.unlink(missing_ok=True)
     melde("Einrichtung fertig – Grow läuft, erstes Foto wird gemacht")
+    ausloesen("durchgang.gestartet", kamera=P().id)
     try:
         eine_runde()
     except Exception as e:
@@ -363,8 +364,10 @@ def grow_abschliessen(name="", datumsformat=None):
     if messungen:
         melde(f"Grow abgeschlossen ({len(messungen)} Messungen, {len(tagesfotos)} Tagesfotos) – "
               f"gesichert als „{name}“. Kein Grow läuft, bis ein neuer eingerichtet ist")
+        ausloesen("durchgang.abgeschlossen", kamera=P().id, name=name)
         return name
     melde("Grow beendet (es gab noch keine Messungen)")
+    ausloesen("durchgang.abgeschlossen", kamera=P().id, name="")
     return None
 
 

@@ -517,15 +517,9 @@ def seite_geraete(holen="", meldung="", fehler=False, zeige=""):
                     skripte += teil_nachladen(f"geraet-{kam.id}", f"/geraete?holen={kam.id}", 50)
             inhalt += (f'<div data-geraet="{e(kam.id)}"><div class="karte" id="geraet-{e(kam.id)}" '
                        f'data-laeuft="{1 if laeuft else 0}">{inneres}</div></div>')
-    if darf_pfad("GET", "/steckdosen"):
-        kam_namen = {k.id: kamera_name(k) for k in KAMERAS.values()}
-        for d in lade_steckdosen():
-            reiter.append(("st-" + d["id"], f'{STECKDOSE_SYMBOL.get(d["aufgabe"], "🔌")} {e(d["name"])}'))
-            inhalt += f'<div class="karte" data-geraet="st-{e(d["id"])}">{steckdose_diagnose_html(d, kam_namen)}</div>'
-    if darf_pfad("GET", "/display"):
-        for d in lade_displays():
-            reiter.append(("dsp-" + d["id"], f'🖥 {e(d.get("name") or d["id"])}'))
-            inhalt += f'<div class="karte" data-geraet="dsp-{e(d["id"])}">{display_diagnose_html(d)}</div>'
+    for rid, titel, html_ in geraete_liste():       # angemeldete Gerätetypen (Steckdosen, Displays, Module)
+        reiter.append((rid, titel))
+        inhalt += f'<div class="karte" data-geraet="{e(rid)}">{html_}</div>'
     if not reiter:
         inhalt = f'<div class="karte"><p>{T("geraet.keine")}</p></div>'
     knoepfe = "".join(f'<a class="reiter-knopf" href="#{e(r)}" data-reiter="{e(r)}">{t}</a>' for r, t in reiter)
@@ -543,3 +537,15 @@ addEventListener("hashchange",zeigen);zeigen()}})()</script>"""
 
 # Adressen (bausteine/einhaengen.py)
 route("GET", "/geraete", lambda a: seite_geraete(a.query.get("holen", "")), ("kameras", "system"))
+
+
+def _steckdosen_geraete():
+    kam_namen = {k.id: kamera_name(k) for k in KAMERAS.values()}
+    return [{"id": d["id"], "name": d["name"], "symbol": STECKDOSE_SYMBOL.get(d["aufgabe"], "🔌"),
+             "html": steckdose_diagnose_html(d, kam_namen)} for d in lade_steckdosen()]
+
+
+# Gerätetypen (bausteine/einhaengen.py) – Reiter-ids „st-…“ und „dsp-…“ wie bisher (Links von anderen Seiten)
+geraetetyp_anmelden("st", _steckdosen_geraete, ("kameras", "einstellungen"))
+geraetetyp_anmelden("dsp", lambda: [{"id": d["id"], "name": d.get("name") or d["id"], "symbol": "🖥",
+                                     "html": display_diagnose_html(d)} for d in lade_displays()], "kameras")

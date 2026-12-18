@@ -124,7 +124,8 @@ port = freier_port()
 (daten / "config.json").write_text(json.dumps({"web_port": port, "kameras": [
     {"id": "kamera-1", "name": "Testkamera", "kamera_url": "http://127.0.0.1:9", "benachrichtigen": False,
      "grow_laeuft": True, "pflanzen": [{"name": "A"}]}]}), encoding="utf-8")
-umgebung = dict(os.environ, PYTHONIOENCODING="utf-8", FLORASPEC_DATEN=str(daten), FLORASPEC_BILDER=str(daten / "bilder"))
+umgebung = dict(os.environ, PYTHONIOENCODING="utf-8", FLORASPEC_DATEN=str(daten), FLORASPEC_BILDER=str(daten / "bilder"),
+                FLORASPEC_MODUL_EINRICHTEN_S="3")          # hängendes Modul nach 3 s abschalten
 ausgabe = daten / "ausgabe.txt"
 log = open(ausgabe, "w", encoding="utf-8")
 proc = subprocess.Popen([sys.executable, str(WURZEL / "floraspec.py")], stdout=log, stderr=subprocess.STDOUT, env=umgebung)
@@ -184,6 +185,9 @@ try:
     k = json.loads(b.get("/einfach/karten.json")[2])
     ok(len(k) == 1 and k[0]["herkunft"] == "hallo" and k[0]["ampeln"][0]["stufe"] == "gruen" and k[0]["ampeln"][0]["zeichen"] == "✓",
        "/einfach/karten.json liefert die Karte als Daten (für die App)")
+    t = b.get("/geraete")[2].decode("utf-8", "replace")
+    ok('data-geraet="m-hallo-test-1"' in t and "Hallo-Gerät" in t and "Servus &lt;b&gt;" in t and "🟢" in t,
+       "Gerätestatus: Gerät des Moduls als eigener Reiter (Zeilen als Daten, maskiert)")
     b.post("/konto/ansicht", {"ansicht": "erweitert", "weiter": "/konto"})
     ok('id="hallo-karte"' in b.get("/")[2].decode("utf-8", "replace"), "erweiterte Ansicht: Karte des Moduls auf der Startseite")
     t = b.get("/k/kamera-1/")[2].decode("utf-8", "replace")
@@ -235,6 +239,35 @@ try:
                                           version="1.1.0"), SK)
         hochladen(b, zip_bauen(dev2))
         ok(b.get("/m/dev/")[2] == b"v2", "Update vom selben Entwickler läuft ohne neue Bestätigung")
+
+    # Module untereinander: Partner nutzt die freigegebene Funktion von hallo und hört auf dessen Ereignis
+    partner = modul("partner", """
+ZAEHLER = {"n": 0}
+
+def einrichten(fs):
+    fs.seite("/", lambda a: "gruss=" + fs.modul("hallo").gruss())
+    fs.seite("/zaehler", lambda a: {"n": ZAEHLER["n"]})
+    fs.seite("/innereien", lambda a: str(fs.modul("hallo").einrichten))
+    fs.ereignis("hallo.gespeichert", lambda d: ZAEHLER.update(n=ZAEHLER["n"] + 1))
+""", braucht={"hallo": ">=1.0"})
+    hochladen(b, zip_bauen(partner))
+    vorher = starts()
+    b.post("/module/bestaetigen", {"modul": "partner", "verstanden": "1", "login_passwort": pw})
+    ok(neustart_abwarten(vorher) and b.get("/m/partner/")[2].startswith(b"gruss=Servus"), "Modul ruft freigegebene Funktion eines anderen auf")
+    ok(b.get("/m/partner/innereien")[0] == 500, "nicht freigegebene Funktionen bleiben verborgen")
+    b.post("/m/hallo/gruss", {"gruss": "Moin"})
+    ok(warten(lambda: json.loads(b.get("/m/partner/zaehler")[2])["n"] == 1, 10), "Ereignis hallo.gespeichert kommt beim Partner an")
+    t = b.get("/konto")[2].decode("utf-8", "replace")
+    ok("Hallo-Gruß ändern" in t and 'value="m_hallo_gruss_aendern"' in t, "eigenes Recht des Moduls in der Rollenverwaltung")
+    ok(fs.recht_fuer("POST", "/m/hallo/gruss") is not None, "(Rechte-Prüfung kennt Modul-Adressen)")
+
+    # hängendes Modul: nach der Zeitgrenze aus, FloraSpec startet trotzdem
+    haengt = modul("haengt", "import time\n\ndef einrichten(fs):\n    time.sleep(999)\n")
+    hochladen(b, zip_bauen(haengt))
+    vorher = starts()
+    b.post("/module/bestaetigen", {"modul": "haengt", "verstanden": "1", "login_passwort": pw})
+    ok(neustart_abwarten(vorher) and "einrichten()" in b.get("/module")[2].decode("utf-8", "replace"),
+       "hängendes Modul wird nach der Zeitgrenze abgeschaltet")
 
     # kaputtes Modul + fehlende Abhängigkeit: nur diese sind aus, der Rest läuft
     kaputt = modul("kaputt", "def einrichten(fs):\n    raise RuntimeError('absichtlich')\n")

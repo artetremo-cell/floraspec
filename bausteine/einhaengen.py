@@ -261,3 +261,93 @@ def karte_bereinigen(k, herkunft=""):
 
 
 KARTEN_ZEICHEN = {"gruen": "✓", "gelb": "!", "rot": "‼", "grau": "–"}
+
+
+# ------------------------------------------------------------------ Gerätetypen (Seite Gerätestatus)
+# fn() → Liste von Geräten: {"id", "name", "symbol", "zeilen": [{"titel", "wert", "stufe": 0|1|2|None, "hinweis"}]}
+# (Klartext, wird maskiert; Stufe 0 gut / 1 Achtung / 2 Problem). Alte Bausteine dürfen statt "zeilen" fertiges "html"
+# liefern (nur herkunft ""). Jedes Gerät wird ein Reiter auf /geraete.
+GERAETETYPEN = []       # dicts: typ, fn, recht, herkunft
+
+
+def geraetetyp_anmelden(typ, fn, recht, herkunft=""):
+    GERAETETYPEN.append({"typ": typ, "fn": fn, "recht": recht, "herkunft": herkunft})
+
+
+def geraete_liste():
+    """[(reiter-id, Reitertitel, HTML)] aller angemeldeten Geräte, die das Konto sehen darf."""
+    erg = []
+    for g in GERAETETYPEN:
+        if not darf_recht(g["recht"]):
+            continue
+        try:
+            for d in g["fn"]() or []:
+                rid = f'{g["typ"]}-{d["id"]}'
+                titel = f'{html.escape(str(d.get("symbol") or "🔧"))} {html.escape(str(d.get("name") or d["id"]))}'
+                if "html" in d and not g["herkunft"]:
+                    inhalt = d["html"]
+                else:
+                    inhalt = (f'<h3 style="margin-top:0">{titel}</h3>' + tabelle([
+                        zeile(html.escape(str(z.get("titel", ""))), html.escape(str(z.get("wert", ""))),
+                              z.get("stufe") if z.get("stufe") in (0, 1, 2) else None, html.escape(str(z.get("hinweis") or "")))
+                        for z in d.get("zeilen") or [] if isinstance(z, dict)]))
+                erg.append((rid, titel, inhalt))
+        except Exception as ex:             # noqa: BLE001
+            if not g["herkunft"]:
+                raise
+            melde(f"Modul {g['herkunft']}: Fehler beim Gerätestatus ({g['typ']}): {type(ex).__name__}: {str(ex)[:200]}")
+    return erg
+
+
+# ------------------------------------------------------------------ Ereignisse
+# ausloesen("foto.neu", kamera="kamera-1", …) legt das Ereignis in eine Warteschlange; ein eigener Faden reicht es an alle
+# weiter, die es abonniert haben – so hält ein langsames Modul nie Foto, Messung oder Webseite auf.
+# Kern-Ereignisse (API 1): foto.neu (kamera, zeit, anzahl), durchgang.gestartet (kamera), durchgang.abgeschlossen
+# (kamera, name), stunde, tag (datum), module.geladen (module). Module dürfen eigene auslösen („<modul>.<was>“).
+EREIGNISSE = {}         # art → [(fn, herkunft)]
+_ereignis_schlange = None
+
+
+def ereignis_anmelden(art, fn, herkunft=""):
+    EREIGNISSE.setdefault(str(art), []).append((fn, herkunft))
+
+
+def ausloesen(art, **daten):
+    global _ereignis_schlange
+    if not EREIGNISSE.get(art):
+        return
+    if _ereignis_schlange is None:
+        import queue
+        _ereignis_schlange = queue.Queue(maxsize=1000)
+        threading.Thread(target=_ereignisse_verteilen, daemon=True, name="ereignisse").start()
+    try:
+        _ereignis_schlange.put_nowait((art, daten))
+    except Exception:                       # noqa: BLE001 – voll (hängt jemand?): Ereignis fällt weg statt zu blockieren
+        melde(f"Ereignis {art} verworfen – Warteschlange voll")
+
+
+def _ereignisse_verteilen():
+    while True:
+        art, daten = _ereignis_schlange.get()
+        for fn, herkunft in list(EREIGNISSE.get(art, [])):
+            try:
+                fn(dict(daten, art=art))
+            except Exception as ex:         # noqa: BLE001
+                wer = f"Modul {herkunft}" if herkunft else "FloraSpec"
+                melde(f"{wer}: Fehler bei Ereignis {art}: {type(ex).__name__}: {str(ex)[:200]}")
+
+
+def _taktgeber():
+    """Ereignisse „stunde“ und „tag“ (zur vollen Stunde bzw. nach Mitternacht)."""
+    zuletzt = datetime.now()
+    while True:
+        time.sleep(20)
+        jetzt = datetime.now()
+        if jetzt.hour != zuletzt.hour:
+            ausloesen("stunde", stunde=jetzt.hour)
+        if jetzt.date() != zuletzt.date():
+            ausloesen("tag", datum=jetzt.date().isoformat())
+        zuletzt = jetzt
+
+
+aufgabe_anmelden("taktgeber", _taktgeber)

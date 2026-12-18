@@ -12,5 +12,7 @@
   "takt": "Tick",
   "laeuft": "running",
   "tun": "Nothing to do – just a test.",
-  "oeffnen": "Open"
+  "oeffnen": "Open",
+  "recht.titel": "Change hello greeting",
+  "recht.text": "Change the greeting of the test module."
 }

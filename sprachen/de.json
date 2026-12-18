@@ -2931,5 +2931,7 @@
   "mod.f_nicht_entfernbar": "Mitgelieferte Module lassen sich nur ausschalten, nicht entfernen.",
   "mod.f_verstanden": "Bitte bestätige zuerst den Warnhinweis.",
   "kachel.module_text": "Module ein- und ausschalten, hochladen, fremde Module zulassen",
-  "einst.kat.module": "Module"
+  "einst.kat.module": "Module",
+  "mod.f_haengt": "einrichten() hat nach {s} s nicht geantwortet – Modul abgeschaltet.",
+  "rechte.gruppe_module": "Module"
 }

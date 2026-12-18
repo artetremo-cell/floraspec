@@ -2931,5 +2931,7 @@
   "mod.f_nicht_entfernbar": "Built-in modules can only be switched off, not removed.",
   "mod.f_verstanden": "Please confirm the warning first.",
   "kachel.module_text": "Switch modules on and off, upload them, allow third-party modules",
-  "einst.kat.module": "Modules"
+  "einst.kat.module": "Modules",
+  "mod.f_haengt": "einrichten() did not finish within {s} s – module switched off.",
+  "rechte.gruppe_module": "Modules"
 }

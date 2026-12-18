@@ -9,7 +9,9 @@ def einrichten(fs):
     fs.menue("menue", "/", symbol="👋")
     fs.seite("/", lambda a: seite(fs, a))
     fs.seite("/stand.json", lambda a: {"takte": zaehler.TAKTE["n"], "gruss": fs.einstellung("gruss")})
-    fs.post("/gruss", lambda a: gruss_speichern(fs, a), recht="einstellungen")
+    aendern = fs.recht("gruss_aendern", "recht.titel", "recht.text")
+    fs.post("/gruss", lambda a: gruss_speichern(fs, a), recht=aendern)
+    fs.oeffentlich({"gruss": lambda: fs.einstellung("gruss")})
     fs.einstellungs_thema("gruss", "thema.titel", lambda: karte(fs), symbol="👋", text="thema.text")
     fs.uebersicht("karte", "menue", lambda: f'<div class="karte" id="hallo-karte">👋 {fs.e(fs.einstellung("gruss"))}</div>')
     fs.uebersicht("kachel", "thema.titel", lambda kid: f'<div class="kachel" id="hallo-kachel-{kid}">👋 {zaehler.TAKTE["n"]}</div>',
@@ -18,6 +20,9 @@ def einrichten(fs):
                         "ampeln": [{"name": fs.T("takt"), "stufe": "gruen" if zaehler.TAKTE["n"] else "gelb",
                                     "wert": str(zaehler.TAKTE["n"]), "wort": fs.T("laeuft"), "tun": fs.T("tun")}],
                         "knopf": {"text": fs.T("oeffnen"), "ziel": fs.adresse("/")}}])
+    fs.geraetetyp("test", lambda: [{"id": "1", "name": "Hallo-Gerät", "symbol": "👋", "zeilen": [
+        {"titel": fs.T("takt"), "wert": str(zaehler.TAKTE["n"]), "stufe": 0},
+        {"titel": fs.T("gruss"), "wert": fs.einstellung("gruss"), "hinweis": fs.T("tun")}]}])
     fs.faq("was", "faq.was.frage", "faq.was.antwort")
     fs.anleitung("schritte", "anl.titel", "anl.text")
     fs.aufgabe(lambda: takt(fs), "takt")
@@ -47,4 +52,5 @@ def seite(fs, anfrage):
 
 def gruss_speichern(fs, anfrage):
     fs.einstellungen_setzen({"gruss": anfrage.form.get("gruss", "")[:40] or "Hallo"})
+    fs.ausloesen("gespeichert", gruss=fs.einstellung("gruss"))
     return fs.umleiten("/")

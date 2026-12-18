@@ -17,9 +17,10 @@ def offene_warnungen():
     return [w for w in lade_warnungen()["liste"] if w.get("offen")]
 
 
-def warnen(art, schluessel, werte=None, messung=None, foto_pfad=None):
+def warnen(art, schluessel, werte=None, messung=None, foto_pfad=None, melden=True):
     """Legt eine Warnung an (oben auf der Seite, im Protokoll, Desktop, Telegram). Gespeichert wird der
-    Schlüssel ins Sprachpaket (<schluessel>.titel / .text) mit den Werten – angezeigt in der gewählten Sprache."""
+    Schlüssel ins Sprachpaket (<schluessel>.titel / .text) mit den Werten – angezeigt in der gewählten Sprache.
+    melden=False: nur Hinweis in der App und im Protokoll, kein Desktop/Telegram/ntfy (wer gerade davorsteht)."""
     werte = {k: str(v) for k, v in (werte or {}).items()}
     titel, text = T(schluessel + ".titel", **werte), T(schluessel + ".text", **werte)
     with P().warn_sperre:
@@ -32,6 +33,8 @@ def warnen(art, schluessel, werte=None, messung=None, foto_pfad=None):
         w["liste"].append(eintrag)
         speichere_warnungen(w)
     melde(f"WARNUNG: {titel} – {text}")
+    if not melden:
+        return
     foto = P().fotos / messung["datei"] if messung and messung.get("datei") else foto_pfad
     benachrichtigen(titel, text, foto, nachsehen=art != "verbunden", art=art)
 

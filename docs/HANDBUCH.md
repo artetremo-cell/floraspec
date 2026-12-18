@@ -25,7 +25,7 @@ Alles im Detail: jede Funktion, Hardware, Installation, Bedienung und wie gemess
 - Warnung oben auf der Seite, wenn die Kamera länger nicht antwortet (Standard 60 Min.); FloraSpec versucht es alle 5 Minuten weiter und macht von selbst weiter
 - **Warnungen** oben auf der Seite, im Protokoll, als Desktop-Benachrichtigung und **aufs Handy per Telegram** mit aktuellem Foto (jeweils abschaltbar):
   - Blattfläche springt von Foto zu Foto um mehr als 25 % (Hand, Etikett oder Gelbtafel im Bild, Kamera verrutscht)
-  - Einmessen nach dem Umhängen unsicher (Fotos passen nicht zusammen oder ungewöhnlicher Maßstab)
+  - Einmessen nach dem Umhängen unsicher (Fotos passen nicht zusammen oder ungewöhnlicher Maßstab) – nach eigenem Umhängen nur als Hinweis in der App, Telegram nur nach automatisch erkannter Kamerabewegung
   - Mehr als 10 % der Pflanze sind gelb (Hinweis auf Mangel oder Stress; im Overlay orange markiert)
   - Licht ist aus, obwohl laut Lichtplan Lichtphase ist (zwei dunkle Fotos hintereinander)
   - Pflanzen sind zusammengewachsen (einmalig, nur zur Info)

@@ -272,6 +272,22 @@ zips = list(fs.SICHERUNG_ORDNER.glob("*.zip"))
 ok(fs.alles_auf_standard() == (0, None) and all(zipfile.is_zipfile(z) for z in zips) and len(zips) >= n + 4
    and not list(fs.SICHERUNG_ORDNER.glob("*.tmp")), "Gleichzeitige Sicherungen stören sich nicht, ohne Änderung keine neue")
 
+# Maßstab nach dem Umhängen: selbst umgehängt = nur Hinweis in der App, automatisch erkannt = Telegram
+gesendet = []
+fs.telegram_verteilen = lambda art, *a, **k: gesendet.append(art)
+for automatisch, erwartet in ((None, []), ("bewegung", ["einmessen"])):
+    kam = neu()
+    gesendet.clear()
+    um = JETZT - timedelta(hours=1)
+    fs.speichere_positionen([dict({"seit": um.isoformat(), "notiz": "", "punkte": [[0.5, 0.5]]},
+                                  **({"automatisch": automatisch} if automatisch else {}))])
+    fs.schreibe_messungen([messung(um - timedelta(minutes=m), 28) for m in (3, 2, 1)]
+                          + [messung(um + timedelta(minutes=m), 11.6) for m in (1, 2, 3)])
+    fs.einmessen_melden()
+    w = [x for x in fs.lade_warnungen()["liste"] if x["offen"]]
+    ok(len(w) == 1 and w[0]["schluessel"] == "warn.massstab_kleiner" and gesendet == erwartet,
+       f"Maßstab nach Umhängen ({automatisch or 'selbst'}): Hinweis „kleiner“, Telegram {erwartet or 'nein'}")
+
 print()
 if FEHLER:
     print(f"{len(FEHLER)} FEHLER")

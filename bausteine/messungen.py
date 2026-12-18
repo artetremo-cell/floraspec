@@ -404,9 +404,14 @@ def einmessen_melden():
         werte = [float(m["flaeche_prozent"]) for m in hell]
         streuung = (max(werte) - min(werte)) / max(statistics.median(werte), 1e-9)
         verhaeltnis = letzte["nachher"] / max(letzte["vorher_roh"], 1e-9)
+        # Selbst umgehängt (Knopf „Kamera umhängen“): man steht gerade davor und sieht den Hinweis in der App –
+        # kein Telegram/Desktop. Nur nach automatisch erkannter Bewegung (niemand da) wird gemeldet.
+        selbst = not lade_positionen()[-1].get("automatisch")
         if streuung > 0.10:
             warnen("einmessen", "warn.einmessen_unsicher",
-                   {"n": len(werte), "von": f"{min(werte):.2f}", "bis": f"{max(werte):.2f}"}, hell[-1])
+                   {"n": len(werte), "von": f"{min(werte):.2f}", "bis": f"{max(werte):.2f}"}, hell[-1],
+                   melden=not selbst)
         elif not 0.5 <= verhaeltnis <= 2.0:
-            warnen("einmessen", "warn.massstab",
-                   {"vorher": f"{letzte['vorher_roh']:.2f}", "nachher": f"{letzte['nachher']:.2f}"}, hell[-1])
+            warnen("einmessen", "warn.massstab_kleiner" if verhaeltnis < 1 else "warn.massstab_groesser",
+                   {"vorher": f"{letzte['vorher_roh']:.2f}", "nachher": f"{letzte['nachher']:.2f}"},
+                   hell[-1], melden=not selbst)

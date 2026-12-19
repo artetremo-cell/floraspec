@@ -5,7 +5,7 @@
   "api": "1.1",
   "autor": "yingasamo",
   "standard_an": true,
-  "kann": {"freecam": ">=1.0"},
+  "kann": {"freecam": ">=1.0", "sensoren": ">=1.0"},
   "bausteine": ["tracker.py", "tracker_einrichten.py", "anzeige.py", "substrat.py", "anmelden.py"],
   "beschreibung": {"de": "Liest zusätzlich aus dem Foto: Tiere auf der Gelbtafel zählen (Befall melden), Thermo-/Hygrometer-Anzeige ablesen, Erde feucht oder trocken. Dazu die Trackercam (Freecam nach Tracker-Plan).",
                    "en": "Reads more from the photo: counts insects on the sticky trap (infestation alert), reads a thermo-/hygrometer display, soil wet or dry. Plus the tracker cam (free cam on a tracker schedule)."},

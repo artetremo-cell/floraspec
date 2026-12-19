@@ -323,7 +323,8 @@ def tracker_klima_karte(cfg):
     e = html.escape
     if haupt:
         return (f'<div class="karte"><h3 style="margin-top:0">📟 {T("te.anzeige")}</h3>'
-                f'<p>{T("te.klima_zu", grow=e(kamera_name(haupt)))} <a href="{haupt.basis}/klima">{T("te.zum_klima")}</a></p>'
+                f'<p>{T("te.klima_zu", grow=e(kamera_name(haupt)))} '
+                + (f'<a href="{haupt.basis}/klima">{T("te.zum_klima")}</a>' if modul_an("sensoren") else "") + '</p>'
                 f'{anzeige_stand_html(cfg)}</div>')
     liste = [x for x in lade_klima() if x.get("quelle") == "anzeige"]
     if not liste:

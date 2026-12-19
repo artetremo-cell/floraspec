@@ -274,10 +274,7 @@ def foto_machen(cfg, anzahl=1):
         status = json.loads(kamera_anfrage(cfg, "/status", 5))
         neustart_pruefen(status)
         kamera_info_merken(status)
-        klima_aus_status(status)
-        boden_aus_status(status)
-        sensorwerte_aus_status(status)
-        sensor_still_pruefen()
+        haken("kamera_status", status)       # Sensorwerte (Modul „sensoren“)
     except KameraFehler:
         raise                       # Passwort falsch / fremdes Zertifikat: gar nicht erst weiterprobieren
     except Exception:

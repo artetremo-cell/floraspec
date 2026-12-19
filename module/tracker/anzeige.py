@@ -40,6 +40,8 @@ def anzeige_auswerten(cfg, zeit, daten):
 def anzeige_eintragen(werte, zeit, fuer, foto_kam=None):
     """Abgelesene Werte ins Klima der aktuellen Kamera – höchstens alle KLIMA_SENSOR_MIN Minuten.
     foto_kam: Kamera, die die Anzeige fotografiert (Zusatzkamera), falls nicht die aktuelle."""
+    if not modul_an("sensoren"):              # ohne Klima-Modul: nur der zuletzt abgelesene Wert, kein Verlauf
+        return
     vorher = next((x for x in reversed(lade_klima()) if x.get("quelle") == "anzeige"), None)
     if (not ausreisser_offen("klima_anzeige") and vorher
             and datetime.now() - datetime.fromisoformat(vorher["zeit"]) < timedelta(minutes=KLIMA_SENSOR_MIN - 5)):

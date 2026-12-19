@@ -47,7 +47,7 @@ def ub_anordnen(liste, teile, klasse="", tag="div"):
 
 def ub_erlaubt(liste):
     """Feste Teile der Liste + angemeldete (Module, bausteine/einhaengen.py)."""
-    return UB_LISTEN[liste] + uebersicht_ids(liste)
+    return tuple(dict.fromkeys(UB_LISTEN[liste] + uebersicht_ids(liste)))       # „klima“/„vpd“: Platz hier, Inhalt vom Modul sensoren
 
 
 def ub_namen(liste):

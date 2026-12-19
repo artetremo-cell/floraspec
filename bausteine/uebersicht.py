@@ -428,7 +428,6 @@ def seite_start(tag=""):
     symbole = ["📈", "📅", "🏁", "🍃"]
     k_teile = {i: f'<div class="kachel"><div class="titel">{s} {a}</div><div class="zahl">{b}</div><div class="klein">{c}</div></div>'
                for i, s, (a, b, c) in zip(("wachstum", "schnitt", "gesamt", "flaeche"), symbole, kacheln)}
-    k_teile.update(vpd=vpd_kachel(cfg))
     tag, seit = grow_tag(cfg, messungen)
     infos_k = {}
     if tag:
@@ -525,7 +524,7 @@ def seite_start(tag=""):
         "kopf": held, "netz": netz_status(), "kacheln": ub_anordnen("kacheln", k_teile, "kacheln"),
         "diagramme": f'<div class="karte">{svg_diagramme(tage, messungen, infos)}</div>', "pflanzen": pflanzen_html,
         "foto": f'<div class="karte">{foto}{knoepfe}</div>' if foto or knoepfe else "", "zusatz": zusatz_karte(),
-        "ausreisser": ausreisser_karte(), "tagebuch": tagebuch_karte(), "klima": klima_karte(),
+        "ausreisser": ausreisser_karte(), "tagebuch": tagebuch_karte(),
         "kalender": kalender_karte(), "tage": tage_html, "protokoll": protokoll,
     }
     bloecke.update(uebersicht_teile("bloecke", P().id))       # angemeldete Blöcke (Module)

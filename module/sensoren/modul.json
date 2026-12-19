@@ -1,0 +1,31 @@
+{
+  "id": "sensoren",
+  "name": {
+    "de": "Sensoren & Klima",
+    "en": "Sensors & climate"
+  },
+  "version": "1.0.0",
+  "api": "1.3",
+  "autor": "yingasamo",
+  "standard_an": true,
+  "bausteine": [
+    "klima.py",
+    "boden.py",
+    "sensoren.py",
+    "anmelden.py"
+  ],
+  "kann": {
+    "tracker": ">=1.0"
+  },
+  "beschreibung": {
+    "de": "Temperatur, Luftfeuchte, VPD und Bodenfeuchte: messen, von Hand eintragen, abgleichen, warnen – mit Verlauf und Richtwerten.",
+    "en": "Temperature, humidity, VPD and soil moisture: measure, enter by hand, calibrate, warn – with history and target ranges."
+  },
+  "berechtigungen": [
+    "messwerte",
+    "meldungen"
+  ],
+  "pakete": [
+    "sensoren"
+  ]
+}

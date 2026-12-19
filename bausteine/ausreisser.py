@@ -44,6 +44,8 @@ def nachmessen_planen(kam, art):
     def los():
         if kam.entfernt:
             return
+        if art == "kamera" and not modul_an("sensoren"):
+            return
         if art == "kamera":
             token = _aktuell.set(kam)
             try:

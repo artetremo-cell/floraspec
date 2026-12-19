@@ -233,7 +233,8 @@ def puffer_abholen(cfg):
             abgeholt += 1
             z = puffer_zustand_merken(bis=int(f["n"][1:9]))
     try:                                            # Sensorwerte aus dem Kameraspeicher (ab floraspec-14)
-        messwerte_abholen(lade_config())
+        if modul_an("sensoren"):
+            messwerte_abholen(lade_config())
     except (OSError, http.client.HTTPException, KameraHttpFehler, ValueError) as e:
         melde(f"Messwerte aus dem Kameraspeicher nicht abgeholt: {e}")
     if gewertet:
@@ -254,10 +255,7 @@ def puffer_abgleich(cfg, an=None):
                 status = json.loads(kamera_anfrage(cfg, "/status", 5))
                 neustart_pruefen(status)
                 kamera_info_merken(status)
-                klima_aus_status(status)
-                boden_aus_status(status)
-                sensorwerte_aus_status(status)
-                sensor_still_pruefen()
+                haken("kamera_status", status)       # Sensorwerte (Modul „sensoren“)
                 bild_einstellungen_anwenden(cfg, status)
     except (OSError, http.client.HTTPException, KameraHttpFehler, ValueError) as e:
         if immer:
@@ -287,7 +285,8 @@ def puffer_abgleich(cfg, an=None):
             verbund_server_abgleich(cfg)
     if antwort.get("id") == z.get("liste_id") and antwort.get("naechste_nr", 0) <= z.get("bis", 0) + 1:
         try:                                        # keine neuen Fotos (z. B. nachts) – Messwerte trotzdem ab und zu
-            messwerte_abholen(cfg, nur_alle_min=30)
+            if modul_an("sensoren"):
+                messwerte_abholen(cfg, nur_alle_min=30)
         except (OSError, http.client.HTTPException, KameraHttpFehler, ValueError) as e:
             melde(f"Messwerte aus dem Kameraspeicher nicht abgeholt: {e}")
         return                                      # nichts Neues auf der Kamera

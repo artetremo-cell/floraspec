@@ -164,13 +164,14 @@ def kamera_ampeln(c, messungen=None, kam=None):
         technik = ampel_kern.status_ampel("technik", "fehler", "kamera_weg", "kamera_weg")
     else:
         technik = ampel_kern.status_ampel("technik", "ok")
-        if zustand("sensor_still_gewarnt"):         # siehe sensor_still_pruefen()
+        if zustand("sensor_still_gewarnt") and modul_an("sensoren"):         # siehe sensor_still_pruefen()
             technik = ampel_kern.status_ampel("technik", "warnung", "sensor_still", "sensor_still")
     technik.update(band=None, zahl=None, titel="")
 
     # Klima: je Pflanze die passenden Werte (eigener Sensor oder ganzer Grow)
-    klima_alle = lade_klima()
-    boden_liste = lade_boden()
+    mit_sensoren = modul_an("sensoren")
+    klima_alle = lade_klima() if mit_sensoren else []
+    boden_liste = lade_boden() if mit_sensoren else []
     boden_nr = sensor_pflanze(c, "boden")
     erg = []
     for i, p in enumerate(c["pflanzen"]):
@@ -202,7 +203,7 @@ def kamera_ampeln(c, messungen=None, kam=None):
         grenze = (datetime.now() - timedelta(hours=EINFACH_KLIMA_STUNDEN)).isoformat()
         jung = [x for x in kl if x["zeit"] >= grenze]
         abw = c.get("blatt_abweichung", 2.0)
-        for art in ("temp", "rlf", "vpd"):
+        for art in ("temp", "rlf", "vpd") if mit_sensoren else ():
             wert = (lambda x: vpd_berechnen(x["temp"], x["rlf"], abw)) if art == "vpd" else (lambda x, a=art: x[a])
             if not letzt:
                 a = ampel_kern.ampel("bereich", art, "grau", "–", "kein_wert")
@@ -382,7 +383,8 @@ def seite_start_einfach():
             + (f'<form method="post" action="/jetzt" style="margin:0"><button>{T("start.jetzt_foto")}</button></form>'
                if cfg["grow_laeuft"] else "")
             + f'<a href="/tagebuch"><button type="button">{T("nav.tagebuch")}</button></a>'
-            + f'<a href="/klima"><button type="button">{T("nav.klima")}</button></a></div></div></div>')
+            + (f'<a href="/klima"><button type="button">{T("nav.klima")}</button></a>' if modul_an("sensoren") else "")
+            + '</div></div></div>')
     karten = einfach_karten(kam) or f'<div class="karte"><p>{T("start.leer")}</p></div>'
     return seite(T("seite.uebersicht"), kopf + f'<div class="ek-liste">{karten}</div>' + netz_status(),
                  nachladen=True, aktiv="start")

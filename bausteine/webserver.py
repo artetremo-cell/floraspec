@@ -429,7 +429,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def klima_antwort(self, form, meldung, fehler=False):
         """Sensor-/Klima-Karten stehen auf der Klima-Seite und in den Einstellungen: dorthin zurück, woher das Formular kam."""
-        if form.get("zurueck", [""])[0] == "einstellungen" and darf("einstellungen"):
+        if not modul_an("sensoren") or (form.get("zurueck", [""])[0] == "einstellungen" and darf("einstellungen")):
             return self.senden(seite_einstellungen(("⚠ " if fehler else "") + meldung))
         return self.senden(seite_klima(meldung, fehler))
 
@@ -599,8 +599,6 @@ class Handler(BaseHTTPRequestHandler):
                       "/einrichten": seite_einrichten, "/ausrichten": seite_ausrichten}
             if pfad in seiten:
                 return self.senden(seiten[pfad]())
-            if pfad == "/klima":
-                return self.senden(seite_klima())
             if pfad == "/profile":
                 q = urllib.parse.parse_qs(u.query, keep_blank_values=True)
                 b = q.get("bearbeiten")
@@ -1042,12 +1040,6 @@ class Handler(BaseHTTPRequestHandler):
                 return self.weiter(f"/tagebuch?grow={urllib.parse.quote(grow)}#e-{eid}")
             except ValueError as e:
                 return self.senden(seite_tagebuch(wert("grow"), wert("id"), T("meldung.korrigieren", fehler=e), form))
-        if pfad == "/klima":
-            try:
-                klima_eintragen(wert("temp"), wert("rlf"), wert("pflanze") or 0, wert("zeit") or None)
-            except ValueError as e:
-                return self.senden(seite_klima(str(e), True))
-            return self.weiter("/klima")
         if pfad == "/fokus":
             meldung, fehler, als_json = fokus_post(form)
             if als_json:
@@ -1070,9 +1062,6 @@ class Handler(BaseHTTPRequestHandler):
             speichere_config(cfg)
             melde("Warnungen gespeichert")
             return self.system_antwort(meldungen={("warnungen", P().id): (T("meldung.gespeichert"), False)})
-        if pfad == "/klima/loeschen":
-            klima_loeschen(wert("id"))
-            return self.weiter("/klima")
         if pfad == "/profile/speichern":
             entwurf = None
             try:
@@ -1090,30 +1079,12 @@ class Handler(BaseHTTPRequestHandler):
         if pfad == "/profile/loeschen":
             profil_loeschen(wert("id"))
             return self.weiter("/profile")
-        if pfad == "/klima/boden":
-            try:
-                meldung = boden_post(form)
-            except ValueError as e:
-                return self.klima_antwort(form, str(e), True)
-            return self.klima_antwort(form, meldung)
-        if pfad == "/klima/sensornamen":
-            try:
-                meldung = sensor_namen_post(form)
-            except ValueError as e:
-                return self.klima_antwort(form, str(e), True)
-            return self.klima_antwort(form, meldung)
-        if pfad == "/klima/sensor":
-            try:
-                meldung = sensor_post(form)
-            except ValueError as e:
-                return self.klima_antwort(form, str(e), True)
-            return self.klima_antwort(form, meldung)
         if pfad == "/klima/einstellung":
             try:
                 klima_einstellung_speichern(form)
             except ValueError as e:
                 return self.klima_antwort(form, str(e), True)
-            if wert("zurueck") == "einstellungen":
+            if wert("zurueck") == "einstellungen" or not modul_an("sensoren"):
                 return self.klima_antwort(form, T("meldung.gespeichert"))
             return self.weiter("/klima")
         if pfad == "/tagebuch/loeschen":

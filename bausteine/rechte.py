@@ -14,7 +14,7 @@ GET_GLOBAL = {      # (Seiten, die sich mit route() anmelden, bringen ihr Recht 
 GET_GLOBAL_PRAEFIX = ("/profilbild/", "/logo/", "/hintergrund/", "/p/")
 GET_KAMERA = {
     "/": ALLE, "/foto": ALLE, "/overlay": ALLE, "/live.jpg": ALLE, "/freifoto": ALLE, "/tagebuch": ALLE,
-    "/tagebuch.jpg": ALLE, "/grows": ALLE, "/klima": ALLE, "/profile": ALLE,
+    "/tagebuch.jpg": ALLE, "/grows": ALLE, "/profile": ALLE,
     "/einstellungen": "einstellungen", "/schaerfe": "einstellungen", "/schaerfe.jpg": "einstellungen",
     "/fokus/status": "einstellungen",
     "/vorschau.jpg": "einstellungen",
@@ -38,11 +38,9 @@ POST_KAMERA = dict(POST_SYSTEM, **{
     "/werten": "warnungen", "/warnung/ok": "warnungen",
     "/jetzt": "fotos",
     "/tagebuch": "tagebuch", "/tagebuch/loeschen": "tagebuch", "/tagebuch/merken": "tagebuch",
-    "/klima": "klima", "/klima/loeschen": "klima",
     "/einstellungen": "einstellungen", "/modus": "einstellungen", "/fokus": "einstellungen", "/standard": "einstellungen",
     "/puffer": "einstellungen", "/warnungen": "einstellungen",
     "/klima/einstellung": "einstellungen",
-    "/klima/boden": "einstellungen", "/klima/sensor": "einstellungen", "/klima/sensornamen": "einstellungen",
     "/profile/speichern": "einstellungen", "/profile/import": "einstellungen", "/profile/loeschen": "einstellungen",
     "/messbilder_loeschen": "einstellungen", "/neuberechnen": "einstellungen",
     "/umhaengen/start": "grow", "/umhaengen/abbrechen": "grow", "/einrichten": "grow", "/ausrichten": "grow",

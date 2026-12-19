@@ -23,8 +23,7 @@ EINST_KATEGORIEN = (
                      ("firmware", "🔄", "k"), ("tauschen", "🔁", "k"), ("modus", "🌱", "k"), ("geraetestatus", "🩺", "/geraete"))),
     ("grow", "🌱", (("pflanzen", "🌱", "k"), ("licht", "💡", "k"), ("erkennung", "🔬", "k"), ("richtwerte", "🎯", "k"),
                    ("abschluss", "📦", "k"), ("profile", "📚", "k:/profile"))),
-    ("sensoren", "🌡", (("sensornamen", "🏷", "k"), ("boden", "🟫", "k"), ("abgleich", "🎚", "k"),
-                       ("alle_sensoren", "📋", "/sensoren"))),
+    ("sensoren", "🌡", ()),                                     # Themen: Module „sensoren“ und „tracker“
     ("warnungen", "⚠", (("warnungen", "⚠", "s"), ("speicher", "💽", "s"))),
     ("geraete", "🔌", (("kameraliste", "📷", "s"), ("usb", "🔌", "s"), ("kamera_wlan", "📡", "s"),
                       ("geraetestatus", "🩺", "/geraete"))),
@@ -130,33 +129,6 @@ def _kam_attr(rel):
     return f' data-kam="{html.escape(rel)}"' if rel else ""
 
 
-# ------------------------------------------------------------------ Sensoren (für Menü und Seite)
-def sensoren_von(k, c=None, info=None):
-    """Sensoren an einer Kamera: [{"art", "sym", "name", "anker", "kam"}] – ohne Messwerte (schnell, fürs Menü)."""
-    c = c or _kam_cfg(k)
-    info = info if info is not None else mit_kamera(k, kamera_info)
-    liste = []
-    if "temperatur" in info or "luftfeuchte" in info or c.get("klima_sensor_name") or c.get("sensor_ref"):
-        liste.append({"art": "klima", "sym": "🌡", "name": c.get("klima_sensor_name") or T("display.sensor_klima"),
-                      "anker": "sensornamen", "kam": k})
-    if "boden_mv" in info or c.get("boden_sensor_name") or c.get("boden_trocken_mv"):
-        liste.append({"art": "boden", "sym": "🟫", "name": c.get("boden_sensor_name") or T("display.sensor_boden"),
-                      "anker": "boden", "kam": k})
-    haupt = set(sensor_haupt(c).values())
-    for s in sensor_liste(info):                  # weitere Sensoren (ab floraspec-17)
-        if s["id"] not in haupt:
-            art = sensor_art(s)
-            liste.append({"art": art, "sym": "🟫" if art == "boden" else "🌡", "name": sensor_name(c, s),
-                          "anker": "boden" if art == "boden" else "sensornamen", "kam": k, "sensor": s})
-    if c.get("anzeige_an") and modul_an("tracker") and modul_an("freecam"):
-        liste.append({"art": "anzeige", "sym": "📟", "name": T("anzeige.titel"), "anker": "anzeige", "kam": k})
-    return liste
-
-
-def alle_sensoren():
-    return [s for k in KAMERAS.values() for s in sensoren_von(k)]
-
-
 # ------------------------------------------------------------------ Menüleiste
 def _a(href, text, an=False, rel=None, extra=""):
     return f'<a href="{html.escape(href)}"{_kam_attr(rel)}{" class=aktiv" if an else ""}{extra}>{text}</a>'
@@ -220,7 +192,7 @@ def menue_html(kam, aktiv):
         c0 = cfgs[k0.id]
         if not frei:
             eintraege += (_a(f"{basis}/tagebuch", T("nav.tagebuch"), aktiv == "tagebuch", r("/tagebuch"))
-                          + _a(f"{basis}/klima", T("nav.klima"), aktiv == "klima", r("/klima")))
+                          + (_a(f"{basis}/klima", T("nav.klima"), aktiv == "klima", r("/klima")) if modul_an("sensoren") else ""))
         if modul_an("tracker") and modul_an("freecam") and substrat_aktiv(c0) and seite_sichtbar("/substrat"):
             eintraege += _a(f"{basis}/substrat", T("nav.substrat"), aktiv == "substrat", r("/substrat"))
         if not frei:
@@ -289,7 +261,6 @@ def menue_html(kam, aktiv):
     return '<nav>' + "".join(teile) + '</nav>' + skript
 
 
-
 # ------------------------------------------------------------------ Menü-Blöcke (angemeldet, bausteine/einhaengen.py)
 def _anpassen_kamera(m):
     """Kamera, deren Übersicht sich anordnen lässt (nicht in der einfachen Ansicht, nicht bei Freecams)."""
@@ -311,7 +282,7 @@ def _nav_kameras(m):
                  + (_a(f"{k.basis}/schaerfe", "🔍 " + T("nav.livebild_kurz"), k is kam and aktiv == "schaerfe")
                     if _darf(f"{k.basis}/schaerfe") else "")
                  + (_a(f"{k.basis}/klima", "🌡 " + T("nav.klima_kurz"), k is kam and aktiv == "klima")
-                    if c.get("modus") != "frei" else "")
+                    if c.get("modus") != "frei" and modul_an("sensoren") else "")
                  + (_a(f"/geraete#{k.id}", "🩺 " + T("nav.geraete_kurz")) if _darf("/geraete") and darf("kameras") else "")
                  + (_a(f"/kamera_verwalten?kamera={urllib.parse.quote(k.id)}", "🔀 " + T("zuordnen.kurz"))
                     if _darf("/kamera_verwalten") else ""))
@@ -321,23 +292,6 @@ def _nav_kameras(m):
                           + (_a("/usb?verwendung=tracker", "🪰 " + T("tracker.neue_trackercam"))
                              if kams and not ansicht_einfach() and modul_an("tracker") and modul_an("freecam") else ""))
     return _unter(_a("/", "📷 " + T("nav.alle_kameras"), aktiv == "alle"), kam_eintraege)
-
-
-def _nav_sensoren(m):
-    e = html.escape
-    kams, cfgs = m["kams"], m["cfgs"]
-    if not kams:
-        return ""
-    s_eintraege = _a("/sensoren", "📋 " + T("nav.alle_sensoren_alle"), m["aktiv"] == "sensoren")
-    for s in alle_sensoren():
-        k = s["kam"]
-        ansicht = f"{k.basis}/" if cfgs[k.id].get("modus") == "frei" else f"{k.basis}/klima"   # Freecam: keine Klimaseite
-        unter = (_a(ansicht, "👁 " + T("nav.ansicht"))
-                 + (_a(f"{k.basis}/einstellungen#{s['anker']}", "⚙ " + T("nav.einstellungen_kurz"))
-                    if _darf(f"{k.basis}/einstellungen") else ""))
-        name = e(s["name"]) + (f' <span class="mi-neben">{e(cfgs[k.id]["name"])}</span>' if len(kams) > 1 else "")
-        s_eintraege += _unter(_a(f"/sensoren#{e(k.id)}-{s['art']}", f'{s["sym"]} {name}'), unter)
-    return _unter(_a("/sensoren", "🌡 " + T("nav.alle_sensoren"), m["aktiv"] == "sensoren"), s_eintraege)
 
 
 def _nav_anpassen(m):
@@ -371,7 +325,6 @@ def _nav_konto(m):
 
 
 menue_anmelden("uebersicht", _nav_kameras, 100)
-menue_anmelden("uebersicht", _nav_sensoren, 200)
 menue_anmelden("uebersicht", lambda m: _a("/kalender", T("nav.kalender"), m["aktiv"] == "kalender"), 500)
 menue_anmelden("uebersicht", lambda m: _a("/geraete", T("nav.geraete"), m["aktiv"] == "geraete") if _darf("/geraete") else "", 800)
 menue_anmelden("uebersicht", _nav_anpassen, 990)
@@ -575,19 +528,6 @@ def zurueck_einstellungen(teil):
     return re.sub(r'(<form\b[^>]*method="post"[^>]*>)', r'\1<input type="hidden" name="zurueck" value="einstellungen">', teil)
 
 
-def sensor_leer_karte(art):
-    return (f'<div class="karte"><h3 style="margin-top:0">{T("kachel." + art)}</h3><p>{T("sensor.keiner_" + art)}</p>'
-            f'<p class="klein">{T("sensor.keiner_hilfe")}</p></div>')
-
-
-def sensoren_themen(c):
-    """Sensor-Themen auf der Einstellungsseite der Kamera – dieselben Karten wie auf der Klima-Seite."""
-    z = zurueck_einstellungen
-    return (thema("sensornamen", z(sensor_namen_karte(c)) or sensor_leer_karte("sensornamen"))
-            + thema("boden", z(boden_karte(c)) or sensor_leer_karte("boden"))
-            + thema("abgleich", z(sensor_abgleich_karte(c)) or sensor_leer_karte("abgleich")))
-
-
 # ------------------------------------------------------------------ Darstellung (Hell/Dunkel, Sprache, Übersicht anpassen)
 def darstellung_karte():
     e = html.escape
@@ -609,74 +549,3 @@ def darstellung_karte():
     ansicht = (f'<label>👁 {T("ansicht.titel")}</label>{ansicht_schalter("/system#darstellung")}'
                f'<div class="klein">{T("ansicht.text")} {T("ansicht.bleibt")}</div>')
     return (f'<div class="karte"><h3 style="margin-top:0">🌓 {T("kachel.darstellung")}</h3>{ansicht}{thema_}{sprache}{ub}</div>')
-
-
-# ------------------------------------------------------------------ Seite „Alle Sensoren“
-def seite_sensoren():
-    """Alle Sensoren aller Kameras mit aktuellem Wert, Name, Pflanze und Links zu Ansicht und Einstellungen; dazu die Displays."""
-    e = html.escape
-    zahl = lambda v, k=1: f"{v:.{k}f}".replace(".", "," if SPRACHE["code"] == "de" else ".")
-    karten = []
-    for k in KAMERAS.values():
-        token = _aktuell.set(k)
-        try:
-            c = lade_config()
-            info = kamera_info()
-            sens = sensoren_von(k, c, info)
-            if not sens:
-                continue
-            einst = darf("einstellungen")
-            zeilen = ""
-            for s in sens:
-                pflanze = ""
-                if s.get("sensor"):                     # weiterer Sensor: Wert wie auf der Klima-Seite
-                    wert = sensor_werte_text(c, s["sensor"])
-                    zeit = info.get("zeit", "")
-                    pflanze = sensor_rolle_text(c, s["sensor"], sensor_liste(info))
-                elif s["art"] == "klima":
-                    t, h = info.get("temperatur"), info.get("luftfeuchte")
-                    if t is not None and h is not None:
-                        t, h = sensor_abgleich(c, t, h)
-                        wert = f'<b>{zahl(t)} °C</b> · <b>{zahl(h, 0)} %</b>'
-                    else:
-                        wert = "–"
-                    zeit = info.get("zeit") if t is not None else ""
-                    nr = sensor_pflanze(c, "klima")
-                    pflanze = klima_fuer_text(c, nr)
-                elif s["art"] == "boden":
-                    liste = lade_boden()
-                    mv = info.get("boden_mv") if info.get("boden_da") else (liste[-1]["mv"] if liste else None)
-                    zeit = info.get("zeit") if info.get("boden_da") else (liste[-1]["zeit"] if liste else "")
-                    p = boden_prozent(c, mv)
-                    wert = ("–" if mv is None else f'<b>{p:.0f} %</b> <span class="klein">({mv} mV)</span>' if p is not None
-                            else f'<b>{mv} mV</b> <span class="klein">{T("sensoren.nicht_eingemessen")}</span>')
-                    nr = sensor_pflanze(c, "boden")
-                    pflanze = (c["pflanzen"][nr - 1].get("name") or T("pflanze.standardname", nr=nr)) if nr else "–"
-                else:
-                    z = anzeige_zustand().get("zuletzt") or {}
-                    wert = (f'<b>{zahl(z["temp"])} °C</b> · <b>{zahl(z["rlf"], 0)} %</b>' if "temp" in z and "rlf" in z else "–")
-                    zeit = z.get("zeit", "")
-                    pflanze = "–"
-                ansicht = f"{k.basis}/" if c.get("modus") == "frei" else f"{k.basis}/klima"
-                links = f'<a href="{ansicht}">👁 {T("nav.ansicht")}</a>'
-                if einst:
-                    links += f' · <a href="{k.basis}/einstellungen#{s["anker"]}">⚙ {T("nav.einstellungen_kurz")}</a>'
-                zeilen += (f'<tr id="{e(k.id)}-{e(s["sensor"]["id"]) if s.get("sensor") else s["art"]}"><td><b>{s["sym"]} {e(s["name"])}</b>'
-                           f'<div class="klein">{T("sensoren.art_" + s["art"])}</div></td>'
-                           f'<td>{wert}<div class="klein">{e(datum_zeit_kurz(zeit)) if zeit else ""}</div></td>'
-                           f'<td>{e(pflanze)}</td><td style="white-space:nowrap">{links}</td></tr>')
-            karten.append(f'<div class="karte"><h3 style="margin-top:0">{kamera_symbol(k)} {e(c["name"])}</h3>'
-                          f'<div style="overflow-x:auto"><table class="links"><tr><th>{T("sensoren.sensor")}</th>'
-                          f'<th>{T("sensoren.wert")}</th><th>{T("sensor.pflanze")}</th><th></th></tr>{zeilen}</table></div></div>')
-        finally:
-            _aktuell.reset(token)
-    if not karten:
-        karten.append(f'<div class="karte"><p>{T("sensoren.keine")}</p><p class="klein">{T("sensor.keiner_hilfe")}</p></div>')
-    karten.append(haken_html("alle_sensoren"))     # z. B. Displays (Modul display)
-    kopf = (f'<div class="karte"><h2 style="margin:0 0 6px">🌡 {T("nav.alle_sensoren")}{hilfe_knopf("klima")}</h2>'
-            f'<p class="klein" style="margin:0">{T("sensoren.text")}</p></div>')
-    return seite(T("nav.alle_sensoren"), kopf + "".join(karten), nachladen=True, aktiv="sensoren")
-
-
-# Adressen (bausteine/einhaengen.py)
-route("GET", "/sensoren", lambda a: seite_sensoren(), ALLE)

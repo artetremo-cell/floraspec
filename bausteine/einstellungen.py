@@ -603,7 +603,7 @@ def seite_einstellungen(meldung="", form=None, puffer=("", False), kfw=("", Fals
                   + kamera + thema("tauschen", tauschen_karte(c))
                   + thema("fotos", formular_karte(c, "fotos")) + thema("aufbewahrung", formular_karte(c, "aufbewahrung"))
                   + bild + thema("puffer", puffer_karte(*puffer)) + firmware)
-    inhalt += sensoren_themen(c) + einst_zusatz_html("k")      # + Themen der Module für diese Kamera
+    inhalt += einst_zusatz_html("k")      # + Themen der Module für diese Kamera
     if c.get("modus") != "frei":
         inhalt += thema("richtwerte", zurueck_einstellungen(klima_einstellung_karte(c)))
     return seite(T("seite.einstellungen"),

@@ -13,6 +13,7 @@ PAKETE = (                  # (id, Symbol) – Texte: paket.<id>.titel / .frage 
     ("sicherheit", "🛡"),
     ("steuerung", "🔌"),
     ("anzeige", "🖥"),
+    ("sensoren", "🌡"),
     ("nachrichten", "📨"),
 )
 ASSISTENT_SCHRITTE = []     # dicts: key, titel, text, ziel, recht, herkunft (Module: fs.assistent_schritt)

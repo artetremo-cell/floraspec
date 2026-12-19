@@ -120,7 +120,10 @@ def _suchindex_bauen():
             frei = c.get("modus") == "frei"
             neu(T("suche.g_kameras"), f'{"🪰" if tracker_an(c) else "📹" if frei else "📷"} {name}', k.basis + "/", c["kamera_url"] if kameras_recht else "",
                 " ".join(p["name"] for p in c["pflanzen"]))
-            seiten = [("nav.uebersicht", "/")] + ([] if frei else [("nav.tagebuch", "/tagebuch"), ("nav.klima", "/klima"), ("nav.grows", "/grows")])
+            seiten = [("nav.uebersicht", "/")]
+            if not frei:
+                seiten += ([("nav.tagebuch", "/tagebuch")] + ([("nav.klima", "/klima")] if modul_an("sensoren") else [])
+                           + [("nav.grows", "/grows")])
             seiten += [("nav.profile", "/profile")]
             if einst:
                 seiten += [("nav.livebild", "/schaerfe")] + ([("te.titel", "/tracker_einrichten")] if modul_an("tracker") else [])

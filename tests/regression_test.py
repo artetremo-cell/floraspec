@@ -288,6 +288,14 @@ for automatisch, erwartet in ((None, []), ("bewegung", ["einmessen"])):
     ok(len(w) == 1 and w[0]["schluessel"] == "warn.massstab_kleiner" and gesendet == erwartet,
        f"Maßstab nach Umhängen ({automatisch or 'selbst'}): Hinweis „kleiner“, Telegram {erwartet or 'nein'}")
 
+# Module: gegenseitiges „kann“ ist kein Kreis, „braucht“ lädt immer zuerst (kamera/freecam standen auf „Fehler“)
+r, kreis = fs.modul_reihenfolge({"kamera": {"kann": {"freecam": ""}}, "freecam": {"braucht": {"kamera": ""}},
+                                 "a": {"kann": {"b": ""}}, "b": {"kann": {"a": ""}}})
+ok(not kreis and sorted(r) == ["a", "b", "freecam", "kamera"] and r.index("kamera") < r.index("freecam"),
+   f"Module: „kann“ macht keinen Kreis, „braucht“ lädt zuerst {r}")
+r, kreis = fs.modul_reihenfolge({"x": {"braucht": {"y": ""}}, "y": {"braucht": {"x": ""}}, "z": {}})
+ok(r == ["z"] and kreis == {"x", "y"}, "Module: gegenseitiges „braucht“ ist ein Kreis")
+
 print()
 if FEHLER:
     print(f"{len(FEHLER)} FEHLER")

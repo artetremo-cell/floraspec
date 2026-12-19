@@ -241,18 +241,9 @@ def bausteinmodule_laden(namensraum, alle=False):
         if not weg:
             break
         kandidaten -= weg
-    reihe, fertig = [], set()
-
-    def besuchen(mid, weg=()):
-        if mid in fertig or mid in weg:
-            return
-        for dep in list(gefunden[mid]["steckbrief"].get("braucht", {})) + list(gefunden[mid]["steckbrief"].get("kann", {})):
-            if dep in kandidaten:
-                besuchen(dep, weg + (mid,))
-        fertig.add(mid)
-        reihe.append(mid)
-    for mid in sorted(kandidaten):
-        besuchen(mid)
+    reihe, kreis = modul_reihenfolge({mid: gefunden[mid]["steckbrief"] for mid in kandidaten})
+    for mid in kreis:
+        BAUSTEIN_STATUS[mid] = ("fehler", T("mod.f_kreis"))
     for mid in reihe:
         e = gefunden[mid]
         if any(BAUSTEIN_STATUS.get(d, ("an",))[0] != "an" for d in e["steckbrief"].get("braucht", {})):
@@ -299,25 +290,32 @@ def _api_passt(text):
     return haupt == k_haupt and neben <= k_neben
 
 
-def _modul_reihenfolge(ids):
-    """Nach Abhängigkeiten sortieren (braucht + kann); Kreise → ModulFehler für die Beteiligten."""
-    fertig, reihe, kreis = set(), [], set()
+def modul_reihenfolge(steckbriefe):
+    """{id: modul.json} → (Ladereihenfolge, Module in einem Kreis). „braucht“ gilt streng: Brauchen sich Module gegenseitig,
+    stehen sie in kreis. „kann“ ist nur ein Wunsch (zuerst laden, wenn es geht) – zwei Module dürfen sich gegenseitig
+    kennen, z. B. kamera und freecam."""
+    vor = {mid: {d for d in m.get("braucht", {}) if d in steckbriefe} for mid, m in steckbriefe.items()}
 
-    def besuchen(mid, weg):
-        if mid in fertig:
-            return
-        if mid in weg:
-            kreis.update(weg[weg.index(mid):])
-            return
-        m = MODULE[mid]["steckbrief"]
-        for dep in list(m.get("braucht", {})) + list(m.get("kann", {})):
-            if dep in ids:
-                besuchen(dep, weg + [mid])
-        fertig.add(mid)
+    def erreichbar_von(start):
+        gesehen, offen = set(), [start]
+        while offen:
+            for d in vor[offen.pop()] - gesehen:
+                gesehen.add(d)
+                offen.append(d)
+        return gesehen
+    kreis = {mid for mid in vor if mid in erreichbar_von(mid)}
+    for mid in sorted(steckbriefe):
+        for d in steckbriefe[mid].get("kann", {}):
+            if d in vor and d != mid and mid not in erreichbar_von(d):
+                vor[mid].add(d)
+    reihe, offen = [], sorted(set(vor) - kreis)
+    while offen:
+        mid = next((x for x in offen if not (vor[x] - kreis) & set(offen)), None)
+        if mid is None:             # kann nicht vorkommen (Kreise sind oben aussortiert) – lieber laden als hängen
+            return reihe + offen, kreis
+        offen.remove(mid)
         reihe.append(mid)
-    for mid in sorted(ids):
-        besuchen(mid, [])
-    return [m for m in reihe if m not in kreis], kreis
+    return reihe, kreis
 
 
 def module_laden():
@@ -368,7 +366,7 @@ def module_laden():
         if not weg:
             break
         bereit -= weg
-    reihe, kreis = _modul_reihenfolge(bereit)
+    reihe, kreis = modul_reihenfolge({mid: MODULE[mid]["steckbrief"] for mid in bereit})
     for mid in kreis:
         MODULE[mid].update(status="fehler", fehler=T("mod.f_kreis"))
     for mid in reihe:

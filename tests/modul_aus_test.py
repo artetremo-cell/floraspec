@@ -26,6 +26,7 @@ from systemtest import Browser, durchklicken, erreichbar, freier_port, warten  #
 
 KERN = sorted(p.parent.name for p in (WURZEL / "module").glob("*/modul.json")
               if json.loads(p.read_text(encoding="utf-8")).get("bausteine"))
+BRAUCHT = {m: set(json.loads((WURZEL / "module" / m / "modul.json").read_text(encoding="utf-8")).get("braucht", {})) for m in KERN}
 PW = "Modul-Test #1"
 
 
@@ -140,6 +141,12 @@ def fall(aus):
         schlecht = [z for z in text.splitlines() if re.search(r"Traceback|NameError|AttributeError|KeyError|TypeError|Modul \S+: Fehler|"
                                                               r"Modul \S+ abgeschaltet", z)]
         ok(not schlecht, f"keine Fehler im Protokoll {schlecht[:5] or ''}")
+        # Modulverwaltung: nichts steht auf „Fehler“, und nur Module, die ein ausgeschaltetes brauchen, sind abhängig aus
+        zeile = next((z for z in text.splitlines() if " Module: " in z), "")
+        stand = dict(re.findall(r"(\w+) \((\w+)\)", zeile))
+        soll = {m for m in KERN if m not in aus and BRAUCHT[m] & set(aus)}
+        ok(zeile and "fehler" not in stand.values() and {m for m, s in stand.items() if s == "abhaengig"} == soll,
+           f"Modulverwaltung zeigt den richtigen Stand {stand}")
     except Exception as ex:                 # noqa: BLE001
         ok(False, f"Abbruch: {type(ex).__name__}: {ex}")
     finally:

@@ -5,9 +5,11 @@
 
 Ruft die Funktionen direkt auf (ohne Webserver und Kamera), Daten in einem temporären Ordner.
 """
+import io
 import json
 import os
 import socket
+import subprocess
 import sys
 import tempfile
 import threading
@@ -295,6 +297,137 @@ ok(not kreis and sorted(r) == ["a", "b", "freecam", "kamera"] and r.index("kamer
    f"Module: „kann“ macht keinen Kreis, „braucht“ lädt zuerst {r}")
 r, kreis = fs.modul_reihenfolge({"x": {"braucht": {"y": ""}}, "y": {"braucht": {"x": ""}}, "z": {}})
 ok(r == ["z"] and kreis == {"x", "y"}, "Module: gegenseitiges „braucht“ ist ein Kreis")
+
+# ------------------------------------------------------------------ Prüfung nach dem modularen Umbau (19.12.2026)
+# Git darf Module nie umwandeln (CRLF unter Windows → keine Signatur passt mehr → alle Kern-Module aus)
+ga = (WURZEL / ".gitattributes").read_text(encoding="utf-8").splitlines()
+ok("module/** -text" in ga and not any(b"\r\n" in f.read_bytes() for f in (WURZEL / "module").rglob("*.py")),
+   "Module: Zeilenenden bleiben unverändert (.gitattributes)")
+
+# Verbund: Freecam-Fotos bleiben auf der Server-Kamera, solange das Modul „freecam“ aus ist
+foto = io.BytesIO()
+fs.Image.new("RGB", (64, 48), (90, 120, 60)).save(foto, "JPEG")
+foto = foto.getvalue()
+merk = {n: getattr(fs, n) for n in ("kamera_anfrage", "verbund_rolle", "verbund_selbst", "verbund_kamera", "firmware_nr", "modul_an",
+                                    "verbund_foto_verarbeiten")}
+kam = neu()
+(D / "config.json").write_text(json.dumps({"web_port": 1, "kameras": [
+    {"id": "kamera-1", "name": "Server", "kamera_url": "http://127.0.0.1:9"},
+    {"id": "kamera-2", "name": "Frei", "kamera_url": "http://frei.local", "modus": "frei"}]}))
+frei_kam = fs.KAMERAS["kamera-2"] = fs.Kamera("kamera-2")
+aus, rufe, geholt, liste = {"freecam"}, [], [], [{"n": "V00000007-frei.jpg", "k": "frei", "t": int(time.time()) - 3600, "g": len(foto), "q": "p"}]
+
+
+def falsche_anfrage(cfg, pfad, *a, **kw):
+    rufe.append(pfad)
+    if pfad.startswith("/verbund/liste"):
+        ab = int(pfad.split("ab=")[1]) if "ab=" in pfad else 0
+        return json.dumps({"id": "x", "anzahl": len(liste), "fotos": [f for f in liste if int(f["n"][1:9]) >= ab]}).encode()
+    if pfad.startswith("/verbund/loeschen"):
+        liste.clear()
+    return foto
+
+
+for n, f in (("kamera_anfrage", falsche_anfrage), ("verbund_rolle", lambda *a: 1), ("firmware_nr", lambda x: 99),
+             ("verbund_kamera", lambda n: frei_kam), ("modul_an", lambda m: m not in aus),
+             ("verbund_foto_verarbeiten", lambda *a: geholt.append(a[3]) or True)):
+    setattr(fs, n, f)
+for selbst in (False, True):
+    fs.verbund_selbst = lambda: selbst
+    fs.puffer_zustand_merken(verbund_id="x", verbund_bis=0, verbund_offen=0)
+    liste[:] = [{"n": "V00000007-frei.jpg", "k": "frei", "t": int(time.time()) - 3600, "g": len(foto), "q": "p"}]
+    aus.add("freecam"), rufe.clear(), geholt.clear()
+    n = fs.verbund_abholen(fs.lade_config())
+    ok(n == 0 and not any("loeschen" in r or "/foto" in r for r in rufe) and liste,
+       f"Verbund ({'selbstständig' if selbst else 'Notfall'}): Freecam-Foto bleibt liegen, solange das Modul aus ist")
+    fs.puffer_zustand_merken(verbund_bis=20 if selbst else 0)        # inzwischen kamen neuere Fotos anderer Kameras
+    aus.clear()
+    ok(fs.verbund_abholen(fs.lade_config()) == 1 and geholt == ["V00000007-frei.jpg"], "… und wird danach geholt")
+for n, f in merk.items():
+    setattr(fs, n, f)
+fs.KAMERAS.pop("kamera-2")
+
+fs._konto.set({"id": "k1", "rolle": "chef", "name": "", "benutzer_hash": ""})      # sonst blendet seite() alle Formulare aus
+# Grow ohne Kamera: Abschließen sichert Tagebuch und Klima, der nächste Grow fängt leer an, Fortsetzen holt alles zurück
+beginn = (JETZT - timedelta(days=5)).isoformat()
+kam = neu(kamera_url="", grow_start=beginn, grow_name="Ohne")
+t = (JETZT - timedelta(days=2)).isoformat()
+fs.json_schreiben(kam.tagebuch, {"eintraege": [{"id": "t1", "zeit": t, "text": "gegossen", "pflanzen": [1], "fotos": []}]})
+fs.json_schreiben(kam.klima, {"eintraege": [{"id": "k1", "zeit": t, "temp": 24, "rlf": 60, "pflanze": 0, "quelle": "manuell"}]})
+name = fs.grow_abschliessen("Ohne")
+g = [x for x in fs.grows_liste() if not x["laufend"]]
+ok(name and len(g) == 1 and g[0]["von"] == beginn[:10] and g[0]["tage"] == 6 and not kam.tagebuch.exists(),
+   f"Grow ohne Kamera: abgeschlossen und im Archiv ({name})")
+ok("grow_loeschen" in fs.seite_grows() and "/grow.csv" not in fs.seite_grows(), "… auf der Grows-Seite, ohne leere CSV")
+fs.grow_fortsetzen(name)
+ok(fs.lade_config()["grow_laeuft"] and fs.lade_config()["grow_start"] == beginn and "gegossen" in kam.tagebuch.read_text()
+   and "k1" in kam.klima.read_text() and not (kam.grows / name).exists(), "… und lässt sich fortsetzen")
+kam = neu(kamera_url="", grow_start=beginn)
+for f in (kam.tagebuch, kam.klima):
+    f.unlink(missing_ok=True)
+ok(fs.grow_abschliessen("Leer") is None, "Grow ganz ohne Daten: kein leerer Archiv-Eintrag")
+
+# module.json mit falschen Typen darf den Start nicht verhindern
+vorher = fs.MODUL_ZUSTAND.read_text() if fs.MODUL_ZUSTAND.exists() else None
+for inhalt in ({"module": {"kamera": None, "brand": "x", "demo": {"an": False}}}, [], {"module": []}):
+    fs.json_schreiben(fs.MODUL_ZUSTAND, inhalt)
+    ok(all(isinstance(e, dict) for e in fs.modul_zustand()["module"].values()), f"module.json {str(inhalt)[:40]} → brauchbarer Zustand")
+fs.MODUL_ZUSTAND.unlink() if vorher is None else fs.MODUL_ZUSTAND.write_text(vorher)
+
+# Beschädigtes oder fremdes installiertes Modul verdrängt nie das mitgelieferte offizielle
+m = lambda v, stufe, **k: {"steckbrief": {"version": v, "api": fs.MODUL_API, **k}, "vertrauen": {"stufe": stufe}, "fehler": ""}
+ok(not fs._verdraengt(m("9.0.0", "fremd"), m("1.0.0", "offiziell")) and not fs._verdraengt(m("9.0.0", "offiziell", api="9.9"), m("1.0.0", "offiziell"))
+   and fs._verdraengt(m("1.0.1", "offiziell"), m("1.0.0", "offiziell")) and not fs._verdraengt(m("1.0.0", "offiziell"), m("1.0.0", "offiziell")),
+   "Module: nur ein brauchbares offizielles mit höherer Version ersetzt das mitgelieferte")
+
+# Pakete: Sicherheit (brand) braucht die Kamera – sie geht mit an; wartende Module gelten nicht als gewählt
+merk = dict(fs.MODULE)
+geschaltet = {}
+echt_aendern, fs.modul_zustand_aendern = fs.modul_zustand_aendern, lambda mid, **w: geschaltet.update({mid: w["an"]})
+try:
+    for st_kamera, st_brand, wahl, soll in (("an", "an", {"sicherheit"}, {}), ("aus", "abhaengig", {"sicherheit"}, {"kamera": True}),
+                                            ("aus", "abhaengig", set(), {}), ("an", "an", set(), {"kamera": False, "brand": False})):
+        fs.MODULE.clear()
+        fs.MODULE.update({mid: {"status": s, "steckbrief": {"name": mid, "pakete": [p], "braucht": b}} for mid, s, p, b in (
+            ("kamera", st_kamera, "kamera", {}), ("brand", st_brand, "sicherheit", {"kamera": ""}))})
+        geschaltet.clear()
+        fs.pakete_waehlen(wahl)
+        ok(geschaltet == soll, f"Pakete {sorted(wahl) or 'keine'} bei kamera={st_kamera}, brand={st_brand} → {geschaltet or 'nichts geändert'}")
+    ok(fs.modul_gebraucht_von("kamera") == ["brand"] and fs.modul_braucht("brand") == ["kamera"], "Module: wer braucht wen")
+finally:
+    fs.modul_zustand_aendern = echt_aendern
+    fs.MODULE.clear()
+    fs.MODULE.update(merk)
+
+# OV5640 ohne Fokusmotor: abwählbar, danach keine Linsen-Befehle mehr; ein erfolgloser Suchlauf trägt es selbst ein
+kam = neu(fokus_modus="manuell", fokus_wert=300)
+fs.json_schreiben(kam.ordner / "kamera_info.json", {"sensor": "OV5640", "af": 1, "firmware": "floraspec-17"})
+ok(fs.fokus_moeglich() and "fokus" in fs.belichtung_soll(fs.lade_config()) and 'name="fokus_wert"' in fs.seite_schaerfe(), "Fokusmotor: erst einmal möglich")
+fs.fokus_post({"aktion": ["motor"], "motor": ["nein"]})
+ok(not fs.fokus_moeglich() and "fokus" not in fs.belichtung_soll(fs.lade_config()) and fs.lade_config()["fokus_modus"] == "aus"
+   and 'name="fokus_wert"' not in fs.seite_schaerfe() and 'value="ja"' in fs.seite_schaerfe(), "Fokusmotor abgewählt: kein Autofokus, keine Linsen-Befehle")
+fs.fokus_post({"aktion": ["motor"], "motor": ["ja"]})
+ok(fs.fokus_moeglich(), "Fokusmotor: lässt sich zurücknehmen")
+echt_lauf = fs.autofokus_lauf
+
+
+def ohne_motor(*a, **k):
+    raise fs.KeinFokusmotor("kein Motor")
+
+
+fs.autofokus_lauf = ohne_motor
+cfg = {**fs.lade_config(), "fokus_modus": "auto"}
+fs.fokus_automatisch(cfg)
+fs.autofokus_lauf = echt_lauf
+ok(fs.lade_config()["fokus_motor"] == "nein" and cfg["fokus_modus"] == "aus", "Suchlauf ohne Unterschied: als „ohne Motor“ eingetragen")
+
+# Unlesbare config.json: klare Meldung statt Absturz mit Fehlerspur, Datei bleibt unangetastet
+D2 = Path(tempfile.mkdtemp(prefix="floraspec-kaputt-"))
+(D2 / "config.json").write_text('{"kameras": [', encoding="utf-8")
+r = subprocess.run([sys.executable, str(WURZEL / "floraspec.py")], capture_output=True, text=True, encoding="utf-8", timeout=60,
+                   env=dict(os.environ, FLORASPEC_DATEN=str(D2), FLORASPEC_BILDER=str(D2 / "bilder"), PYTHONIOENCODING="utf-8"))
+ok(r.returncode == 2 and "Traceback" not in r.stdout + r.stderr and "sicherungen" in r.stdout
+   and (D2 / "config.json").read_text(encoding="utf-8") == '{"kameras": [', "kaputte config.json: verständliche Meldung, nichts überschrieben")
 
 print()
 if FEHLER:

@@ -50,7 +50,7 @@ def faq_kameras_html():
         info = json_lesen(k.ordner / "kamera_info.json", {})
         if not info.get("sensor"):
             fokus = T("faq.unbekannt")
-        elif info.get("af"):
+        elif info.get("af") and mit_kamera(k, lade_config).get("fokus_motor") != "nein":
             fokus = T("faq.fokus_motor")
         else:
             fokus = T("faq.fokus_fest")
@@ -74,6 +74,9 @@ def seite_faq():
     # auch seine Fragen nicht
     eintraege = [(k, T(f"faq.{k}.frage"), (faq_kameras_html() if k == "linse" else "") + T(f"faq.{k}.antwort"))
                  for k in FAQ_THEMEN] + modul_faq_liste()
+    da = {k for k, _, _ in eintraege}       # Verweise auf Fragen eines ausgeschalteten Moduls: nur der Text
+    eintraege = [(k, frage, re.sub(r'<a href="#(\w+)"[^>]*>(.*?)</a>', lambda m: m.group(0) if m.group(1) in da else m.group(2),
+                                   antwort, flags=re.S)) for k, frage, antwort in eintraege]
     teile = [f'<details class="karte faq" id="{html.escape(k)}"><summary><b>{frage}</b></summary>'
              f'<div class="faq-text">{antwort}</div></details>' for k, frage, antwort in eintraege]
     inhalt = (f'<div class="karte"><h2 style="margin-top:0">❓ {T("faq.titel")}</h2><p>{T("faq.intro")}</p>'

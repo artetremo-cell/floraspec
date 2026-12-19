@@ -212,3 +212,4 @@ einst_thema_anmelden("sensoren", "boden", "🟫", _sensor_thema("boden", boden_k
 einst_thema_anmelden("sensoren", "abgleich", "🎚", _sensor_thema("abgleich", sensor_abgleich_karte), "einstellungen", ort="k", nach="boden")
 einst_thema_anmelden("sensoren", "alle_sensoren", "📋", None, "einstellungen", ort="/sensoren")
 HILFE_THEMEN.append("klima")
+sprachschluessel_anmelden(lambda: {"sensoren.art_temp"})

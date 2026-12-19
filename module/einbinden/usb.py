@@ -450,3 +450,4 @@ route("POST", "/usb/einbinden", _usb_post(lambda a: usb_einbinden(a.formular_all
 route("POST", "/usb/fertig", _usb_post(_usb_fertig_post), "kameras")
 einst_thema_anmelden("geraete", "usb", "🔌", usb_karte, "kameras", nach="kameraliste")
 HILFE_THEMEN.append("flashen")
+sprachschluessel_anmelden(lambda: {f"{a}.ergebnis_{x}" for a in ("usb", "kwlan") for x in ("online", "offline")})

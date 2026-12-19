@@ -98,6 +98,8 @@ def kamera_anlegen(form):
     finally:
         _aktuell.reset(token)
     melde(f"Kamera „{neu['name']}“ angelegt ({kid})")
+    if not hat_kamera(neu):                 # läuft sofort (mit Kamera meldet es grow_starten nach dem Markieren)
+        ausloesen("durchgang.gestartet", kamera=kid)
     return kam
 
 

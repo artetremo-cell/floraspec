@@ -10,6 +10,7 @@ Grow-Kamera samt Klimawerten, einer Freecam und einer Trackercam (alle ohne Ger�
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -28,6 +29,25 @@ KERN = sorted(p.parent.name for p in (WURZEL / "module").glob("*/modul.json")
               if json.loads(p.read_text(encoding="utf-8")).get("bausteine"))
 BRAUCHT = {m: set(json.loads((WURZEL / "module" / m / "modul.json").read_text(encoding="utf-8")).get("braucht", {})) for m in KERN}
 PW = "Modul-Test #1"
+SCHLUESSEL = {k for f in [WURZEL / "sprachen" / "de.json", *(WURZEL / "module").glob("*/sprachen/de.json")]
+              for k in json.loads(f.read_text(encoding="utf-8")) if "." in k}
+
+
+class Leser(Browser):
+    """Browser, der auf jeder Seite nach rohen Textschlüsseln (fehlender Text) und toten FAQ-Sprungzielen sucht."""
+
+    def __init__(self, *a):
+        super().__init__(*a)
+        self.roh, self.tot = set(), set()
+
+    def get(self, pfad, *a, **k):
+        erg = super().get(pfad, *a, **k)
+        t = erg[2].decode("utf-8", "replace") if erg[2][:400].lstrip().lower().startswith(b"<!doctype") else ""
+        sichtbar = re.sub(r"<(script|style|pre|code)\b.*?</\1>", " ", t, flags=re.S)
+        self.roh |= {(pfad, w) for w in re.findall(r"[a-z_]+(?:\.[a-z0-9_]+)+", re.sub(r"<[^>]+>", " ", sichtbar)) if w in SCHLUESSEL}
+        if pfad.split("?")[0] in ("/faq", "/anleitungen"):
+            self.tot |= {(pfad, z) for z in re.findall(r'href="#(\w+)"', sichtbar) if f'id="{z}"' not in t}
+        return erg
 
 
 def sensor_geraet():
@@ -81,7 +101,7 @@ def fall(aus):
     try:
         if not ok(warten(lambda: erreichbar(port) or proc.poll() is not None, 90) and proc.poll() is None, "startet"):
             return name, erg + [(False, ausgabe.read_text(encoding="utf-8", errors="replace")[-800:])]
-        b = Browser(f"https://127.0.0.1:{port}")
+        b = Leser(f"https://127.0.0.1:{port}")
         b.post("/login", {"benutzer": "admin", "passwort": "admin"})
         b.post("/zugang-einrichten", {"benutzer": "tester", "passwort": PW, "passwort2": PW})
         html_ = lambda pfad: b.get(pfad)[2].decode("utf-8", "replace")
@@ -91,6 +111,13 @@ def fall(aus):
             probleme = [x for x in probleme if not re.match(r"502 /k/[^/]+/(live|vorschau|tracker)\.jpg", x)]   # keine Kamera da
             ok(n >= 12 and not probleme, f"{ansicht}: {n} Seiten, Probleme: {probleme[:6] or 'keine'}")
         b.post("/konto/ansicht", {"ansicht": "erweitert"})
+        for seite in ("/module", "/assistent", "/faq", "/anleitungen"):
+            b.get(seite)
+        ok(not b.roh, f"keine rohen Textschlüssel auf den Seiten {sorted(b.roh)[:5] or ''}")
+        ok(not b.tot, f"keine toten Sprungziele in der Hilfe {sorted(b.tot)[:5] or ''}")
+        ok("Module ausgefallen" not in html_("/") and "Modules not working" not in html_("/"), "kein falscher Ausfall-Hinweis")
+        t = b.post("/k/kamera-2/profile/speichern", {"name": "Testprofil", "id": ""})
+        ok(t[0] != 404, f"Pflanzenprofil von der Freecam-Seite aus speichern ({t[0]})")
         # Richtwerte (Phase, Profil) gehören zum Kern und lassen sich immer speichern
         t = b.post("/k/kamera-1/klima/einstellung", {"zurueck": "einstellungen", "profil": "", "phase": "",
                                                      "blatt_abweichung": "1.5"})
@@ -123,6 +150,8 @@ def fall(aus):
                "Kamera: neuer Grow läuft sofort, ohne Markieren")
             b.post("/k/kamera-4/abschliessen", {"name": "Alt"})
             ok(not kam(3)["grow_laeuft"] and "/einrichten" in html_("/k/kamera-4/"), "Kamera: abschließen geht, „Neuer Grow“ wird angeboten")
+            if "sensoren" not in aus:
+                ok("Alt" in html_("/k/kamera-4/grows"), "Kamera: abgeschlossener Grow mit Sensorwerten steht im Archiv")
             b.post("/k/kamera-4/einrichten", {**form, "anzahl": "1"})
             ok(kam(3)["grow_laeuft"] and b.get("/k/kamera-4/")[0] == 200, "Kamera: nächster Grow läuft sofort")
             ok(not any(x.startswith(("/capture", "/control", "/puffer")) for x in anfragen), f"Kamera: Gerät wird nie nach Fotos gefragt {sorted(set(anfragen))}")
@@ -160,11 +189,51 @@ def fall(aus):
     return name, erg
 
 
+def fall_kaputt():
+    """Beschädigtes Kamera-Modul: FloraSpec läuft weiter, sagt es aber deutlich auf jeder Seite."""
+    erg = []
+    ok = lambda b, t: erg.append((bool(b), t))
+    code, daten = (Path(tempfile.mkdtemp(prefix="floraspec-modul-kaputt-")) / n for n in ("code", "daten"))
+    shutil.copytree(WURZEL, code, ignore=shutil.ignore_patterns(".git", "firmware", "docs", "daten", "__pycache__"))
+    daten.mkdir()
+    (code / "module" / "telegram" / "Thumbs.db").write_bytes(b"x")     # legt Windows selbst an: darf nichts ausmachen
+    with open(code / "module" / "kamera" / "foto.py", "ab") as f:
+        f.write(b"# veraendert\n")
+    port = freier_port()
+    (daten / "config.json").write_text(json.dumps({"web_port": port, "kameras": [
+        {"id": "kamera-1", "name": "Zelt", "kamera_url": "http://127.0.0.1:9", "benachrichtigen": False, "grow_laeuft": True,
+         "pflanzen": [{"name": "A"}]}]}), encoding="utf-8")
+    with open(daten / "ausgabe.txt", "w", encoding="utf-8") as log:
+        proc = subprocess.Popen([sys.executable, str(code / "floraspec.py")], stdout=log, stderr=subprocess.STDOUT, env=dict(
+            os.environ, PYTHONIOENCODING="utf-8", FLORASPEC_DATEN=str(daten), FLORASPEC_BILDER=str(daten / "bilder")))
+        try:
+            ok(warten(lambda: erreichbar(port) or proc.poll() is not None, 90) and proc.poll() is None, "startet trotzdem")
+            b = Leser(f"https://127.0.0.1:{port}")
+            b.post("/login", {"benutzer": "admin", "passwort": "admin"})
+            b.post("/zugang-einrichten", {"benutzer": "tester", "passwort": PW, "passwort2": PW})
+            for seite in ("/k/kamera-1/", "/system", "/kalender"):
+                t = b.get(seite)[2].decode("utf-8", "replace")
+                ok("🧩 Module ausgefallen: Kamera" in t or "🧩 Modules not working: Camera" in t, f"roter Hinweis auf {seite}")
+            t = b.get("/module")[2].decode("utf-8", "replace")
+            ok(not b.roh, f"Fehlertexte übersetzt {sorted(b.roh)[:4] or ''}")
+            z = next((z for z in (daten / "ausgabe.txt").read_text(encoding="utf-8").splitlines() if " Module: " in z), "")
+            ok("kamera (fehler)" in z and "telegram (" not in z, "nur kamera und was es braucht fällt aus, Thumbs.db stört nicht")
+        except Exception as ex:             # noqa: BLE001
+            ok(False, f"Abbruch: {type(ex).__name__}: {ex}")
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(20)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+    return "kamera beschädigt", erg
+
+
 def main():
     faelle = [[m] for m in (sys.argv[1:] or KERN)] + ([] if sys.argv[1:] else [list(KERN), []])
     fehler = 0
     with ThreadPoolExecutor(4) as pool:
-        for name, erg in pool.map(fall, faelle):
+        for name, erg in [*pool.map(fall, faelle), *([] if sys.argv[1:] else [fall_kaputt()])]:
             print(f"— {name} —")
             for gut, text in erg:
                 print(("ok    " if gut else "FEHLER") + "  " + text, flush=True)

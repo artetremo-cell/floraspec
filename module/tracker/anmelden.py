@@ -129,5 +129,5 @@ if modul_an("freecam"):                  # Trackercam = Freecam mit Tracker-Plan
     USB_VERWENDUNGEN.append("tracker")
 NUR_ERWEITERT.update({"tracker", "anzeige"})
 HILFE_THEMEN.extend(["anzeige", "tracker_einrichten", "tracker", "substrat"])
-sprachschluessel_anmelden(lambda: ({f"substrat.stufe_{st}" for _, st in SUBSTRAT_STUFEN} | {f"tracker.art_{a}" for a in TRACKER_ARTEN}
+sprachschluessel_anmelden(lambda: ({"usb.verwendung_tracker"} | {f"substrat.stufe_{st}" for _, st in SUBSTRAT_STUFEN} | {f"tracker.art_{a}" for a in TRACKER_ARTEN}
                                    | {f"te.werkzeug_{w}" for w, _, _ in TRACKER_WERKZEUGE} | {f"te.{a}" for a, _ in TRACKER_ARTEN_EIN}))

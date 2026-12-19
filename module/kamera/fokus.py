@@ -15,9 +15,28 @@ autofokus_sperre = threading.Lock()
 
 
 def fokus_moeglich(info=None):
-    """Hat diese Kamera einen Fokusmotor, den die Firmware steuern kann? (meldet /status „af“: 1)"""
+    """Könnte diese Kamera einen Fokusmotor haben, den die Firmware steuern kann? /status meldet „af“: 1 bei jedem OV5640 –
+    ob das Modul wirklich einen Motor hat, lässt sich nicht auslesen. Darum kann man es abwählen (fokus_motor „nein“);
+    auch ein Suchlauf, bei dem sich die Schärfe nicht ändert, trägt das ein."""
     info = (kamera_info() if _aktuell.get() else {}) if info is None else info
-    return bool(info.get("af"))
+    return bool(info.get("af")) and not (_aktuell.get() and lade_config().get("fokus_motor") == "nein")
+
+
+def fokus_motor_merken(da):
+    """Einstellung „hat einen Fokusmotor“ für diese Kamera; ohne Motor wird auch die Linse nicht mehr angesteuert."""
+    with config_sperre:                     # nur diese Felder ändern (speichere_config nimmt die Sperre selbst)
+        roh = lade_gesamt()
+        for e in roh["kameras"]:
+            if e["id"] == P().id:
+                e.update(fokus_motor="" if da else "nein", **({} if da else {"fokus_modus": "aus"}))
+        speichere_gesamt(roh)
+    if not da:
+        (P().ordner / "fokus.json").unlink(missing_ok=True)
+    melde("Fokusmotor: " + ("vorhanden" if da else "keiner – Linse wird von Hand eingestellt"))
+
+
+class KeinFokusmotor(ValueError):
+    """Suchlauf ohne jeden Unterschied: Da bewegt sich keine Linse."""
 
 
 def fokus_setzen(cfg, wert):
@@ -54,7 +73,7 @@ def autofokus_lauf(cfg, fortschritt=None):
     beste = max(werte, key=werte.get)
     if werte[beste] < FOKUS_MIN_UNTERSCHIED * max(1, min(werte.values())):
         fokus_setzen(cfg, alt)
-        raise ValueError(T("fokus.kein_motor"))
+        raise KeinFokusmotor(T("fokus.kein_motor"))
     fokus_setzen(cfg, beste)
     return beste, werte[beste]
 
@@ -91,6 +110,8 @@ def autofokus_starten():
             autofokus_speichern(pos, schaerfe)
             zustand.update(meldung=T("fokus.fertig", wert=pos, max=FOKUS_MAX), fehler=False)
         except Exception as e:
+            if isinstance(e, KeinFokusmotor):
+                fokus_motor_merken(False)
             zustand.update(meldung=str(e), fehler=True)
             melde(f"Autofokus nicht möglich: {e}")
         finally:
@@ -111,11 +132,12 @@ def fokus_automatisch(cfg):
     try:
         autofokus_speichern(*autofokus_lauf(cfg))
         cfg["fokus_wert"] = lade_config()["fokus_wert"]
-    except ValueError as e:
-        if str(e) == T("fokus.kein_motor"):          # nicht jedes Foto wieder probieren
-            json_schreiben(P().ordner / "fokus.json", {"zeit": datetime.now().replace(microsecond=0).isoformat(),
-                                                       "fehler": str(e)})
-            melde(f"Autofokus: {e}")
+    except KeinFokusmotor as e:             # nicht vor jedem Foto wieder probieren
+        fokus_motor_merken(False)
+        cfg.update(fokus_motor="nein", fokus_modus="aus")
+        melde(f"Autofokus: {e}")
+    except ValueError:                      # zu dunkel: nächstes Foto
+        pass
     except Exception as e:
         melde(f"Autofokus übersprungen: {e}")
 
@@ -128,8 +150,12 @@ def seite_schaerfe(meldung="", fehler=False):
     af = fokus_moeglich(info)
     sensor = str(info.get("sensor") or "")
     x1, y1, x2, y2 = schaerfe_bereich(punkte_fuer())
+    motor_form = lambda da, text: (f'<form method="post" action="/fokus" style="display:inline"><input type="hidden" name="aktion" value="motor">'
+                                   f'<button name="motor" value="{"ja" if da else "nein"}" class="zweit">{text}</button></form>')
     if af:
-        art = T("schaerfe.mit_motor")
+        art = T("schaerfe.mit_motor") + "</p><p>" + motor_form(False, T("fokus.motor_nein"))
+    elif info.get("af"):
+        art = T("schaerfe.motor_abgewaehlt", sensor=e(sensor)) + "</p><p>" + motor_form(True, T("fokus.motor_ja"))
     elif sensor.upper() == "OV5640":
         art = T("schaerfe.ov5640_ohne", fw=e(str(info.get("firmware") or "?")))
     else:
@@ -204,6 +230,11 @@ def fokus_post(form):
     Gibt (Meldung, Fehler, als_json) zurück."""
     aktion = form.get("aktion", [""])[0]
     als_json = aktion in ("bewegen", "auto")
+    if aktion == "motor" and form.get("motor", [""])[0] in ("ja", "nein"):
+        if AUTOFOKUS.get(P().id, {}).get("laeuft"):
+            return T("kamera.beschaeftigt"), True, False
+        fokus_motor_merken(form["motor"][0] == "ja")
+        return T("meldung.gespeichert"), False, False
     if not fokus_moeglich():
         return T("fokus.nicht_moeglich"), True, als_json
     if aktion == "auto":

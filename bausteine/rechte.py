@@ -117,7 +117,7 @@ def link_recht(href):
 
 _FORM = re.compile(r'<form\b([^>]*)>.*?</form>', re.S | re.I)
 _ATTR = lambda name: re.compile(r'\b' + name + r'="([^"]*)"', re.I)
-_ACTION, _METHOD, _FORMACTION, _HREF = _ATTR("action"), _ATTR("method"), _ATTR("formaction"), _ATTR("href")
+_ACTION, _METHOD, _HREF = _ATTR("action"), _ATTR("method"), _ATTR("href")
 _KNOPF_FORMACTION = re.compile(r'<button\b[^>]*\bformaction="([^"]*)"[^>]*>.*?</button>', re.S | re.I)
 _LINK = re.compile(r'<a\b([^>]*)>.*?</a>', re.S | re.I)
 

@@ -425,7 +425,7 @@ def _sh_geraete_karte(st):
     tabelle = (f'<div style="overflow-x:auto"><table><tr><th>{T("sh.spalte_art")}</th><th>{T("sh.spalte_name")}</th>'
                f'<th>{T("sh.spalte_werte")}</th><th></th></tr>{zeilen}</table></div>') if zeilen else f'<p class="klein">{T("sh.keine_geraete")}</p>'
     minuten = "".join(f'<option value="{m}"{" selected" if m == st["uebersteuern_min"] else ""}>'
-                      f'{T("st.fuer_min", n=m) if m < 60 else T("st.fuer_std", n=m // 60)}</option>'
+                      f'{T("sh.fuer_min", n=m) if m < 60 else T("sh.fuer_std", n=m // 60)}</option>'
                       for m in (15, 30, 60, 120, 240, 480, 720))
     return f"""<div class="karte" id="geraete"><h3 style="margin-top:0">📋 {T("sh.geraete_titel")}</h3>
 <p>{T("sh.geraete_text")}</p><form method="post" action="/smarthome/geraete">{tabelle}
@@ -612,3 +612,5 @@ oeffentlich_post_anmelden("/api/smarthome/", lambda handler, u, form: smarthome_
 einst_thema_anmelden(("geraete", "zugang"), "smarthome", "🏠", None, "system", ort="/smarthome", nach="steckdosen")
 NUR_ERWEITERT.add("smarthome")
 FAQ_THEMEN.extend(["smarthome", "smarthome_sicher", "smarthome_alexa"])
+sprachschluessel_anmelden(lambda: {f"sh.art.{a}" for a in ("klima", "boden", "grow", "steckdose")}
+                          | {f"sh.wert.{w}" for w in ("temp", "rlf", "vpd", "boden", "tag", "watt", "kwh_heute")})

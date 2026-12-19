@@ -45,7 +45,7 @@ from datetime import date, datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from PIL import Image, ImageChops, ImageFilter, ImageOps, ImageStat
+from PIL import Image, ImageChops, ImageOps, ImageStat
 
 # Bilder über 60 Megapixel nirgends entpacken (Kamera, Tagebuch, Logo, Hintergrund): Eine manipulierte Kamera oder
 # Datei mit riesigen Maßen bei winziger Dateigröße („Dekompressionsbombe“) würde sonst Gigabytes Speicher belegen.
@@ -168,6 +168,7 @@ STANDARD = {
     "sensor_haupt": {},             # ab floraspec-17: Hauptsensor je Art {"klima": id, "boden": id} (siehe sensoren.py)
     "sensoren_extra": {},           # … Einstellungen der weiteren Sensoren {id: {name, ref, trocken, nass}}
     "fokus_modus": "aus",           # Kameras mit Fokusmotor (OV5640 AF): "aus", "auto" (täglich scharfstellen), "manuell"
+    "fokus_motor": "",              # OV5640 gibt es mit und ohne Motor, die Firmware kann es nicht erkennen: "nein" = keiner da
     "fokus_wert": 400,              # Linsenposition 0–1023 (wird vor jedem Foto gesetzt, außer bei „aus“)
     "puffer_an": True,              # Kamera (ab floraspec-7) fotografiert selbst weiter, wenn FloraSpec nicht erreichbar ist
     "puffer_behalten": False,       # abgeholte Fotos auf der SD-Karte der Kamera lassen (sonst dort löschen)

@@ -50,7 +50,8 @@ def main():
     sig = sk.sign(modulpaket.katalog_nachricht(text)).hex()
     Path(args.ausgabe).write_text(json.dumps({"format": modulpaket.KATALOG_FORMAT, "katalog": text, "signatur": sig},
                                              ensure_ascii=False), encoding="utf-8")
-    print(f"{args.ausgabe}: {len(module)} Module ({', '.join(f'{m['id']} {m['version']}' for m in module)})")
+    liste = ", ".join(m["id"] + " " + m["version"] for m in module)
+    print(f"{args.ausgabe}: {len(module)} Module ({liste})")
 
 
 if __name__ == "__main__":

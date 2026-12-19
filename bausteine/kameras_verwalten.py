@@ -5,7 +5,7 @@
 # Ein Eintrag in config.json („kamera-1“ …) ist ein Platz: Grow bzw. Freecam mit allen Daten. Die Kamera-Hardware
 # (Adresse, Passwort, Zertifikat und was FloraSpec über das Gerät weiß) lässt sich jederzeit einem anderen Platz geben;
 # der bisherige Platz bekommt dann dessen Kamera (Tausch) oder bleibt ohne Kamera, bis wieder eine zugeordnet wird.
-HARDWARE_FELDER = ("kamera_url", "kamera_passwort", "kamera_zertifikat")
+HARDWARE_FELDER = ("kamera_url", "kamera_passwort", "kamera_zertifikat", "fokus_motor")
 HARDWARE_DATEIEN = ("kamera_info.json", "kamera_laufzeit.json", "erreichbar.json", "puffer.json")
 ZUORDNEN_NEU = ("frei_neu", "grow_neu", "tracker_neu")
 verwalten_sperre = threading.Lock()
@@ -266,16 +266,6 @@ def kamera_loeschen(kid, ip="", passwort=None, grow_verwerfen=False):
         haken("kamera_wechsel", kid)
     melde(f"Kamera „{c['name']}“ ({kid}, {c['kamera_url'] or 'ohne Kamera'}) gelöscht – Daten gesichert in {ziel}")
     return ziel
-
-
-def freie_kameras():
-    """Plätze mit Kamera, aber ohne Aufgabe (Pflanzenmodus ohne Grow und ohne Einrichtung) – z. B. frisch eingebunden."""
-    frei = []
-    for k in KAMERAS.values():
-        c = mit_kamera(k, lade_config)
-        if c["kamera_url"] and c.get("modus", "pflanzen") == "pflanzen" and not c["grow_laeuft"] and not c["einrichtung"]:
-            frei.append(k)
-    return frei
 
 
 def seite_kamera_verwalten(kid, meldung="", fehler=False):

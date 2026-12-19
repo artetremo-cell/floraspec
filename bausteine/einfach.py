@@ -11,7 +11,6 @@ BODEN_ZIEL = (30.0, 80.0)           # Bodenfeuchte in %, die als „passt“ gil
 BAND_TAGE = 7                       # Verlauf: so viele Tage
 BAND_STUNDEN = 3                    # … in Abschnitten zu so vielen Stunden (Klima, Boden)
 AMPEL_FARBE = {"gruen": "var(--plus)", "gelb": "var(--warnung)", "rot": "var(--gefahr)", "grau": "var(--leise)"}
-AMPEL_REIHE = ("zuwachs", "gelb", "temp", "rlf", "vpd", "boden", "licht", "technik")
 
 
 def boden_schaetzung(c, mv):

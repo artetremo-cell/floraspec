@@ -220,7 +220,7 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
         kc = lade_config()
         frei = kc.get("modus") == "frei"
         if hinweise:
-            inhalt = (speicher_hinweis() + ausfall_hinweis() + (leer_hinweis() if frei else grow_hinweis() + neu_messen_hinweis() + pause_hinweis())
+            inhalt = (module_hinweis() + speicher_hinweis() + ausfall_hinweis() + (leer_hinweis() if frei else grow_hinweis() + neu_messen_hinweis() + pause_hinweis())
                       + warn_hinweis() + (firmware_hinweis() if modul_an("kamera") else "") + inhalt)
         # /usb, /wlan, /werksreset, /system und /konto gibt es nur einmal (nicht je Kamera): nicht mit dem Kamera-Präfix versehen
         # nur echte HTML-Attribute (mit Leerraum davor) – nicht location.href="/…" oder bild.src="/…" im JavaScript
@@ -228,7 +228,7 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
         titel = f"{kc['name']} – {titel}"      # Klartext – maskiert wird erst im <title> unten (auch Platznamen im Titel)
         inhalt = effekt_css(kc) + inhalt
     elif hinweise and not oeffentlich:
-        inhalt = speicher_hinweis() + inhalt
+        inhalt = module_hinweis() + speicher_hinweis() + inhalt
     menue = f'<div class="kopf-rechts">{thema_wahl()}</div>' if oeffentlich else menue_html(kam, aktiv)
     if not oeffentlich:
         inhalt = rechte_filter(inhalt)          # was das Konto nicht darf, sieht es auch nicht (bausteine/rechte.py)

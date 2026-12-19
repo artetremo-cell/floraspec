@@ -120,8 +120,8 @@ def verbund_foto_verarbeiten(daten, t, q, name, frisch=False):
     with P().foto_sperre:
         cfg = lade_config()
         if cfg.get("modus") == "frei":
-            if not modul_an("freecam"):
-                return False
+            if not modul_an("freecam"):         # verbund_abholen holt solche Fotos gar nicht erst
+                raise KameraFehler("Modul „freecam“ ist aus")
             if any(abs(v - t) < PUFFER_DOPPELT_S for v in frei_zeiten(cfg)):
                 return False
             frei_ablegen(cfg, zeit, puffer_exif_zeit(daten, t, q))
@@ -162,7 +162,10 @@ def verbund_abholen(cfg):
         return 0
     selbst = verbund_selbst()
     n = 0
-    unbekannt = set()
+    offen = puffer_zustand().get("verbund_offen")
+    if offen and modul_an("freecam"):       # solange das Modul aus war, blieben Freecam-Fotos dort liegen: jetzt holen
+        puffer_zustand_merken(verbund_bis=min(int(offen) - 1, int(puffer_zustand().get("verbund_bis") or 0)), verbund_offen=0)
+    unbekannt, frei_aus = set(), set()
     geprueft = set()
     for _ in range(500):
         z = puffer_zustand()
@@ -171,7 +174,7 @@ def verbund_abholen(cfg):
         if selbst and liste.get("id") and liste.get("id") != z.get("verbund_id"):
             if z.get("verbund_id"):
                 melde("Server-Kamera: andere SD-Karte – gesammelte Fotos werden neu abgeholt")
-            puffer_zustand_merken(verbund_id=liste.get("id"), verbund_bis=0)
+            puffer_zustand_merken(verbund_id=liste.get("id"), verbund_bis=0, verbund_offen=0)
             continue
         puffer_zustand_merken(verbund_wartet=int(liste.get("anzahl") or 0), verbund_empfangen=int(liste.get("empfangen") or 0))
         erledigt = 0
@@ -186,6 +189,11 @@ def verbund_abholen(cfg):
                 unbekannt.add(str(f.get("k", "")))
                 if selbst:
                     puffer_zustand_merken(verbund_bis=max(bis, nr))
+                continue
+            if not modul_an("freecam") and mit_kamera(ziel, lade_config).get("modus") == "frei":
+                frei_aus.add(ziel.id)           # ohne das Modul gibt es keinen Platz dafür: auf der Server-Kamera lassen
+                if selbst:
+                    puffer_zustand_merken(verbund_offen=int(puffer_zustand().get("verbund_offen") or 0) or nr)
                 continue
             daten = kamera_anfrage(cfg, "/verbund/foto?n=" + urllib.parse.quote(datei), 60)
             if len(daten) != int(f.get("g") or -1):
@@ -211,6 +219,8 @@ def verbund_abholen(cfg):
             break
     if unbekannt:
         melde(f"Verbund: Fotos von unbekannten Kameras bleiben auf der Server-Kamera: {', '.join(sorted(unbekannt))[:200]}")
+    if frei_aus:
+        melde(f"Verbund: Fotos von {', '.join(sorted(frei_aus))} bleiben auf der Server-Kamera – das Modul „freecam“ ist aus")
     if n:
         if not selbst:
             melde(f"Verbund: {n} Fotos anderer Kameras von der Server-Kamera abgeholt")

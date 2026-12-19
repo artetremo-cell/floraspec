@@ -5,7 +5,8 @@
 # Ein Paket ist nur ein Name für mehrere Module: Jedes Modul sagt in modul.json ("pakete"), zu welchen Paketen es gehört.
 # Der Assistent erscheint einmal nach dem Anlegen des Chef-Kontos (neue Installation) und jederzeit über Einstellungen →
 # Module. Er zwingt nichts: „Später“ lässt alles, wie es ist (ab Werk sind alle mitgelieferten Module an). Wer Pakete
-# abwählt, schaltet deren Module aus – das Grundprogramm (Kamera, Pflanzen, Klima, Tagebuch, Kalender, Konten) bleibt immer.
+# abwählt, schaltet deren Module aus – das Grundprogramm (Pflanzen, Workspaces, Licht, Tagebuch, Kalender, Konten) bleibt immer.
+# Braucht ein gewähltes Modul ein anderes (Brand → Kamera), bleibt bzw. geht das andere mit an.
 # Danach zeigt er die nächsten Schritte: feste aus dem Kern und die, die Module mit fs.assistent_schritt() anmelden.
 
 PAKETE = (                  # (id, Symbol) – Texte: paket.<id>.titel / .frage / .text
@@ -31,13 +32,20 @@ def paket_module(pid):
                   and e["status"] != "bestaetigen")
 
 
-def _laeuft(mid):
-    return MODULE[mid]["status"] in ("an", "abhaengig", "fehler")
+def _gewaehlt(mid):
+    """Eingeschaltet und nicht nur wartend: „abhaengig“ läuft nicht, weil das Modul, das es braucht, aus ist."""
+    return MODULE[mid]["status"] in ("an", "fehler")
 
 
 def paket_an(pid):
     """Ein Paket gilt als gewählt, sobald eines seiner Module an ist (z. B. Brand an, WLAN-Wächter ab Werk aus)."""
-    return any(_laeuft(m) for m in paket_module(pid))
+    return any(_gewaehlt(m) for m in paket_module(pid))
+
+
+def paket_braucht(pid):
+    """Module außerhalb des Pakets, ohne die seine Module nicht laufen."""
+    mids = paket_module(pid)
+    return sorted({d for m in mids for d in modul_braucht(m) if d in MODULE} - set(mids))
 
 
 def assistent_fertig():
@@ -71,13 +79,17 @@ def pakete_waehlen(gewaehlt):
         if pid in gewaehlt:
             neu = not paket_an(pid)
             for mid in mids:
-                soll[mid] = neu or soll.get(mid, False) or _laeuft(mid)
+                soll[mid] = neu or soll.get(mid, False) or _gewaehlt(mid)
         else:
             for mid in mids:
                 soll.setdefault(mid, False)
+    for mid in [m for m, an in soll.items() if an]:         # was ein gewähltes Modul braucht, muss auch laufen
+        soll.update({d: True for d in modul_braucht(mid) if d in MODULE})
     geaendert = []
     for mid, an in sorted(soll.items()):
-        if an != _laeuft(mid):
+        if MODULE[mid]["status"] == "abhaengig":            # ist eingeschaltet und läuft von selbst mit, sobald es kann
+            continue
+        if an != _gewaehlt(mid):
             modul_zustand_aendern(mid, an=an)
             geaendert.append(mid)
     if geaendert:
@@ -91,12 +103,14 @@ def _paket_karte(pid, symbol):
     if not mids:
         return ""
     namen = ", ".join(e(_mehrsprachig(MODULE[m]["steckbrief"].get("name"), m)) for m in mids)
+    braucht = ", ".join(e(modul_name(m)) for m in paket_braucht(pid))
+    braucht = f' · {T("assistent.braucht", module=braucht)}' if braucht else ""
     return (f'<label class="karte" style="display:block;cursor:pointer;margin:10px 0">'
             f'<input type="checkbox" name="paket" value="{e(pid)}"{" checked" if paket_an(pid) else ""} '
             f'style="width:auto;transform:scale(1.4);margin-right:10px">'
             f'<b style="font-size:18px">{symbol} {T(f"paket.{pid}.frage")}</b>'
             f'<p style="margin:6px 0 4px">{T(f"paket.{pid}.text")}</p>'
-            f'<p class="klein" style="margin:0">🧩 {namen}</p></label>')
+            f'<p class="klein" style="margin:0">🧩 {namen}{braucht}</p></label>')
 
 
 def seite_assistent(meldung="", fehler=False):
@@ -126,7 +140,7 @@ def seite_assistent_fertig():
     e = html.escape
     zeilen = "".join(f'<li style="margin:8px 0"><a href="{e(sicheres_ziel(s["ziel"]))}"><b>{e(s["titel"])}</b></a>'
                      f'<br><span class="klein">{e(s["text"])}</span></li>' for s in assistent_schritte())
-    an = [f'{sym} {T(f"paket.{pid}.titel")}' for pid, sym in PAKETE if paket_an(pid)]
+    an = [f'{sym} {T(f"paket.{pid}.titel")}' for pid, sym in PAKETE if any(modul_an(m) for m in paket_module(pid))]
     inhalt = (f'<div class="karte"><h2 style="margin-top:0">🌱 {T("assistent.fertig_titel")}</h2>'
               f'<p>{T("assistent.fertig_text")}</p>'
               f'<p class="klein">{T("assistent.pakete_an")}: {e(", ".join(an)) or "–"}</p>'

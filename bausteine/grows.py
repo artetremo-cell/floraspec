@@ -40,12 +40,21 @@ def grows_liste():
         return {"name": name, "laufend": laufend, "von": zeiten[0][:10] if zeiten else "",
                 "bis": zeiten[-1][:10] if zeiten else "", "tage": len({z[:10] for z in zeiten}),
                 "messungen": len(zeilen), "groesse": groesse}
+
+    def ohne_fotos(g, von, bis):            # Grow ohne Kamera: Zeitraum aus den Einstellungen statt aus den Messungen
+        try:
+            tage = (date.fromisoformat(bis[:10]) - date.fromisoformat(von[:10])).days + 1
+        except (TypeError, ValueError):
+            return g
+        return {**g, "von": von[:10], "bis": bis[:10], "tage": max(1, tage)}
     erg = []
     jetzt = lese_messungen()
     if jetzt or cfg["grow_laeuft"]:
         tagesfotos = archiv.glob(TAGESFOTO_MUSTER) if archiv.is_dir() else []
         erg.append(eintrag(cfg["grow_name"] or T("grows.laufend_name"), jetzt,
                            ordner_groesse(P().fotos, P().tagebuch_fotos) + datei_groesse(tagesfotos), True))
+        if not jetzt:
+            erg[-1] = ohne_fotos(erg[-1], cfg.get("grow_start") or "", date.today().isoformat())
     if P().grows.is_dir():
         for d in sorted(P().grows.iterdir()):
             if not d.is_dir():
@@ -55,6 +64,9 @@ def grows_liste():
                 with (d / "messungen.csv").open(newline="", encoding="utf-8") as f:
                     zeilen = list(csv.DictReader(f))
             erg.append(eintrag(d.name, zeilen, ordner_groesse(d, archiv / d.name), False))
+            if not zeilen:
+                g = json_lesen(d / "grow.json", {})
+                erg[-1] = ohne_fotos(erg[-1], g.get("grow_start"), g.get("grow_ende"))
     return erg
 
 
@@ -125,7 +137,7 @@ def seite_grows(meldung="", fehler=False):
         q = "" if g["laufend"] else urllib.parse.quote(g["name"])
         knoepfe = (f'<a href="/grow.zip?name={q}"><button type="button">⬇ {T("grows.zip")}</button></a> '
                    + (f'<a href="/daten.csv" download="{e(g["name"])}.csv">CSV</a>' if g["laufend"] else
-                      f'<a href="/grow.csv?name={q}" download="{e(g["name"])}.csv">CSV</a>'))
+                      f'<a href="/grow.csv?name={q}" download="{e(g["name"])}.csv">CSV</a>' if g["messungen"] else ""))
         if not g["laufend"]:
             knoepfe += (f' <form method="post" action="/fortsetzen" style="margin:0;display:inline" '
                         f'onsubmit="return confirm({e(json.dumps(frage_f))})"><input type="hidden" name="name" '

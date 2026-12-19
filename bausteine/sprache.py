@@ -57,6 +57,19 @@ def T(schluessel, **werte):
     return text
 
 
+class TS:
+    """Text, der erst beim Anzeigen übersetzt wird (str(ts)) – für Meldungen, die entstehen, bevor die Sprachpakete geladen
+    sind (Kern-Module), oder die einen Sprachwechsel überleben sollen."""
+
+    def __init__(self, schluessel, **werte):
+        self.schluessel, self.werte = schluessel, werte
+
+    def __str__(self):
+        return T(self.schluessel, **self.werte)
+
+    __repr__ = __str__
+
+
 def standard_sprache():
     """Die im Installer gewählte Sprache; sonst Deutsch, wenn das System deutsch eingestellt ist, sonst Englisch."""
     if isinstance(INSTALLIERT, dict) and INSTALLIERT.get("sprache") in ("de", "en"):
@@ -89,7 +102,7 @@ def sprachen_pruefen():
     for ordner in sorted((BASIS / "module").glob("*/modul.json")):       # Kern-Module (Code im gemeinsamen Namensraum)
         for datei in json.loads(ordner.read_text(encoding="utf-8")).get("bausteine", []):
             quelle += "\n" + (ordner.parent / datei).read_text(encoding="utf-8")
-    benutzt = set(re.findall(r"""\bT\(\s*["']([^"']+)["']""", quelle))
+    benutzt = set(re.findall(r"""\bTS?\(\s*["']([^"']+)["']""", quelle))
     for k in re.findall(r"""\bwarnen\(\s*["'][^"']+["']\s*,\s*["']([^"']+)["']""", quelle):
         benutzt |= {k + ".titel", k + ".text"}
     benutzt |= {f"nachricht.{a}" for a in ALLE_NACHRICHTEN} | {f"nachricht.gruppe.{g}" for g in NACHRICHTEN}
@@ -115,6 +128,17 @@ def sprachen_pruefen():
                 | {f"geraet.wlan_grund.{g}" for g in WLAN_GRUENDE} | {f"geraet.aufgabe_{a}" for a in GERAET_AUFGABEN}
                 | {f"geraet.teil_{t}" for t in ("cpu", "wlan", "kamera", "psram", "sd")})
     benutzt |= {f"paket.{p}.{x}" for p, _ in PAKETE for x in ("titel", "frage", "text")}
+    benutzt |= ({f"mod.stufe_{s}" for s in MODUL_STUFE_SYMBOL} | {f"mod.quelle_{q}" for q in ("mitgeliefert", "installiert")}
+                | {f"mod.status_{s}" for s in ("an", "aus", "abhaengig", "fehler", "bestaetigen")})
+    benutzt |= {k for a in ("ampel.label.", "ampel.stufe.", "ampel.wort.", "ampel.tun.") for k in _pakete.get("de", (0, {}))[1]
+                if k.startswith(a)}         # Stufen und Wörter liefert floraspec_kern/ampel.py
+    benutzt |= {f"ew.ort_{o}{x}" for o in ("zelt", "drinnen", "draussen") for x in ("", "_text")} | {"ew.warnung_app"}
+    benutzt |= {f"ansicht.{a}" for a in ("einfach", "erweitert")}
+    benutzt |= {"warn.massstab.titel", "warn.massstab.text", "rechte.gruppe_module"}     # alte gespeicherte Warnungen; Rechte von Modulen
+    # Schlüssel, die mit if/else ausgewählt werden oder zuerst in einer Variablen stehen
+    alle = set(_pakete.get("de", (0, {}))[1]) | set(ZUSATZ_TEXTE.get("de", {}))
+    benutzt |= {k for k in re.findall(r"""["']([a-z_]+(?:\.[a-z0-9_]+)+)["']""", quelle) if k in alle}
+    benutzt |= {k + x for k in re.findall(r"""["'](warn\.[a-z0-9_.]+)["']""", quelle) for x in (".titel", ".text") if k + x in alle}
     benutzt |= {f"kat.z_{z}" for z in ("verfuegbar", "installiert", "update", "aelter", "api")}
     for fn in SPRACH_SCHLUESSEL:
         benutzt |= set(fn())
@@ -136,5 +160,5 @@ def sprachen_pruefen():
         for titel, liste in (("fehlt", fehlt), ("Platzhalter", falsch), ("unbenutzt", unbenutzt)):
             for k in liste:
                 print(f"   {titel}: {k}")
-        ok = ok and not fehlt and not falsch
+        ok = ok and not fehlt and not falsch and not (code == "de" and unbenutzt)     # verwaiste Texte fallen so gleich auf
     return ok

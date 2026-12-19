@@ -101,6 +101,12 @@ def main():
     if "--sprachen-pruefen" in sys.argv:
         sys.exit(0 if sprachen_pruefen() else 1)
     sprachen_laden()
+    try:
+        if CONFIG.exists() and not isinstance(json.loads(text_lesen(CONFIG)), dict):
+            raise ValueError("kein JSON-Objekt")
+    except (ValueError, OSError) as e:
+        print(T("start.config_kaputt", datei=CONFIG, fehler=str(e)[:200], ordner=SICHERUNG_ORDNER), flush=True)
+        sys.exit(2)
     cfg = web_config()
     SPRACHE["code"] = cfg["sprache"] if cfg["sprache"] in _pakete else ("de" if "de" in _pakete else "en")
     if "--oeffnen" in sys.argv:
@@ -149,6 +155,7 @@ def main():
     for kam in kams:
         kam.starten()
     aufgaben_starten()                      # Hintergrundaufgaben aller Bausteine und Module (einhaengen.py)
+    module_ausfall_melden()
     srv = FloraSpecServer((cfg["web_adresse"], cfg["web_port"]), Handler)
     PID_DATEI.write_text(str(os.getpid()), encoding="utf-8")
     PID_DATEI.with_name("planty.pid").unlink(missing_ok=True)   # ALT_PLANTY: Nummer der alten Version ist überholt

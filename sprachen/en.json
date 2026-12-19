@@ -1777,7 +1777,7 @@
   "kat.f_anderes": "The package contains a different module than the catalog says.",
   "assistent.titel": "What do you have?",
   "assistent.intro": "FloraSpec can do a lot – you only need what fits your devices. Tick what you have. FloraSpec hides the rest; you can bring it back any time (Settings → Modules).",
-  "assistent.grundprogramm": "Always included: cameras and plants, workspaces, climate and sensors on the camera, plant profiles, simple view, diary, calendar, accounts and Telegram.",
+  "assistent.grundprogramm": "Always included: plants and workspaces, light, plant profiles, simple view, diary, calendar and accounts. Choose everything else here.",
   "assistent.weiter": "Apply",
   "assistent.spaeter": "Later – leave everything as it is",
   "assistent.einzeln": "Choose modules one by one",
@@ -1917,5 +1917,15 @@
   "modus.zu_modulen": "Open modules",
   "paket.sensoren.titel": "Sensors & climate",
   "paket.sensoren.frage": "I measure temperature, humidity or soil moisture",
-  "paket.sensoren.text": "Values from sensors or entered by hand, with VPD, target ranges and warnings."
+  "paket.sensoren.text": "Values from sensors or entered by hand, with VPD, target ranges and warnings.",
+  "mod.ungenutzt": "An installed copy ({version}) is not used: it is damaged, not official or not newer. The built-in one is running. You can remove the copy below.",
+  "mod.ausfall_titel": "Modules not working: {module}",
+  "mod.ausfall_text": "Files are missing, changed or damaged. Whatever belongs to it (e.g. photos or warnings) is not working right now. Reinstalling or updating FloraSpec usually helps – your data is kept.",
+  "mod.ausfall_auch": "Because of that, these do not work either: {module}.",
+  "mod.ausfall_link": "Go to modules",
+  "mod.aus_frage": "These modules will stop working too: {module}. Switch off anyway?",
+  "mod.mit_aus": "These no longer work either: {module}.",
+  "mod.mit_an": "Also switched on because it is needed: {module}.",
+  "assistent.braucht": "also needs: {module} (switched on with it)",
+  "start.config_kaputt": "FloraSpec cannot start: the settings file {datei} is not readable ({fehler}). Please repair it or restore it from a backup: {ordner}"
 }

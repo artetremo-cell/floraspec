@@ -86,6 +86,7 @@ def anmeldungen_entfernen(mid):
     for tabelle in (EREIGNISSE, HAKEN):
         for k in list(tabelle):
             tabelle[k] = [x for x in tabelle[k] if x[1] != mid]
+    ASSISTENT_SCHRITTE[:] = [s for s in ASSISTENT_SCHRITTE if s["herkunft"] != mid]
 
 # ------------------------------------------------------------------ Hintergrundaufgaben
 HINTERGRUND = []        # dicts: name, fn, herkunft

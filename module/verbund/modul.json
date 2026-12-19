@@ -15,6 +15,7 @@
     "kamera": ">=1.0"
   },
   "kann": {
+    "freecam": ">=1.0",
     "telegram": ">=1.0"
   },
   "beschreibung": {

@@ -29,6 +29,11 @@ jobs:
       - run: python tests/kern_test.py
       - run: python tests/steckdosen_test.py
       - run: python tests/regression_test.py
+      - run: python tests/workspaces_test.py
+      - run: python tests/wlan_waechter_test.py
+      - run: python tests/beispielmodul_test.py
+      - run: python tests/module_test.py
+      - run: python tests/modul_aus_test.py
       - run: python tests/smarthome_test.py
       - run: python tests/systemtest.py
 
@@ -43,6 +48,9 @@ jobs:
 
       - name: FloraSpec direkt aus dem Quellcode testen
         run: python tests/systemtest.py
+
+      - name: Module testen (Signaturen nach dem Auschecken, jedes Modul einzeln aus)
+        run: python tests/modul_aus_test.py
 
       - name: Smarthome (MQTT, HomeKit, Siri) testen
         run: python tests/smarthome_test.py
@@ -60,7 +68,7 @@ jobs:
           Start-Process $exe -Wait -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LANG=en','/TASKS=desktop,autostart','/DIR="C:\Test Pfad\FloraSpec"','/LOG=install.log'
           Get-Content install.log -Tail 15
           $ziel = 'C:\Test Pfad\FloraSpec'
-          foreach ($d in "floraspec.py", "bausteine\start.py", "floraspec_kern\bild.py", "python\pythonw.exe", "python\python.exe", "installiert.json", "unins000.exe", "firmware\bin\esp32s3-cam\firmware.bin") {
+          foreach ($d in "floraspec.py", "bausteine\start.py", "module\kamera\modul.json", "floraspec_kern\bild.py", "python\pythonw.exe", "python\python.exe", "installiert.json", "unins000.exe", "firmware\bin\esp32s3-cam\firmware.bin") {
             if (-not (Test-Path (Join-Path $ziel $d))) { throw "fehlt nach der Installation: $d" }
           }
           Get-Content (Join-Path $ziel "installiert.json")

@@ -40,8 +40,12 @@ class ModulFehler(Exception):
 
 # ------------------------------------------------------------------ Zustand (an/aus, Bestätigungen)
 def modul_zustand():
+    """module.json: {"module": {id: {"an", "bestaetigt"}}, "assistent": {…}} – unbrauchbare Einträge zählen als „nicht da“."""
     z = json_lesen(MODUL_ZUSTAND, {})
-    return z if isinstance(z.get("module"), dict) else {"module": {}}
+    if not isinstance(z, dict) or not isinstance(z.get("module"), dict):
+        return {"module": {}}
+    z["module"] = {mid: e for mid, e in z["module"].items() if isinstance(e, dict)}
+    return z
 
 
 def modul_zustand_aendern(mid, **werte):
@@ -57,20 +61,26 @@ def modul_zustand_aendern(mid, **werte):
 
 
 # ------------------------------------------------------------------ Dateien, Steckbrief, Vertrauen
+# Legen Windows und macOS beim Ansehen eines Ordners von selbst an – deswegen soll kein Modul ausfallen
+SYSTEM_DATEIEN = ("Thumbs.db", "desktop.ini", ".DS_Store")
+
+
 def modul_dateien(ordner):
     """{relativer Pfad: Bytes} aller Dateien im Modulordner. Verknüpfungen sind nicht erlaubt."""
     dateien, summe = {}, 0
     for f in sorted(ordner.rglob("*")):
+        if f.name in SYSTEM_DATEIEN and not f.is_symlink():
+            continue
         rel = f.relative_to(ordner).as_posix()
         if f.is_symlink():
-            raise ModulFehler(T("mod.f_verknuepfung", datei=rel))
+            raise ModulFehler(TS("mod.f_verknuepfung", datei=rel))
         if f.is_file():
             if not _modulpaket.pfad_ok(rel):
-                raise ModulFehler(T("mod.f_dateiname", datei=rel))
+                raise ModulFehler(TS("mod.f_dateiname", datei=rel))
             dateien[rel] = f.read_bytes()
             summe += len(dateien[rel])
             if summe > MODUL_ENTPACKT_MAX or len(dateien) > MODUL_DATEIEN_MAX:
-                raise ModulFehler(T("mod.f_zu_gross"))
+                raise ModulFehler(TS("mod.f_zu_gross"))
     return dateien
 
 
@@ -86,25 +96,25 @@ def _mehrsprachig(wert, standard=""):
 def modul_steckbrief(dateien):
     """modul.json lesen und prüfen → dict. Fehler → ModulFehler."""
     if "modul.json" not in dateien or "__init__.py" not in dateien:
-        raise ModulFehler(T("mod.f_aufbau"))
+        raise ModulFehler(TS("mod.f_aufbau"))
     try:
         m = json.loads(dateien["modul.json"].decode("utf-8"))
     except (ValueError, UnicodeDecodeError) as e:
-        raise ModulFehler(T("mod.f_steckbrief", fehler=str(e)[:200]))
+        raise ModulFehler(TS("mod.f_steckbrief", fehler=str(e)[:200]))
     if not isinstance(m, dict) or not MODUL_ID.fullmatch(str(m.get("id", ""))):
-        raise ModulFehler(T("mod.f_id"))
+        raise ModulFehler(TS("mod.f_id"))
     if not m.get("name") or not m.get("version") or not m.get("api"):
-        raise ModulFehler(T("mod.f_felder"))
+        raise ModulFehler(TS("mod.f_felder"))
     for feld in ("braucht", "kann"):
         if not isinstance(m.get(feld, {}), dict) or not all(MODUL_ID.fullmatch(str(k)) for k in m.get(feld, {})):
-            raise ModulFehler(T("mod.f_abhaengigkeit"))
+            raise ModulFehler(TS("mod.f_abhaengigkeit"))
     if not isinstance(m.get("berechtigungen", []), list):
-        raise ModulFehler(T("mod.f_felder"))
+        raise ModulFehler(TS("mod.f_felder"))
     if not isinstance(m.get("pakete", []), list) or not all(isinstance(x, str) for x in m.get("pakete", [])):
-        raise ModulFehler(T("mod.f_felder"))
+        raise ModulFehler(TS("mod.f_felder"))
     b = m.get("bausteine", [])
     if not isinstance(b, list) or not all(isinstance(x, str) and x.endswith(".py") and x in dateien for x in b):
-        raise ModulFehler(T("mod.f_bausteine"))
+        raise ModulFehler(TS("mod.f_bausteine"))
     return m
 
 
@@ -148,8 +158,22 @@ def modul_bestaetigt(eintrag, zustand):
     return b.get("kennung") == v["kennung"]
 
 
+def _verdraengt(neu, alt):
+    """Darf das installierte Modul neu das mitgelieferte alt mit derselben id ersetzen? Nur mit höherer Version – und ein
+    offizielles nur durch ein brauchbares offizielles: Beschädigte oder fremde Dateien schalten nie ein mitgeliefertes ab."""
+    if not alt["steckbrief"]:
+        return True
+    if not neu["steckbrief"] or neu["fehler"]:
+        return False
+    if alt["vertrauen"]["stufe"] == "offiziell" and not alt["fehler"] and (
+            neu["vertrauen"]["stufe"] != "offiziell" or not _api_passt(neu["steckbrief"].get("api"))):
+        return False
+    return (_modulpaket.version_tupel(neu["steckbrief"]["version"])
+            > _modulpaket.version_tupel(alt["steckbrief"]["version"]))
+
+
 def module_finden():
-    """Alle Modulordner einlesen (mitgeliefert + installiert; gleiche id → höhere Version gewinnt)."""
+    """Alle Modulordner einlesen (mitgeliefert + installiert; gleiche id → siehe _verdraengt)."""
     gefunden = {}
     for quelle, wurzel in (("mitgeliefert", MODUL_ORDNER), ("installiert", MODUL_INSTALLIERT)):
         if not wurzel.is_dir():
@@ -161,13 +185,13 @@ def module_finden():
                 dateien = modul_dateien(ordner)
                 eintrag["steckbrief"] = m = modul_steckbrief(dateien)
                 if m["id"] != ordner.name:
-                    raise ModulFehler(T("mod.f_ordnername", id=m["id"]))
+                    raise ModulFehler(TS("mod.f_ordnername", id=m["id"]))
                 eintrag["vertrauen"] = modul_vertrauen(dateien)
             except (ModulFehler, OSError, ValueError) as e:
-                eintrag["fehler"] = str(e)
+                eintrag["fehler"] = e.args[0] if isinstance(e, ModulFehler) else str(e)
             alt = gefunden.get(ordner.name)
-            if alt and alt["steckbrief"] and (not eintrag["steckbrief"] or _modulpaket.version_tupel(
-                    alt["steckbrief"]["version"]) >= _modulpaket.version_tupel(eintrag["steckbrief"]["version"])):
+            if alt and not _verdraengt(eintrag, alt):
+                alt["ungenutzt"] = eintrag["fehler"] or str(eintrag["steckbrief"].get("version", "?"))
                 continue
             gefunden[ordner.name] = eintrag
     return gefunden
@@ -223,9 +247,9 @@ def bausteinmodule_laden(namensraum, alle=False):
         if e["fehler"] or not m.get("bausteine"):
             continue
         if e["vertrauen"]["stufe"] != "offiziell":
-            BAUSTEIN_STATUS[mid] = ("fehler", T("mod.f_kern_fremd"))
+            BAUSTEIN_STATUS[mid] = ("fehler", TS("mod.f_kern_fremd"))
         elif not _api_passt(m.get("api")):
-            BAUSTEIN_STATUS[mid] = ("fehler", T("mod.f_api", api=m.get("api"), kern=MODUL_API))
+            BAUSTEIN_STATUS[mid] = ("fehler", TS("mod.f_api", api=m.get("api"), kern=MODUL_API))
         elif alle or zustand.get(mid, {}).get("an", m.get("standard_an", True)):
             kandidaten.add(mid)
         else:
@@ -235,7 +259,7 @@ def bausteinmodule_laden(namensraum, alle=False):
         for mid in kandidaten:
             for dep, bed in gefunden[mid]["steckbrief"].get("braucht", {}).items():
                 if dep not in kandidaten or not _modulpaket.version_passt(gefunden[dep]["steckbrief"]["version"], bed):
-                    BAUSTEIN_STATUS[mid] = ("abhaengig", T("mod.f_braucht", modul=dep, bedingung=bed or ""))
+                    BAUSTEIN_STATUS[mid] = ("abhaengig", TS("mod.f_braucht", modul=dep, bedingung=bed or ""))
                     weg.add(mid)
                     break
         if not weg:
@@ -243,11 +267,11 @@ def bausteinmodule_laden(namensraum, alle=False):
         kandidaten -= weg
     reihe, kreis = modul_reihenfolge({mid: gefunden[mid]["steckbrief"] for mid in kandidaten})
     for mid in kreis:
-        BAUSTEIN_STATUS[mid] = ("fehler", T("mod.f_kreis"))
+        BAUSTEIN_STATUS[mid] = ("fehler", TS("mod.f_kreis"))
     for mid in reihe:
         e = gefunden[mid]
         if any(BAUSTEIN_STATUS.get(d, ("an",))[0] != "an" for d in e["steckbrief"].get("braucht", {})):
-            BAUSTEIN_STATUS[mid] = ("abhaengig", T("mod.f_braucht_fehler"))
+            BAUSTEIN_STATUS[mid] = ("abhaengig", TS("mod.f_braucht_fehler"))
             continue
         _LADE_HERKUNFT[0] = mid
         vorher = _namensraum_merken(namensraum)
@@ -344,10 +368,10 @@ def module_laden():
                 bereit.add(mid)
             else:
                 e.update(status=status if status != "an" else "fehler",
-                         fehler=fehler or (T("mod.f_neustart") if status == "an" else ""))
+                         fehler=fehler or (TS("mod.f_neustart") if status == "an" else ""))
             continue
         if not _api_passt(m.get("api")):
-            e.update(status="fehler", fehler=T("mod.f_api", api=m.get("api"), kern=MODUL_API))
+            e.update(status="fehler", fehler=TS("mod.f_api", api=m.get("api"), kern=MODUL_API))
         elif not modul_bestaetigt(e, z):
             e.update(status="bestaetigen")
         elif not z.get("an", m.get("standard_an", True) if e["vertrauen"]["stufe"] in ("offiziell", "geprueft") else True):
@@ -360,7 +384,7 @@ def module_laden():
         for mid in bereit:
             for dep, bed in MODULE[mid]["steckbrief"].get("braucht", {}).items():
                 if dep not in bereit or not _modulpaket.version_passt(MODULE[dep]["steckbrief"]["version"], bed):
-                    MODULE[mid].update(status="abhaengig", fehler=T("mod.f_braucht", modul=dep, bedingung=bed or ""))
+                    MODULE[mid].update(status="abhaengig", fehler=TS("mod.f_braucht", modul=dep, bedingung=bed or ""))
                     weg.add(mid)
                     break
         if not weg:
@@ -368,11 +392,11 @@ def module_laden():
         bereit -= weg
     reihe, kreis = modul_reihenfolge({mid: MODULE[mid]["steckbrief"] for mid in bereit})
     for mid in kreis:
-        MODULE[mid].update(status="fehler", fehler=T("mod.f_kreis"))
+        MODULE[mid].update(status="fehler", fehler=TS("mod.f_kreis"))
     for mid in reihe:
         e = MODULE[mid]
         if any(MODULE[d]["status"] != "an" for d in e["steckbrief"].get("braucht", {})):
-            e.update(status="abhaengig", fehler=T("mod.f_braucht_fehler"))
+            e.update(status="abhaengig", fehler=TS("mod.f_braucht_fehler"))
             continue
         fs = ModulKontext(e)
         try:
@@ -404,7 +428,7 @@ def _modul_einrichten_mit_zeitgrenze(e, fs):
             paket = _modul_importieren(e)
             einrichten = getattr(paket, "einrichten", None)
             if not callable(einrichten):
-                raise ModulFehler(T("mod.f_einrichten"))
+                raise ModulFehler(TS("mod.f_einrichten"))
             einrichten(fs)
         except BaseException as ex:         # noqa: BLE001
             erg["fehler"] = ex
@@ -412,7 +436,7 @@ def _modul_einrichten_mit_zeitgrenze(e, fs):
     t.start()
     t.join(MODUL_EINRICHTEN_SEKUNDEN)
     if t.is_alive():
-        raise ModulFehler(T("mod.f_haengt", s=int(MODUL_EINRICHTEN_SEKUNDEN)))
+        raise ModulFehler(TS("mod.f_haengt", s=int(MODUL_EINRICHTEN_SEKUNDEN)))
     if "fehler" in erg:
         raise erg["fehler"]
 
@@ -785,33 +809,33 @@ def modul_installieren(zip_bytes):
     """.fsmod prüfen und nach module_installiert/<id> entpacken. → (Eintrag-Vorschau, ersetzt?) ; Fehler → ModulFehler.
     Läuft noch nichts aus dem Paket – geladen wird erst nach dem Neustart."""
     if len(zip_bytes) > MODUL_UPLOAD_MAX:
-        raise ModulFehler(T("mod.f_zu_gross"))
+        raise ModulFehler(TS("mod.f_zu_gross"))
     try:
         z = zipfile.ZipFile(io.BytesIO(zip_bytes))
         infos = [i for i in z.infolist() if not i.is_dir()]
     except (zipfile.BadZipFile, ValueError):
-        raise ModulFehler(T("mod.f_kein_zip"))
+        raise ModulFehler(TS("mod.f_kein_zip"))
     if len(infos) > MODUL_DATEIEN_MAX or sum(i.file_size for i in infos) > MODUL_ENTPACKT_MAX:
-        raise ModulFehler(T("mod.f_zu_gross"))
+        raise ModulFehler(TS("mod.f_zu_gross"))
     dateien = {}
     for i in infos:
         name = unicodedata.normalize("NFC", i.filename)
         if not _modulpaket.pfad_ok(name) or name in dateien or (i.external_attr >> 16) & 0o170000 == 0o120000:
-            raise ModulFehler(T("mod.f_dateiname", datei=i.filename[:80]))
+            raise ModulFehler(TS("mod.f_dateiname", datei=i.filename[:80]))
         try:
             with z.open(i) as f:
                 daten = f.read(MODUL_ENTPACKT_MAX + 1)
         except (zipfile.BadZipFile, RuntimeError, NotImplementedError, EOFError, OSError, ValueError):
-            raise ModulFehler(T("mod.f_kein_zip")) from None      # beschädigt, verschlüsselt oder unbekannt gepackt
+            raise ModulFehler(TS("mod.f_kein_zip")) from None      # beschädigt, verschlüsselt oder unbekannt gepackt
         if len(daten) != i.file_size:
-            raise ModulFehler(T("mod.f_zu_gross"))
+            raise ModulFehler(TS("mod.f_zu_gross"))
         dateien[name] = daten
     m = modul_steckbrief(dateien)
     vertrauen = modul_vertrauen(dateien)
     mid = m["id"]
     mitgeliefert = MODUL_ORDNER / mid
     if mitgeliefert.is_dir() and vertrauen["stufe"] != "offiziell":
-        raise ModulFehler(T("mod.f_mitgeliefert", id=mid))       # eingebautes Modul nie durch fremdes ersetzen (auch nach Update)
+        raise ModulFehler(TS("mod.f_mitgeliefert", id=mid))       # eingebautes Modul nie durch fremdes ersetzen (auch nach Update)
     vorher = MODULE.get(mid) or {}
     MODUL_INSTALLIERT.mkdir(parents=True, exist_ok=True)
     neu = MODUL_INSTALLIERT / f".neu-{mid}-{secrets.token_hex(4)}"
@@ -838,8 +862,8 @@ def modul_installieren(zip_bytes):
 
 def modul_entfernen(mid, daten_loeschen=False):
     e = MODULE.get(mid)
-    if not e or e["quelle"] != "installiert":
-        raise ModulFehler(T("mod.f_nicht_entfernbar"))
+    if not e or not (MODUL_INSTALLIERT / mid).is_dir():
+        raise ModulFehler(TS("mod.f_nicht_entfernbar"))
     shutil.rmtree(MODUL_INSTALLIERT / mid)
     if daten_loeschen and (MODUL_DATEN / mid).is_dir():
         shutil.rmtree(MODUL_DATEN / mid)
@@ -850,7 +874,7 @@ def modul_entfernen(mid, daten_loeschen=False):
 def modul_bestaetigen(mid):
     e = MODULE.get(mid)
     if not e or e["status"] != "bestaetigen":
-        raise ModulFehler(T("http.nicht_gefunden"))
+        raise ModulFehler(TS("http.nicht_gefunden"))
     v = e["vertrauen"]
     bestaetigt = {"schluessel": v["schluessel"]} if v["stufe"] == "entwickler" else {"kennung": v["kennung"]}
     modul_zustand_aendern(mid, an=True, bestaetigt=bestaetigt)
@@ -861,9 +885,70 @@ def modul_schalten(mid, an):
     """Ein/Aus (gilt ab dem Neustart). Fremde Module, die noch nicht bestätigt sind, lassen sich so nicht einschalten."""
     e = MODULE.get(mid)
     if not e or not e["steckbrief"] or e["status"] == "bestaetigen":
-        raise ModulFehler(T("http.nicht_gefunden"))
+        raise ModulFehler(TS("http.nicht_gefunden"))
+    mit = []
+    if an:                                  # was es braucht, geht mit an – sonst bliebe es trotzdem stehen
+        mit = [d for d in modul_braucht(mid) if MODULE.get(d, {}).get("status") == "aus"]
+        for d in mit:
+            modul_zustand_aendern(d, an=True)
+    else:
+        mit = modul_gebraucht_von(mid)
     modul_zustand_aendern(mid, an=bool(an))
-    melde(f"Modul {mid} {'eingeschaltet' if an else 'ausgeschaltet'}")
+    melde(f"Modul {mid} {'eingeschaltet' if an else 'ausgeschaltet'}"
+          + (f" – {'mit eingeschaltet' if an else 'damit laufen auch nicht'}: {', '.join(mit)}" if mit else ""))
+    return mit
+
+
+def modul_name(mid):
+    m = MODULE.get(mid, {}).get("steckbrief") or {}
+    return _mehrsprachig(m.get("name"), mid) if m else mid
+
+
+def modul_braucht(mid):
+    """ids aller Module, ohne die dieses nicht läuft (auch über Umwege)."""
+    erg, offen = [], [mid]
+    while offen:
+        for d in (MODULE.get(offen.pop(), {}).get("steckbrief") or {}).get("braucht", {}):
+            if d not in erg and d != mid:
+                erg.append(d)
+                offen.append(d)
+    return sorted(erg)
+
+
+def modul_gebraucht_von(mid):
+    """ids der laufenden Module, die ohne dieses stehen bleiben."""
+    return sorted(m for m, e in MODULE.items() if e["status"] == "an" and mid in modul_braucht(m))
+
+
+def module_ausgefallen():
+    """Offizielle Module, die laufen sollten, aber nicht können (beschädigt, Dateien fehlen) – nicht die, die jemand
+    ausgeschaltet hat, und nicht die, die nur deshalb stehen. → sortierte ids."""
+    return sorted(mid for mid, e in MODULE.items() if e["status"] == "fehler" and e["quelle"] == "mitgeliefert")
+
+
+def module_hinweis():
+    """Rote Karte oben auf jeder Seite, solange ein mitgeliefertes Modul ausgefallen ist (nur wer es beheben darf)."""
+    weg = module_ausgefallen()
+    if not weg or not darf("system"):
+        return ""
+    auch = sorted({m for mid in weg for m, e in MODULE.items() if e["status"] == "abhaengig" and mid in modul_braucht(m)})
+    namen = lambda ids: ", ".join(html.escape(modul_name(m)) for m in ids)
+    return (f'<div class="karte" style="border:3px solid var(--gefahr)"><h3 style="margin-top:0">🧩 {T("mod.ausfall_titel", module=namen(weg))}</h3>'
+            f'<p>{T("mod.ausfall_text")}{" " + T("mod.ausfall_auch", module=namen(auch)) if auch else ""} '
+            f'<a href="/module">{T("mod.ausfall_link")}</a></p></div>')
+
+
+def module_ausfall_melden():
+    """Beim Start, sobald die Meldewege laufen: einmal je Ausfall Bescheid geben."""
+    weg = module_ausgefallen()
+    with _modul_zustand_sperre:
+        z = modul_zustand()
+        if z.get("ausfall_gemeldet", []) == weg:
+            return
+        z["ausfall_gemeldet"] = weg
+        json_schreiben(MODUL_ZUSTAND, z)
+    if weg:
+        benachrichtigen_allgemein(T("mod.ausfall_titel", module=", ".join(modul_name(m) for m in weg)), T("mod.ausfall_text"), "modul")
 
 
 # ------------------------------------------------------------------ Seite „Module“
@@ -885,7 +970,7 @@ def _modul_karte(mid, e):
     if m.get("beschreibung"):
         zeilen.append(f'<p>{html.escape(_mehrsprachig(m["beschreibung"]))}</p>')
     zeilen.append(f'<p><b>{T("mod.status_" + status)}</b>'
-                  + (f' – {html.escape(e["fehler"])}' if e["fehler"] else "") + "</p>")
+                  + (f' – {html.escape(str(e["fehler"]))}' if e["fehler"] else "") + "</p>")
     knoepfe = []
     if status == "bestaetigen":
         rechte = ", ".join(html.escape(str(r)) for r in m.get("berechtigungen", [])) or T("mod.keine_angabe")
@@ -897,12 +982,17 @@ def _modul_karte(mid, e):
                       f'<label>{T("usb.login_passwort")}</label><input type="password" name="login_passwort" autocomplete="current-password" required>'
                       f'<button type="submit" class="gefahr">{T("mod.bestaetigen")}</button></form></div>')
     elif status in ("an", "abhaengig") or (status == "fehler" and m):
-        knoepfe.append(f'<button type="submit" name="an" value="0">⏸ {T("mod.ausschalten")}</button>')
+        davon = modul_gebraucht_von(mid)
+        frage = (f' onclick="return confirm({html.escape(json.dumps(T("mod.aus_frage", module=", ".join(modul_name(m) for m in davon))))})"'
+                 if davon else "")
+        knoepfe.append(f'<button type="submit" name="an" value="0"{frage}>⏸ {T("mod.ausschalten")}</button>')
     elif status == "aus":
         knoepfe.append(f'<button type="submit" name="an" value="1">▶ {T("mod.einschalten")}</button>')
     form = (f'<form method="post" action="/module/schalten" style="display:inline"><input type="hidden" name="modul" '
             f'value="{html.escape(mid)}">{"".join(knoepfe)}</form>' if knoepfe else "")
-    if e["quelle"] == "installiert":
+    if e.get("ungenutzt"):
+        zeilen.append(f'<p class="klein">⚠️ {T("mod.ungenutzt", version=html.escape(str(e["ungenutzt"])))}</p>')
+    if e["quelle"] == "installiert" or e.get("ungenutzt"):
         form += (f'<details style="margin-top:8px"><summary>🗑 {T("mod.entfernen")}</summary>'
                  f'<form method="post" action="/module/entfernen"><input type="hidden" name="modul" value="{html.escape(mid)}">'
                  f'<label><input type="checkbox" name="daten_loeschen" value="1"> {T("mod.daten_loeschen")}</label>'
@@ -948,11 +1038,12 @@ def module_post(handler, pfad, form, dateien):
     mid = wert("modul")
     try:
         if pfad == "/module/schalten":
-            modul_schalten(mid, wert("an") == "1")
-            text = T("mod.geschaltet", modul=mid)
+            an = wert("an") == "1"
+            mit = ", ".join(modul_name(m) for m in modul_schalten(mid, an))
+            text = T("mod.geschaltet", modul=mid) + (" " + T("mod.mit_an" if an else "mod.mit_aus", module=mit) if mit else "")
         elif pfad == "/module/bestaetigen":
             if wert("verstanden") != "1":
-                raise ModulFehler(T("mod.f_verstanden"))
+                raise ModulFehler(TS("mod.f_verstanden"))
             login_bestaetigen(handler.client_address[0], wert("login_passwort"))
             modul_bestaetigen(mid)
             text = T("mod.bestaetigt", modul=mid)
@@ -963,7 +1054,7 @@ def module_post(handler, pfad, form, dateien):
         elif pfad == "/module/hochladen":
             login_bestaetigen(handler.client_address[0], wert("login_passwort"))
             if not dateien:
-                raise ModulFehler(T("mod.f_kein_zip"))
+                raise ModulFehler(TS("mod.f_kein_zip"))
             info, ersetzt = modul_installieren(dateien[0][1])
             mid = info["steckbrief"]["id"]
             text = T("mod.installiert", modul=mid, version=info["steckbrief"]["version"])

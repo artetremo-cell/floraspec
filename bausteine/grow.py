@@ -115,6 +115,20 @@ def grow_dateien_zurueckholen(quelle):
         alt_pfad.unlink()
 
 
+def grow_zeitraum_ohne_fotos(cfg):
+    """(von, bis) eines laufenden Grows ohne Foto-Messungen, zu dem es trotzdem Daten gibt (Tagebuch, Klima, Boden,
+    Sensorwerte …) – sonst None."""
+    zeiten = []
+    for pfad in (P().tagebuch, P().klima, *(P().ordner / n for n in GROW_DATEIEN)):
+        d = json_lesen(pfad, None) if pfad.is_file() else None
+        liste = (d.get("eintraege") or d.get("liste")) if isinstance(d, dict) else d
+        zeiten += [str(x["zeit"])[:10] for x in liste if isinstance(x, dict) and x.get("zeit")] if isinstance(liste, list) else []
+    zeiten = [z for z in zeiten if re.fullmatch(r"\d{4}-\d\d-\d\d", z)]
+    if not zeiten:
+        return None
+    return min([*zeiten, *([cfg["grow_start"][:10]] if cfg.get("grow_start") else [])]), max(max(zeiten), date.today().isoformat())
+
+
 def grow_abschliessen(name="", datumsformat=None):
     """Sichert den laufenden Grow komplett (Messungen, Arbeitsfotos, Tagesfotos, Einstellungen)
     in eigene Ordner. Danach läuft kein Grow, bis ein neuer eingerichtet ist. Nichts wird gelöscht."""
@@ -126,8 +140,10 @@ def grow_abschliessen(name="", datumsformat=None):
     tagesfotos, messungen = [], []
     with P().sperre:
         messungen = lese_messungen()
-        if messungen:
-            von, bis = messungen[0]["zeit"][:10], messungen[-1]["zeit"][:10]
+        zeitraum = ((messungen[0]["zeit"][:10], messungen[-1]["zeit"][:10]) if messungen
+                    else grow_zeitraum_ohne_fotos(cfg) if cfg["grow_laeuft"] else None)
+        if zeitraum:
+            von, bis = zeitraum
             name = f"{name} – {datum_text(von, fmt)} bis {datum_text(bis, fmt)}"   # nur Datum
             ziel, n = P().grows / name, 2
             while ziel.exists():
@@ -165,12 +181,12 @@ def grow_abschliessen(name="", datumsformat=None):
             cfg.update(grow_name="", grow_beginn="", phase="")             # erst mit der letzten Kamera zurücksetzen
         speichere_config(cfg)
     P().pause.unlink(missing_ok=True)
-    if messungen:
+    if zeitraum:
         melde(f"Grow abgeschlossen ({len(messungen)} Messungen, {len(tagesfotos)} Tagesfotos) – "
               f"gesichert als „{name}“. Kein Grow läuft, bis ein neuer eingerichtet ist")
         ausloesen("durchgang.abgeschlossen", kamera=P().id, name=name)
         return name
-    melde("Grow beendet (es gab noch keine Messungen)")
+    melde("Grow beendet (es gab noch keine Messungen und keine Einträge)")
     ausloesen("durchgang.abgeschlossen", kamera=P().id, name="")
     return None
 
@@ -180,7 +196,7 @@ def grow_fortsetzen(name):
     Messungen, die seit dem Abschluss dazugekommen sind, werden angehängt."""
     cfg = lade_config()
     quelle = (P().grows / name).resolve()
-    if P().grows.resolve() != quelle.parent or not (quelle / "messungen.csv").is_file():
+    if P().grows.resolve() != quelle.parent or not any((quelle / n).is_file() for n in ("messungen.csv", "grow.json")):
         raise ValueError(T("fehler.grow_unbekannt"))
     schnappschuss = {}
     if (quelle / "grow.json").is_file():
@@ -190,12 +206,15 @@ def grow_fortsetzen(name):
         raise ValueError(T("fehler.fortsetzen_anzahl", jetzt=len(cfg["pflanzen"]), alt=len(schnappschuss["pflanzen"])))
     with P().sperre:
         # 1. Messungen zusammenführen (nach Zeit sortiert, doppelte Zeiten nur einmal)
-        with (quelle / "messungen.csv").open(newline="", encoding="utf-8") as f:
-            alt = list(csv.DictReader(f))
+        alt = []
+        if (quelle / "messungen.csv").is_file():        # fehlt bei einem Grow ohne Kamera
+            with (quelle / "messungen.csv").open(newline="", encoding="utf-8") as f:
+                alt = list(csv.DictReader(f))
         neu = lese_messungen()
         zeilen = {z["zeit"]: z for z in alt}
         zeilen.update({z["zeit"]: z for z in neu})
-        schreibe_messungen([zeilen[k] for k in sorted(zeilen)])
+        if zeilen:
+            schreibe_messungen([zeilen[k] for k in sorted(zeilen)])
         # 2. Arbeitsfotos zurückholen
         if (quelle / "fotos").is_dir():
             for f in sorted((quelle / "fotos").rglob("*.jpg")):

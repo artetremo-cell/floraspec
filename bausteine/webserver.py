@@ -36,6 +36,7 @@ FREI_POST_ERLAUBT = frozenset({
     "/einstellungen", "/modus", "/telegram", "/speicher", "/kamera_vertrauen", "/puffer", "/tracker", "/jetzt",
     "/tracker_einrichten", "/substrat",
     "/klima/sensornamen", "/klima/boden", "/klima/sensor",    # Sensor-Karten stehen auch in den Freecam-Einstellungen
+    "/profile/speichern", "/profile/import", "/profile/loeschen",     # Pflanzenprofile gelten für ganz FloraSpec
     "/netzwerk", "/hintergrund", "/logo", "/fokus"})
 
 

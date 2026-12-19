@@ -1,0 +1,6 @@
+# Module sind über ihre genauen Bytes signiert: Git darf hier nie Zeilenenden umwandeln (Windows, core.autocrlf) –
+# sonst passt keine Signatur mehr und alle Kern-Module fallen aus.
+module/** -text
+beispiele/** -text
+tests/module/** -text
+*.fsmod binary

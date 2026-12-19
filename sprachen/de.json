@@ -1777,7 +1777,7 @@
   "kat.f_anderes": "Das Paket enthält ein anderes Modul als im Katalog angegeben.",
   "assistent.titel": "Was hast du?",
   "assistent.intro": "FloraSpec kann viel – du brauchst davon nur, was zu deinen Geräten passt. Hak an, was du hast. Den Rest blendet FloraSpec aus; du kannst es jederzeit wieder dazuholen (Einstellungen → Module).",
-  "assistent.grundprogramm": "Immer dabei: Kameras und Pflanzen, Workspaces, Klima und Sensoren an der Kamera, Pflanzenprofile, Einfache Ansicht, Tagebuch, Kalender, Konten und Telegram.",
+  "assistent.grundprogramm": "Immer dabei: Pflanzen und Workspaces, Licht, Pflanzenprofile, Einfache Ansicht, Tagebuch, Kalender und Konten. Alles andere wählst du hier.",
   "assistent.weiter": "Übernehmen",
   "assistent.spaeter": "Später – alles lassen, wie es ist",
   "assistent.einzeln": "Module einzeln wählen",
@@ -1917,5 +1917,15 @@
   "modus.zu_modulen": "Module öffnen",
   "paket.sensoren.titel": "Sensoren & Klima",
   "paket.sensoren.frage": "Ich messe Temperatur, Luftfeuchte oder Bodenfeuchte",
-  "paket.sensoren.text": "Werte von Sensoren oder von Hand eingetragen, mit VPD, Richtwerten und Warnungen."
+  "paket.sensoren.text": "Werte von Sensoren oder von Hand eingetragen, mit VPD, Richtwerten und Warnungen.",
+  "mod.ungenutzt": "Eine installierte Fassung ({version}) wird nicht benutzt: Sie ist beschädigt, nicht offiziell oder nicht neuer. Es läuft die mitgelieferte. Unten lässt sie sich entfernen.",
+  "mod.ausfall_titel": "Module ausgefallen: {module}",
+  "mod.ausfall_text": "Dateien fehlen, sind verändert oder beschädigt. Was dazugehört (z. B. Fotos oder Warnungen), läuft gerade nicht. Meist hilft es, FloraSpec neu zu installieren oder zu aktualisieren – deine Daten bleiben erhalten.",
+  "mod.ausfall_auch": "Deshalb laufen auch nicht: {module}.",
+  "mod.ausfall_link": "Zu den Modulen",
+  "mod.aus_frage": "Diese Module laufen dann auch nicht mehr: {module}. Trotzdem ausschalten?",
+  "mod.mit_aus": "Damit laufen auch nicht mehr: {module}.",
+  "mod.mit_an": "Mit eingeschaltet, weil es gebraucht wird: {module}.",
+  "assistent.braucht": "braucht auch: {module} (geht mit an)",
+  "start.config_kaputt": "FloraSpec startet nicht: Die Einstellungen {datei} sind nicht lesbar ({fehler}). Bitte die Datei reparieren oder aus einer Sicherung zurückholen: {ordner}"
 }

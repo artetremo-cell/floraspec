@@ -802,14 +802,14 @@ class Handler(BaseHTTPRequestHandler):
                 json_schreiben(SITZUNGEN, d)
             melde("Abgemeldet")
             return self.umleiten("/login", cookie_text(""))
-        if roh_pfad.startswith("/konto/"):
+        if roh_pfad.startswith("/konto/") and not route_finden("POST", roh_pfad):      # angemeldete (z. B. /konto/ntfy) weiter unten
             return self.konto_post(roh_pfad, form, dateien)
         if roh_pfad == "/zertifikat/eintragen":
             if not am_geraet(self.client_address[0]):
                 return self.senden(seite_zertifikat(T("zert.nur_hier"), True, True, False))
             ok, text = zertifikat_eintragen_lokal()
             return self.senden(seite_zertifikat(text, not ok, True, True))
-        if roh_pfad.startswith("/kalender/"):
+        if roh_pfad.startswith("/kalender/") and not route_finden("POST", roh_pfad):
             return kalender_post(self, roh_pfad, form)
         angemeldet = route_finden("POST", roh_pfad)         # angemeldete Adressen (einhaengen.py)
         if angemeldet:

@@ -275,6 +275,17 @@ try:
     ok(code == 200 and 'action="/module/hochladen"' in t, "Seite Module erreichbar (leer, mit Hochladen)")
     ok("/module" in b.get("/system")[2].decode("utf-8", "replace"), "Einstellungen → Wartung verlinkt Module")
 
+    # Kern-Modul telegram: Formulare unter /konto/ und /telegram kommen beim Modul an (nicht in der alten Kette des Webservers)
+    konto = lambda: json.loads((daten / "config.json").read_text(encoding="utf-8"))["konten"][0]
+    t = b.post("/konto/ntfy", {"ntfy": "http://unsicher.example/x"})[2].decode("utf-8", "replace")
+    ok("https://server/thema" in t and not konto().get("ntfy"), "Modul telegram: ntfy ohne https abgelehnt, Meldung auf der Konto-Seite")
+    code, _, t = b.post("/konto/telegram/link", {})
+    ok(code == 200 and "Telegram ist noch nicht eingerichtet" in t.decode("utf-8", "replace"), "Modul telegram: Verbinden ohne Bot erklärt sich")
+    code, _, t = b.post("/telegram", {"token": "kaputt", "an": "on"})
+    ok(code == 200 and "Bot-Token aus" in t.decode("utf-8", "replace"), "Modul telegram: ungültiger Bot-Token abgelehnt")
+    t = b.get("/konto")[2].decode("utf-8", "replace")
+    ok('action="/konto/ntfy#telegram"' in t and 'href="/konto#telegram"' in t, "Modul telegram: Karte und Menüpunkt beim Konto")
+
     # Einrichtungs-Assistent „Was hast du?“ (Schritt 9)
     t = b.get("/assistent")[2].decode("utf-8", "replace")
     ok(all(f'value="{p}"' in t for p in ("kamera", "sicherheit", "steuerung", "anzeige")) and 'href="/assistent"' in

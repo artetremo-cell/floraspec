@@ -1,5 +1,7 @@
 # WLAN-Wächter – Modul für FloraSpec: ESP32-Sensoren merken über WLAN-Funkwellen, ob ein Zelt offen steht oder sich im
-# Raum etwas bewegt. Auswertung: waechter.py. Firmware und Aufbau: Anleitung des Moduls.
+# Raum etwas bewegt. Auswertung: waechter.py. Einrichten, Anlernen, USB: einstellen.py.
+# Firmware: Quelltext in firmware/FloraSpecWaechter, fertig gebaut in firmware/ dieses Moduls.
+from .einstellen import Einstellen
 from .waechter import ARTEN, SENSOREN_MAX, STANDARD, Waechter, minuten
 
 
@@ -8,6 +10,7 @@ def einrichten(fs):
     w = Waechter(fs, fs.groesse("bewegung", "g.bewegung", "", 1), fs.groesse("offen", "g.offen", "", 0))
     schalten = fs.recht("schalten", "recht.titel", "recht.text")
     o = Oberflaeche(fs, w, schalten)
+    Einstellen(fs, w, o.formular, o.kasten)
     fs.menue("name", "/", symbol="📡", reihenfolge=420)
     fs.seite("/", lambda a: o.seite())
     fs.seite("/stand.json", lambda a: {"sensoren": {g["id"]: o.stand(g)[1] for g in fs.geraete()}})
@@ -22,9 +25,10 @@ def einrichten(fs):
     fs.assistent_schritt("anlernen", "schritt.titel", "schritt.text", "/", recht="kameras")
     fs.geraetetyp("sensor", o.geraetestatus)
     fs.oeffentlich({"zelt_offen": w.zelt_offen})
-    for key in ("wie", "kamera", "falsch", "weg"):
+    for key in ("wie", "welcher", "neu_lernen", "unterschied", "kamera", "falsch", "weg"):
         fs.faq(key, f"faq.{key}.f", f"faq.{key}.a")
-    fs.anleitung("start", "anl.titel", "anl.text")
+    for key in ("start", "zelt", "raum"):
+        fs.anleitung(key, f"anl.{key}.titel", f"anl.{key}.text")
     fs.aufgabe(w.schleife, "abfrage")
 
 
@@ -45,7 +49,7 @@ class Oberflaeche:
         if g["einstellungen"].get("art") == "zelt":
             if s.zelt in ("zu", "offen"):
                 return ("gelb", T("s.offen")) if s.zelt == "offen" else ("gruen", T("s.zu"))
-            return "grau", T("s.anlernen") if s.zelt in ("anlernen", "lernt", "aus") else T("s.unklar")
+            return "grau", T({"lernt": "s.lernt", "station": "s.station"}.get(s.zelt, "s.anlernen" if s.zelt in ("anlernen", "aus") else "s.unklar"))
         return ("gelb", T("s.bewegung")) if s.bewegung else ("gruen", T("s.ruhig"))
 
     def zeile(self, g):
@@ -87,6 +91,9 @@ class Oberflaeche:
         return erg
 
     # --- Seite
+    def kasten(self, text, fehler=False):
+        return (f'<p style="border-left:4px solid var(--{"gefahr" if fehler else "plus"});padding:6px 10px"><b>{self.fs.e(text)}</b></p>' if text else "")
+
     def _wahl(self, name, werte, aktiv):
         e = self.fs.e
         return (f'<select name="{name}">' + "".join(f'<option value="{e(v)}"{" selected" if v == aktiv else ""}>{e(t)}</option>' for v, t in werte)
@@ -109,18 +116,23 @@ class Oberflaeche:
 <form method="post" action="{fs.adresse("/scharf")}"><input type="hidden" name="id" value="{gid}"><input type="hidden" name="an" value="{0 if scharf else 1}">
 <button{' class="zweit"' if scharf else ""}>{"🔕 " + T("unscharf_machen") if scharf else "🔔 " + T("scharf_machen")}</button>
 <span class="klein">{T("ist_scharf") if scharf else T("ist_unscharf")}</span></form>
+<p><a href="{fs.adresse("/sensor")}?id={gid}"><button type="button" class="zweit">🎯 {T("einrichten")}</button></a>
+<span class="klein">{T("einrichten_text." + k.get("art", "raum"))}</span></p>
 <details><summary>✏ {T("bearbeiten")}</summary><form method="post" action="{fs.adresse("/aendern")}"><input type="hidden" name="id" value="{gid}">
 <label>{T("sensor_name")}</label><input type="text" name="name" maxlength="40" required value="{e(g["name"])}">
 <label>{T("adresse")}</label><input type="text" name="adresse" maxlength="63" required value="{e(k.get("adresse", ""))}">
 <label>{T("art")}</label>{self._wahl("art", [(a, T("art." + a)) for a in ARTEN], k.get("art"))}{self._workspace_wahl(g.get("workspace", ""))}
+<label>{T("passwort")}</label><input type="password" name="passwort" maxlength="64" autocomplete="new-password" placeholder="{e(T("passwort_da") if k.get("passwort") else "")}">
+<p class="klein">{T("passwort_text")}</p>
 <p><button>{T("speichern")}</button></p></form>
 <form method="post" action="{fs.adresse("/loeschen")}"><input type="hidden" name="id" value="{gid}"><button class="gefahr">🗑 {T("entfernen")}</button></form></details></div>"""
 
     def seite(self, meldung="", fehler=False):
         fs, T, e, f = self.fs, self.fs.T, self.fs.e, self.fs.einstellung
         geraete = fs.geraete()
-        kasten = (f'<p style="border-left:4px solid var(--{"gefahr" if fehler else "plus"});padding:6px 10px"><b>{e(meldung)}</b></p>' if meldung else "")
-        neu = f"""<div class="karte" id="neu"><h3 style="margin-top:0">➕ {T("neu")}</h3><p class="klein">{T("neu_text")}</p>
+        kasten = self.kasten(meldung, fehler)
+        neu = f"""<div class="karte" id="neu"><h3 style="margin-top:0">➕ {T("neu")}</h3><p><a href="{fs.adresse("/usb")}"><button type="button">🔌 {T("usb.titel")}</button></a></p><p class="klein">{T("usb.kurz")}</p>
+<h4>{T("neu_vorhanden")}</h4><p class="klein">{T("neu_text")}</p>
 <form method="post" action="{fs.adresse("/neu")}"><label>{T("adresse")}</label>
 <input type="text" name="adresse" maxlength="63" required placeholder="192.168.178.50"><label>{T("sensor_name")}</label>
 <input type="text" name="name" maxlength="40" placeholder="{e(T("name_beispiel"))}">{self._workspace_wahl()}<p><button>➕ {T("neu")}</button></p></form></div>"""
@@ -176,7 +188,11 @@ document.querySelectorAll("[data-stand]").forEach(function(x){var t=d.sensoren[x
         if wert("adresse") != g["einstellungen"].get("adresse"):
             neu["adresse"], _, neu["mac"], _ = self.w.pruefen(wert("adresse"))
             self._doppelt(neu["mac"], g["id"])
+        if wert("passwort"):
+            neu["passwort"] = self.fs.geheim(wert("passwort")[:64])
         self.w.speichern(g["id"], lambda k: k.update(neu), name=wert("name")[:40] or g["name"], workspace=wid)
+        if neu["art"] != g["einstellungen"].get("art"):         # LED und MQTT des Sensors sollen dasselbe zeigen
+            self.w.senden(self.w.finden(g["id"]), "/api/einstellungen", {"zeltAn": 1 if neu["art"] == "zelt" else 0})
 
     def loeschen(self, wert):
         self.fs.geraet_loeschen(self.w.finden(wert("id"))["id"])
@@ -189,7 +205,5 @@ document.querySelectorAll("[data-stand]").forEach(function(x){var t=d.sensoren[x
                 raise ValueError(self.fs.T("f.uhrzeit"))
             neu[k] = wert(k)
         for k, lo in (("pause_min", 0), ("offen_min", 0), ("weg_min", 1)):
-            if not wert(k).isascii() or not wert(k).isdigit() or not lo <= int(wert(k)[:6]) <= 1440:
-                raise ValueError(self.fs.T("f.zahl"))
-            neu[k] = int(wert(k))
+            neu[k] = self.w.ganzzahl(wert(k), lo, 1440)
         self.fs.einstellungen_setzen(neu)

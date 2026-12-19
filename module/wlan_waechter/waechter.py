@@ -1,4 +1,6 @@
-# WLAN-Wächter: Sensoren abfragen und auswerten (ohne Oberfläche). Liest nur – am Sensor wird nie etwas verstellt.
+# WLAN-Wächter: Sensoren abfragen und auswerten (ohne Oberfläche). Die laufende Abfrage liest nur; verstellt wird am Sensor
+# nur auf Knopfdruck: senden() und firmware_starten().
+import json
 import re
 import threading
 import time
@@ -13,6 +15,8 @@ RAUSGEHEN = 60             # Raum: so lange nach dem Scharfstellen noch keine Me
 RUHE_ZEITLEISTE = 300       # Bewegung kommt erst nach so viel Ruhe wieder in die Zeitleiste
 PRUEFEN_NACH = 600          # so oft nachsehen, ob unter der Adresse noch derselbe Sensor antwortet
 SENSOREN_MAX = 16
+UPDATE_WARTEN = 120         # so lange darf ein Sensor nach dem Firmware-Update wegbleiben
+CHIPS = ("esp32", "esp32s3")
 ARTEN = ("zelt", "raum")
 ADRESSE = re.compile(r"[A-Za-z0-9][A-Za-z0-9.-]{0,62}")
 STANDARD = {"zeitplan": False, "von": "22:00", "bis": "06:00", "pause_min": 5, "weg_min": 5, "weg_melden": True, "offen_min": 0}
@@ -36,6 +40,12 @@ def zahl(x, standard=0.0):
     """Zahl aus einer fremden Antwort – alles Unpassende (Text, NaN, riesig) wird zum Standardwert."""
     ok = isinstance(x, (int, float)) and not isinstance(x, bool) and abs(x) < 1e9
     return float(x) if ok else standard
+
+
+def firmware_nr(version):
+    """„waechter-3“ → 3; die alte Firmware „WLAN-Bewegung“ 0.x und alles Unbekannte → 0"""
+    m = re.fullmatch(r"waechter-(\d{1,5})", str(version))
+    return int(m[1]) if m else 0
 
 
 class Sensor:
@@ -64,6 +74,8 @@ class Sensor:
         self.spitze = 0.0           # größter Wert der laufenden Minute
         self.minute = 0
         self.rssi = None
+        self.version = ""
+        self.chip = ""
         self.alarm_zuletzt = 0.0
         self.weg_gemeldet = False
 
@@ -76,6 +88,7 @@ class Waechter:
         self.geraete = []
         self.neu_lesen = threading.Event()
         self.db_fehler = 0.0
+        self.updates = {}           # Sensor-id → {"laeuft", "fehler", "ergebnis"}
 
     # --- Geräte
     def finden(self, gid):
@@ -107,6 +120,94 @@ class Waechter:
             aendern(g["einstellungen"])
             self.fs.geraet_speichern("sensor", gid, einstellungen=g["einstellungen"], **felder)
         self.neu_lesen.set()
+
+    # --- am Sensor etwas ändern (nur auf Knopfdruck)
+    def ganzzahl(self, text, lo, hi):
+        if not text.isascii() or not text.isdigit() or not lo <= int(text[:6]) <= hi:
+            raise ValueError(self.fs.T("f.zahl"))
+        return int(text)
+
+    def _kopf(self, g):
+        pw = g["einstellungen"].get("passwort")
+        return {"X-FloraSpec": "1", "X-WlanBewegung": "1",      # zweiter: Firmware 0.x
+                **({"X-Passwort": self.fs.geheim_lesen(pw)} if pw else {})}
+
+    def _derselbe(self, g):
+        """Status des Sensors – ValueError, wenn er nicht antwortet oder inzwischen ein anderer unter der Adresse steht."""
+        try:
+            status = self.fs.lan_json(g["einstellungen"].get("adresse", ""), "/api/status", 4)
+        except (OSError, ValueError):
+            raise ValueError(self.fs.T("f.keine_antwort")) from None
+        if str(status.get("mac", "")).lower() != g["einstellungen"].get("mac"):
+            raise ValueError(self.fs.T("s.fremd"))
+        return status
+
+    def lesen(self, g, pfad):
+        """Geschützte Angaben des Sensors lesen (das Passwort geht nur an den richtigen Sensor)."""
+        if self._derselbe(g).get("passwort") is True and not g["einstellungen"].get("passwort"):
+            raise ValueError(self.fs.T("f.passwort"))
+        try:
+            return self.fs.lan_json(g["einstellungen"]["adresse"], pfad, 4, kopf=self._kopf(g))
+        except (OSError, ValueError):
+            raise ValueError(self.fs.T("f.passwort" if g["einstellungen"].get("passwort") else "f.keine_antwort")) from None
+
+    def senden(self, g, pfad, felder=None, timeout=6, kopf=None, datei=None):
+        self._derselbe(g)
+        try:
+            status, antwort = self.fs.lan_post(g["einstellungen"]["adresse"], pfad, felder, {**self._kopf(g), **(kopf or {})}, timeout, datei)
+        except OSError:
+            raise ValueError(self.fs.T("f.keine_antwort")) from None
+        if status == 401:
+            raise ValueError(self.fs.T("f.passwort"))
+        if status != 200:
+            raise ValueError(self.fs.T("f.abgelehnt", text=str(antwort.get("fehler") or f"HTTP {status}")[:120]))
+        return antwort
+
+    # --- Firmware
+    def firmware_info(self, chip):
+        """firmware.json der mitgelieferten Firmware für diesen Chip, {} wenn es keine gibt"""
+        try:
+            return json.loads((self.fs.ordner / "firmware" / chip / "firmware.json").read_text(encoding="utf-8")) if chip in CHIPS else {}
+        except (OSError, ValueError):
+            return {}
+
+    def firmware_starten(self, g):
+        status = self._derselbe(g)
+        fw = self.firmware_info(status.get("chip"))
+        if not fw:
+            raise ValueError(self.fs.T("fw.alt"))
+        if fw["nr"] <= firmware_nr(status.get("version")):
+            raise ValueError(self.fs.T("fw.aktuell"))
+        with self.sperre:
+            if self.updates.get(g["id"], {}).get("laeuft"):
+                return
+            self.updates[g["id"]] = {"laeuft": True}
+        threading.Thread(target=self._firmware_lauf, args=(g, fw), daemon=True, name="wlan-waechter-firmware").start()
+
+    def _firmware_lauf(self, g, fw):
+        erg = {"laeuft": False}
+        try:
+            daten = (self.fs.ordner / "firmware" / fw["chip"] / "firmware.bin").read_bytes()
+            self.senden(g, "/api/update", timeout=120, kopf={"X-FloraSpec-Signatur": fw["signatur"]}, datei=("firmware", daten))
+            ende, version = time.monotonic() + UPDATE_WARTEN, None
+            while time.monotonic() < ende and version != fw["version"]:
+                time.sleep(1)
+                try:
+                    version = self._derselbe(g).get("version")
+                except ValueError:
+                    pass
+            if version != fw["version"]:
+                raise ValueError(self.fs.T("fw.nicht_zurueck"))
+            erg["ergebnis"] = self.fs.T("fw.fertig", neu=version)
+            with self.sperre:
+                if g["id"] in self.sensoren:
+                    self.sensoren[g["id"]].version = version
+            self.fs.melde(f"Sensor {g['id']}: Firmware {version}")
+        except (OSError, ValueError) as ex:
+            erg["fehler"] = str(ex)[:300]
+            self.fs.melde(f"Sensor {g['id']}: Firmware-Update fehlgeschlagen: {erg['fehler']}")
+        finally:
+            self.updates[g["id"]] = erg
 
     def zustand(self, gid):
         with self.sperre:
@@ -143,7 +244,9 @@ class Waechter:
                 s.adresse = e.get("adresse", "")
         try:
             if s.online is not True or jetzt - s.geprueft > PRUEFEN_NACH:
-                mac = str(self.fs.lan_json(s.adresse, "/api/status", 3).get("mac", "")).lower()
+                status = self.fs.lan_json(s.adresse, "/api/status", 3)
+                mac = str(status.get("mac", "")).lower()
+                s.version, s.chip = str(status.get("version", ""))[:20], status.get("chip") if status.get("chip") in CHIPS else ""
                 s.fremd, s.geprueft = bool(e.get("mac")) and mac != e["mac"], jetzt
                 if s.fremd:
                     raise ValueError("anderer Sensor")
@@ -160,6 +263,8 @@ class Waechter:
             self._raum(g, s, d, jetzt)
 
     def _weg(self, g, s, jetzt):
+        if self.updates.get(g["id"], {}).get("laeuft"):     # startet gerade mit neuer Firmware
+            return
         s.fehler_seit = s.fehler_seit or jetzt
         grenze = max(1, zahl(self.fs.einstellung("weg_min"), 5)) * 60
         if jetzt - s.fehler_seit < (grenze if s.online is not None else 0):

@@ -75,11 +75,10 @@ def steckdose_ip_im_lan(adresse):
 LAN_PORT = 80
 
 
-def _st_http(adresse, pfad, timeout=5):
-    """JSON-Objekt von der Steckdose. Alles andere (kaputte HTTP-Antwort, Liste, Text) → OSError/ValueError, damit die
-    Schleife es als „nicht erreichbar“ zählt statt den alten Zustand stehen zu lassen.
+def lan_anfrage(adresse, pfad, timeout=5, methode="GET", daten=None, kopf=None):
+    """Anfrage an ein Gerät im eigenen Heimnetz → (Status, Antwort als bytes, höchstens 64 KB). Keine Antwort → OSError.
     Ohne Weiterleitungen (eine Antwort „302 → http://127.0.0.1:…“ schickte FloraSpec sonst an beliebige Adressen und
-    Ports) und mit Gesamtfrist (ein Gerät, das Kopfzeilen tröpfelt, hielte sonst die Steckdosen-Schleife fest)."""
+    Ports) und mit Gesamtfrist (ein Gerät, das Kopfzeilen tröpfelt, hielte sonst die Schleife des Moduls fest)."""
     ip = steckdose_ip_im_lan(adresse)
     verb = http.client.HTTPConnection(ip, LAN_PORT, timeout=timeout)
     abgelaufen = threading.Event()
@@ -96,11 +95,9 @@ def _st_http(adresse, pfad, timeout=5):
     wecker.daemon = True
     wecker.start()
     try:
-        verb.request("GET", pfad, headers={"User-Agent": "floraspec", "Host": adresse})
+        verb.request(methode, pfad, body=daten, headers={**(kopf or {}), "User-Agent": "floraspec", "Host": adresse})
         r = verb.getresponse()
-        if r.status != 200:
-            raise OSError(f"HTTP {r.status} {r.reason}"[:100])
-        roh = r.read(65536)
+        status, roh = r.status, r.read(65536)
     except (http.client.HTTPException, OSError):
         raise OSError(T("st.fehler_keine_antwort")) from None   # ohne Einzelheiten (kein Port-Scanner über FloraSpec)
     finally:
@@ -108,6 +105,10 @@ def _st_http(adresse, pfad, timeout=5):
         verb.close()
     if abgelaufen.is_set():                     # abgeschnittene Antwort zählt nicht
         raise OSError(T("st.fehler_keine_antwort"))
+    return status, roh
+
+
+def _json_objekt(roh):
     try:
         j = json.loads(roh or b"{}")
     except RecursionError:                      # „[[[[…“ – zählt wie jede andere unbrauchbare Antwort
@@ -115,3 +116,30 @@ def _st_http(adresse, pfad, timeout=5):
     if not isinstance(j, dict):
         raise ValueError(T("st.fehler_antwort"))
     return j
+
+
+def _st_http(adresse, pfad, timeout=5, kopf=None):
+    """JSON-Objekt von der Steckdose. Alles andere (kaputte HTTP-Antwort, Liste, Text) → OSError/ValueError, damit die
+    Schleife es als „nicht erreichbar“ zählt statt den alten Zustand stehen zu lassen."""
+    status, roh = lan_anfrage(adresse, pfad, timeout, kopf=kopf)
+    if status != 200:
+        raise OSError(T("st.fehler_keine_antwort"))
+    return _json_objekt(roh)
+
+
+def lan_post(adresse, pfad, felder=None, kopf=None, timeout=5, datei=None):
+    """POST an ein Gerät im Heimnetz → (Status, dict). felder = Formularfelder; datei = (Feldname, bytes) schickt statt dessen
+    eine Datei (multipart)."""
+    if datei:
+        grenze = secrets.token_hex(16)
+        name, inhalt = datei
+        daten = (f'--{grenze}\r\nContent-Disposition: form-data; name="{name}"; filename="{name}.bin"\r\n'
+                 f'Content-Type: application/octet-stream\r\n\r\n').encode() + inhalt + f"\r\n--{grenze}--\r\n".encode()
+        typ = f"multipart/form-data; boundary={grenze}"
+    else:
+        daten, typ = urllib.parse.urlencode(felder or {}).encode(), "application/x-www-form-urlencoded"
+    status, roh = lan_anfrage(adresse, pfad, timeout, "POST", daten, {**(kopf or {}), "Content-Type": typ})
+    try:
+        return status, _json_objekt(roh)
+    except ValueError:
+        return status, {}

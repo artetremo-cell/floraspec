@@ -1,0 +1,30 @@
+{
+ "version": "waechter-1",
+ "nr": 1,
+ "chip": "esp32",
+ "flash_modus": "dio",
+ "flash_takt": "40m",
+ "flash_groesse": "4MB",
+ "teile": [
+  {
+   "adresse": "0x1000",
+   "datei": "bootloader.bin"
+  },
+  {
+   "adresse": "0x8000",
+   "datei": "partitionen.bin"
+  },
+  {
+   "adresse": "0xe000",
+   "datei": "boot_app0.bin"
+  },
+  {
+   "adresse": "0x10000",
+   "datei": "firmware.bin"
+  }
+ ],
+ "konfig_adresse": "0x3d0000",
+ "konfig_groesse": 4096,
+ "sha256": "290b1f9ee67a6a5f046de941686d4914ba4069a5f71b7027d821f898554fdc38",
+ "signatur": "3045022059e38c8d1ab36f368401522bb2997deb3afc16862e7a028b0ad8d5eb31a2b7b2022100976ccb08ab564fd3ae812f716794bcdf3ec16e2e6ecb64b060a51809c2403a4f"
+}

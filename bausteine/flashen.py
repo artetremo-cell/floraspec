@@ -109,6 +109,160 @@ def esptool_lauf(argumente, timeout=600, fortschritt=None):
     return ausgabe
 
 
+def esp_auslesen(port):
+    """Liest Chip, Speicher und MAC aus (schreibt nichts) → {"port", "chip", "flash", "mac"}"""
+    if port not in {g["port"] for g in usb_geraete()}:
+        raise ValueError(T("usb.unbekannt"))
+    text = "\n".join(esptool_lauf(["--port", port, "--chip", "auto", "--before", "default_reset", "--after", "hard_reset",
+                                   "flash_id"], timeout=90))
+    chip = re.search(r"(?:Chip is|Chip type:)\s*(ESP32[-\w]*)", text)
+    flash = re.search(r"Detected flash size:\s*(\w+)", text)
+    mac = re.search(r"MAC:\s*([0-9a-fA-F:]{17})", text)
+    return {"port": port, "chip": chip.group(1) if chip else "?", "flash": flash.group(1) if flash else "?",
+            "mac": mac.group(1).lower() if mac else ""}
+
+
+def geraete_blob(eintraege):
+    """Inhalt der Partition „floraspec“: [(Typ, bytes)] mit Kopf und Prüfsumme (1 Name, 2 WLAN, 3 WLAN-Passwort, 9 Web-Passwort)."""
+    nutz = b"".join(struct.pack("<BH", t, len(x)) + x for t, x in eintraege)
+    kopf = b"PLNT" + struct.pack("<HI", 1, len(nutz))
+    return kopf + nutz + struct.pack("<I", zlib.crc32(kopf + nutz) & 0xFFFFFFFF)
+
+
+class EspUsb:
+    """Sensoren von Modulen per USB einrichten (fs.usb): auslesen, bestätigen lassen, bespielen. Das WLAN setzt FloraSpec
+    selbst ein – das Modul bekommt dessen Passwort nie zu sehen. Es läuft immer nur ein Vorgang."""
+    CHIPS = {"ESP32": "esp32", "ESP32-S3": "esp32s3"}
+
+    def __init__(self):
+        self.sperre = threading.Lock()
+        self._leer()
+
+    def _leer(self):
+        self.s = {"laeuft": False, "schritt": "", "prozent": 0, "log": [], "fehler": "", "ergebnis": None, "geprueft": None}
+
+    def bereit(self):
+        """{"esptool": bool, "ssid": Name des hinterlegten WLANs oder ""}"""
+        return {"esptool": bool(esptool_befehl()), "ssid": str(lade_wlan().get("ssid") or "")}
+
+    def geraete(self):
+        return usb_geraete()
+
+    def stand(self):
+        with self.sperre:
+            return copy.deepcopy(self.s)
+
+    def fertig(self):
+        with self.sperre:
+            if not self.s["laeuft"]:
+                self._leer()
+
+    def _besetzt(self):
+        andere = globals().get("DISPLAY_FLASH") or {}
+        if self.s["laeuft"] or FLASH["laeuft"] or andere.get("laeuft"):
+            raise ValueError(T("esp.laeuft"))
+
+    def _auslesen(self, port):
+        info = esp_auslesen(port)
+        name = info["chip"].upper()
+        # „ESP32-D0WD-V3“, „ESP32-PICO-D4“ … sind klassische ESP32; S2, C3, C6, H2 … haben eine andere Bauart
+        art = "ESP32-S3" if name.startswith("ESP32-S3") else "ESP32" if re.match(r"ESP32($|-(D|U|PICO))", name) else ""
+        return {**info, "typ": self.CHIPS.get(art, ""), "zeit": time.time()}
+
+    def pruefen(self, port):
+        """Gerät auslesen (schreibt nichts) → {"port", "chip", "flash", "mac", "typ": "esp32"/"esp32s3"/""}"""
+        with self.sperre:
+            self._besetzt()
+            self._leer()
+            self.s.update(laeuft=True, schritt=T("usb.schritt_pruefen"))
+        try:
+            info = self._auslesen(port)
+            with self.sperre:
+                self.s["geprueft"] = info
+            return info
+        finally:
+            with self.sperre:
+                self.s["laeuft"] = False
+
+    def starten(self, anfrage, ordner, name, passwort, danach):
+        """Geprüftes Gerät löschen und bespielen. anfrage.form: port, mac, bestaetigt, login_passwort (FloraSpec-Passwort des
+        angemeldeten Kontos). ordner(typ) → Ordner mit firmware.json; danach(mac) läuft nach dem Bespielen, sein Rückgabewert
+        steht in stand()["ergebnis"]."""
+        w = lade_wlan()
+        with self.sperre:
+            self._besetzt()
+            g = self.s["geprueft"]
+        if not g or g["port"] != anfrage.wert("port") or g["mac"] != anfrage.wert("mac") or time.time() - g["zeit"] > 600:
+            raise ValueError(T("usb.erst_pruefen"))
+        if not g["typ"] or not g["mac"]:
+            raise ValueError(T("usb.anderes_geraet"))
+        if not anfrage.wert("bestaetigt"):
+            raise ValueError(T("usb.bestaetigen_fehlt"))
+        if not w.get("ssid"):
+            raise ValueError(T("esp.wlan_fehlt"))
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,30}", name):
+            raise ValueError(T("usb.name_ungueltig"))
+        login_bestaetigen(anfrage.ip, anfrage.wert("login_passwort"))
+        ordner = Path(ordner(g["typ"]))
+        fw = json_lesen(ordner / "firmware.json", {})
+        if not fw.get("teile"):
+            raise ValueError(T("esp.keine_firmware"))
+        blob = geraete_blob([(1, name.encode()), (2, w["ssid"].encode()), (3, w.get("passwort", "").encode()), (9, passwort.encode())])
+        with self.sperre:
+            self._besetzt()
+            self.s.update(laeuft=True, schritt=T("usb.schritt_start"), prozent=0, log=[], ergebnis=None, fehler="")
+        threading.Thread(target=self._lauf, args=(g, fw, ordner, blob, danach), daemon=True, name="esp-flashen").start()
+
+    def _lauf(self, g, fw, ordner, blob, danach):
+        def schritt(text, prozent):
+            with self.sperre:
+                self.s.update(schritt=text, prozent=prozent)
+
+        def mitschrift(basis, anteil):
+            def log(text, prozent=None):
+                with self.sperre:
+                    zeilen = self.s["log"]
+                    if prozent is not None and zeilen and "%" in zeilen[-1]:
+                        zeilen.pop()
+                    self.s["log"] = (zeilen + [text])[-60:]
+                    if prozent is not None:
+                        self.s["prozent"] = basis + prozent * anteil / 100
+            return log
+        try:
+            schritt(T("usb.schritt_pruefen"), 2)
+            if self._auslesen(g["port"])["mac"] != g["mac"]:        # inzwischen umgesteckt?
+                raise RuntimeError(T("usb.anderes_geraet"))
+            port = ["--port", g["port"], "--chip", fw["chip"], "--before", "default_reset"]
+            with tempfile.TemporaryDirectory(prefix="floraspec-esp-") as tmp:
+                konfig = Path(tmp) / "konfig.bin"
+                with os.fdopen(os.open(konfig, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f:
+                    f.write(blob)
+                try:
+                    schritt(T("esp.loeschen"), 8)
+                    esptool_lauf(port + ["--after", "no_reset", "erase_flash"], timeout=300, fortschritt=mitschrift(8, 25))
+                    schritt(T("usb.schritt_schreiben", version=fw["version"]), 33)
+                    teile = [x for t in fw["teile"] for x in (t["adresse"], str(ordner / t["datei"]))]
+                    esptool_lauf(port + ["--after", "hard_reset", "write_flash", "--flash_mode", fw["flash_modus"], "--flash_freq",
+                                         fw["flash_takt"], "--flash_size", fw["flash_groesse"], *teile, fw["konfig_adresse"], str(konfig)],
+                                 timeout=600, fortschritt=mitschrift(33, 55))
+                finally:
+                    konfig.write_bytes(b"\0" * len(blob))
+            schritt(T("esp.warten"), 92)
+            ergebnis = danach(g["mac"])
+            with self.sperre:
+                self.s.update(ergebnis=ergebnis, prozent=100, schritt="")
+        except Exception as e:                  # noqa: BLE001 – steht auf der Seite
+            melde(f"Einrichten per USB fehlgeschlagen: {e}")
+            with self.sperre:
+                self.s.update(fehler=str(e)[:400], schritt=T("esp.fehler"))
+        finally:
+            with self.sperre:
+                self.s.update(laeuft=False, geprueft=None)
+
+
+ESP_USB = EspUsb()
+
+
 def lade_wlan():
     w = lade_gesamt().get("wlan")
     return w if isinstance(w, dict) else {}

@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FloraSpec Wächter</title>
+<style>
+:root{--bg:#f4f5f7;--karte:#fff;--text:#1d2330;--leise:#667085;--linie:#e3e6ec;--akzent:#2f6fdb;--ruhe:#1f9d55;--bew:#e0452b;--warn:#c98a00}
+@media(prefers-color-scheme:dark){:root{--bg:#12151b;--karte:#1b2029;--text:#e6e9ef;--leise:#98a2b3;--linie:#2b3240;--akzent:#5b8ff0}}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text)}
+header{display:flex;align-items:center;gap:12px;padding:14px 18px;background:var(--karte);border-bottom:1px solid var(--linie)}
+header h1{font-size:18px;margin:0;flex:1}
+header small{color:var(--leise)}
+nav{display:flex;gap:4px;padding:8px 14px;background:var(--karte);border-bottom:1px solid var(--linie);overflow-x:auto}
+nav button{border:0;background:none;color:var(--leise);padding:8px 12px;border-radius:8px;font:inherit;cursor:pointer;white-space:nowrap}
+nav button.aktiv{background:var(--bg);color:var(--text);font-weight:600}
+main{max-width:980px;margin:0 auto;padding:16px}
+.karte{background:var(--karte);border:1px solid var(--linie);border-radius:14px;padding:16px;margin-bottom:14px}
+.karte h2{font-size:15px;margin:0 0 10px}
+.zustand{display:flex;align-items:center;gap:18px}
+.punkt{width:64px;height:64px;border-radius:50%;background:var(--leise);flex:none;transition:background .3s,box-shadow .3s}
+.punkt.ruhe{background:var(--ruhe)}
+.punkt.bewegung{background:var(--bew);box-shadow:0 0 0 10px color-mix(in srgb,var(--bew) 25%,transparent)}
+.punkt.warn{background:var(--warn)}
+.gross{font-size:26px;font-weight:700}
+.leise{color:var(--leise)}
+.zahlen{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:14px}
+.zahl{background:var(--bg);border-radius:10px;padding:8px 10px}
+.zahl b{display:block;font-size:18px}
+.zahl span{font-size:12px;color:var(--leise)}
+canvas{width:100%;display:block}
+label{display:block;margin:10px 0 4px;font-weight:600}
+input[type=text],input[type=password],input[type=number],select{width:100%;padding:8px 10px;border:1px solid var(--linie);border-radius:8px;background:var(--bg);color:var(--text);font:inherit}
+input[type=range]{width:100%}
+.zeile{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.zeile>*{flex:1}
+.knopf{border:0;background:var(--akzent);color:#fff;padding:9px 16px;border-radius:9px;font:inherit;font-weight:600;cursor:pointer}
+.knopf.zweit{background:var(--bg);color:var(--text);border:1px solid var(--linie)}
+.knopf.rot{background:var(--bew)}
+.knopf:disabled{opacity:.5}
+.hinweis{font-size:13px;color:var(--leise);margin-top:4px}
+.meldung{padding:10px 12px;border-radius:9px;margin-bottom:12px;background:color-mix(in srgb,var(--warn) 18%,transparent)}
+.meldung.ok{background:color-mix(in srgb,var(--ruhe) 18%,transparent)}
+.balken{height:8px;background:var(--bg);border-radius:4px;overflow:hidden;margin-top:8px}
+.balken div{height:100%;background:var(--akzent);width:0}
+table{width:100%;border-collapse:collapse}
+td,th{text-align:left;padding:6px 4px;border-bottom:1px solid var(--linie);font-size:14px}
+.an{color:var(--bew);font-weight:600}
+.ver{display:none}
+.netz{padding:8px 10px;border:1px solid var(--linie);border-radius:8px;margin:4px 0;cursor:pointer;display:flex;justify-content:space-between}
+.netz:hover{border-color:var(--akzent)}
+</style>
+</head>
+<body>
+<header><h1>📡 FloraSpec Wächter</h1><small id="kopfInfo"></small></header>
+<nav>
+  <button data-seite="live" class="aktiv">Live</button>
+  <button data-seite="ereignisse">Ereignisse</button>
+  <button data-seite="einstellungen">Einstellungen</button>
+  <button data-seite="hilfe">So funktioniert's</button>
+</nav>
+<main>
+<div id="meldung"></div>
+
+<section id="s-live">
+  <div class="karte">
+    <div class="zustand">
+      <div class="punkt" id="punkt"></div>
+      <div>
+        <div class="gross" id="zustandText">…</div>
+        <div class="leise" id="zustandSub"></div>
+        <div class="balken ver" id="kalibBalken"><div></div></div>
+      </div>
+    </div>
+    <div class="zahlen">
+      <div class="zahl"><b id="zWert">–</b><span>Messwert</span></div>
+      <div class="zahl"><b id="zSchwelle">–</b><span>Schwelle</span></div>
+      <div class="zahl"><b id="zPps">–</b><span>Messungen/s</span></div>
+      <div class="zahl"><b id="zRssi">–</b><span>Signal (dBm)</span></div>
+      <div class="zahl"><b id="zAnz">–</b><span>Bewegungen seit Start</span></div>
+    </div>
+  </div>
+  <div class="karte ver" id="zeltKarte">
+    <div class="zustand">
+      <div class="punkt" id="zPunkt"></div>
+      <div>
+        <div class="gross" id="zeltText">…</div>
+        <div class="leise" id="zeltSub"></div>
+      </div>
+    </div>
+    <div class="zahlen">
+      <div class="zahl"><b id="zPegel">–</b><span>Pegel (dBm, 3 s)</span></div>
+      <div class="zahl"><b id="zZu">–</b><span>„zu“</span></div>
+      <div class="zahl"><b id="zAuf">–</b><span>„auf“</span></div>
+      <div class="zahl"><b id="zOeff">–</b><span>Öffnungen seit Start</span></div>
+    </div>
+  </div>
+  <div class="karte">
+    <h2>Messwert (letzte 2 Minuten)</h2>
+    <canvas id="verlauf" height="220"></canvas>
+    <div class="hinweis">Rote Linie = Schwelle. Liegt der Wert darüber, wird Bewegung gemeldet.</div>
+  </div>
+  <div class="karte">
+    <h2>Unterträger (Stärke je Frequenz-Schnipsel)</h2>
+    <canvas id="traeger" height="140"></canvas>
+    <div class="hinweis">Das „Fingerabdruck-Muster“ des Raums. Bei Bewegung zappelt es.</div>
+  </div>
+</section>
+
+<section id="s-ereignisse" class="ver">
+  <div class="karte">
+    <h2>Letzte Ereignisse</h2>
+    <table><thead><tr><th>Zeit</th><th>Ereignis</th><th>Spitzenwert</th></tr></thead><tbody id="ereignisListe"></tbody></table>
+    <h2 id="zeltEreignisKopf" class="ver" style="margin-top:1em">Zelt</h2>
+    <table id="zeltEreignisTab" class="ver"><thead><tr><th>Zeit</th><th>Ereignis</th><th>Dauer offen</th></tr></thead><tbody id="zeltListe"></tbody></table>
+    <div class="hinweis">Wird beim Neustart geleert.</div>
+  </div>
+</section>
+
+<section id="s-einstellungen" class="ver">
+  <div class="karte" id="anmeldeKarte" style="display:none">
+    <h2>Anmelden</h2>
+    <label for="pwEingabe">Web-Passwort</label>
+    <input type="password" id="pwEingabe">
+    <p><button class="knopf" id="anmeldenKnopf">Anmelden</button></p>
+  </div>
+  <div id="einstBereich">
+  <div class="karte">
+    <h2>Erkennung</h2>
+    <label for="empf">Empfindlichkeit: <span id="empfWert"></span></label>
+    <input type="range" id="empf" min="1" max="10" step="1">
+    <div class="hinweis">Höher = reagiert auf kleinere Bewegungen, aber auch eher auf Störungen (Ventilator, Vorhang).</div>
+    <label for="schwelleFest">Feste Schwelle</label>
+    <input type="number" id="schwelleFest" min="0" step="0.5" placeholder="leer = automatisch">
+    <div class="hinweis">Leer = automatisch (Ruhewert × Empfindlichkeit). Eine feste Zahl gilt statt der Empfindlichkeit – höher = nur stärkere/nähere Bewegung. Kalibrieren stellt wieder auf automatisch.</div>
+    <label for="nachlauf">Nachlaufzeit (Sekunden)</label>
+    <input type="number" id="nachlauf" min="1" max="3600">
+    <div class="hinweis">So lange bleibt „Bewegung“ nach der letzten Bewegung stehen.</div>
+    <label><input type="checkbox" id="led"> LED am Board zeigt Bewegung</label>
+    <p class="zeile"><button class="knopf" id="speichernErkennung">Speichern</button></p>
+  </div>
+  <div class="karte">
+    <h2>Zelt-/Tür-Wächter</h2>
+    <p>Meldet, ob ein Growzelt (oder Schrank, Tür …) <b>offen</b> ist – nicht Bewegung drumherum. Der Melder liegt
+      dafür <b>im</b> Zelt. Gemessen wird, wie stark der Router ankommt: Die Zeltfolie dämpft, offen kommt mehr durch.</p>
+    <label><input type="checkbox" id="zeltAn"> Zelt-Wächter einschalten (LED zeigt dann „offen“)</label>
+    <p class="leise" id="zeltInfo"></p>
+    <div class="zeile">
+      <button class="knopf zweit" id="lernZu">Zelt ist jetzt ZU → anlernen</button>
+      <button class="knopf zweit" id="lernAuf">Zelt ist jetzt AUF → anlernen</button>
+    </div>
+    <div class="hinweis">Anlernen dauert 10 s, dabei nicht reingreifen. Erst „zu“, dann (empfohlen) „auf“ – so weit
+      offen, wie du es normalerweise öffnest. Ohne „auf“ gilt: 4 dB stärker = offen.</div>
+    <label for="zeltMin">Mindestdauer bis „offen“ (Sekunden)</label>
+    <input type="number" id="zeltMin" min="1" max="600">
+    <div class="hinweis">Kürzere Ausschläge (jemand läuft vorbei) werden ignoriert.</div>
+    <p class="zeile"><button class="knopf" id="speichernZelt">Speichern</button></p>
+  </div>
+  <div class="karte">
+    <h2>Kalibrieren</h2>
+    <p>Misst, wie „ruhig“ der leere Raum ist. <b>Dabei niemand im Raum und nichts bewegen!</b></p>
+    <p class="leise" id="kalibInfo"></p>
+    <div class="zeile">
+      <select id="kalibSek"><option value="10">10 Sekunden</option><option value="20" selected>20 Sekunden</option><option value="60">60 Sekunden</option></select>
+      <button class="knopf" id="kalibKnopf">Kalibrierung starten</button>
+    </div>
+    <div class="hinweis">Tipp: Startzeit nutzen, um den Raum zu verlassen. Die Messung beginnt 20 Sekunden nach dem Klick.</div>
+  </div>
+  <div class="karte">
+    <h2>WLAN</h2>
+    <p class="leise" id="wlanInfo"></p>
+    <button class="knopf zweit" id="scanKnopf">Netze suchen</button>
+    <div id="netzListe"></div>
+    <label for="ssid">WLAN-Name</label><input type="text" id="ssid" maxlength="32">
+    <label for="wlanPass">WLAN-Passwort</label><input type="password" id="wlanPass" placeholder="leer lassen = unverändert">
+    <label for="hostname">Gerätename</label><input type="text" id="hostname" maxlength="32">
+    <p><button class="knopf" id="speichernWlan">Speichern &amp; verbinden</button></p>
+  </div>
+  <div class="karte">
+    <h2>Messverkehr (für Fortgeschrittene)</h2>
+    <label for="pps">Messungen pro Sekunde</label><input type="number" id="pps" min="20" max="200">
+    <div class="hinweis">Der Sensor schickt so viele winzige Leerpakete an den Router und misst dessen Bestätigungen. 100/s belegen etwa 1–2 % der WLAN-Kapazität. Weniger = gröber, schont aber das WLAN. Änderung startet neu.</div>
+    <p><button class="knopf" id="speichernMess">Speichern</button></p>
+  </div>
+  <div class="karte">
+    <h2>MQTT / Home Assistant</h2>
+    <label><input type="checkbox" id="mqttAn"> MQTT einschalten</label>
+    <div class="hinweis">Meldet sich per Discovery automatisch als Bewegungsmelder in Home Assistant an.</div>
+    <div class="zeile"><div><label for="mqttHost">Server</label><input type="text" id="mqttHost"></div>
+      <div style="flex:.4"><label for="mqttPort">Port</label><input type="number" id="mqttPort"></div></div>
+    <div class="zeile"><div><label for="mqttUser">Benutzer</label><input type="text" id="mqttUser"></div>
+      <div><label for="mqttPass">Passwort</label><input type="password" id="mqttPass" placeholder="leer = unverändert"></div></div>
+    <p class="leise">Status: <span id="mqttStatus">–</span></p>
+    <p><button class="knopf" id="speichernMqtt">Speichern</button></p>
+  </div>
+  <div class="karte">
+    <h2>System</h2>
+    <label for="webPassNeu">Web-Passwort für die Einstellungen</label>
+    <input type="password" id="webPassNeu" placeholder="leer = kein Passwort">
+    <p><button class="knopf zweit" id="speichernPw">Passwort setzen</button></p>
+    <div class="hinweis">Firmware-Updates kommen über FloraSpec: Menü → WLAN-Wächter → Sensor einstellen.</div>
+    <p class="zeile"><button class="knopf zweit" id="neustartKnopf">Neu starten</button>
+      <button class="knopf rot" id="werkKnopf">Werkseinstellungen</button></p>
+    <p class="leise" id="sysInfo"></p>
+  </div>
+  </div>
+</section>
+
+<section id="s-hilfe" class="ver">
+  <div class="karte">
+    <h2>So funktioniert's</h2>
+    <p>Dieser ESP32 ist mit deinem WLAN verbunden und schickt etwa 100-mal pro Sekunde ein winziges Leerpaket an den Router. Der Router bestätigt jedes davon. Bei jeder Bestätigung misst der WLAN-Chip, wie das Funksignal bei 51 verschiedenen Frequenz-Schnipseln (Unterträgern) ankommt: die <b>Kanalmessung (CSI)</b>.</p>
+    <p>Das Signal läuft nicht nur direkt, sondern auch über Wände, Möbel und Körper. Bewegt sich jemand, ändern sich diese Wege, und das Muster wackelt. Der <b>Messwert</b> ist, wie stark das Muster innerhalb einer Sekunde schwankt.</p>
+    <p>Bei der <b>Kalibrierung</b> lernt der Sensor, wie ruhig der leere Raum ist (typischer Wert = Ruhewert). Die Schwelle liegt je nach Empfindlichkeit beim 1,5- bis 5-fachen dieses Ruhewerts.</p>
+    <h2>Gut zu wissen</h2>
+    <ul>
+      <li>Erkennt <b>Bewegung</b>, keine reine Anwesenheit. Wer stillsitzt, wird nach einer Weile „unsichtbar“.</li>
+      <li>Mensch, Katze oder Saugroboter lassen sich nicht unterscheiden.</li>
+      <li>Ventilatoren, wehende Vorhänge oder Pflanzen im Luftzug können auslösen.</li>
+      <li>Am besten funktioniert es, wenn sich der Raum <b>zwischen</b> ESP32 und Router befindet.</li>
+      <li>Funk geht teilweise durch Wände: Bewegung im Nachbarraum kann mitzählen.</li>
+      <li>Kein Ersatz für eine Alarmanlage.</li>
+    </ul>
+    <h2>Taste</h2>
+    <p>BOOT-Taste 5 Sekunden halten = Werkseinstellungen (z. B. bei vergessenem Passwort).</p>
+  </div>
+</section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+let passwort = sessionStorage.getItem('wbpw') || '';
+let seite = 'live', nr = 0, verlauf = [], schwelle = 0, status = null;
+
+function meldung(text, ok) {
+  $('meldung').innerHTML = text ? `<div class="meldung ${ok ? 'ok' : ''}">${text}</div>` : '';
+  if (text && ok) setTimeout(() => meldung(''), 5000);
+}
+async function api(pfad, opt = {}) {
+  opt.headers = Object.assign({'X-FloraSpec': '1', 'X-Passwort': passwort}, opt.headers || {});
+  const r = await fetch(pfad, opt);
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401) { zeigeAnmeldung(true); throw new Error(j.fehler || 'Passwort nötig'); }
+  if (!r.ok) throw new Error(j.fehler || ('Fehler ' + r.status));
+  return j;
+}
+function form(obj) { return {method: 'POST', body: new URLSearchParams(obj)}; }
+
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('aktiv', x === b));
+  seite = b.dataset.seite;
+  document.querySelectorAll('main section').forEach(s => s.classList.toggle('ver', s.id !== 's-' + seite));
+  if (seite === 'einstellungen') ladeEinstellungen();
+  if (seite === 'ereignisse') ladeEreignisse();
+});
+
+// ---------------------------------------------------------------- Live
+const TEXT = {
+  aus: ['Keine Messung', 'Nicht mit dem WLAN verbunden', 'warn'],
+  start: ['Startet …', 'Sammelt Messungen', 'warn'],
+  kalibrierung: ['Kalibriert …', 'Bitte nichts bewegen', 'warn'],
+  ruhe: ['Ruhig', '', 'ruhe'],
+  bewegung: ['Bewegung!', '', 'bewegung'],
+  zuwenig: ['Zu wenige Messungen', 'Der Router bestätigt die Messpakete nicht – WLAN-Verbindung prüfen', 'warn'],
+};
+function dauer(s) {
+  if (s < 60) return s + ' s';
+  if (s < 3600) return Math.floor(s / 60) + ' min';
+  return Math.floor(s / 3600) + ' h ' + Math.floor(s % 3600 / 60) + ' min';
+}
+async function live() {
+  try {
+    const d = await fetch('/api/live?seit=' + nr).then(r => r.json());
+    if (d.nr < nr) verlauf = [];   // Geraet neu gestartet
+    nr = d.nr;
+    verlauf.push(...d.verlauf);
+    if (verlauf.length > 480) verlauf.splice(0, verlauf.length - 480);
+    schwelle = d.schwelle;
+    const t = TEXT[d.zustand] || ['?', '', 'warn'];
+    $('punkt').className = 'punkt ' + t[2];
+    $('zustandText').textContent = t[0];
+    let sub = t[1];
+    if (d.zustand === 'ruhe' || d.zustand === 'bewegung') sub = 'seit ' + dauer(d.seitWechsel);
+    if (d.zustand === 'start' && d.schwelle === 0 && d.pps > 20) sub = 'Noch nicht kalibriert: startet gleich automatisch. Bitte Raum verlassen!';
+    if (d.kalibWarten) sub = `Kalibrierung in ${d.kalibWarten} s – bitte den Raum verlassen`;
+    $('zustandSub').textContent = sub;
+    $('kalibBalken').classList.toggle('ver', d.zustand !== 'kalibrierung');
+    $('kalibBalken').firstElementChild.style.width = d.kalib + '%';
+    $('zWert').textContent = d.wert.toFixed(2);
+    $('zSchwelle').textContent = d.schwelle ? d.schwelle.toFixed(2) : '–';
+    $('zPps').textContent = d.pps;
+    $('zRssi').textContent = d.rssi || '–';
+    $('zAnz').textContent = d.ereignisse;
+    zeigeZelt(d.zelt);
+    zeichneVerlauf();
+    zeichneTraeger(d.traeger);
+  } catch (e) {}
+}
+const ZTEXT = {
+  aus: ['', '', ''],
+  anlernen: ['Zelt: noch nicht angelernt', 'Einstellungen → Zelt-Wächter → „Zelt ist jetzt ZU“', 'warn'],
+  lernt: ['Zelt: lerne …', '', 'warn'],
+  station: ['Zelt: andere Station', 'Verbunden mit einem anderen Zugangspunkt als beim Anlernen – Pegel nicht vergleichbar', 'warn'],
+  keinedaten: ['Zelt: zu wenige Messungen', '', 'warn'],
+  zu: ['Zelt zu', '', 'ruhe'],
+  offen: ['Zelt OFFEN', '', 'bewegung'],
+};
+function zeigeZelt(z) {
+  const an = z && z.zustand !== 'aus';
+  $('zeltKarte').classList.toggle('ver', !an);
+  if (!an) return;
+  const t = ZTEXT[z.zustand] || ['?', '', 'warn'];
+  $('zPunkt').className = 'punkt ' + t[2];
+  $('zeltText').textContent = t[0];
+  let sub = t[1];
+  if (z.zustand === 'zu' || z.zustand === 'offen') sub = 'seit ' + dauer(z.seitWechsel);
+  if (z.zustand === 'lernt') sub = `„${z.lerntAuf ? 'auf' : 'zu'}“ – ${z.lern} %`;
+  $('zeltSub').textContent = sub;
+  $('zPegel').textContent = z.pegel ? z.pegel.toFixed(1) : '–';
+  $('zZu').textContent = z.zu ? z.zu.toFixed(1) : '–';
+  $('zAuf').textContent = z.auf ? z.auf.toFixed(1) : (z.zu ? '(' + (z.zu + 4).toFixed(1) + ')' : '–');
+  $('zOeff').textContent = z.oeffnungen;
+}
+function leinwand(id) {
+  const c = $(id), dpr = window.devicePixelRatio || 1;
+  const w = c.clientWidth, h = c.height / (c._dpr || 1);
+  if (c._w !== w || c._dpr !== dpr) { c._w = w; c._dpr = dpr; c.width = w * dpr; c.height = h * dpr; c.style.height = h + 'px'; }
+  const g = c.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  return [g, w, h];
+}
+function farbe(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+function zeichneVerlauf() {
+  const [g, w, h] = leinwand('verlauf');
+  const max = Math.max(schwelle * 2, ...verlauf, 0.1) * 1.1;
+  g.strokeStyle = farbe('--linie'); g.lineWidth = 1;
+  for (let i = 1; i < 4; i++) { g.beginPath(); g.moveTo(0, h * i / 4); g.lineTo(w, h * i / 4); g.stroke(); }
+  g.fillStyle = farbe('--leise'); g.font = '11px system-ui';
+  g.fillText(max.toFixed(1), 4, 12);
+  const x = i => w - (verlauf.length - 1 - i) * w / 479, y = v => h - v / max * h;
+  g.strokeStyle = farbe('--akzent'); g.lineWidth = 1.5; g.beginPath();
+  verlauf.forEach((v, i) => i ? g.lineTo(x(i), y(v)) : g.moveTo(x(i), y(v)));
+  g.stroke();
+  if (schwelle > 0) {
+    g.strokeStyle = farbe('--bew'); g.setLineDash([6, 4]); g.beginPath();
+    g.moveTo(0, y(schwelle)); g.lineTo(w, y(schwelle)); g.stroke(); g.setLineDash([]);
+  }
+}
+function zeichneTraeger(t) {
+  if (!t || !t.length) return;
+  const [g, w, h] = leinwand('traeger');
+  const max = Math.max(...t, 1), bw = w / t.length;
+  g.fillStyle = farbe('--akzent');
+  t.forEach((v, i) => { const bh = v / max * (h - 4); g.fillRect(i * bw + 1, h - bh, bw - 2, bh); });
+}
+
+// ---------------------------------------------------------------- Status / Kopf
+async function ladeStatus() {
+  try {
+    status = await fetch('/api/status').then(r => r.json());
+    const w = status.wlan;
+    $('kopfInfo').textContent = `${status.name} · v${status.version}`;
+    $('wlanInfo').textContent = w.status === 'verbunden'
+      ? `Verbunden mit „${w.ssid}“ · IP ${w.ip} · Router ${w.router} · Kanal ${w.kanal} · ${w.rssi} dBm`
+      : (status.eingerichtet ? `Nicht verbunden mit „${w.ssid}“` : 'Noch kein WLAN eingerichtet.');
+    $('mqttStatus').textContent = status.mqtt;
+    $('sysInfo').textContent = `Laufzeit ${dauer(status.laufzeit)} · letzter Neustart: ${status.neustartGrund} · freier Speicher ${Math.round(status.heap / 1024)} KB`;
+    if (!status.eingerichtet && seite === 'live') {
+      meldung('Willkommen! Bitte zuerst unter <b>Einstellungen → WLAN</b> dein Heim-WLAN eintragen.');
+    }
+  } catch (e) {}
+}
+
+// ---------------------------------------------------------------- Ereignisse
+async function ladeEreignisse() {
+  const d = await fetch('/api/ereignisse').then(r => r.json());
+  $('ereignisListe').innerHTML = d.liste.map(e => {
+    const zeit = e.zeit ? new Date(e.zeit * 1000).toLocaleString('de-DE') : 'vor ' + dauer(d.uptime - e.uptime);
+    return `<tr><td>${zeit}</td><td class="${e.an ? 'an' : ''}">${e.an ? 'Bewegung erkannt' : 'wieder ruhig'}</td><td>${e.spitze.toFixed(2)}</td></tr>`;
+  }).join('') || '<tr><td colspan="3" class="leise">Noch keine Ereignisse.</td></tr>';
+  const zl = d.zelt || [];
+  $('zeltEreignisKopf').classList.toggle('ver', !zl.length);
+  $('zeltEreignisTab').classList.toggle('ver', !zl.length);
+  $('zeltListe').innerHTML = zl.map(e => {
+    const zeit = e.zeit ? new Date(e.zeit * 1000).toLocaleString('de-DE') : 'vor ' + dauer(d.uptime - e.uptime);
+    return `<tr><td>${zeit}</td><td class="${e.offen ? 'an' : ''}">${e.offen ? 'Zelt geöffnet' : 'Zelt geschlossen'}</td><td>${e.offen ? '' : dauer(e.dauer)}</td></tr>`;
+  }).join('');
+}
+
+// ---------------------------------------------------------------- Einstellungen
+function zeigeAnmeldung(an) {
+  $('anmeldeKarte').style.display = an ? '' : 'none';
+  $('einstBereich').style.display = an ? 'none' : '';
+}
+async function ladeEinstellungen() {
+  try {
+    const e = await api('/api/einstellungen');
+    zeigeAnmeldung(false);
+    $('empf').value = e.empf; $('empfWert').textContent = e.empf;
+    $('nachlauf').value = e.nachlauf; $('led').checked = e.led;
+    $('schwelleFest').value = e.schwelleFest > 0 ? e.schwelleFest : '';
+    $('ssid').value = e.ssid; $('hostname').value = e.hostname;
+    $('pps').value = e.pps;
+    $('mqttAn').checked = e.mqttAn; $('mqttHost').value = e.mqttHost; $('mqttPort').value = e.mqttPort;
+    $('mqttUser').value = e.mqttUser; $('mqttPass').placeholder = e.mqttPassGesetzt ? 'gesetzt – leer = unverändert' : 'kein Passwort';
+    $('zeltAn').checked = e.zeltAn; $('zeltMin').value = e.zeltMin;
+    $('zeltInfo').textContent = e.zeltZu ? `Angelernt: zu ${e.zeltZu.toFixed(1)} dBm, auf ${e.zeltAuf ? e.zeltAuf.toFixed(1) + ' dBm' : 'nicht angelernt (zu + 4 dB)'}${e.zeltStation ? ' · Station ' + e.zeltStation : ''}` : 'Noch nicht angelernt.';
+    $('kalibInfo').textContent = e.ruhewert > 0 ? `Ruhewert ${e.ruhewert.toFixed(3)} → Schwelle ${e.schwelle.toFixed(3)}${e.schwelleFest > 0 ? ' (fest)' : ''}` : 'Noch nicht kalibriert.';
+  } catch (e) { if (!String(e.message).includes('Passwort')) meldung(e.message); }
+}
+$('empf').oninput = () => $('empfWert').textContent = $('empf').value;
+$('anmeldenKnopf').onclick = async () => {
+  passwort = $('pwEingabe').value; sessionStorage.setItem('wbpw', passwort);
+  try { await api('/api/anmelden', {method: 'POST'}); ladeEinstellungen(); } catch (e) { meldung(e.message); }
+};
+async function speichern(felder, text) {
+  try {
+    const r = await api('/api/einstellungen', form(felder));
+    meldung(r.neustart ? 'Gespeichert, Gerät startet neu …' : r.verbinde ? 'Gespeichert, verbinde …' : (text || 'Gespeichert.'), true);
+    ladeEinstellungen();
+  } catch (e) { meldung(e.message); }
+}
+$('speichernErkennung').onclick = () => speichern({empf: $('empf').value, nachlauf: $('nachlauf').value, led: $('led').checked ? 1 : 0, schwelleFest: $('schwelleFest').value || 0});
+$('speichernZelt').onclick = () => speichern({zeltAn: $('zeltAn').checked ? 1 : 0, zeltMin: $('zeltMin').value});
+function zeltLernen(art) {
+  api('/api/zelt/anlernen', form({art, sekunden: 10}))
+    .then(() => { meldung(`Lerne „${art}“ (10 s) – nichts anfassen. Fortschritt auf der Live-Seite.`, true); setTimeout(ladeEinstellungen, 14000); })
+    .catch(e => meldung(e.message));
+}
+$('lernZu').onclick = () => zeltLernen('zu');
+$('lernAuf').onclick = () => zeltLernen('auf');
+$('speichernMess').onclick = () => speichern({pps: $('pps').value});
+$('speichernMqtt').onclick = () => {
+  const f = {mqttAn: $('mqttAn').checked ? 1 : 0, mqttHost: $('mqttHost').value, mqttPort: $('mqttPort').value, mqttUser: $('mqttUser').value};
+  if ($('mqttPass').value) f.mqttPass = $('mqttPass').value;
+  speichern(f);
+};
+$('speichernWlan').onclick = () => {
+  const f = {ssid: $('ssid').value, hostname: $('hostname').value};
+  if ($('wlanPass').value) f.wlanPass = $('wlanPass').value;
+  speichern(f);
+};
+$('speichernPw').onclick = async () => {
+  const neu = $('webPassNeu').value;
+  await speichern({webPassNeu: neu}, neu ? 'Passwort gesetzt.' : 'Passwort entfernt.');
+  passwort = neu; sessionStorage.setItem('wbpw', neu);
+};
+$('kalibKnopf').onclick = () => api('/api/kalibrieren', form({sekunden: $('kalibSek').value, warten: 20}))
+  .then(() => meldung('Los geht\'s in 20 s. Bitte jetzt den Raum verlassen! Fortschritt auf der Live-Seite.', true))
+  .catch(e => meldung(e.message));
+$('scanKnopf').onclick = async () => {
+  $('netzListe').innerHTML = '<p class="leise">Suche …</p>';
+  let d = await api('/api/scan?neu=1');
+  while (d.laeuft) { await new Promise(r => setTimeout(r, 800)); d = await api('/api/scan'); }
+  $('netzListe').innerHTML = '';
+  d.netze.sort((a, b) => b.rssi - a.rssi).forEach(n => {
+    const el = document.createElement('div');
+    el.className = 'netz';
+    el.innerHTML = `<span></span><span class="leise">${n.rssi} dBm${n.offen ? ' · offen' : ''}</span>`;
+    el.firstChild.textContent = n.ssid;
+    el.onclick = () => { $('ssid').value = n.ssid; $('wlanPass').focus(); };
+    $('netzListe').appendChild(el);
+  });
+};
+$('neustartKnopf').onclick = () => api('/api/neustart', {method: 'POST'}).then(() => meldung('Startet neu …', true)).catch(e => meldung(e.message));
+$('werkKnopf').onclick = () => {
+  if (!confirm('Wirklich alle Einstellungen löschen (inkl. WLAN und Kalibrierung)?')) return;
+  api('/api/werkseinstellung', {method: 'POST'}).then(() => meldung('Zurückgesetzt, startet neu …', true)).catch(e => meldung(e.message));
+};
+ladeStatus(); live();
+setInterval(live, 500);
+setInterval(ladeStatus, 10000);
+setInterval(() => { if (seite === 'ereignisse') ladeEreignisse(); }, 5000);
+</script>
+</body>
+</html>

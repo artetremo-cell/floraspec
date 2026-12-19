@@ -11,7 +11,7 @@
 
 from floraspec_kern import ed25519 as _ed25519, modulpaket as _modulpaket
 
-MODUL_API = "1.4"           # 1.1: Workspaces, Messwerte, Geräte, Zeitleiste, Meldungen; 1.2: Assistent-Schritte; 1.3: Meldewege; 1.4: Skripte (fs.skript)
+MODUL_API = "1.5"           # 1.1: Workspaces, Messwerte, Geräte, Zeitleiste, Meldungen; 1.2: Assistent-Schritte; 1.3: Meldewege; 1.4: Skripte (fs.skript); 1.5: fs.lan_post, fs.usb
 # öffentlicher Teil des offiziellen Modul-Schlüssels (privater Teil nur beim Entwickler, nie im Repo)
 MODUL_SCHLUESSEL_OFFIZIELL = "30ce1b2acebebef756b8b0a6bdab7e1616e203a14e1dad97945041c28dd76c5e"
 MODUL_ORDNER = BASIS / "module"
@@ -569,10 +569,25 @@ class ModulKontext:
         benachrichtigen_allgemein(str(titel)[:120], str(text)[:600], "modul", workspace=workspace)
 
     @staticmethod
-    def lan_json(adresse, pfad, timeout=3):
+    def lan_json(adresse, pfad, timeout=3, kopf=None):
         """GET http://<adresse><pfad> im eigenen Heimnetz → dict. Nur private IPv4-Adressen, keine Weiterleitungen, höchstens
-        64 KB, feste Gesamtfrist. Nicht erreichbar → OSError, unbrauchbare Antwort oder fremdes Netz → ValueError."""
-        return _st_http(str(adresse), str(pfad), timeout)
+        64 KB, feste Gesamtfrist. Nicht erreichbar → OSError, unbrauchbare Antwort oder fremdes Netz → ValueError.
+        kopf = zusätzliche Kopfzeilen (dict, API 1.5)."""
+        return _st_http(str(adresse), str(pfad), timeout, kopf)
+
+    @staticmethod
+    def lan_post(adresse, pfad, felder=None, kopf=None, timeout=5, datei=None):
+        """POST an ein Gerät im eigenen Heimnetz → (Status, dict). Grenzen und Fehler wie bei lan_json(), aber auch andere
+        Status als 200 kommen zurück. felder = Formularfelder, datei = (Feldname, bytes) für einen Upload (API 1.5)."""
+        return lan_post(str(adresse), str(pfad), felder, kopf, timeout, datei)
+
+    @property
+    def usb(self):
+        """ESP32 per USB einrichten (API 1.5) – nur für offiziell signierte Module: pruefen(), starten(), stand(), fertig(),
+        geraete(), bereit(). Siehe EspUsb in flashen.py."""
+        if self._e["vertrauen"]["stufe"] != "offiziell":
+            raise PermissionError("fs.usb gibt es nur für offizielle Module")
+        return ESP_USB
 
     @staticmethod
     def geheim(text):

@@ -23,7 +23,8 @@ FloraSpec ist ein Überwachungswerkzeug für **Pflanzen aller Art**. Es misst al
 **Wie?**
 
 - **📷 Kameras** messen von oben die Blattfläche und zeigen das **Wachstum pro Tag in %**. Sie warnen bei gelben Blättern, ausgefallenem Licht oder Rauch und machen nebenbei einen Zeitraffer.
-- **🌡 Sensoren und Werte**: Temperatur, Luftfeuchte, VPD mit Richtwerten je Phase, Substrat. Heute kommen die Werte von Hand, vom Hygrometer im Kamerabild oder vom Sensor an der Kamera; **eigene Sensor-ESP32s** (Temperatur, Luftfeuchte, Bodenfeuchte …) sind in Arbeit. Damit ist FloraSpec dann **auch ganz ohne Kamera** nutzbar – Tagebuch, Klima und Kalender gehen jetzt schon ohne.
+- **🌡 Sensoren und Werte**: Temperatur, Luftfeuchte, VPD mit Richtwerten je Phase, Bodenfeuchte. Sensoren steckst du direkt an die Kamera, FloraSpec erkennt sie selbst; oder es liest ein Hygrometer im Kamerabild ab, oder du trägst Werte von Hand ein. **Auch ganz ohne Kamera** nutzbar: Tagebuch, Klima und Kalender laufen trotzdem. Eigenständige Sensor-ESP32s sind geplant.
+- **🔌 Schalten**: Licht, Lüfter, Heizung oder Pumpe über WLAN-Steckdosen, nach Zeitplan oder Messwert.
 - **👥 Für Teams**: du bist Chef und legst bis zu 4 Rollen mit eigenen Rechten an, jede Person mit Profilbild und Aufgabe, dazu ein **Kalender** mit Aufträgen, Zusagen und Erinnerungen per **Telegram**.
 
 Alles läuft auf deinem eigenen Rechner oder Raspberry Pi. Keine Cloud, kein Konto bei irgendwem, keine Daten, die das Haus verlassen.
@@ -56,17 +57,24 @@ Alles läuft auf deinem eigenen Rechner oder Raspberry Pi. Keine Cloud, kein Kon
 - Jede Person bekommt nur, was sie betrifft
 
 **👥 Team und Organisation**
-- **Chef und Rollen**: allein ganz ohne Kontenverwaltung; im Team bis zu 4 frei benannte Rollen mit frei wählbaren Rechten, je bis zu 20 Mitglieder; Chef-Platz übergebbar
+- **Chef und Rollen**: allein ganz ohne Kontenverwaltung; im Team bis zu 4 frei benannte Rollen mit frei wählbaren Rechten, je bis zu 20 Mitglieder, auf Wunsch nur für bestimmte Workspaces; Chef-Platz übergebbar
 - **📅 Kalender**: Aufträge vergeben und bestätigen lassen, offene Einträge zum Eintragen, Erinnerung 15, 30 oder 60 Minuten vorher – bestätigen geht auch direkt in Telegram
 - Profilbild und Aufgabe für jede Person, Änderungsprotokoll
 
 **🌱 Durchgänge und Tagebuch**
-- **Mehrere Pflanzenplätze gleichzeitig**: je Fensterbank, Beet, Gewächshaus oder Raum eigene Einstellungen, eigenes Tagebuch, eigenes Archiv – auch ohne Kamera
+- **🏠 Workspaces**: Zelt, Beet, Balkon oder Raum ist der Mittelpunkt, nicht die Kamera. Jeder Workspace hat Licht, Standort, Pflanzen und Messwerte, dazu beliebige Kameras und Sensoren – oder gar keine Kamera
 - Tagebuch mit Fotos, Suche und Notizen für den nächsten Durchgang (z. B. die nächste Saison)
 - Abgeschlossene Durchgänge als ZIP herunterladen, fortsetzen oder löschen
 
+**🔌 Steckdosen, Smarthome und Displays**
+- **WLAN-Steckdosen** direkt im Heimnetz: Tuya/Smart Life, dazu Shelly und Tasmota (noch ungetestet) – Lichtplan, Zeitplan, Intervall oder Klima-Regel, mit Stromverbrauch und Höchstdauer
+- **Home Assistant** (MQTT) und **Apple Home / Siri** – ab Werk aus, mit Anleitung
+- **Touch-Displays** mit Klima und Vorschaubild: 2,8″ („Cheap Yellow Display“) oder 7″
+- **📡 WLAN-Wächter** (ab Werk aus): merkt mit ESP32-Sensoren an den Funkwellen, ob ein Zelt offen steht oder sich im Raum etwas bewegt – ohne Kamera. Praktische Hilfe, keine Alarmanlage. *Die Firmware für diese Sensoren ist noch nicht öffentlich.*
+
 **🧩 Einfach zu bedienen**
-- **Module**: an ist nur, was du brauchst – Kamera, Sensoren, Steckdosen, Smarthome, Displays, Telegram … lassen sich einzeln abschalten. Eigene Module sind möglich ([Anleitung](docs/MODULE-ENTWICKELN.md))
+- **Module**: an ist nur, was du brauchst – Kamera, Sensoren, Steckdosen, Smarthome, Displays, Telegram … lassen sich einzeln abschalten; der Assistent „Was hast du?“ wählt das Passende aus
+- **📚 Modul-Katalog**: weitere Module wie den **Gießplan** auf Knopfdruck nachladen ([Katalog](https://github.com/floraspec-app/module)). Eigene Module sind möglich ([Anleitung](docs/MODULE-ENTWICKELN.md))
 - **🚦 Einfache und erweiterte Ansicht** je Konto: einfach = je Pflanze eine Karte mit Ampeln (🟢 🟡 🔴 plus Zeichen und Wort) und einem klaren Satz „Was ist zu tun?“, Einrichtung in 4 Fragen, gebündelte Nachrichten; erweitert = alle Zahlen, Diagramme und Einstellungen. Umschalten jederzeit, nichts geht verloren
 - Einrichtungsassistent, Suche über alle Einstellungen (Strg+K), ein **?** an jeder Einstellung, FAQ und Schritt-für-Schritt-Anleitungen in der App
 - Übersicht frei anordnen, helles und dunkles Design, eigener Hintergrund, Deutsch und Englisch
@@ -75,6 +83,7 @@ Alles läuft auf deinem eigenen Rechner oder Raspberry Pi. Keine Cloud, kein Kon
 **🔒 Sicher und privat**
 - HTTPS, Passwörter nur als Hash, Sperre nach Fehlversuchen, aus dem Internet unerreichbar
 - Kameras werden per USB eingebunden: eigener Schlüssel, eigenes Zertifikat und ein Passwort, das niemand sieht
+- Der Browser führt nur Skripte aus, die FloraSpec selbst gekennzeichnet hat; mitgelieferte Module und Geräte-Firmware sind signiert
 - Updates nur auf Knopfdruck und nur, wenn geprüft ist, dass sie wirklich aus diesem Repository stammen
 
 👉 Jede Funktion im Detail: **[Handbuch](docs/HANDBUCH.md)**
@@ -102,9 +111,19 @@ Danach **https://localhost:8090** öffnen. Warnt der Browser vor dem Zertifikat:
 |---|---|
 | **Einen Rechner, der durchläuft** | Linux, Windows 10/11 oder ein Raspberry Pi (ab Pi 3B+ oder Zero 2 W). Python 3.8+ und Pillow – sonst nichts. |
 | **Optional: Kamera** | ESP32-S3-Kameramodul mit PSRAM (z. B. „ESP32-S3 CAM N16R8“ mit OV3660 oder OV5640), ein USB-Netzteil und eine feste Halterung über den Pflanzen. FloraSpec spielt die Firmware selbst auf – ohne Arduino und ohne Programmieren. |
-| **Optional: Sensoren** | Für die kommenden Sensor-ESP32s z. B. SHT31/SHT4x, BME280, DS18B20 oder kapazitive Bodenfeuchte-Sensoren. Wie man sie anschließt, erklären die **📘 Anleitungen** in der App. |
+| **Optional: Sensoren** | Direkt an die Kamera: DHT22 und kapazitive Bodenfeuchte-Sensoren (getestet), dazu DHT11, DS18B20, SHT3x/SHT4x, AHT20 und BME280 (eingebaut, noch ungetestet). Wie man sie anschließt, erklären die **📘 Anleitungen** in der App. |
+| **Optional: Steckdosen, Display** | WLAN-Steckdosen (Tuya/Smart Life, Shelly, Tasmota) und ein Touch-Display (ESP32-2432S028R oder ESP32-S3-Touch-LCD-7B). |
 | **Optional: Telegram** | Für Warnungen und Erinnerungen aufs Handy über einen eigenen Bot. |
 | **Optional: ntfy** | Warnungen als Push aufs Handy über die App „ntfy“ – je Konto einschaltbar, ab Werk aus. |
+
+## Die FloraSpec-Familie
+
+| | |
+|---|---|
+| **[FloraSpec für Android](https://github.com/floraspec-app/floraspec-android)** | Nur mit dem Handy: Foto machen, Befund bekommen, Wachstum verfolgen |
+| **[FloraSpec Scout](https://github.com/floraspec-app/floraspec-scout)** | Findet heraus, welche Pins an deinem ESP32 frei sind, mit Verkabelungsanleitung |
+| **[FloraSpec Guard](https://github.com/floraspec-app/floraspec-guard)** | Eigenständiger Wächter für einen Pflanzenplatz mit Display, Sensor und Kamera, ganz ohne PC |
+| **[Modul-Katalog](https://github.com/floraspec-app/module)** | Zusatzmodule für FloraSpec |
 
 ## Hilfe
 

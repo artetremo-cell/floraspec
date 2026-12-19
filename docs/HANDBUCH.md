@@ -10,7 +10,7 @@ Alles im Detail: jede Funktion, Hardware, Installation, Bedienung und wie gemess
 - **Bis zu 16 Pflanzen pro Kamera**: Jede Pflanze wird per Klick im Bild markiert und einzeln gemessen, solange sie getrennt steht. Wachsen Pflanzen zusammen, misst FloraSpec für sie nur noch die **gemeinsame Blattfläche (Gesamtmasse)** und sagt einmal Bescheid. Trennen sie sich wieder, gibt es automatisch wieder Einzelwerte
 - **Standort und Herkunft**: je Kamera innen, Gewächshaus oder außen, Kunstlicht, Tageslicht oder beides (z. B. Gewächshaus) und die verwendete Lampe, je Pflanze Art (z. B. Orchidee, Tomate, Rose – passt sie zu einem Pflanzenprofil, gelten dessen Richtwerte; nur bei Cannabis zusätzlich Photoperiodisch oder Autoflower), Sorte (z. B. „San Marzano“) und Samen oder Steckling – steht in der Übersicht. Bei Samen lässt sich das Saatdatum eintragen: Der Durchgang zählt dann ab diesem Tag, die Tage bis zum ersten Kamerafoto erscheinen als Keimphase. Bei Tageslicht gibt es keinen Lichtplan und keine Lichtwarnungen (draußen ist es nachts eben dunkel), dunkle Fotos werden einfach nicht gemessen. Mit eingetragenem Ort (z. B. „Hamburg“, einmalig über OpenStreetMap gesucht, oder direkt Breite, Länge) berechnet FloraSpec Sonnenauf- und -untergang selbst – ohne Internet – und macht nachts gar keine Fotos
 - **Tagebuch** je Durchgang: Gedanken, Beobachtungen, Pflege und Probleme mit Datum, betroffenen Pflanzen und Fotos (vom Handy hochladen oder das aktuelle Kamerafoto anhängen). Durchsuchbar und nach Art filterbar, nach Durchgangstagen sortiert. Mit 📌 gemerkte Notizen erscheinen beim nächsten Durchgang wieder; beim Abschließen wandert das Tagebuch mit ins Archiv
-- **🌡 Klima & VPD**: Temperatur und Luftfeuchte von Hand eintragen – für den ganzen Durchgang oder einzelne Pflanzen. FloraSpec berechnet das **VPD** (Dampfdruckdefizit am Blatt, Blatt standardmäßig 2 °C kühler als die Luft) und zeigt den Verlauf der letzten 14 Tage. Bei Cannabis lässt sich die **Phase** wählen (Wachstum, Frühe Blüte, Blüte, Endblüte); dann vergleicht FloraSpec jeden Wert mit üblichen Richtwerten (✓ / ↓ / ↑, abschaltbar). Mit Kamera-Firmware **floraspec-14** kommen Temperatur/Luftfeuchte von einem **DHT22 direkt an der Kamera** (siehe [Sensoren an der Kamera](#sensoren-an-der-kamera)) – oder FloraSpec liest ein Hygrometer im Kamerabild selbst ab (siehe [Hygrometer im Bild ablesen](#hygrometer-im-bild-ablesen))
+- **🌡 Klima & VPD**: Temperatur und Luftfeuchte von Hand eintragen – für den ganzen Durchgang oder einzelne Pflanzen. FloraSpec berechnet das **VPD** (Dampfdruckdefizit am Blatt, Blatt standardmäßig 2 °C kühler als die Luft) und zeigt den Verlauf der letzten 14 Tage. Bei Cannabis lässt sich die **Phase** wählen (Wachstum, Frühe Blüte, Blüte, Endblüte); dann vergleicht FloraSpec jeden Wert mit üblichen Richtwerten (✓ / ↓ / ↑, abschaltbar). Mit einem **Sensor direkt an der Kamera** (z. B. DHT22) kommen Temperatur/Luftfeuchte von selbst (siehe [Sensoren an der Kamera](#sensoren-an-der-kamera)) – oder FloraSpec liest ein Hygrometer im Kamerabild selbst ab (siehe [Hygrometer im Bild ablesen](#hygrometer-im-bild-ablesen))
 - **💧 VPD auf einen Blick**: Die Übersicht zeigt den aktuellen VPD als große Kachel – farbig mit „im/unter/über dem Richtwert“, dazu Temperatur, Luftfeuchte und Zeitpunkt (Hinweis, wenn der Wert älter als 6 Std. ist)
 - **📚 Pflanzenprofile**: Phasen einer Pflanze mit Richtwerten für VPD, Temperatur und Luftfeuchte – eingebaut 57 Profile – von Basilikum, Tomate (Sorte „Harzfeuer“) und Orchidee (Phalaenopsis) über Gemüse, Beeren, Obstbäume, Balkon- und Zimmerpflanzen bis zu Sammelprofilen für Fensterbrett, Balkon und Garten – plus Cannabis – bearbeitbar, „Zurücksetzen“ holt die Auslieferungswerte zurück; eigene im Editor anlegen oder als `.json` importieren/exportieren (z. B. Tomate, Basilikum, Orchidee). Je Phase wahlweise **🌙 Nachtwerte** (gelten, wenn die Lampe laut Lichtplan aus ist, bei Tageslicht mit Ort nach Sonnenuntergang) und empfohlene **💡 Lichtstunden** (Hinweis, wenn Lichtplan oder Tageslänge nicht passen), fürs Profil eine **❄ Kälte- und 🔥 Hitzegrenze** mit Warnung (Desktop, Telegram). FloraSpec wählt das Profil automatisch über die Pflanzenart: Beim Einrichten des Durchgangs schlägt das Feld „Art“ deine Profile vor, zeigt unter jeder Pflanze, welches Profil passt (sonst „Profil anlegen“), und Profil und Startphase lassen sich gleich mit auswählen. **Draußen** ist der Richtwert-Vergleich anfangs aus (dort lässt sich nichts regeln), die Kälte-/Hitzewarnung gilt überall; drinnen und im **Gewächshaus** wird verglichen
 - **🔍 Schärfe & Fokus**: Live-Schärfemessung zum Scharfstellen der Linse von Hand und **Autofokus** für Kameras mit Fokusmotor (OV5640 AF, ab Firmware floraspec-6) – siehe [Schärfe & Fokus](#schärfe--fokus)
@@ -416,6 +416,7 @@ FloraSpec besteht aus einem Grundprogramm (Pflanzen, Workspaces, Licht, Tagebuch
 - **Einrichtungs-Assistent „Was hast du?“:** fragt beim ersten Start nach Kamera, Sensoren, Steckdosen usw. und schaltet die passenden Module ein. Er lässt sich auf der Module-Seite jederzeit wieder öffnen.
 - **Abhängigkeiten:** Freecam, Tracker, Beschneiden, Rauch/Flammen und Verbund brauchen das Kamera-Modul. Beim Ausschalten steht da, was mit ausfällt; beim Einschalten geht das Nötige mit an.
 - **Ohne Kamera-Modul** ist jeder Platz ein Durchgang ohne Kamera: Tagebuch, Klima und Kalender laufen weiter, alte Fotos und Messwerte bleiben.
+- **Modul-Katalog:** **Katalog laden** holt die Liste offizieller Zusatzmodule von GitHub – nur, wenn du drückst. FloraSpec prüft Signatur und Prüfsumme, Installieren braucht dein Passwort. Dort gibt es z. B. den **Gießplan** (merkt sich je Workspace, wann zuletzt gegossen wurde), und auch mitgelieferte Module lassen sich so einzeln aktualisieren.
 - **Fremde Module** laufen erst, wenn der Chef sie mit Passwort bestätigt hat. Installiere nur, wem du vertraust: Ein Modul kann alles, was FloraSpec kann.
 - Ist ein Modul beschädigt, steht oben auf jeder Seite ein roter Hinweis.
 
@@ -445,7 +446,7 @@ Oben rechts auf deinen Namen (👤) klicken → Seite **Konto**. Dort änderst d
   | Mitglieder verwalten | Leute einladen, verschieben, löschen – nur in Rollen, die nicht mehr dürfen als die eigene |
   | Angemeldet bleiben | bis 7 Tage angemeldet bleiben; ohne: jedes Mal anmelden, nach 30 Min. ohne Nutzung abgemeldet |
 
-  Was ein Konto nicht darf, blendet FloraSpec aus, und FloraSpec lehnt solche Anfragen auch direkt ab. Änderungen an einer Rolle gelten sofort. Eine Rolle lässt sich löschen, wenn niemand mehr darin ist. Nur der Chef darf den Werksreset.
+  Was ein Konto nicht darf, blendet FloraSpec aus, und FloraSpec lehnt solche Anfragen auch direkt ab. Änderungen an einer Rolle gelten sofort. Eine Rolle lässt sich löschen, wenn niemand mehr darin ist. Nur der Chef darf den Werksreset. Auf Wunsch gilt eine Rolle nur für **bestimmte Workspaces**: Sie sieht und bedient dann nur diese mit ihren Kameras, Technik und Konten sind für sie gesperrt. Der Feueralarm geht trotzdem an alle.
 - **Mitglieder** (bis zu 20 je Rolle): bei der Rolle **➕ Person einladen**, eintragen, für wen es ist, mit deinem Passwort bestätigen. FloraSpec zeigt einen **Einmal-Code** (`XXXX-XXXX-XXXX-XXXX`), der 24 Stunden und nur einmal gilt. Die Person gibt ihn auf der Anmeldeseite unter **Einmal-Code bekommen?** ein und legt sofort Benutzernamen und Passwort fest. Unter **Ändern …** beim Konto: **Neuer Einmal-Code** (Passwort vergessen), **In Rolle** verschieben, Aufgabe setzen, **Löschen** (meldet sofort überall ab).
 - **Chef-Platz übergeben:** z. B. richtet jemand aus der IT alles ein und übergibt dann an die Person, die das Ganze betreut. Der bisherige Chef wählt, in welche Rolle er selbst wechselt; zurück geht es nur, wenn der neue Chef wieder übergibt.
 - **📜 Änderungsprotokoll** (⚙ Einstellungen › 🛠 Wartung): jede Änderung an den Einstellungen mit Zeit, Konto, IP-Adresse und alt → neu. Passwörter, Token und Kontonamen erscheinen nur als „•••“. Sichtbar mit dem Recht „System“.
@@ -485,7 +486,7 @@ Jede Kamera kann nebenbei drei Dinge beobachten: eine **🪰 Gelbtafel**, ein **
 
 ### Sensoren an der Kamera
 
-Ab Kamera-Firmware **floraspec-14** liest die Kamera selbst zwei Sensoren aus (ESP32-S3 CAM, Pinbelegung ESP32-S3-EYE – dort sind diese Pins frei):
+Ab Kamera-Firmware **floraspec-17** findet die Kamera angesteckte Sensoren selbst (ESP32-S3 CAM, Pinbelegung ESP32-S3-EYE), egal an welchem freien Pin: **GPIO 21, 47, 14, 41, 42**, analog nur **GPIO 1 und 3**. Eingebaut sind DHT22/DHT11, DS18B20, SHT3x/SHT4x, AHT20, BME280 und kapazitive Bodenfeuchte-Sensoren; an echter Hardware getestet sind bisher DHT22 und Bodenfeuchte. Auch mehrere Sensoren je Kamera gehen, jeder mit eigenem Namen. So schließt du die beiden getesteten an:
 
 | Sensor | Anschluss |
 |---|---|
@@ -502,13 +503,23 @@ Ab Kamera-Firmware **floraspec-14** liest die Kamera selbst zwei Sensoren aus (E
 
 ### Display (Touch-Display mit Klima und Vorschaubild)
 
-Ein **ESP32-2432S028R** („Cheap Yellow Display“, 2,8″ Touch, ca. 10 €) zeigt je Kamera eine Seite: Vorschaubild (etwa 40 % der Anzeige), **Temperatur**, **Luftfeuchte** und **VPD** – farbig hinterlegt wie in FloraSpec (grün = im Richtwert der Phase, gelb = bis 0,2 kPa daneben, rot = weiter daneben, grau = kein Richtwert) – und darunter die übrigen Sensoren dieser Kamera (Bodenfeuchte, Werte je Pflanze). **Antippen** = nächste Kamera; nach der letzten Kamera kommt **Alle Sensoren**, dann wieder die erste Kamera.
+Es gibt zwei passende Displays: das **ESP32-2432S028R** („Cheap Yellow Display“, 2,8″ Touch, ca. 10 €) und das **7″-Display ESP32-S3-Touch-LCD-7B** (1024×600, lässt sich nur an- und ausschalten, nicht dimmen). Das kleine zeigt je Kamera eine Seite: Vorschaubild (etwa 40 % der Anzeige), **Temperatur**, **Luftfeuchte** und **VPD** – farbig hinterlegt wie in FloraSpec (grün = im Richtwert der Phase, gelb = bis 0,2 kPa daneben, rot = weiter daneben, grau = kein Richtwert) – und darunter die übrigen Sensoren dieser Kamera (Bodenfeuchte, Werte je Pflanze). **Antippen** = nächste Kamera; nach der letzten Kamera kommt **Alle Sensoren**, dann wieder die erste Kamera.
 
 - **Einrichten:** ⚙ Einstellungen › 🌡 Sensoren & Display › 🖥 Display → Display per USB-Datenkabel an den FloraSpec-Rechner → **Prüfen** → Name, Bestätigung, eigenes Passwort → **Display einrichten**. FloraSpec spielt die mitgelieferte Firmware auf und gibt dem Display das WLAN der Kameras und einen neuen Schlüssel.
 - **Ablauf:** FloraSpec schickt jede Minute die Werte und bei neuen Fotos das Vorschaubild ans Display (nur von FloraSpec zum Display, signiert; „Zugriff im WLAN“ muss nicht an sein). Kommt 5 Minuten nichts, steht oben rot „offline“.
 - **Anzeige aus:** nach der eingestellten Zeit ohne Berührung (Standard 5 Min., 0 = bleibt an). **BOOT-Knopf** kurz drücken = aus/an, Antippen weckt.
 - Pro Display einstellbar: Helligkeit, Aus-Zeit, welche Kameras, Adresse (normalerweise `<name>.local`, sonst die IP, die das Display beim Warten anzeigt).
 - Firmware selbst bauen (nur Entwickler): `python3 firmware/display.py bauen`.
+
+### WLAN-Wächter (Zelt offen? Bewegung im Raum?)
+
+Ein Modul, das ab Werk aus ist (⚙ Einstellungen → 🧩 Module). Kleine ESP32-Sensoren merken an den WLAN-Funkwellen, ob ein Zelt offen steht oder sich im Raum etwas bewegt – ohne Kamera, Bilder oder Töne, alles bleibt im Heimnetz.
+
+- **Zelt:** Grow-Zelte sind innen mit Folie beschichtet, die WLAN dämpft. Liegt der Sensor im Zelt, kommt bei offener Tür mehr Signal an. Den Unterschied lernt er einmal an. FloraSpec erinnert auf Wunsch, wenn das Zelt zu lange offen steht.
+- **Raum:** Scharf stellen, eine Minute Zeit zum Rausgehen, danach meldet FloraSpec Bewegung.
+- **Einbinden:** Sensor ins WLAN bringen, auf seiner eigenen Seite anlernen, in FloraSpec Adresse und Workspace eintragen.
+- **Grenzen:** eine praktische Hilfe, keine Alarmanlage. Funkwellen gehen durch Wände; Leute im Nebenraum, Haustiere oder ein Ventilator können Fehlalarme auslösen.
+- Die Sensoren brauchen die WLAN-Wächter-Firmware ab 0.4.0. Sie ist **noch nicht öffentlich**.
 
 ### Steckdosen (Licht, Lüfter & Co. schalten)
 
@@ -597,15 +608,15 @@ Am zuverlässigsten klappt das, wenn neben der Pflanze etwas Festes im Bild ist.
 - **Meldung:** oben auf der Seite, als Desktop-Benachrichtigung (auch wenn diese sonst aus ist) und per Telegram mit Foto an **alle** verbundenen Konten – unabhängig davon, welche Nachrichten sie sonst bekommen. Das Foto bleibt in `daten/kameras/<id>/brand/`.
 - **Aus heißt aus:** Ist die Prüfung ausgeschaltet (oder die Kamera wird gerade umgehängt), holt FloraSpec dafür keine Bilder.
 
-### Klima-Sensor (vorbereitet)
+### Eigene Kamera-Firmware mit Klimawerten
 
-Werte von Hand trägst du unter **🌡 Klima** ein. Liefert eine Kamera später selbst Temperatur und Luftfeuchte (z. B. ein SHT31 oder BME280 am ESP32), muss die Firmware sie nur in `/status` mitschicken:
+Werte von Hand trägst du unter **🌡 Klima** ein, Sensoren an der FloraSpec-Kamera werden von selbst erkannt ([Sensoren an der Kamera](#sensoren-an-der-kamera)). Nutzt du eine eigene Firmware, muss sie Temperatur und Luftfeuchte nur in `/status` mitschicken:
 
 ```json
 {"temperatur": 24.5, "luftfeuchte": 58.0}
 ```
 
-(auch `temperature`/`humidity` werden erkannt). FloraSpec übernimmt die Werte dann bei jedem Foto für den ganzen Durchgang – höchstens alle 30 Minuten, mit Quelle „Sensor (Kamera)“ – und prüft sie auf Plausibilität (−20…60 °C, 1…100 %).
+(auch `temperature`/`humidity` werden erkannt). FloraSpec prüft die Werte auf Plausibilität (−20…60 °C, 1…100 %) und trägt sie mit Quelle „Sensor (Kamera)“ ein.
 
 ### Kalender und Aufgaben
 
@@ -623,9 +634,14 @@ Unter **👤 Konto → Profil** kann jede Person ein **Profilbild** hochladen (w
 
 Auf der Übersicht einer Kamera **✏️ Anpassen** drücken: Blöcke (Fotos, Diagramme, Tagebuch, Klima, Termine …), Kacheln und Infos lassen sich **verschieben** (ziehen oder ↑/↓) und mit **👁 ausblenden**. **Speichern** merkt die Anordnung für dein Konto (für alle Kameras), **Standard** stellt sie zurück.
 
-### Mehrere Durchgänge gleichzeitig – auch ohne Kamera
+### Workspaces: mehrere Plätze gleichzeitig – auch ohne Kamera
 
-Jeder Platz in FloraSpec ist ein eigener Durchgang mit eigenen Einstellungen, Tagebuch, Klima, Archiv der Durchgänge und Protokoll – so laufen mehrere Räume, Zelte oder Beete nebeneinander (z. B. im Verein oder für Tomaten, Kräuter und Chili). Unter **🏠 Alle Kameras → ＋ Kamera einrichten** mit dem Haken **Ohne Kamera einrichten** entsteht ein Durchgang ganz ohne Kamera: Tagebuch, Klima und Kalender funktionieren sofort, eine Kamera lässt sich später zuordnen.
+Ein **Workspace** ist ein Ort, an dem etwas wächst: ein Zelt, ein Beet, ein Balkon. Licht, Standort, Pflanzen, Messwerte und der laufende Durchgang gehören zum Workspace; Kameras und Sensoren werden ihm zugeordnet. So laufen mehrere Räume, Zelte oder Beete nebeneinander (z. B. im Verein oder für Tomaten, Kräuter und Chili).
+
+- **Mehrere Kameras im selben Zelt:** **Kamera hierher holen** – sie teilen sich dann Licht, Standort und Durchgang, behalten aber ihre eigenen Pflanzen und Fotos.
+- **Ganz ohne Kamera:** **Workspace anlegen**, Pflanzen eintragen, Durchgang starten. Tagebuch, Klima und Kalender funktionieren sofort, eine Kamera kann später dazukommen.
+- **Mehrere Sensoren messen dasselbe?** Mit **Als Hauptwert nehmen** wählst du, welcher Wert auf der Übersicht steht.
+- **Nach dem Update auf 1.12** fragt FloraSpec einmal, welche Kameras zusammengehören. Nichts geht verloren, und du kannst es später ändern.
 
 ### Demo vor der ersten Anmeldung
 
@@ -754,4 +770,4 @@ Die Blattfläche von oben hängt gut mit der Pflanzenmasse zusammen, besonders b
 
 - **`floraspec_kern/`**: eigenständiges Python-Paket mit der reinen Bildauswertung (Blattfläche, Gelbanteil, Tracker, Bewegung, Schärfe, Hygrometer ablesen, Substrat, Rauch/Flammen, VPD, Sonnenzeiten). Ohne Webserver, Dateien oder Einstellungen, nur Pillow. Es soll später auch in einer Android-App laufen. Test: `python3 tests/kern_test.py`
 - **`bausteine/`**: der Rest des Programms, je Thema eine Datei (Kamera, Messungen, Telegram, Konten, Klima, Webserver …). `floraspec.py` lädt sie in einen gemeinsamen Namensraum, als stünde alles in einer Datei.
-- **`module/`**: alles, was man abschalten kann, je Modul ein Ordner: Kamera, Sensoren, Freecam, Tracker, Beschneiden, Rauch/Flammen, Steckdosen, Display, Smarthome, Telegram/ntfy, Verbund, Einbinden, Demo. Offizielle Module sind signiert; ist eines aus, gibt es seine Seiten nicht. Übersicht: [`module/README.md`](../module/README.md)
+- **`module/`**: alles, was man abschalten kann, je Modul ein Ordner: Kamera, Sensoren, Freecam, Tracker, Beschneiden, Rauch/Flammen, Steckdosen, Display, Smarthome, Telegram/ntfy, WLAN-Wächter, Verbund, Einbinden, Demo. Offizielle Module sind signiert; ist eines aus, gibt es seine Seiten nicht. Übersicht: [`module/README.md`](../module/README.md)

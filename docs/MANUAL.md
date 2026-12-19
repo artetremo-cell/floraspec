@@ -9,7 +9,7 @@ Everything in detail: every feature, hardware, installation, usage and how the m
 - **Setup wizard** on first start and for every new cycle: step by step through camera, plants, light schedule, photos, retention, warnings and detection. Finally click the plants in the picture and measuring starts. Everything is written to the log as a **start record**
 - **Up to 16 plants per camera**: each plant is marked with a click in the picture and measured on its own while it stands apart. Once plants grow together, FloraSpec measures only their **combined leaf area (total mass)** and tells you once. If they separate again, individual values come back automatically
 - **Location and origin**: per camera indoor, greenhouse or outdoor, artificial light, daylight or both (e.g. greenhouse) and the lamp used, per plant species (e.g. orchid, tomato, rose – if it matches a plant profile, its guide values apply; for cannabis only, also photoperiod or autoflower), variety (e.g. “San Marzano”) and seed or cutting – shown on the overview. For seeds you can enter the planting date: the cycle then counts from that day, and the days until the first camera photo show up as germination. With daylight there is no light schedule and no light warnings (it is simply dark outside at night), dark photos are just not measured. With a place (e.g. “Manchester”, looked up once at OpenStreetMap, or latitude, longitude directly) FloraSpec calculates sunrise and sunset itself – no internet needed – and takes no photos at night at all
-- **🌡 Climate & VPD**: enter temperature and humidity by hand – for the whole cycle or single plants. FloraSpec calculates the **VPD** (leaf vapour pressure deficit, leaf 2 °C cooler than the air by default) and shows the last 14 days. For cannabis you can choose the **phase** (vegetative, early flower, flower, late flower); FloraSpec then compares every value with common guide values (✓ / ↓ / ↑, can be switched off). With camera firmware **floraspec-14**, temperature/humidity come from a **DHT22 directly on the camera** (see [Sensors on the camera](#sensors-on-the-camera)) – or FloraSpec reads a hygrometer in the camera picture itself (see [Reading a hygrometer in the picture](#reading-a-hygrometer-in-the-picture))
+- **🌡 Climate & VPD**: enter temperature and humidity by hand – for the whole cycle or single plants. FloraSpec calculates the **VPD** (leaf vapour pressure deficit, leaf 2 °C cooler than the air by default) and shows the last 14 days. For cannabis you can choose the **phase** (vegetative, early flower, flower, late flower); FloraSpec then compares every value with common guide values (✓ / ↓ / ↑, can be switched off). With a **sensor directly on the camera** (e.g. a DHT22), temperature/humidity come in by themselves (see [Sensors on the camera](#sensors-on-the-camera)) – or FloraSpec reads a hygrometer in the camera picture itself (see [Reading a hygrometer in the picture](#reading-a-hygrometer-in-the-picture))
 - **💧 VPD at a glance**: the overview shows the current VPD as a large tile – coloured with “within/below/above the guide value”, plus temperature, humidity and time (note if the value is older than 6 h)
 - **📚 Plant profiles**: a plant's phases with guide values for VPD, temperature and humidity – 57 profiles built in – from basil, tomato (variety “Harzfeuer”) and orchid (Phalaenopsis) to vegetables, berries, fruit trees, balcony and houseplants and collective profiles for windowsill, balcony and garden – plus cannabis – editable, “Reset” restores the shipped values; create your own in the editor or import/export them as `.json` (e.g. tomato, basil, orchid). Per phase optional **🌙 night values** (used while the lamp is off according to the light schedule, with daylight and a location after sunset) and recommended **💡 light hours** (hint when the light schedule or day length doesn't fit), per profile a **❄ cold and 🔥 heat limit** with a warning (desktop, Telegram). FloraSpec picks the profile automatically from the plant species: when setting up a cycle, the “species” field suggests your profiles, shows under each plant which profile matches (otherwise “Create profile”), and profile and starting phase can be chosen right there. **Outdoors** the guide value comparison starts switched off (nothing can be controlled there), the cold/heat warning applies everywhere; indoors and in a **greenhouse** values are compared
 - **🔍 Sharpness & focus**: live sharpness measurement for focusing the lens by hand and **autofocus** for cameras with a focus motor (OV5640 AF, firmware floraspec-6 or newer) – see [Sharpness & focus](#sharpness--focus)
@@ -415,7 +415,8 @@ FloraSpec consists of a basic program (plants, workspaces, light, diary, calenda
 
 - **Setup assistant “What do you have?”:** asks about camera, sensors, power sockets etc. on first start and switches on the matching modules. You can open it again on the modules page at any time.
 - **Dependencies:** free cam, tracker, pruning, smoke/flames and camera network need the camera module. When switching off, FloraSpec tells you what stops working too; when switching on, whatever is needed is switched on as well.
-- **Without the camera module** every place is a grow without a camera: diary, climate and calendar keep working, old photos and measurements stay.
+- **Without the camera module** every place is a cycle without a camera: diary, climate and calendar keep working, old photos and measurements stay.
+- **Module catalog:** **Load catalog** fetches the list of official add-on modules from GitHub – only when you press it. FloraSpec checks signature and checksum, installing needs your password. One example is the **Watering plan** (remembers per workspace when it was last watered); bundled modules can be updated individually this way too.
 - **Third-party modules** only run after the boss has confirmed them with the password. Only install what you trust: a module can do everything FloraSpec can.
 - If a module is damaged, a red notice appears at the top of every page.
 
@@ -445,7 +446,7 @@ Click your name (👤) at the top right → **Account** page. There you change y
   | Manage members | invite, move, delete people – only in roles that may not do more than one's own |
   | Stay logged in | stay logged in up to 7 days; without: log in every time, logged out after 30 min without use |
 
-  Whatever an account may not do, FloraSpec hides, and FloraSpec also refuses such requests directly. Changes to a role apply immediately. A role can be deleted once nobody is in it. Only the boss may do a factory reset.
+  Whatever an account may not do, FloraSpec hides, and FloraSpec also refuses such requests directly. Changes to a role apply immediately. A role can be deleted once nobody is in it. Only the boss may do a factory reset. A role can also be limited to **certain workspaces**: it then only sees and operates those with their cameras, and technical settings and accounts are locked for it. The fire alarm still goes to everyone.
 - **Members** (up to 20 per role): at the role **➕ Invite person**, enter who it is for, confirm with your password. FloraSpec shows a **one-time code** (`XXXX-XXXX-XXXX-XXXX`), valid for 24 hours and only once. The person enters it on the login page under **Got a one-time code?** and sets username and password right away. Under **Change …** at the account: **New one-time code** (forgotten password), move **into role**, set the role description, **Delete** (logs out everywhere at once).
 - **Hand over the boss position:** e.g. someone from IT sets everything up and then hands over to the person who runs it. The current boss chooses which role they move into; it only goes back if the new boss hands over again.
 - **📜 Change log** (⚙ Settings › 🛠 Maintenance): every change to the settings with time, account, IP address and old → new. Passwords, tokens and account names only appear as “•••”. Visible with the “System” right.
@@ -485,7 +486,7 @@ Every camera can watch three things on the side: a **🪰 sticky trap**, a **�
 
 ### Sensors on the camera
 
-From camera firmware **floraspec-14** on, the camera reads two sensors itself (ESP32-S3 CAM, ESP32-S3-EYE pinout – these pins are free there):
+From camera firmware **floraspec-17** on, the camera finds connected sensors by itself (ESP32-S3 CAM, ESP32-S3-EYE pinout), on any free pin: **GPIO 21, 47, 14, 41, 42**, analog only **GPIO 1 and 3**. Built in are DHT22/DHT11, DS18B20, SHT3x/SHT4x, AHT20, BME280 and capacitive soil moisture sensors; tested on real hardware so far are DHT22 and soil moisture. Several sensors per camera work too, each with its own name. This is how to connect the two tested ones:
 
 | Sensor | Connection |
 |---|---|
@@ -502,13 +503,23 @@ From camera firmware **floraspec-14** on, the camera reads two sensors itself (E
 
 ### Display (touch display with climate and preview)
 
-An **ESP32-2432S028R** (“Cheap Yellow Display”, 2.8″ touch, about €10) shows one page per camera: preview picture (about 40 % of the screen), **temperature**, **humidity** and **VPD** – coloured like in FloraSpec (green = within the phase's target, yellow = up to 0.2 kPa off, red = further off, grey = no target) – and below that the camera's other sensors (soil moisture, values per plant). **Tap** = next camera; after the last camera comes **All sensors**, then the first camera again.
+Two displays fit: the **ESP32-2432S028R** (“Cheap Yellow Display”, 2.8″ touch, about €10) and the **7″ display ESP32-S3-Touch-LCD-7B** (1024×600, can only be switched on and off, not dimmed). The small one shows one page per camera: preview picture (about 40 % of the screen), **temperature**, **humidity** and **VPD** – coloured like in FloraSpec (green = within the phase's target, yellow = up to 0.2 kPa off, red = further off, grey = no target) – and below that the camera's other sensors (soil moisture, values per plant). **Tap** = next camera; after the last camera comes **All sensors**, then the first camera again.
 
 - **Setup:** ⚙ Settings › 🌡 Sensors & display › 🖥 Display → plug the display into the FloraSpec computer with a USB data cable → **Check** → name, confirmation, your password → **Set up display**. FloraSpec flashes the bundled firmware and gives the display the cameras' WiFi and a new key.
 - **How it works:** every minute FloraSpec sends the values, and on new photos the preview, to the display (only from FloraSpec to the display, signed; “Access over WiFi” does not need to be on). If nothing arrives for 5 minutes, the top bar shows “offline” in red.
 - **Screen off:** after the set time without touch (default 5 min, 0 = stays on). Press the **BOOT button** briefly = off/on, a tap wakes it.
 - Per display: brightness, off time, which cameras, address (usually `<name>.local`, otherwise the IP the display shows while waiting).
 - Build the firmware yourself (developers only): `python3 firmware/display.py bauen`.
+
+### Wi-Fi Guard (tent open? movement in the room?)
+
+A module that is off by default (⚙ Settings → 🧩 Modules). Small ESP32 sensors use Wi-Fi radio waves to notice an open tent or movement in a room – no camera, pictures or sound, and everything stays on your home network.
+
+- **Tent:** grow tents are lined with foil that dampens Wi-Fi. With the sensor inside the tent, more signal arrives when the door is open. It learns the difference once. If you like, FloraSpec reminds you when the tent has been open too long.
+- **Room:** arm it, one minute to leave, then FloraSpec reports movement.
+- **Connecting:** get the sensor onto your Wi-Fi, teach it on its own page, then enter its address and workspace in FloraSpec.
+- **Limits:** a practical helper, not an alarm system. Radio waves pass through walls; people next door, pets or a fan can cause false alarms.
+- The sensors need the Wi-Fi Guard firmware 0.4.0 or later. It is **not public yet**.
 
 ### Smart plugs (switch light, fans & co.)
 
@@ -597,15 +608,15 @@ Switch on **⚙ Settings › ⚠ Alerts & messages › 🔥 Smoke & flames**. Fl
 - **Message:** at the top of the page, as a desktop notification (even if those are otherwise off) and via Telegram with photo to **all** linked accounts – no matter which messages they get otherwise. The photo stays in `daten/kameras/<id>/brand/`.
 - **Off means off:** while the check is switched off (or the camera is being rehung), FloraSpec takes no pictures for it.
 
-### Climate sensor (prepared)
+### Your own camera firmware with climate values
 
-You enter values by hand under **🌡 Climate**. If a camera later reports temperature and humidity itself (e.g. an SHT31 or BME280 on the ESP32), the firmware only has to include them in `/status`:
+You enter values by hand under **🌡 Climate**; sensors on the FloraSpec camera are detected by themselves ([Sensors on the camera](#sensors-on-the-camera)). If you use your own firmware, it only has to include temperature and humidity in `/status`:
 
 ```json
 {"temperatur": 24.5, "luftfeuchte": 58.0}
 ```
 
-(`temperature`/`humidity` are recognised too). FloraSpec then takes the values with every photo for the whole cycle – at most every 30 minutes, with source “sensor (camera)” – and checks them for plausibility (−20…60 °C, 1…100 %).
+(`temperature`/`humidity` are recognised too). FloraSpec checks the values for plausibility (−20…60 °C, 1…100 %) and records them with source “sensor (camera)”.
 
 ### Calendar and tasks
 
@@ -623,9 +634,14 @@ Under **👤 Account → Profile** everyone can upload a **profile picture** (cr
 
 Press **✏️ Customize** on a camera's overview: blocks (photos, charts, diary, climate, dates …), tiles and info chips can be **moved** (drag or ↑/↓) and **hidden with 👁**. **Save** keeps the layout for your account (for all cameras), **Default** resets it.
 
-### Several cycles at once – even without a camera
+### Workspaces: several places at once – even without a camera
 
-Every place in FloraSpec is its own cycle with its own settings, diary, climate, cycle archive and log – so several rooms, tents or beds run side by side (e.g. in a club, or for tomatoes, herbs and chili). Under **🏠 All cameras → ＋ Set up camera**, ticking **Set up without a camera** creates a cycle without any camera: diary, climate and calendar work right away, a camera can be assigned later.
+A **workspace** is a place where something grows: a tent, a bed, a balcony. Light, location, plants, readings and the running cycle belong to the workspace; cameras and sensors are assigned to it. This way several rooms, tents or beds run side by side (e.g. in a club, or for tomatoes, herbs and chili).
+
+- **Several cameras in the same tent:** bring them into one workspace – they then share light, location and cycle but keep their own plants and photos.
+- **No camera at all:** create a workspace, enter the plants, start a cycle. Diary, climate and calendar work right away, a camera can join later.
+- **Several sensors measuring the same thing?** Choose which value is the main one shown on the overview.
+- **After updating to 1.12**, FloraSpec asks once which cameras belong together. Nothing is lost, and you can change it later.
 
 ### Demo before the first login
 
@@ -754,4 +770,4 @@ The top-view leaf area correlates well with plant biomass, especially for young 
 
 - **`floraspec_kern/`**: standalone Python package with the pure image analysis (leaf area, yellow share, tracker, movement, sharpness, hygrometer reading, substrate, smoke/flames, VPD, sun times). No web server, files or settings, only Pillow. It is meant to run in an Android app later too. Test: `python3 tests/kern_test.py`
 - **`bausteine/`** ("building blocks"): the rest of the program, one file per topic (camera, measurements, Telegram, accounts, climate, web server …). `floraspec.py` loads them into one shared namespace, as if everything were still one file.
-- **`module/`**: everything you can switch off, one folder per module: camera, sensors, free cam, tracker, pruning, smoke/flames, power sockets, display, smart home, Telegram/ntfy, camera network, connecting cameras, demo. Official modules are signed; when one is off, its pages do not exist. Overview (German): [`module/README.md`](../module/README.md)
+- **`module/`**: everything you can switch off, one folder per module: camera, sensors, free cam, tracker, pruning, smoke/flames, power sockets, display, smart home, Telegram/ntfy, Wi-Fi Guard, camera network, connecting cameras, demo. Official modules are signed; when one is off, its pages do not exist. Overview (German): [`module/README.md`](../module/README.md)

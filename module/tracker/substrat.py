@@ -1,6 +1,5 @@
-# Baustein von FloraSpec: Substrat feucht/trocken (App-Seite).
-# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
-# Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
+# Modul „tracker“ von FloraSpec: Substrat feucht/trocken (App-Seite).
+# Kern-Modul: läuft wie ein Baustein im gemeinsamen Namensraum (module/README.md); Anmeldungen: anmelden.py.
 
 # Nasse Erde ist dunkler als trockene, Perlite/Sand-Krümel bleiben hell. Gemessen wird darum im markierten Erdbereich
 # (ohne Grünes): Median der Helligkeit geteilt durch die hellsten 5 % – das gleicht Belichtung und Lampe aus.

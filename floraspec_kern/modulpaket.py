@@ -74,3 +74,11 @@ def version_passt(vorhanden, bedingung):
         if not {">=": v >= ziel, "<=": v <= ziel, "==": v == ziel, "!=": v != ziel, ">": v > ziel, "<": v < ziel}[op]:
             return False
     return True
+
+
+KATALOG_FORMAT = 1
+
+
+def katalog_nachricht(katalog_text):
+    """Was für den Modul-Katalog signiert wird: Kopfzeile, dann der Katalog-Text (JSON als String, genau diese Bytes)."""
+    return f"FloraSpec-Katalog {KATALOG_FORMAT}\n".encode("utf-8") + katalog_text.encode("utf-8")

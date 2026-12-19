@@ -38,7 +38,7 @@ def puffer_auswertbar(cfg):
     """Fotos gehören gerade zu einem Grow: läuft, keine Pause (Umhängen), keine Einrichtung.
     Freecam/Tracker: wenn sie nach Plan fotografiert (die Fotos landen dann im Freecam-Ordner)."""
     if cfg.get("modus") == "frei":
-        return bool(tracker_intervall(cfg))
+        return bool(frei_intervall(cfg))
     return bool(cfg["grow_laeuft"] and cfg.get("modus") != "frei" and not cfg.get("einrichtung") and not pause_info())
 
 
@@ -76,7 +76,7 @@ def kamera_immer(cfg):
 
 def puffer_plan(cfg, an=None):
     von, bis = puffer_dunkel(cfg)
-    iv = max(1, min(1440, tracker_intervall(cfg) if cfg.get("modus") == "frei" else int(cfg["intervall_minuten"])))
+    iv = max(1, min(1440, frei_intervall(cfg) if cfg.get("modus") == "frei" else int(cfg["intervall_minuten"])))
     tz = int(datetime.now().astimezone().utcoffset().total_seconds())
     return {"zeit": int(time.time()), "tz": tz, "an": int(puffer_soll_an(cfg) if an is None else an), "iv": iv,
             "warten": min(2880, iv + PUFFER_WARTEN_MIN), "fs": int(cfg["foto_aufloesung"]), "dvon": von, "dbis": bis,

@@ -1,6 +1,5 @@
-# Baustein von FloraSpec: Anzeige ablesen (App-Seite): Einrichten, Auswerten nach jedem Foto.
-# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
-# Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
+# Modul „tracker“ von FloraSpec: Anzeige ablesen (App-Seite): Einrichten, Auswerten nach jedem Foto.
+# Kern-Modul: läuft wie ein Baustein im gemeinsamen Namensraum (module/README.md); Anmeldungen: anmelden.py.
 
 def anzeige_zustand():
     return json_lesen(P().ordner / "anzeige.json", {})

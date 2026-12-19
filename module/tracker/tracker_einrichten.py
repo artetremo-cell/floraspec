@@ -1,6 +1,5 @@
-# Baustein von FloraSpec: Tracker einrichten – Gelbtafel, Hygrometer und Erde auf einem Foto markieren.
-# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
-# Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
+# Modul „tracker“ von FloraSpec: Tracker einrichten – Gelbtafel, Hygrometer und Erde auf einem Foto markieren.
+# Kern-Modul: läuft wie ein Baustein im gemeinsamen Namensraum (module/README.md); Anmeldungen: anmelden.py.
 
 # Jede Kamera (Growcam wie Trackercam) kann drei Tracker haben. Keiner ist von sich aus an: Man markiert auf einem
 # frischen Foto, wo die Gelbtafel hängt, wo Temperatur und Luftfeuchte auf dem Hygrometer stehen und wo freie Erde zu

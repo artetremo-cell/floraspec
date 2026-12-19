@@ -571,7 +571,7 @@ def seite_einstellungen(meldung="", form=None, puffer=("", False), kfw=("", Fals
     bild = thema("bild", formular_karte(c, "belichtung"))
     if c.get("modus") == "frei":
         inhalt = (thema("frei", f'<div class="karte formular-karte">{zum_formular(frei_felder(c))}</div>')
-                  + thema("tracker", tracker_einrichten_karte(c)) + kamera + bild
+                  + kamera + bild
                   + thema("puffer", puffer_karte(*puffer)) + firmware
                   + thema("modus", f"""<div class="karte"><h3 style="margin-top:0">🌱 {T("frei.zurueck_titel")}</h3><p>{T("frei.zurueck_text")}</p>
 <form method="post" action="/modus" onsubmit="return confirm({e(json.dumps(T("frei.zurueck_frage")))})">
@@ -598,13 +598,12 @@ def seite_einstellungen(meldung="", form=None, puffer=("", False), kfw=("", Fals
         inhalt = (thema("pflanzen", formular_karte(c, "pflanzen", markieren))
                   + thema("licht", formular_karte(c, "licht"))
                   + thema("erkennung", formular_karte(c, "erkennung", neu_messen))
-                  + thema("tracker", tracker_einrichten_karte(c))
                   + thema("abschluss", f'<div class="karte"><h3 style="margin-top:0">{T("abschluss.titel")}{hilfe_knopf("abschliessen")}</h3>'
                                        f'{abschluss or kein_grow}{tabelle}</div>')
                   + kamera + thema("tauschen", tauschen_karte(c))
                   + thema("fotos", formular_karte(c, "fotos")) + thema("aufbewahrung", formular_karte(c, "aufbewahrung"))
                   + bild + thema("puffer", puffer_karte(*puffer)) + firmware)
-    inhalt += sensoren_themen(c)
+    inhalt += sensoren_themen(c) + einst_zusatz_html("k")      # + Themen der Module für diese Kamera
     if c.get("modus") != "frei":
         inhalt += thema("richtwerte", zurueck_einstellungen(klima_einstellung_karte(c)))
     return seite(T("seite.einstellungen"),
@@ -638,13 +637,14 @@ def kameras_liste_karte():
                else f'<p>{T("kameras.keine")}</p>')
     return (f'<div class="karte"><h3 style="margin-top:0">📷 {T("kameras.titel")}{hilfe_knopf("alle")}</h3>{tabelle}'
             f'<p style="display:flex;gap:8px;flex-wrap:wrap"><a href="/usb"><button type="button">{T("nav.neue_kamera")}</button></a>'
-            f'<a href="/usb?verwendung=tracker"><button type="button" class="zweit">🪰 {T("tracker.neue_trackercam")}</button></a></p></div>')
+            + (f'<a href="/usb?verwendung=tracker"><button type="button" class="zweit">🪰 {T("tracker.neue_trackercam")}</button></a>'
+               if modul_an("tracker") else "") + '</p></div>')
 
 
 def warnungen_karten(meldungen):
     """Warnungen und ihre Grenzen je Kamera (eigenes Formular je Kamera), dazu der Brandverdacht je Kamera."""
     e = html.escape
-    warn, brand = [], []
+    warn = []
     for k in KAMERAS.values():
         token = _aktuell.set(k)
         try:
@@ -658,15 +658,27 @@ def warnungen_karten(meldungen):
                 warn.append(f'<div class="karte formular-karte" id="{e(fid)}">{mtext}'
                             f'<form id="{e(fid)}-f" method="post" action="{k.basis}/warnungen"></form>' + felder
                             + f'<p><button form="{e(fid)}-f">💾 {T("knopf.speichern")}</button></p></div>')
-            if c.get("modus") != "frei":        # Brandverdacht gibt es nur im Grow-Modus
-                b = brand_karte(*meldungen.get(("brand", k.id), ("", False)))
-                b = re.sub(r'(?<=\s)(action|href|formaction)="/(?!/)', lambda x: f'{x.group(1)}="{k.basis}/', b)
-                brand.append(b.replace("</h3>", f' <span class="klein">– {e(c["name"])}</span></h3>', 1))
         finally:
             _aktuell.reset(token)
     hinweis = f'<p class="klein">{T("system.warnungen_text")}</p>'
-    return (thema("warnungen", f'<div class="karte"><h3 style="margin-top:0">⚠ {T("form.warnungen")}{hilfe_knopf("warnungen")}</h3>{hinweis}</div>', *warn),
-            thema("brand", *brand))
+    return thema("warnungen", f'<div class="karte"><h3 style="margin-top:0">⚠ {T("form.warnungen")}{hilfe_knopf("warnungen")}</h3>{hinweis}</div>', *warn)
+
+
+def je_kamera_karten(fn, nur_grow=True):
+    """Für Themen auf /system, die je Kamera eine Karte haben (z. B. Rauch/Flamme): fn() mit P() = Kamera → HTML; Adressen
+    in der Karte bekommen /k/<id> davor, der Titel den Kameranamen."""
+    teile = []
+    for k in KAMERAS.values():
+        token = _aktuell.set(k)
+        try:
+            c = lade_config()
+            if nur_grow and c.get("modus") == "frei":
+                continue
+            b = re.sub(r'(?<=\s)(action|href|formaction)="/(?!/)', lambda x: f'{x.group(1)}="{k.basis}/', fn())
+            teile.append(b.replace("</h3>", f' <span class="klein">– {html.escape(c["name"])}</span></h3>', 1))
+        finally:
+            _aktuell.reset(token)
+    return "".join(teile)
 
 
 def seite_system(meldung="", telegram=("", False), speicher=("", False), netz="", wlan=("", False), reset="", dienst="",
@@ -674,11 +686,11 @@ def seite_system(meldung="", telegram=("", False), speicher=("", False), netz=""
     """Alles, was für ganz FloraSpec gilt (nicht für eine Kamera): Kameras, Warnungen, Zugang, Aussehen, Wartung."""
     def th(name, *karten):          # nur Kacheln, für die das Konto das Recht hat (Tabelle in bausteine/rechte.py)
         return thema(name, *(k() for k in karten)) if darf_recht(SYSTEM_RECHT[name]) else ""
-    warn, brand = warnungen_karten(meldungen or {}) if darf("einstellungen") else ("", "")
+    _einst_meldungen.set(meldungen or {})
+    warn = warnungen_karten(meldungen or {}) if darf("einstellungen") else ""
     inhalt = (th("kameraliste", kameras_liste_karte) + th("usb", usb_karte)
               + th("kamera_wlan", lambda: wlan_karte(*wlan, zurueck="/system")) + th("verbund", lambda: verbund_karte(*verbund))
-              + th("display", display_karte)
-              + warn + th("telegram", lambda: telegram_karte(*telegram)) + brand + th("speicher", lambda: speicher_karte(*speicher))
+              + warn + th("telegram", lambda: telegram_karte(*telegram)) + th("speicher", lambda: speicher_karte(*speicher))
               + th("konten", konto_verweis) + th("netz", lambda: netz_karte(netz), zertifikat_karte)
               + th("darstellung", darstellung_karte)
               + th("hintergrund", lambda: logo_karte(*logo), lambda: hintergrund_karte(*hintergrund))

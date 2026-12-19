@@ -11,7 +11,7 @@
 
 from floraspec_kern import ed25519 as _ed25519, modulpaket as _modulpaket
 
-MODUL_API = "1.1"           # 1.1: Workspaces, Messwerte, Geräte, Zeitleiste, Meldungen
+MODUL_API = "1.2"           # 1.1: Workspaces, Messwerte, Geräte, Zeitleiste, Meldungen; 1.2: Assistent-Schritte
 # öffentlicher Teil des offiziellen Modul-Schlüssels (privater Teil nur beim Entwickler, nie im Repo)
 MODUL_SCHLUESSEL_OFFIZIELL = "30ce1b2acebebef756b8b0a6bdab7e1616e203a14e1dad97945041c28dd76c5e"
 MODUL_ORDNER = BASIS / "module"
@@ -100,6 +100,11 @@ def modul_steckbrief(dateien):
             raise ModulFehler(T("mod.f_abhaengigkeit"))
     if not isinstance(m.get("berechtigungen", []), list):
         raise ModulFehler(T("mod.f_felder"))
+    if not isinstance(m.get("pakete", []), list) or not all(isinstance(x, str) for x in m.get("pakete", [])):
+        raise ModulFehler(T("mod.f_felder"))
+    b = m.get("bausteine", [])
+    if not isinstance(b, list) or not all(isinstance(x, str) and x.endswith(".py") and x in dateien for x in b):
+        raise ModulFehler(T("mod.f_bausteine"))
     return m
 
 
@@ -168,6 +173,93 @@ def module_finden():
     return gefunden
 
 
+# ------------------------------------------------------------------ Kern-Module (Schritt 8)
+# Ein offizielles Modul darf in modul.json "bausteine": ["datei.py", …] nennen. Diese Dateien laufen dann wie Bausteine
+# im gemeinsamen Namensraum (voller Zugriff auf alles im Kern) und werden VOR main() geladen – so wurden die alten
+# Bausteine zu Modulen, ohne sie neu zu schreiben. Fremde Module dürfen das nie (nur die Schnittstelle fs).
+# Ist ein Kern-Modul aus, existieren seine Namen nicht: Der Kern fragt modul_an(id) oder benutzt Haken (einhaengen.py).
+BAUSTEIN_STATUS = {}    # id → (status, fehler) für module_laden()
+_GEFUNDEN_BEIM_START = {}
+
+
+def bausteinmodule_laden(namensraum, alle=False):
+    """floraspec.py, nach den Bausteinen: Kern-Module, die an sind, in den Namensraum laden (alle=True: auch die
+    ausgeschalteten, z. B. für --sprachen-pruefen). Fehler schalten nur das Modul ab."""
+    gefunden = module_finden()
+    _GEFUNDEN_BEIM_START.clear()
+    _GEFUNDEN_BEIM_START.update(gefunden)
+    zustand = modul_zustand()["module"]
+    BAUSTEIN_STATUS.clear()
+    kandidaten = set()
+    for mid, e in gefunden.items():
+        m = e["steckbrief"]
+        if e["fehler"] or not m.get("bausteine"):
+            continue
+        if e["vertrauen"]["stufe"] != "offiziell":
+            BAUSTEIN_STATUS[mid] = ("fehler", T("mod.f_kern_fremd"))
+        elif not _api_passt(m.get("api")):
+            BAUSTEIN_STATUS[mid] = ("fehler", T("mod.f_api", api=m.get("api"), kern=MODUL_API))
+        elif alle or zustand.get(mid, {}).get("an", m.get("standard_an", True)):
+            kandidaten.add(mid)
+        else:
+            BAUSTEIN_STATUS[mid] = ("aus", "")
+    while True:                             # Abhängigkeiten: nur andere Kern-Module (normale laden erst in main())
+        weg = set()
+        for mid in kandidaten:
+            for dep, bed in gefunden[mid]["steckbrief"].get("braucht", {}).items():
+                if dep not in kandidaten or not _modulpaket.version_passt(gefunden[dep]["steckbrief"]["version"], bed):
+                    BAUSTEIN_STATUS[mid] = ("abhaengig", T("mod.f_braucht", modul=dep, bedingung=bed or ""))
+                    weg.add(mid)
+                    break
+        if not weg:
+            break
+        kandidaten -= weg
+    reihe, fertig = [], set()
+
+    def besuchen(mid, weg=()):
+        if mid in fertig or mid in weg:
+            return
+        for dep in list(gefunden[mid]["steckbrief"].get("braucht", {})) + list(gefunden[mid]["steckbrief"].get("kann", {})):
+            if dep in kandidaten:
+                besuchen(dep, weg + (mid,))
+        fertig.add(mid)
+        reihe.append(mid)
+    for mid in sorted(kandidaten):
+        besuchen(mid)
+    for mid in reihe:
+        e = gefunden[mid]
+        if any(BAUSTEIN_STATUS.get(d, ("an",))[0] != "an" for d in e["steckbrief"].get("braucht", {})):
+            BAUSTEIN_STATUS[mid] = ("abhaengig", T("mod.f_braucht_fehler"))
+            continue
+        _LADE_HERKUNFT[0] = mid
+        try:
+            for datei in e["steckbrief"]["bausteine"]:
+                pfad = e["ordner"] / datei
+                exec(compile(pfad.read_text(encoding="utf-8"), str(pfad), "exec"), namensraum)
+            zusatz_texte(_modul_sprachdateien(e["ordner"]))
+        except Exception as ex:             # noqa: BLE001 – ein kaputtes Modul darf FloraSpec nicht mitreißen
+            anmeldungen_entfernen(mid)
+            BAUSTEIN_STATUS[mid] = ("fehler", f"{type(ex).__name__}: {str(ex)[:300]}")
+            melde(f"Modul {mid} abgeschaltet – Fehler beim Laden: {BAUSTEIN_STATUS[mid][1]}")
+            continue
+        finally:
+            _LADE_HERKUNFT[0] = ""
+        BAUSTEIN_STATUS[mid] = ("an", "")
+        BAUSTEIN_GELADEN[mid] = e["steckbrief"]["version"]
+
+
+def _modul_sprachdateien(ordner):
+    texte = {}
+    for f in sorted((ordner / "sprachen").glob("*.json")) if (ordner / "sprachen").is_dir() else ():
+        try:
+            d = json.loads(f.read_text(encoding="utf-8"))
+            if isinstance(d, dict):
+                texte[f.stem] = {k: v for k, v in d.items() if isinstance(v, str) and not k.startswith("_")}
+        except (OSError, ValueError):
+            melde(f"Sprachdatei {f} wird ignoriert")
+    return texte
+
+
 # ------------------------------------------------------------------ Laden
 def _api_passt(text):
     try:
@@ -210,13 +302,22 @@ def module_laden():
     MODUL_MENUE.clear()
     MODUL_FAQ.clear()
     MODUL_ANLEITUNGEN.clear()
-    MODULE.update(module_finden())
+    MODULE.update(_GEFUNDEN_BEIM_START or module_finden())     # beim Start schon von bausteinmodule_laden gelesen
+    _GEFUNDEN_BEIM_START.clear()
     zustand = modul_zustand()["module"]
     bereit = set()
     for mid, e in MODULE.items():
         z = zustand.get(mid, {})
         m = e["steckbrief"]
         if e["fehler"]:
+            continue
+        if m.get("bausteine"):              # Kern-Modul: schon vor main() geladen (oder eben nicht)
+            status, fehler = BAUSTEIN_STATUS.get(mid, ("aus", ""))
+            if mid in BAUSTEIN_GELADEN and BAUSTEIN_GELADEN[mid] == m["version"]:
+                bereit.add(mid)
+            else:
+                e.update(status=status if status != "an" else "fehler",
+                         fehler=fehler or (T("mod.f_neustart") if status == "an" else ""))
             continue
         if not _api_passt(m.get("api")):
             e.update(status="fehler", fehler=T("mod.f_api", api=m.get("api"), kern=MODUL_API))
@@ -314,7 +415,7 @@ class ModulKontext:
         self._einst_standard = {}
         self._texte = {}
         self._neu = {"seiten": {}, "menue": [], "faq": [], "anleitungen": [], "aufgaben": [], "themen": [], "uebersicht": [], "karten": [], "geraete": [], "ereignisse": [],
-                    "rechte": [], "oeffentlich": {}, "groessen": []}
+                    "rechte": [], "oeffentlich": {}, "groessen": [], "schritte": []}
         self._oeffentlich = {}
         for f in (self.ordner / "sprachen").glob("*.json") if (self.ordner / "sprachen").is_dir() else ():
             try:
@@ -548,6 +649,11 @@ class ModulKontext:
         """Anleitung des Moduls (titel/text = Textschlüssel) auf /anleitungen."""
         self._neu["anleitungen"].append({"id": self.id, "key": f"m-{self.id}-{key}", "titel": titel, "text": text})
 
+    def assistent_schritt(self, key, titel, text, pfad="/", recht="kameras"):
+        """API 1.2: nächster Schritt nach dem Einrichtungs-Assistenten (z. B. „Sensor anlernen“) – titel/text sind
+        Textschlüssel des Moduls, pfad eine Adresse des Moduls."""
+        self._neu["schritte"].append((str(key), titel, text, self.adresse(pfad), self._recht(recht)))
+
     def aufgabe(self, fn, name="aufgabe"):
         """Hintergrund-Faden; läuft, solange FloraSpec läuft. Stürzt er ab, startet der Kern ihn neu."""
         self._neu["aufgaben"].append((str(name)[:30], fn))
@@ -588,6 +694,8 @@ class ModulKontext:
             zusatz_texte({code: {f"recht.{rid}": self._text_in(code, titel), f"recht.{rid}_text": self._text_in(code, text)}
                           for code in set(self._texte) | {"de", "en"}})
         self._oeffentlich = dict(self._neu["oeffentlich"])
+        for key, titel, text, ziel, recht in self._neu["schritte"]:
+            assistent_schritt_anmelden(key, titel, text, ziel, recht, herkunft=self.id)
         for typ, fn, recht in self._neu["geraete"]:
             geraetetyp_anmelden(typ, fn, recht, herkunft=self.id)
         for fn in self._neu["karten"]:
@@ -755,16 +863,17 @@ def seite_module(meldung="", fehler=False):
                  f'<label>{T("usb.login_passwort")}</label><input type="password" name="login_passwort" autocomplete="current-password" required>'
                  f'<button type="submit">{T("mod.installieren")}</button></form></div>')
     inhalt = (f'<div class="karte"><h2 style="margin-top:0">🧩 {T("mod.titel")}</h2><p>{T("mod.intro")}</p>'
+              f'<p><a href="/assistent"><button type="button" class="zweit">👋 {T("assistent.pakete_knopf")}</button></a></p>'
               f'<p class="klein">API {MODUL_API}</p></div>'
               + (meldung_html(meldung, fehler) if meldung else "")
-              + (karten or f'<div class="karte"><p>{T("mod.keine")}</p></div>') + hochladen)
+              + (karten or f'<div class="karte"><p>{T("mod.keine")}</p></div>') + katalog_karte() + hochladen)
     return seite(T("mod.titel"), inhalt, aktiv="module")
 
 
-def seite_modul_neustart(text):
+def seite_modul_neustart(text, ziel="/module"):
     inhalt = (f'<h2 style="margin-top:0">🔁 {T("dienst.startet_neu")}</h2><p>{html.escape(text)}</p><p>{T("mod.neustart_text")}</p>'
               '<script>setTimeout(function(){setInterval(function(){fetch("/login",{cache:"no-store"})'
-              '.then(function(r){if(r.ok)location.href="/module"}).catch(function(){})},2000)},4000)</script>')
+              '.then(function(r){if(r.ok)location.href=' + json.dumps(sicheres_ziel(ziel)) + '}).catch(function(){})},2000)},4000)</script>')
     return seite(T("mod.titel"), f'<div class="karte" style="max-width:560px;margin:30px auto">{inhalt}</div>',
                  hinweise=False, oeffentlich=True)
 

@@ -1,8 +1,7 @@
-# Baustein von FloraSpec: Display – Touch-Display zeigt Klima, VPD und ein Vorschaubild je Kamera.
+# Kern-Modul „display“ von FloraSpec: Display – Touch-Display zeigt Klima, VPD und ein Vorschaubild je Kamera.
 # Zwei Typen: „cyd“ (ESP32-2432S028R, 320x240) und „7b“ (ESP32-S3-Touch-LCD-7B, 1024x600). Beim Prüfen per USB
 # erkennt FloraSpec den Typ am Chip und am Flash; gleiche Sendungen, nur das Vorschaubild ist je Typ verschieden groß.
-# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
-# Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
+# Läuft wie ein Baustein im gemeinsamen Namensraum (module/README.md, „Kern-Module“). Firmware: firmware/ im Programm.
 
 # Einrichten wie bei den Kameras über USB: FloraSpec spielt die fertige Firmware (firmware/bin/<typ-ordner>) auf und
 # schreibt Name, WLAN der Kameras und einen neuen, zufälligen Schlüssel in die Partition „floraspec“ des Displays.
@@ -25,7 +24,6 @@ DISPLAY_TYPEN = {
 }
 DISPLAY_MAX = 8
 DISPLAY_TEXTE = ("alle", "temp", "rlf", "vpd", "kein_foto", "keine_werte", "offline", "mehr")   # Texte für das Display
-DISPLAY_NAH_KPA = 0.2                         # VPD bis so weit neben dem Richtwert: gelb, darüber hinaus rot
 DISPLAY_FLASH = {"laeuft": False, "schritt": "", "prozent": 0, "log": [], "ergebnis": None, "fehler": "", "geprueft": None}
 DISPLAY_STATUS = {}                           # id → {ok, zeit, fehler, version, rssi, letzte_zeit, status_zeit}
 DISPLAY_WECKEN = threading.Event()
@@ -780,3 +778,76 @@ def display_post(handler, pfad, form):
 
 
 aufgabe_anmelden("display", display_schleife)       # startet start.py (bausteine/einhaengen.py)
+
+
+def display_diagnose_html(d):
+    e = html.escape
+    st = DISPLAY_STATUS.get(d["id"], {})
+    typ = display_typ(d)
+    link = (f' <a class="klein-knopf" href="/display#display-{e(d["id"])}">⚙ {T("geraet.st_oeffnen")}</a>'
+            if darf_pfad("GET", "/display") else "")
+    zl = []
+    if not d.get("an", True):
+        zl.append(zeile(T("geraet.st_zustand"), T("display.aus"), 1))
+    elif st.get("ok"):
+        zl.append(zeile(T("geraet.st_zustand"), T("geraet.dsp_ok"), 0, T("geraet.dsp_zuletzt", zeit=_vor_text(st.get("zeit")))))
+    elif st.get("ok") is False:
+        zl.append(zeile(T("geraet.st_zustand"), f'<b class="minus">{T("geraet.st_nicht_erreichbar")}</b>', 2, e(st.get("fehler") or "?")))
+    else:
+        zl.append(zeile(T("geraet.st_zustand"), T("display.noch_nicht")))
+    zl.append(zeile(T("geraet.chip"), e(DISPLAY_TYPEN[typ]["name"])))
+    ist, neu = st.get("version") or "", str(display_firmware_info(typ).get("version") or "")
+    alt = bool(ist) and display_fw_nr(neu, typ) > display_fw_nr(ist, typ)
+    zl.append(zeile(T("geraet.firmware"), e(ist or "?") + (f' <span class="klein">({T("geraet.dsp_neu", neu=e(neu))})</span>' if alt else ""),
+                    1 if alt else 0 if ist else None))
+    if isinstance(st.get("rssi"), int):
+        guete, stufe = rssi_text(st["rssi"])
+        zl.append(zeile(T("geraet.wlan_staerke"), f'{e(guete)} ({st["rssi"]} dBm)', stufe))
+    zl.append(zeile(T("display.adresse"), e(d.get("adresse") or "–")))
+    kams = [kamera_name(KAMERAS[k]) for k in d.get("kameras") or [] if k in KAMERAS]
+    zl.append(zeile(T("display.kameras"), e(", ".join(kams)) if kams else T("geraet.dsp_alle")))
+    return f'<h3 style="margin-top:0">🖥 {e(d["name"])}{link}</h3>' + tabelle(zl)
+
+
+# ------------------------------------------------------------------ Seite
+
+
+def _nav_displays(m):
+    if not _darf("/display"):
+        return ""
+    d_eintraege = _a("/display", "🖥 " + T("nav.alle_displays"), m["aktiv"] == "display") + "".join(
+        _a(f"/display#display-{html.escape(d['id'])}", "🖥 " + html.escape(d["name"])) for d in lade_displays())
+    return _unter(_a("/display", "🖥 " + T("nav.displays"), m["aktiv"] == "display"), d_eintraege)
+
+
+def displays_sensoren_karte():
+    """Karte auf der Seite „Alle Sensoren“."""
+    e = html.escape
+    displays = lade_displays()
+    if not displays or not darf_pfad("GET", "/display"):
+        return ""
+    zeilen = ""
+    for d in displays:
+        st = DISPLAY_STATUS.get(d["id"], {})
+        zustand_ = (T("display.aus") if not d.get("an", True)
+                    else "✅ " + T("display.ok", zeit=e(_display_zeit(datetime.fromtimestamp(st["zeit"])))) if st.get("ok")
+                    else "⚠ " + e(st.get("fehler") or "?") if st.get("ok") is False else T("display.noch_nicht"))
+        namen = ", ".join(e(kamera_name(KAMERAS[i])) for i in d.get("kameras") or [] if i in KAMERAS) or "–"
+        zeilen += (f'<tr><td><b>🖥 {e(d["name"])}</b></td><td>{zustand_}</td><td>{namen}</td>'
+                   f'<td><a href="/display#display-{e(d["id"])}">⚙ {T("nav.einstellungen_kurz")}</a></td></tr>')
+    return (f'<div class="karte"><h3 style="margin-top:0">🖥 {T("nav.displays")}</h3><div style="overflow-x:auto">'
+            f'<table class="links"><tr><th>{T("sensoren.display")}</th><th>{T("sensoren.zustand")}</th>'
+            f'<th>{T("display.kameras")}</th><th></th></tr>{zeilen}</table></div></div>')
+
+
+route("GET", "/display", lambda a: seite_display(), "kameras")
+for _p in ("pruefen", "einbinden", "fertig", "speichern", "senden", "loeschen", "update"):
+    route("POST", f"/display/{_p}", lambda a: display_post(a.handler, a.pfad, a.formular_alle), "kameras")
+menue_anmelden("uebersicht", _nav_displays, 300)
+geraetetyp_anmelden("dsp", lambda: [{"id": d["id"], "name": d.get("name") or d["id"], "symbol": "🖥",
+                                     "html": display_diagnose_html(d)} for d in lade_displays()], "kameras")
+einst_thema_anmelden(("sensoren", "geraete"), "display", "🖥", display_karte, "kameras", nach="verbund")
+ereignis_anmelden("sensor.geaendert", lambda daten: DISPLAY_WECKEN.set())
+haken_anmelden("alle_sensoren", displays_sensoren_karte)
+NUR_ERWEITERT.add("display")
+sprachschluessel_anmelden(lambda: {f"display.t_{k}" for k in DISPLAY_TEXTE} | {f"display.quelle_{q}" for q in KLIMA_QUELLEN})

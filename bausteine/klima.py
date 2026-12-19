@@ -25,6 +25,7 @@ CANNABIS_GRENZEN = {"kaelte": 12.0, "hitze": 32.0}
 KLIMA_SENSOR_MIN = 30
 KLIMA_WARN_STUNDEN = 6               # Kälte-/Hitzewarnung je Art höchstens so oft, solange es nicht wieder passt
 KLIMA_WARN_FRISCH = 2                # nur für Werte, die höchstens so viele Stunden alt sind (kein Alarm beim Nachtragen)
+DISPLAY_NAH_KPA = 0.2                         # VPD bis so weit neben dem Richtwert: gelb, darüber hinaus rot
 KLIMA_QUELLEN = ("manuell", "kamera", "anzeige")
 KLIMA_MAX_EINTRAEGE = 20000
 SENSOR_FELDER = {"temp": ("temperatur", "temperature", "temp_c"), "rlf": ("luftfeuchte", "humidity", "rh")}
@@ -527,7 +528,7 @@ def seite_klima(meldung="", fehler=False):
                f'<div style="overflow-x:auto"><table><tr><th>{T("klima.zeit")}</th><th style="text-align:left">{T("klima.fuer")}</th>'
                f'<th>{T("klima.temp_kurz")}</th><th>{T("klima.rlf_kurz")}</th><th>VPD</th><th style="text-align:left">{T("klima.quelle")}</th><th></th></tr>'
                f'{zeilen}</table></div></div>') if liste else ""
-    return seite(T("klima.titel"), eintragen + uebersicht + boden_karte(c) + sensor_namen_karte(c) + (sensor_abgleich_karte(c) if darf("einstellungen") or c.get("sensor_ref") else "") + (anzeige_karte() if darf("einstellungen") else "") + klima_einstellung_karte(c) + verlauf,
+    return seite(T("klima.titel"), eintragen + uebersicht + boden_karte(c) + sensor_namen_karte(c) + (sensor_abgleich_karte(c) if darf("einstellungen") or c.get("sensor_ref") else "") + (anzeige_karte() if darf("einstellungen") and modul_an("tracker") else "") + klima_einstellung_karte(c) + verlauf,
                  aktiv="klima")
 
 

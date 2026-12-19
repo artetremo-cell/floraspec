@@ -626,7 +626,7 @@ def sensoren_post(form):
     if vorher != {k: v.get("kontrolle") for k, v in extra.items()}:
         n = sensor_neu_berechnen(cfg)               # Kontrolle neu oder weg: Abgleich und Sensorwerte ändern sich
         melde(f"Kontrollsensoren geändert, {n} Sensorwert(e) neu berechnet")
-    DISPLAY_WECKEN.set()
+    ausloesen("sensor.geaendert", kamera=P().id)        # z. B. Displays sofort neu beschicken
     return T("meldung.gespeichert")
 
 

@@ -6,20 +6,19 @@
 # Formulare und Links auf den Seiten aus. Was hier nicht steht, darf nur der Chef (sicher voreingestellt).
 # None = jedes angemeldete Konto; Tupel = eines der Rechte genügt.
 GET_GLOBAL = {      # (Seiten, die sich mit route() anmelden, bringen ihr Recht selbst mit – siehe einhaengen.py)
-    "/": ALLE, "/zertifikat": ALLE, "/floraspec-ca.crt": ALLE, "/planty-ca.crt": ALLE, "/login": ALLE, "/demo": ALLE, "/hilfe": ALLE,
+    "/": ALLE, "/zertifikat": ALLE, "/floraspec-ca.crt": ALLE, "/planty-ca.crt": ALLE, "/login": ALLE, "/hilfe": ALLE,
     "/system": ("system", "kameras", "einstellungen"),
     "/einrichten": "kameras", "/usb": "kameras", "/usb/geraete": "kameras", "/usb/wlan_geraete": "kameras", "/wlan/netze.json": "kameras",
-    "/kamera_verwalten": "kameras", "/display": "kameras",
+    "/kamera_verwalten": "kameras",
 }
 GET_GLOBAL_PRAEFIX = ("/profilbild/", "/logo/", "/hintergrund/", "/p/")
 GET_KAMERA = {
     "/": ALLE, "/foto": ALLE, "/overlay": ALLE, "/live.jpg": ALLE, "/freifoto": ALLE, "/tagebuch": ALLE,
-    "/tagebuch.jpg": ALLE, "/grows": ALLE, "/klima": ALLE, "/substrat": ALLE, "/profile": ALLE,
+    "/tagebuch.jpg": ALLE, "/grows": ALLE, "/klima": ALLE, "/profile": ALLE,
     "/einstellungen": "einstellungen", "/schaerfe": "einstellungen", "/schaerfe.jpg": "einstellungen",
-    "/fokus/status": "einstellungen", "/anzeige": "einstellungen", "/tracker_einrichten": "einstellungen",
-    "/tracker.jpg": "einstellungen",
+    "/fokus/status": "einstellungen",
     "/vorschau.jpg": "einstellungen",
-    "/umhaengen": "grow", "/ausrichten": "grow", "/einrichten": "grow", "/beschneiden": "grow",
+    "/umhaengen": "grow", "/ausrichten": "grow", "/einrichten": "grow",
     "/grow.csv": "herunterladen", "/grow.zip": "herunterladen", "/alle_grows.zip": "herunterladen",
     "/daten.csv": "herunterladen", "/profile/export": "herunterladen",
 }
@@ -32,38 +31,27 @@ POST_GLOBAL = dict(POST_SYSTEM, **{
     "/verbund": "kameras", "/kamera_zuordnen": "kameras", "/geraete/ina": "kameras", "/geraete/leeren": "kameras", "/kamera_loeschen": "kameras",
     "/update/suchen": "system", "/update/installieren": "system", "/sicherung.zip": "system",
     "/floraspec_dienst": "system", "/zertifikat/eintragen": "system", "/werksreset": CHEF,
-    "/display/pruefen": "kameras", "/display/einbinden": "kameras", "/display/fertig": "kameras",
-    "/display/speichern": "kameras", "/display/senden": "kameras", "/display/loeschen": "kameras",
-    "/display/update": "kameras",
-    "/steckdosen/neu": "kameras", "/steckdosen/speichern": "kameras", "/steckdosen/loeschen": "kameras",
-    "/steckdosen/suchen": "kameras", "/steckdosen/smartlife/start": "kameras", "/steckdosen/smartlife/abbrechen": "kameras",
-    "/steckdosen/smartlife/uebernehmen": "kameras",
-    "/steckdosen/schalten": ("kameras", "einstellungen"), "/steckdosen/automatik": ("kameras", "einstellungen"),
-    "/smarthome/geraete": "system", "/smarthome/mqtt": "system", "/smarthome/homekit": "system",
-    "/smarthome/homekit/zuruecksetzen": "system", "/smarthome/schluessel/neu": "system", "/smarthome/schluessel/loeschen": "system",
 })
 POST_PRAEFIX_ALLE = ("/konto/", "/kalender/")       # prüfen selbst genauer (eigenes Konto, Kalender-Aufträge)
 POST_KAMERA = dict(POST_SYSTEM, **{
     "/abmelden": ALLE,
-    "/tracker": "warnungen", "/werten": "warnungen", "/warnung/ok": "warnungen",
+    "/werten": "warnungen", "/warnung/ok": "warnungen",
     "/jetzt": "fotos",
     "/tagebuch": "tagebuch", "/tagebuch/loeschen": "tagebuch", "/tagebuch/merken": "tagebuch",
     "/klima": "klima", "/klima/loeschen": "klima",
     "/einstellungen": "einstellungen", "/modus": "einstellungen", "/fokus": "einstellungen", "/standard": "einstellungen",
-    "/puffer": "einstellungen", "/brand": "einstellungen", "/warnungen": "einstellungen",
-    "/substrat": "einstellungen", "/tracker_einrichten": "einstellungen", "/klima/einstellung": "einstellungen",
+    "/puffer": "einstellungen", "/warnungen": "einstellungen",
+    "/klima/einstellung": "einstellungen",
     "/klima/boden": "einstellungen", "/klima/sensor": "einstellungen", "/klima/sensornamen": "einstellungen",
     "/profile/speichern": "einstellungen", "/profile/import": "einstellungen", "/profile/loeschen": "einstellungen",
     "/messbilder_loeschen": "einstellungen", "/neuberechnen": "einstellungen",
     "/umhaengen/start": "grow", "/umhaengen/abbrechen": "grow", "/einrichten": "grow", "/ausrichten": "grow",
-    "/beschneiden/start": "grow", "/beschneiden/fertig": "grow", "/beschneiden/abbrechen": "grow",
-    "/beschneiden/nachtragen": "grow", "/beschneiden/pruefen": "grow", "/beschneiden/loeschen": "grow",
     "/fortsetzen": "grow", "/grow_loeschen": "grow", "/abschliessen": "grow",
     "/tauschen": "kameras", "/kamera_update": "kameras", "/kamera_vertrauen": "kameras",
 })
 # Kacheln der System-Seite
-SYSTEM_RECHT = {"kameraliste": "kameras", "usb": "kameras", "kamera_wlan": "kameras", "verbund": "kameras", "display": "kameras",
-                "warnungen": "einstellungen", "brand": "einstellungen", "telegram": "system", "speicher": "system",
+SYSTEM_RECHT = {"kameraliste": "kameras", "usb": "kameras", "kamera_wlan": "kameras", "verbund": "kameras",
+                "warnungen": "einstellungen", "telegram": "system", "speicher": "system",
                 "konten": ALLE, "netz": "system", "hintergrund": "system",
                 "darstellung": ("system", "kameras", "einstellungen"), "update": "system", "protokoll": "system",
                 "dienst": "system", "werksreset": CHEF}

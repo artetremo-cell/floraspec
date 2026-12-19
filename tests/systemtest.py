@@ -2409,9 +2409,32 @@ def main():
         b.post("/floraspec_dienst", {"aktion": "beenden", "login_passwort": "falsch"})
         time.sleep(3)
         ok(erreichbar(port), "Beenden mit falschem Passwort abgelehnt")
+        # Kern-Module (module/<id> mit "bausteine") alle aus: Neustart über den Knopf, dann muss FloraSpec ohne sie laufen
+        kern_module = sorted(f.parent.name for f in (Path(args.floraspec).parent / "module").glob("*/modul.json")
+                             if json.loads(f.read_text(encoding="utf-8")).get("bausteine"))
+        (daten / "module.json").write_text(json.dumps({"module": {m: {"an": False} for m in kern_module}}), encoding="utf-8")
+        log_vorher = len(protokoll.read_text(encoding="utf-8", errors="replace"))
         vorher = starts()
         code, _, t = b.post("/floraspec_dienst", {"aktion": "neustart", "login_passwort": pw})
         ok(code == 200 and warten(lambda: starts() > vorher and erreichbar(port), 90, 1), "Knopf „Neu starten“")
+        if kern_module:
+            bo = Browser(f"https://127.0.0.1:{port}")
+            bo.post("/login", {"benutzer": "tester", "passwort": pw})
+            t = bo.get("/module")[2].decode("utf-8", "replace")
+            ok(all(f'id="modul-{m}"' in t for m in kern_module), f"Seite Module zeigt die Kern-Module ({', '.join(kern_module)})")
+            anzahl, probleme = durchklicken(bo)
+            ok(not probleme and anzahl >= 12, f"ohne Kern-Module: {anzahl} Seiten/Bilder aufgerufen, Probleme: {probleme or 'keine'}")
+            for pfad in ("/system", "/k/kamera-1/einstellungen", "/einfach/karten.json", "/suche.json", "/geraete"):
+                ok(bo.get(pfad)[0] == 200, f"ohne Kern-Module: GET {pfad}")
+            zeilen_vorher = bo.get("/k/kamera-1/daten.csv")[2].count(b"\n")
+            bo.post("/k/kamera-1/jetzt", {})
+            ok(warten(lambda: bo.get("/k/kamera-1/daten.csv")[2].count(b"\n") > zeilen_vorher, 90, 1),
+               "ohne Kern-Module: Foto gemacht und gemessen")
+            time.sleep(3)
+            neu_im_log = protokoll.read_text(encoding="utf-8", errors="replace")[log_vorher:]
+            fehler_zeilen = [z for z in neu_im_log.splitlines() if re.search(r"NameError|Traceback|Fehler (im|in|auf|bei|beim)", z)]
+            ok(not fehler_zeilen, f"ohne Kern-Module: keine Fehler im Protokoll {fehler_zeilen[:5] or ''}")
+            (daten / "module.json").unlink()
         code, _, t = b.post("/floraspec_dienst", {"aktion": "beenden", "login_passwort": pw})
         ok(code == 200 and warten(lambda: not erreichbar(port) and proc.poll() is not None, 90, 1)
            and proc.returncode == 0, f"Knopf „FloraSpec beenden“ (Exit-Code {proc.returncode})")

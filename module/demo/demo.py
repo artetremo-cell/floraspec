@@ -1,6 +1,5 @@
-# Baustein von FloraSpec: Demo: Bildergalerie vor dem ersten Login, Democam ohne eigene Kamera.
-# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
-# Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
+# Kern-Modul „demo“ von FloraSpec: Bildergalerie vor dem ersten Login (Seite /demo ohne Anmeldung, Knopf auf der Login-Seite).
+# Läuft wie ein Baustein im gemeinsamen Namensraum (module/README.md, „Kern-Module“).
 
 # Die Bilder in marke/demo/ entstehen mit werkzeuge/demo_bilder.py aus einer Testinstanz (Fake-Kamera,
 # keine echten Daten). Nach größeren Änderungen am Aussehen neu aufnehmen. Fehlt ein Bild, wird es übersprungen.
@@ -57,14 +56,25 @@ def demo_bild_senden(handler, name):
     handler.wfile.write(daten)
 
 
-def democam_karte():
-    """Noch keine Kamera: ein Platzhalter, der zur Einrichtung einer frischen Kamera führt (nur Admins)."""
-    if KAMERAS or not darf("kameras"):
+def demo_oeffentlich(handler, u):
+    """Haken oeffentlich_get: /demo und /demo/<bild>.jpg ohne Anmeldung."""
+    if u.path == "/demo":
+        handler.senden(seite_demo())
+        return True
+    if u.path.startswith("/demo/") and u.path.endswith(".jpg"):
+        demo_bild_senden(handler, u.path[6:-4])
+        return True
+    return False
+
+
+def demo_login_knopf():
+    """Vor dem ersten eigenen Login: Wer FloraSpec gerade installiert hat, kann sich vorher ansehen, was es kann."""
+    if admin_da():
         return ""
-    return f"""<a href="/usb" style="text-decoration:none;color:inherit"><div class="karte kamkarte democam">
-<div class="oben">📷 {T("demo.cam_name")}</div><h3 style="margin:2px 0 10px">🌱 {T("demo.cam_titel")}</h3>
-<div class="democam-bild"><img src="/marke/floraspec-icon.svg" alt=""></div>
-<p>{T("demo.cam_text")}</p><p><span class="knopf-look">🔌 {T("demo.cam_knopf")}</span></p></div></a>
-<style>.democam{{border:3px dashed var(--akzent);opacity:.92}}.democam:hover{{opacity:1}}.democam-bild{{display:flex;justify-content:center;
-align-items:center;aspect-ratio:4/3;border-radius:10px;background:var(--bg)}}.democam-bild img{{width:38%;opacity:.55}}
-.knopf-look{{display:inline-block;background:var(--akzent);color:#fff;border-radius:8px;padding:8px 14px;font-weight:600}}</style>"""
+    return (f'<p style="border-top:1px solid var(--linie);padding-top:12px"><a href="/demo"><button type="button">'
+            f'✨ {T("demo.knopf")}</button></a><br><span class="klein">{T("demo.knopf_hilfe")}</span></p>')
+
+
+haken_anmelden("oeffentlich_get", demo_oeffentlich)
+haken_anmelden("login_unten", demo_login_knopf)
+sprachschluessel_anmelden(lambda: {f"demo.{x}.{k}" for k in DEMO_BILDER for x in ("bild", "text")})

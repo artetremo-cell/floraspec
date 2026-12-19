@@ -78,5 +78,7 @@
  "faq.weg.f": "Was heißt „Unter dieser Adresse antwortet ein anderer Sensor“?",
  "faq.weg.a": "Der Router hat die Adressen neu verteilt. Trag beim Sensor die neue Adresse ein und stell im Router am besten ein, dass er immer dieselbe bekommt.",
  "anl.titel": "WLAN-Wächter einrichten",
- "anl.text": "1. ESP32 mit der WLAN-Wächter-Firmware ab Version 0.4.0 mit Strom versorgen und in dein WLAN einbinden.\n2. Für ein Zelt: Sensor ins Zelt legen und auf seiner eigenen Seite (Adresse im Browser öffnen) einmal bei geschlossener und einmal bei offener Tür anlernen.\n3. In FloraSpec unter WLAN-Wächter die Adresse eintragen und den Workspace wählen.\n4. Wenn du Meldungen willst: Sensor scharf stellen. Telegram richtest du unter Einstellungen → Warnungen ein."
+ "anl.text": "1. ESP32 mit der WLAN-Wächter-Firmware ab Version 0.4.0 mit Strom versorgen und in dein WLAN einbinden.\n2. Für ein Zelt: Sensor ins Zelt legen und auf seiner eigenen Seite (Adresse im Browser öffnen) einmal bei geschlossener und einmal bei offener Tür anlernen.\n3. In FloraSpec unter WLAN-Wächter die Adresse eintragen und den Workspace wählen.\n4. Wenn du Meldungen willst: Sensor scharf stellen. Telegram richtest du unter Einstellungen → Warnungen ein.",
+ "schritt.titel": "WLAN-Wächter einrichten",
+ "schritt.text": "ESP mit der Wächter-Firmware eintragen und das Zelt einmal offen/zu anlernen."
 }

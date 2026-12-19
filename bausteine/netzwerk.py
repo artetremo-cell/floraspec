@@ -53,3 +53,65 @@ def netz_karte(meldung=""):
 <p class="klein">{T("netz.hilfe")}</p>
 <p><button>{T("knopf.speichern")}</button></p></form>
 <p><a href="/zertifikat"><button type="button">🔏 {T("zert.zur_seite")}</button></a></p></div>"""
+
+
+# ------------------------------------------------------------------ Geräte im Heimnetz (Steckdosen, Module über fs.lan_json)
+class TuyaFehler(Exception):
+    pass
+
+
+def steckdose_ip_im_lan(adresse):
+    """Shelly/Tasmota: Adresse → IPv4 im eigenen Netz (privat oder Link-Local, nicht dieser Rechner, nicht Internet).
+    Sonst ValueError – so lässt sich FloraSpec nicht als Sprungbrett zu fremden Diensten benutzen."""
+    try:
+        ip = ipaddress.ip_address(socket.getaddrinfo(adresse, 80, socket.AF_INET, socket.SOCK_STREAM)[0][4][0])
+    except (OSError, IndexError, ValueError):
+        raise OSError(T("st.fehler_keine_antwort")) from None
+    if not (ip.is_private or ip.is_link_local) or ip.is_loopback or ip.is_unspecified or ip.is_multicast:
+        raise ValueError(T("st.fehler_nur_lan"))
+    return str(ip)
+
+
+LAN_PORT = 80
+
+
+def _st_http(adresse, pfad, timeout=5):
+    """JSON-Objekt von der Steckdose. Alles andere (kaputte HTTP-Antwort, Liste, Text) → OSError/ValueError, damit die
+    Schleife es als „nicht erreichbar“ zählt statt den alten Zustand stehen zu lassen.
+    Ohne Weiterleitungen (eine Antwort „302 → http://127.0.0.1:…“ schickte FloraSpec sonst an beliebige Adressen und
+    Ports) und mit Gesamtfrist (ein Gerät, das Kopfzeilen tröpfelt, hielte sonst die Steckdosen-Schleife fest)."""
+    ip = steckdose_ip_im_lan(adresse)
+    verb = http.client.HTTPConnection(ip, LAN_PORT, timeout=timeout)
+    abgelaufen = threading.Event()
+
+    def abbrechen():
+        abgelaufen.set()
+        s = verb.sock
+        if s:
+            try:
+                s.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+    wecker = threading.Timer(2 * timeout, abbrechen)
+    wecker.daemon = True
+    wecker.start()
+    try:
+        verb.request("GET", pfad, headers={"User-Agent": "floraspec", "Host": adresse})
+        r = verb.getresponse()
+        if r.status != 200:
+            raise OSError(f"HTTP {r.status} {r.reason}"[:100])
+        roh = r.read(65536)
+    except (http.client.HTTPException, OSError):
+        raise OSError(T("st.fehler_keine_antwort")) from None   # ohne Einzelheiten (kein Port-Scanner über FloraSpec)
+    finally:
+        wecker.cancel()
+        verb.close()
+    if abgelaufen.is_set():                     # abgeschnittene Antwort zählt nicht
+        raise OSError(T("st.fehler_keine_antwort"))
+    try:
+        j = json.loads(roh or b"{}")
+    except RecursionError:                      # „[[[[…“ – zählt wie jede andere unbrauchbare Antwort
+        j = None
+    if not isinstance(j, dict):
+        raise ValueError(T("st.fehler_antwort"))
+    return j

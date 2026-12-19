@@ -11,13 +11,89 @@
 CHEF = "chef"           # nur der Chef
 ALLE = None             # jedes angemeldete Konto
 
+# ------------------------------------------------------------------ Kern-Module (Schritt 8)
+# Offizielle Module mit "bausteine" in modul.json laufen wie Bausteine im gemeinsamen Namensraum (bausteine/module.py,
+# bausteinmodule_laden). Während ihre Dateien geladen werden, steht ihre id hier – alles, was sie dabei anmelden, bekommt
+# sie als Herkunft und verschwindet mit dem Modul.
+_LADE_HERKUNFT = [""]
+BAUSTEIN_GELADEN = {}   # id → Version der Kern-Module, die gerade laufen
+
+
+def _herkunft(herkunft):
+    return _LADE_HERKUNFT[0] if herkunft is None else herkunft
+
+
+def modul_an(mid):
+    """Läuft dieses Modul? (Kern-Modul geladen oder normales Modul eingerichtet) – für Stellen im Kern, die etwas eines
+    Moduls nur zeigen, wenn es da ist."""
+    if mid in BAUSTEIN_GELADEN:
+        return True
+    e = globals().get("MODULE", {}).get(mid)
+    return bool(e) and e.get("status") == "an"
+
+
+# ------------------------------------------------------------------ Haken (synchrone Rückfragen des Kerns an Module)
+# Anders als Ereignisse laufen Haken sofort und liefern Ergebnisse zurück – z. B. „nach jedem Foto auswerten“ oder
+# „Faktor für die Wachstumsrechnung“. haken(name, …) → Liste der Ergebnisse aller Angemeldeten (Fehler eines Moduls:
+# Protokoll, sein Ergebnis fehlt). Namen und Bedeutung: bausteine/README.md, Abschnitt „Haken“.
+HAKEN = {}              # name → [(fn, herkunft)]
+
+
+def haken_anmelden(name, fn, herkunft=None):
+    HAKEN.setdefault(str(name), []).append((fn, _herkunft(herkunft)))
+
+
+def haken(name, *args, **kwargs):
+    erg = []
+    for fn, herkunft in list(HAKEN.get(name, [])):
+        try:
+            erg.append(fn(*args, **kwargs))
+        except Exception as ex:             # noqa: BLE001 – ein Modul darf Foto, Messung oder Seite nicht aufhalten
+            if not herkunft:
+                raise
+            melde(f"Modul {herkunft}: Fehler im Haken {name}: {type(ex).__name__}: {str(ex)[:200]}")
+    return erg
+
+
+def haken_html(name, *args, **kwargs):
+    """Haken, deren Ergebnisse HTML-Stücke sind → zusammengesetzt."""
+    return "".join(x for x in haken(name, *args, **kwargs) if isinstance(x, str))
+
+
+# Öffentliche POST-Adressen mit eigener Prüfung (z. B. /api/smarthome/… mit Schlüssel statt Anmeldung). Der Kern liest den
+# Inhalt (höchstens 10 KB, 50 Felder) und ruft fn(handler, url, form) – fn prüft selbst, wer fragen darf.
+OEFFENTLICH_POST = {}   # Präfix → (fn, herkunft)
+
+
+def oeffentlich_post_anmelden(praefix, fn, herkunft=None):
+    if not praefix.startswith("/api/"):
+        raise ValueError("öffentliche POST-Adressen beginnen mit /api/")
+    OEFFENTLICH_POST[praefix] = (fn, _herkunft(herkunft))
+
+
+def oeffentlich_post_finden(pfad):
+    return next((fn for p, (fn, _) in OEFFENTLICH_POST.items() if pfad.startswith(p)), None)
+
+
+def anmeldungen_entfernen(mid):
+    """Alles, was ein Modul angemeldet hat, wieder austragen (Modul scheitert beim Laden)."""
+    for liste in (HINTERGRUND, MENUE, EINST_ZUSATZ, UEBERSICHT, KARTEN, GERAETETYPEN, KAMERA_FAEDEN):
+        liste[:] = [x for x in liste if x.get("herkunft") != mid]
+    for k in [k for k, v in ROUTEN.items() if v["herkunft"] == mid]:
+        del ROUTEN[k]
+    for k in [k for k, v in OEFFENTLICH_POST.items() if v[1] == mid]:
+        del OEFFENTLICH_POST[k]
+    for tabelle in (EREIGNISSE, HAKEN):
+        for k in list(tabelle):
+            tabelle[k] = [x for x in tabelle[k] if x[1] != mid]
+
 # ------------------------------------------------------------------ Hintergrundaufgaben
 HINTERGRUND = []        # dicts: name, fn, herkunft
 
 
-def aufgabe_anmelden(name, fn, herkunft=""):
+def aufgabe_anmelden(name, fn, herkunft=None):
     """Hintergrund-Faden, den der Kern beim Start startet (start.py). Stürzt er ab, startet er mit Pause neu."""
-    HINTERGRUND.append({"name": str(name), "fn": fn, "herkunft": herkunft})
+    HINTERGRUND.append({"name": str(name), "fn": fn, "herkunft": _herkunft(herkunft)})
 
 
 def aufgaben_starten():
@@ -72,13 +148,13 @@ class Anfrage:
         return self.form.get(k, "")
 
 
-def route(methode, pfad, fn, recht, ebene="global", herkunft=""):
+def route(methode, pfad, fn, recht, ebene="global", herkunft=None):
     """Adresse anmelden. fn(anfrage) → HTML (str), dict/list (JSON), (bytes, typ[, kopf]), Umleitung(ziel) oder None
     (fn hat selbst über anfrage.handler geantwortet). recht: ein Recht aus konten.RECHTE, ein Tupel davon, ALLE (jedes
     angemeldete Konto) oder CHEF."""
     if methode not in ("GET", "POST") or ebene not in ("global", "kamera", "workspace"):
         raise ValueError(f"route: unbekannte Methode/Ebene {methode}/{ebene}")
-    ROUTEN[(methode, ebene, pfad)] = {"fn": fn, "recht": recht, "herkunft": herkunft}
+    ROUTEN[(methode, ebene, pfad)] = {"fn": fn, "recht": recht, "herkunft": _herkunft(herkunft)}
 
 
 def route_finden(methode, pfad):
@@ -135,10 +211,10 @@ MENUE = []              # dicts: bereich, reihenfolge, fn, herkunft
 MENUE_BEREICHE = ("uebersicht", "hilfe", "konto")
 
 
-def menue_anmelden(bereich, fn, reihenfolge=500, herkunft=""):
+def menue_anmelden(bereich, fn, reihenfolge=500, herkunft=None):
     if bereich not in MENUE_BEREICHE:
         raise ValueError(f"unbekannter Menübereich {bereich!r} (erlaubt: {', '.join(MENUE_BEREICHE)})")
-    MENUE.append({"bereich": bereich, "reihenfolge": reihenfolge, "fn": fn, "herkunft": herkunft})
+    MENUE.append({"bereich": bereich, "reihenfolge": reihenfolge, "fn": fn, "herkunft": _herkunft(herkunft)})
     MENUE.sort(key=lambda x: x["reihenfolge"])
 
 
@@ -167,18 +243,48 @@ def zusatz_texte(texte_je_sprache):
         ZUSATZ_TEXTE.setdefault(code, {}).update(texte)
 
 
+# Für floraspec.py --sprachen-pruefen: Kern-Module melden zusammengesetzte Textschlüssel (T("x." + name)) hier an.
+SPRACH_SCHLUESSEL = []  # Funktionen → Menge von Schlüsseln
+
+
+def sprachschluessel_anmelden(fn):
+    SPRACH_SCHLUESSEL.append(fn)
+
+
 # ------------------------------------------------------------------ Einstellungs-Themen
 # Feste Themen stehen in EINST_KATEGORIEN (navigation.py). Angemeldete Themen kommen dazu: Sie stehen auf der Seite
 # /system (für ganz FloraSpec), in der Seitenleiste, im Menü „Einstellungen“ und in der Suche.
 EINST_ZUSATZ = []       # dicts: kat, thema, symbol, fn (→ HTML der Karten), recht, herkunft
 
 
-def einst_thema_anmelden(kat, thema, symbol, fn, recht, herkunft=""):
+def einst_thema_anmelden(kat, thema, symbol, fn, recht, herkunft=None, ort="s", nach=None):
+    """ort "s": Thema auf /system (fn() → HTML); "k": auf der Einstellungsseite jeder Kamera (fn() → HTML, P() = die
+    Kamera); "/pfad" bzw. "k:/pfad": nur ein Link auf eine eigene Seite (fn None). nach: in der Seitenleiste hinter
+    diesem Thema (sonst am Ende der Kategorie)."""
     if not re.fullmatch(r"[a-z][a-z0-9_-]{1,60}", thema):
         raise ValueError(f"ungültiger Themenname {thema!r}")
     if recht is ALLE:
         raise ValueError("Einstellungs-Themen brauchen ein Recht (z. B. \"einstellungen\" oder \"system\")")
-    EINST_ZUSATZ.append({"kat": kat, "thema": thema, "symbol": symbol, "fn": fn, "recht": recht, "herkunft": herkunft})
+    if ort not in ("s", "k") and not ort.startswith(("/", "k:/")):
+        raise ValueError(f"unbekannter Ort {ort!r}")
+    EINST_ZUSATZ.append({"kat": kat, "thema": thema, "symbol": symbol, "fn": fn, "recht": recht, "herkunft": _herkunft(herkunft),
+                         "ort": ort, "nach": nach})
+
+
+_einst_meldungen = contextvars.ContextVar("einst_meldungen", default=None)
+
+
+def einst_meldung(schluessel):
+    """Meldung nach einem Formular auf der Einstellungs-/System-Seite (seite_system(meldungen={schluessel: (text, fehler)}))."""
+    return (_einst_meldungen.get() or {}).get(schluessel, ("", False))
+
+
+# ------------------------------------------------------------------ Fäden je Kamera
+KAMERA_FAEDEN = []      # dicts: name, fn(kamera), herkunft – startet Kamera.starten() für jede Kamera
+
+
+def kamera_faden_anmelden(name, fn, herkunft=None):
+    KAMERA_FAEDEN.append({"name": name, "fn": fn, "herkunft": _herkunft(herkunft)})
 
 
 def einst_zusatz_recht(thema):
@@ -186,11 +292,11 @@ def einst_zusatz_recht(thema):
     return next((t["recht"] for t in EINST_ZUSATZ if t["thema"] == thema), None)
 
 
-def einst_zusatz_html():
-    """Karten aller angemeldeten Themen, die das Konto sehen darf (für /system)."""
+def einst_zusatz_html(ort="s"):
+    """Karten aller angemeldeten Themen, die das Konto sehen darf (ort "s": für /system, "k": Einstellungen der Kamera)."""
     teile = []
     for t in EINST_ZUSATZ:
-        if not darf_recht(t["recht"]):
+        if t["ort"] != ort or not darf_recht(t["recht"]) or not thema_sichtbar(t["thema"]):
             continue
         try:
             teile.append(thema(t["thema"], t["fn"]()))
@@ -209,10 +315,10 @@ UEBERSICHT = []         # dicts: ort, id, fn, herkunft
 UEBERSICHT_ORTE = ("bloecke", "kacheln", "alle", "workspace")
 
 
-def uebersicht_anmelden(ort, uid, fn, herkunft=""):
+def uebersicht_anmelden(ort, uid, fn, herkunft=None):
     if ort not in UEBERSICHT_ORTE:
         raise ValueError(f"unbekannter Ort {ort!r} (erlaubt: {', '.join(UEBERSICHT_ORTE)})")
-    UEBERSICHT.append({"ort": ort, "id": uid, "fn": fn, "herkunft": herkunft})
+    UEBERSICHT.append({"ort": ort, "id": uid, "fn": fn, "herkunft": _herkunft(herkunft)})
 
 
 def uebersicht_ids(ort):
@@ -245,8 +351,8 @@ def uebersicht_teile(ort, *args):
 KARTEN = []             # dicts: fn, herkunft
 
 
-def karten_anmelden(fn, herkunft=""):
-    KARTEN.append({"fn": fn, "herkunft": herkunft})
+def karten_anmelden(fn, herkunft=None):
+    KARTEN.append({"fn": fn, "herkunft": _herkunft(herkunft)})
 
 
 def karten_daten():
@@ -292,8 +398,8 @@ KARTEN_ZEICHEN = {"gruen": "✓", "gelb": "!", "rot": "‼", "grau": "–"}
 GERAETETYPEN = []       # dicts: typ, fn, recht, herkunft
 
 
-def geraetetyp_anmelden(typ, fn, recht, herkunft=""):
-    GERAETETYPEN.append({"typ": typ, "fn": fn, "recht": recht, "herkunft": herkunft})
+def geraetetyp_anmelden(typ, fn, recht, herkunft=None):
+    GERAETETYPEN.append({"typ": typ, "fn": fn, "recht": recht, "herkunft": _herkunft(herkunft)})
 
 
 def geraete_liste():
@@ -306,7 +412,7 @@ def geraete_liste():
             for d in g["fn"]() or []:
                 rid = f'{g["typ"]}-{d["id"]}'
                 titel = f'{html.escape(str(d.get("symbol") or "🔧"))} {html.escape(str(d.get("name") or d["id"]))}'
-                if "html" in d and not g["herkunft"]:
+                if "html" in d and (not g["herkunft"] or g["herkunft"] in BAUSTEIN_GELADEN):   # Kern + Kern-Module
                     inhalt = d["html"]
                 else:
                     inhalt = (f'<h3 style="margin-top:0">{titel}</h3>' + tabelle([
@@ -330,8 +436,8 @@ EREIGNISSE = {}         # art → [(fn, herkunft)]
 _ereignis_schlange = None
 
 
-def ereignis_anmelden(art, fn, herkunft=""):
-    EREIGNISSE.setdefault(str(art), []).append((fn, herkunft))
+def ereignis_anmelden(art, fn, herkunft=None):
+    EREIGNISSE.setdefault(str(art), []).append((fn, _herkunft(herkunft)))
 
 
 def ausloesen(art, **daten):

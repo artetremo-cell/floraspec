@@ -313,29 +313,14 @@ def auswerten(cfg, zeit, daten, nachtrag=False):
             archiv_pruefen(cfg, lade_status(), zeit, daten)
     if gemessen and not nachtrag:
         try:
-            anzeige_auswerten(cfg, zeit, daten)
-        except Exception as e:
-            melde(f"Anzeige ablesen fehlgeschlagen: {e}")
-        try:
             kamera_bewegung_pruefen(cfg, zeit, bild)
         except Exception as e:
             melde(f"Prüfung „Kamera bewegt“ fehlgeschlagen: {e!r}")
-        try:
-            beschnitt_offen()
-        except Exception as e:
-            melde(f"Beschnitt prüfen fehlgeschlagen: {e!r}")
+        haken("foto_hell", cfg=cfg, zeit=zeit, daten=daten, bild=bild)    # Module (z. B. Beschnitt prüfen), einhaengen.py
         try:
             marke_zaehlen(cfg, zeit, marke)
         except Exception as e:
             melde(f"Bezugsmarke zählen fehlgeschlagen: {e!r}")
-        try:
-            substrat_auswerten(cfg, zeit, bild)
-        except Exception as e:
-            melde(f"Substrat auswerten fehlgeschlagen: {e!r}")
-        try:
-            schaedlinge_nebenbei(cfg, zeit, bild)
-        except Exception as e:
-            melde(f"Gelbtafel zählen fehlgeschlagen: {e!r}")
         try:
             belichtung_nachregeln(cfg, zeit, bild, ImageChops.lighter(erg["maske"], gelb_m), helligkeit)
         except Exception as e:

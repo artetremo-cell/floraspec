@@ -1,7 +1,7 @@
-# Baustein von FloraSpec: Steckdosen – schaltbare WLAN-Steckdosen (Tuya/Smart Life lokal, Shelly, Tasmota) mit
+# Kern-Modul „steckdosen“ von FloraSpec: Steckdosen – schaltbare WLAN-Steckdosen (Tuya/Smart Life lokal, Shelly, Tasmota) mit
 # Lichtplan, Zeitplan, Intervall und Klima-Regel, Strommessung und Verbrauch.
-# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
-# Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
+# Läuft wie ein Baustein im gemeinsamen Namensraum (module/README.md, „Kern-Module“). Die Netz-Helfer
+# (steckdose_ip_im_lan, _st_http, TuyaFehler) stehen im Kern (bausteine/netzwerk.py), weil Module sie über fs.lan_json nutzen.
 #
 # Tuya: FloraSpec spricht die Steckdose direkt im WLAN an (Port 6668, Protokoll 3.3/3.4/3.5, AES mit dem „Local
 # Key“), ohne Tuya-Cloud und ohne Zusatzpaket. Getestet mit 3.5 (ANTELA Smart Plug EU, Dezember 2026); 3.3/3.4 nach
@@ -110,10 +110,6 @@ def _st_daten_schreiben(daten, sofort=True):
 _TUYA_P55, _TUYA_S55, _TUYA_P66, _TUYA_S66 = 0x55AA, 0xAA55, 0x6699, 0x9966
 _TUYA_OHNE_KOPF = {0x0A, 0x10, 0x12, 0x09, 0x03, 0x04, 0x05}
 _TUYA_UDP_SCHLUESSEL = hashlib.md5(b"yGAdlopoPVldABfn").digest()
-
-
-class TuyaFehler(Exception):
-    pass
 
 
 def _tuya_ecb(key, daten, verschl=True):
@@ -382,63 +378,6 @@ def tuya_suchen(dauer=12):
 
 
 # ------------------------------------------------------------------ Shelly / Tasmota (HTTP, ungetestet)
-def steckdose_ip_im_lan(adresse):
-    """Shelly/Tasmota: Adresse → IPv4 im eigenen Netz (privat oder Link-Local, nicht dieser Rechner, nicht Internet).
-    Sonst ValueError – so lässt sich FloraSpec nicht als Sprungbrett zu fremden Diensten benutzen."""
-    try:
-        ip = ipaddress.ip_address(socket.getaddrinfo(adresse, 80, socket.AF_INET, socket.SOCK_STREAM)[0][4][0])
-    except (OSError, IndexError, ValueError):
-        raise OSError(T("st.fehler_keine_antwort")) from None
-    if not (ip.is_private or ip.is_link_local) or ip.is_loopback or ip.is_unspecified or ip.is_multicast:
-        raise ValueError(T("st.fehler_nur_lan"))
-    return str(ip)
-
-
-LAN_PORT = 80
-
-
-def _st_http(adresse, pfad, timeout=5):
-    """JSON-Objekt von der Steckdose. Alles andere (kaputte HTTP-Antwort, Liste, Text) → OSError/ValueError, damit die
-    Schleife es als „nicht erreichbar“ zählt statt den alten Zustand stehen zu lassen.
-    Ohne Weiterleitungen (eine Antwort „302 → http://127.0.0.1:…“ schickte FloraSpec sonst an beliebige Adressen und
-    Ports) und mit Gesamtfrist (ein Gerät, das Kopfzeilen tröpfelt, hielte sonst die Steckdosen-Schleife fest)."""
-    ip = steckdose_ip_im_lan(adresse)
-    verb = http.client.HTTPConnection(ip, LAN_PORT, timeout=timeout)
-    abgelaufen = threading.Event()
-
-    def abbrechen():
-        abgelaufen.set()
-        s = verb.sock
-        if s:
-            try:
-                s.shutdown(socket.SHUT_RDWR)
-            except OSError:
-                pass
-    wecker = threading.Timer(2 * timeout, abbrechen)
-    wecker.daemon = True
-    wecker.start()
-    try:
-        verb.request("GET", pfad, headers={"User-Agent": "floraspec", "Host": adresse})
-        r = verb.getresponse()
-        if r.status != 200:
-            raise OSError(f"HTTP {r.status} {r.reason}"[:100])
-        roh = r.read(65536)
-    except (http.client.HTTPException, OSError):
-        raise OSError(T("st.fehler_keine_antwort")) from None   # ohne Einzelheiten (kein Port-Scanner über FloraSpec)
-    finally:
-        wecker.cancel()
-        verb.close()
-    if abgelaufen.is_set():                     # abgeschnittene Antwort zählt nicht
-        raise OSError(T("st.fehler_keine_antwort"))
-    try:
-        j = json.loads(roh or b"{}")
-    except RecursionError:                      # „[[[[…“ – zählt wie jede andere unbrauchbare Antwort
-        j = None
-    if not isinstance(j, dict):
-        raise ValueError(T("st.fehler_antwort"))
-    return j
-
-
 def shelly_gen(adresse):
     j = _st_http(adresse, "/shelly")
     return int(j.get("gen") or 1) if isinstance(j, dict) else 1
@@ -1292,3 +1231,105 @@ aufgabe_anmelden("steckdosen", steckdosen_schleife)       # startet start.py (ba
 # Adressen (bausteine/einhaengen.py)
 route("GET", "/steckdosen", lambda a: seite_steckdosen(), ("kameras", "einstellungen"))
 route("GET", "/steckdosen/smartlife.json", lambda a: (smartlife_status_json(), "application/json; charset=utf-8"), "kameras")
+
+
+def steckdose_diagnose_html(d, kam_namen):
+    e = html.escape
+    z = STECKDOSEN_ZUSTAND.get(d["id"], {})
+    link = (f' <a class="klein-knopf" href="/steckdosen#steckdose-{e(d["id"])}">⚙ {T("geraet.st_oeffnen")}</a>'
+            if darf_pfad("GET", "/steckdosen") else "")
+    teile = [f'<h3 style="margin-top:0">{STECKDOSE_SYMBOL.get(d["aufgabe"], "🔌")} {e(d["name"])}{link}</h3>']
+    zl = []
+    if z.get("ok"):
+        an = z.get("an")
+        zl.append(zeile(T("geraet.st_zustand"), f'<b>{T("st.an") if an else T("st.aus")}</b>'
+                        + (f' · {T("geraet.st_an_seit", dauer=dauer_kurz(time.time() - z["an_seit"]))}' if an and z.get("an_seit") else ""),
+                        0, T("geraet.stand", zeit=_vor_text(z.get("zeit")))))
+    elif z.get("ok") is False:
+        zl.append(zeile(T("geraet.st_zustand"), f'<b class="minus">{T("geraet.st_nicht_erreichbar")}</b>',
+                        2 if z.get("fehlversuche", 0) >= STECKDOSE_WEG_RUNDEN else 1,
+                        e(z.get("fehler") or "?") + " · " + T("geraet.st_fehlversuche", n=int(z.get("fehlversuche") or 0))
+                        + (" · " + T("geraet.stand", zeit=_vor_text(z.get("zeit"))) if z.get("zeit") else "")))
+    else:
+        zl.append(zeile(T("geraet.st_zustand"), T("st.noch_nicht")))
+    grund = z.get("grund") or ""
+    if float(d.get("uebersteuern_bis") or 0) > time.time():
+        bis = datetime.fromtimestamp(float(d["uebersteuern_bis"]))
+        zl.append(zeile(T("geraet.st_steuerung"), "✋ " + T("st.uebersteuert", zustand=T("st.an") if d.get("uebersteuern_an") else T("st.aus"),
+                                                          bis=f"{bis:%H:%M}"), 1))
+    elif grund == "fremd":
+        zl.append(zeile(T("geraet.st_steuerung"), "✋ " + T("st.fremd", minuten=STECKDOSE_FREMD_MIN), 1))
+    elif grund in ("kein_plan", "sensor_fehlt", "max"):
+        zl.append(zeile(T("geraet.st_steuerung"), T("st.grund_lang." + grund), 2 if grund == "max" else 1))
+    zl.append(zeile(T("geraet.aufgabe"), e(T("st.aufgabe." + d["aufgabe"])) + " · " + steckdose_modus_text(d, kam_namen)))
+    if d.get("kamera"):
+        zl.append(zeile(T("st.kamera"), e(kam_namen.get(d["kamera"]) or d["kamera"])))
+    typ = {"tuya": "Tuya", "shelly": "Shelly", "tasmota": "Tasmota"}.get(d.get("typ"), "?")
+    if d.get("typ") == "tuya":
+        typ += " · " + T("geraet.st_protokoll", v=e(d.get("version") or "?"))
+    zl.append(zeile(T("geraet.st_geraet"), typ + (f' · {e(d["produkt"])}' if d.get("produkt") else "")))
+    zl.append(zeile(T("st.adresse"), e(d.get("adresse") or "–")))
+    teile.append(f'<h4>{T("geraet.allgemein")}</h4>' + tabelle(zl))
+    # Strom
+    zl = []
+    if z.get("ok"):
+        mess = [f'{_st_zahl_text(z["watt"])} W' if isinstance(z.get("watt"), (int, float)) else "",
+                f'{_st_zahl_text(z["volt"])} V' if isinstance(z.get("volt"), (int, float)) else "",
+                f'{z["ma"]} mA' if isinstance(z.get("ma"), (int, float)) else ""]
+        mess = " · ".join(x for x in mess if x)
+        stufe = None
+        min_w = float(d.get("licht_min_w") or 0)
+        if min_w and z.get("an") and isinstance(z.get("watt"), (int, float)):
+            stufe = 2 if z["watt"] < min_w else 0
+        zl.append(zeile(T("geraet.st_jetzt"), mess or T("geraet.st_kein_messen"), stufe,
+                        T("geraet.st_min_w", w=f"{min_w:g}") if min_w else ""))
+    verbrauch = (_st_daten().get("verbrauch") or {}).get(d["id"])
+    if verbrauch:
+        zl.append(zeile(T("geraet.st_verbrauch"), T("geraet.st_verbrauch_wert",
+                                                     heute=_st_zahl_text(steckdose_verbrauch(d["id"], 1) / 1000, 2),
+                                                     woche=_st_zahl_text(steckdose_verbrauch(d["id"], 7) / 1000, 2),
+                                                     monat=_st_zahl_text(steckdose_verbrauch(d["id"], 30) / 1000, 2))))
+    if zl:
+        teile.append(f'<h4>{T("geraet.strom")}</h4>' + tabelle(zl))
+    # Sicherheit
+    zl = []
+    max_an = int(d.get("max_an_min") or 0)
+    zl.append(zeile(T("st.max_an"), (T("geraet.st_minuten", n=max_an) if max_an else T("geraet.st_keine_grenze"))
+                    + (f' · <b>{T("geraet.st_gesperrt")}</b>' if z.get("max_sperre") else ""),
+                    2 if z.get("max_sperre") else None))
+    teile.append(f'<h4>🛡 {T("st.sicherheit")}</h4>' + tabelle(zl))
+    return "".join(teile)
+
+
+def _steckdosen_geraete():
+    kam_namen = {k.id: kamera_name(k) for k in KAMERAS.values()}
+    return [{"id": d["id"], "name": d["name"], "symbol": STECKDOSE_SYMBOL.get(d["aufgabe"], "🔌"),
+             "html": steckdose_diagnose_html(d, kam_namen)} for d in lade_steckdosen()]
+
+
+def _nav_steckdosen(m):
+    if not _darf("/steckdosen"):
+        return ""
+    e = html.escape
+    st_eintraege = _a("/steckdosen", "🔌 " + T("nav.alle_steckdosen"), m["aktiv"] == "steckdosen") + "".join(
+        _a(f"/steckdosen#steckdose-{e(d['id'])}", STECKDOSE_SYMBOL.get(d["aufgabe"], "🔌") + " " + e(d["name"]))
+        for d in lade_steckdosen())
+    return _unter(_a("/steckdosen", "🔌 " + T("nav.steckdosen"), m["aktiv"] == "steckdosen"), st_eintraege)
+
+
+for _p in ("neu", "speichern", "schalten", "automatik", "loeschen", "suchen", "smartlife/start", "smartlife/abbrechen",
+           "smartlife/uebernehmen"):
+    route("POST", f"/steckdosen/{_p}", lambda a: steckdosen_post(a.handler, a.pfad, a.formular_alle),
+          ("kameras", "einstellungen") if _p in ("schalten", "automatik") else "kameras")
+menue_anmelden("uebersicht", _nav_steckdosen, 400)
+geraetetyp_anmelden("st", _steckdosen_geraete, ("kameras", "einstellungen"))   # Reiter-ids „st-…“ wie bisher
+einst_thema_anmelden("geraete", "steckdosen", "🔌", None, ("kameras", "einstellungen"), ort="/steckdosen", nach="verbund")
+NUR_ERWEITERT.add("steckdosen")
+sprachschluessel_anmelden(lambda: (
+    {f"st.aufgabe.{a}" for a in STECKDOSE_AUFGABEN} | {f"st.modus.{m}" for m in STECKDOSE_MODI}
+    | {f"st.groesse.{g}" for g in STECKDOSE_GROESSEN} | {f"st.richtung.{r}" for r in ("ueber", "unter")}
+    | {f"st.modus_text.klima_{r}" for r in ("ueber", "unter")} | {f"st.tageszeit.{x}" for x in ("immer", "tag", "nacht")}
+    | {f"st.ausfall.{x}" for x in ("aus", "an", "halten")} | {f"st.grund_lang.{x}" for x in ("kein_plan", "sensor_fehlt", "max")}
+    | {f"st.grund.{x}" for x in ("hand", "uebersteuert", "licht", "zeit", "intervall", "nacht", "klima", "klima_halten",
+                                 "tageszeit", "sensor_fehlt", "max", "fremd", "kein_plan")}
+    | {f"warnung.steckdose_{x}.{y}" for x in ("weg", "strom", "max") for y in ("titel", "text")}))

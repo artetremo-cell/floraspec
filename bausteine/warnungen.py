@@ -2,6 +2,8 @@
 # Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
+NOTFALL_NACHRICHTEN = set()        # Arten, die an jeden verbundenen Chat gehen, egal was dort ausgewählt ist (Module tragen ein)
+
 def lade_warnungen():
     w = json_lesen(P().warnungen, {})
     w.setdefault("liste", [])

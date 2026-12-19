@@ -94,8 +94,9 @@ def pause_hinweis():
     pause = pause_info()
     if not pause:
         return ""
-    if pause.get("beschnitt"):
-        return beschnitt_pause_karte(pause)
+    karte = haken_html("pause_karte", pause)    # z. B. Beschneiden (Modul beschnitt)
+    if karte:
+        return karte
     seit = datetime.fromisoformat(pause["seit"])
     ende = datetime.fromisoformat(pause.get("eingebunden") or pause["seit"]) + timedelta(minutes=PAUSE_MAX_MIN)
     if pause.get("tausch"):
@@ -427,7 +428,7 @@ def seite_start(tag=""):
     symbole = ["📈", "📅", "🏁", "🍃"]
     k_teile = {i: f'<div class="kachel"><div class="titel">{s} {a}</div><div class="zahl">{b}</div><div class="klein">{c}</div></div>'
                for i, s, (a, b, c) in zip(("wachstum", "schnitt", "gesamt", "flaeche"), symbole, kacheln)}
-    k_teile.update(vpd=vpd_kachel(cfg), substrat=substrat_kachel(cfg), gelbtafel=gelbtafel_kachel(cfg))
+    k_teile.update(vpd=vpd_kachel(cfg))
     tag, seit = grow_tag(cfg, messungen)
     infos_k = {}
     if tag:
@@ -507,7 +508,7 @@ def seite_start(tag=""):
         knoepfe = f"""<div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
 <form method="post" action="/jetzt" style="margin:0"><button>{T("start.jetzt_foto")}</button></form>
 <a href="/umhaengen"><button type="button">{T("start.umhaengen")}</button></a>
-<a href="/beschneiden"><button type="button">{T("start.beschneiden")}</button></a>
+{f'<a href="/beschneiden"><button type="button">{T("start.beschneiden")}</button></a>' if modul_an("beschnitt") else ""}
 <form method="post" action="/tauschen" style="margin:0" onsubmit="return confirm({html.escape(json.dumps(T("start.tauschen_frage")))})">
 <button title="{html.escape(T("start.tauschen_hilfe"))}">{T("start.tauschen")}</button></form>
 <span class="klein">{T("start.foto_licht", n=cfg["intervall_minuten"], licht=html.escape(licht_text(cfg)))}</span></div>"""
@@ -600,10 +601,23 @@ def seite_alle(meldung=""):
                  f'<pre>{html.escape(chr(10).join(reversed(global_log)))}</pre></div>')
     return seite(T("seite.alle"), f"""
 {workspaces_frage_karte()}{netz_status(erste.basis + "/einstellungen" if erste else "")}
-<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:20px">{democam_karte()}{"".join(karten)}{"".join(workspace_karte(w) for w in lade_workspaces() if not w["kameras"])}{einfach_zusatz_karten() if einfach else "".join(uebersicht_teile("alle").values())}</div>
+<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:20px">{assistent_karte()}{democam_karte()}{"".join(karten)}{"".join(workspace_karte(w) for w in lade_workspaces() if not w["kameras"])}{einfach_zusatz_karten() if einfach else "".join(uebersicht_teile("alle").values())}</div>
 <div class="karte"><h3 style="margin-top:0">{T("alle.hinzufuegen")}{hilfe_knopf("alle")}</h3>
 {f'<p><b>{html.escape(meldung)}</b></p>' if meldung else ""}
 <p>{T("alle.hinzufuegen_text")}</p>
 <p><a href="/usb"><button type="button">🔌 {T("usb.knopf")}</button></a> <a href="/einrichten"><button type="button">{T("alle.hinzufuegen_knopf")}</button></a></p>
 <p class="klein">{T("usb.knopf_hilfe")}</p></div>
 {"" if einfach or not darf("system") else protokoll}""", nachladen=True, aktiv="alle")
+
+
+def democam_karte():
+    """Noch keine Kamera: ein Platzhalter, der zur Einrichtung einer frischen Kamera führt (nur Admins)."""
+    if KAMERAS or not darf("kameras"):
+        return ""
+    return f"""<a href="/usb" style="text-decoration:none;color:inherit"><div class="karte kamkarte democam">
+<div class="oben">📷 {T("demo.cam_name")}</div><h3 style="margin:2px 0 10px">🌱 {T("demo.cam_titel")}</h3>
+<div class="democam-bild"><img src="/marke/floraspec-icon.svg" alt=""></div>
+<p>{T("demo.cam_text")}</p><p><span class="knopf-look">🔌 {T("demo.cam_knopf")}</span></p></div></a>
+<style>.democam{{border:3px dashed var(--akzent);opacity:.92}}.democam:hover{{opacity:1}}.democam-bild{{display:flex;justify-content:center;
+align-items:center;aspect-ratio:4/3;border-radius:10px;background:var(--bg)}}.democam-bild img{{width:38%;opacity:.55}}
+.knopf-look{{display:inline-block;background:var(--akzent);color:#fff;border-radius:8px;padding:8px 14px;font-weight:600}}</style>"""

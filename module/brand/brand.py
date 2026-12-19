@@ -1,6 +1,6 @@
-# Baustein von FloraSpec: Rauch- und Flammenverdacht (App-Seite: Schleife, Melden).
-# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
-# Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
+# Kern-Modul „brand“ von FloraSpec: Rauch- und Flammenverdacht (Schleife je Kamera, Melden, Einstellung).
+# Läuft wie ein Baustein im gemeinsamen Namensraum (module/README.md, „Kern-Module“); die Bildauswertung steckt in
+# floraspec_kern/brand.py.
 
 # Zusätzlich zum Rauchmelder, nie statt ihm: Alle BRAND_MINUTEN holt FloraSpec ein kleines Bild in der aktuellen
 # (Livebild-)Auflösung – ohne die Auflösung umzuschalten – und vergleicht es mit den letzten unauffälligen Bildern.
@@ -12,7 +12,8 @@ BRAND_MINUTEN = 2
 BRAND_ABSTAND_S = float(os.environ.get("FLORASPEC_BRAND_SEKUNDEN") or BRAND_MINUTEN * 60)   # Tests: kürzer
 BRAND_BESTAETIGEN_S = 4
 BRAND_WIEDERHOLEN_MIN = 30          # bei anhaltendem Verdacht höchstens so oft erneut melden
-NOTFALL_NACHRICHTEN = ("brand",)    # gehen an jeden verbundenen Telegram-Chat, egal was dort ausgewählt ist
+NOTFALL_NACHRICHTEN.add("brand")    # geht an jeden verbundenen Telegram-Chat, egal was dort ausgewählt ist
+STANDARD["brand_an"] = False        # je Kamera: alle 2 Min. prüfen (aus = keine Prüfbilder)
 
 
 def brand_bild_holen(cfg):
@@ -45,7 +46,7 @@ def brand_pruefen(kam, zustand):
     m = brand_merkmale(daten)
     art, k = brand_vergleich(m, zustand["referenz"])
     if art:                                         # zweites Bild: hält der Verdacht?
-        kam.brand_wecken.wait(BRAND_BESTAETIGEN_S)
+        kam.wecker("brand").wait(BRAND_BESTAETIGEN_S)
         if not lade_config().get("brand_an"):       # inzwischen ausgeschaltet: kein weiteres Bild
             return
         daten2 = brand_bild_holen(cfg)
@@ -82,8 +83,8 @@ def brand_schleife(kam):
             cfg = lade_config()
             if not cfg.get("brand_an") or pause_info() or not cfg.get("kamera_url"):
                 zustand.update(referenz=[], rauch_vorher=False)
-                kam.brand_wecken.wait(30)
-                kam.brand_wecken.clear()
+                kam.wecker("brand").wait(30)
+                kam.wecker("brand").clear()
                 continue
             beginn = time.time()
             try:
@@ -92,8 +93,8 @@ def brand_schleife(kam):
                 pass
             except (OSError, http.client.HTTPException, KameraHttpFehler):
                 pass                                # Kamera gerade weg – dafür gibt es die eigene Warnung
-            kam.brand_wecken.wait(max(1, BRAND_ABSTAND_S - (time.time() - beginn)))
-            kam.brand_wecken.clear()
+            kam.wecker("brand").wait(max(1, BRAND_ABSTAND_S - (time.time() - beginn)))
+            kam.wecker("brand").clear()
         except KameraEntfernt:
             return
         except Exception as e:
@@ -101,10 +102,30 @@ def brand_schleife(kam):
             time.sleep(60)
 
 
-def brand_karte(meldung="", fehler=False):
+def brand_karte():
+    meldung, fehler = einst_meldung(("brand", P().id))
     c = lade_config()
     meldung = f'<p class="{"minus" if fehler else "plus"}"><b>{html.escape(meldung)}</b></p>' if meldung else ""
     return f"""<div class="karte"><h3 style="margin-top:0">🔥 {T("brand.titel")}{hilfe_knopf("brand")}</h3>{meldung}
 <p class="minus"><b>{T("brand.kein_ersatz")}</b></p><p>{T("brand.text", minuten=BRAND_MINUTEN)}</p>
 <form method="post" action="/brand"><label><input type="checkbox" name="brand_an"{" checked" if c.get("brand_an") else ""}> {T("brand.an")}</label>
 <p><button>{T("knopf.speichern")}</button></p></form></div>"""
+
+
+def brand_post(a):
+    cfg = lade_config()
+    cfg["brand_an"] = "brand_an" in a.form
+    speichere_config(cfg)
+    P().wecker("brand").set()
+    melde(f"Rauch-/Flammenprüfung {'an' if cfg['brand_an'] else 'aus'}")
+    kid = P().id
+    _aktuell.set(None)
+    return seite_system(meldungen={("brand", kid): (T("brand.an_ok") if cfg["brand_an"] else T("brand.aus_ok"), False)})
+
+
+kamera_faden_anmelden("brand", brand_schleife)
+route("POST", "/brand", brand_post, "einstellungen", ebene="kamera")
+einst_thema_anmelden("warnungen", "brand", "🔥", lambda: je_kamera_karten(brand_karte), "einstellungen", nach="telegram")
+NUR_ERWEITERT.add("brand")
+HILFE_THEMEN.append("brand")
+sprachschluessel_anmelden(lambda: {f"warnung.brand_{a}.{x}" for a in ("flamme", "rauch") for x in ("titel", "text")})

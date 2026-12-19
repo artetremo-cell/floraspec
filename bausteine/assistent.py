@@ -1,0 +1,160 @@
+# Baustein von FloraSpec: Einrichtungs-Assistent „Was hast du?“ und Pakete (modularer Umbau, Schritt 9).
+# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
+# Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
+#
+# Ein Paket ist nur ein Name für mehrere Module: Jedes Modul sagt in modul.json ("pakete"), zu welchen Paketen es gehört.
+# Der Assistent erscheint einmal nach dem Anlegen des Chef-Kontos (neue Installation) und jederzeit über Einstellungen →
+# Module. Er zwingt nichts: „Später“ lässt alles, wie es ist (ab Werk sind alle mitgelieferten Module an). Wer Pakete
+# abwählt, schaltet deren Module aus – das Grundprogramm (Kamera, Pflanzen, Klima, Tagebuch, Kalender, Konten) bleibt immer.
+# Danach zeigt er die nächsten Schritte: feste aus dem Kern und die, die Module mit fs.assistent_schritt() anmelden.
+
+PAKETE = (                  # (id, Symbol) – Texte: paket.<id>.titel / .frage / .text
+    ("kamera", "📷"),
+    ("sicherheit", "🛡"),
+    ("steuerung", "🔌"),
+    ("anzeige", "🖥"),
+)
+ASSISTENT_SCHRITTE = []     # dicts: key, titel, text, ziel, recht, herkunft (Module: fs.assistent_schritt)
+
+
+def assistent_schritt_anmelden(key, titel, text, ziel, recht="kameras", herkunft=None):
+    """Nächster Schritt nach dem Assistenten (z. B. „Sensor anlernen“). titel/text: Textschlüssel des Moduls."""
+    ASSISTENT_SCHRITTE.append({"key": str(key), "titel": titel, "text": text, "ziel": ziel, "recht": recht,
+                               "herkunft": _herkunft(herkunft)})
+
+
+def paket_module(pid):
+    """ids aller gefundenen Module (an oder aus), die zu diesem Paket gehören – ohne fremde, unbestätigte."""
+    return sorted(mid for mid, e in MODULE.items() if e["steckbrief"] and pid in (e["steckbrief"].get("pakete") or [])
+                  and e["status"] != "bestaetigen")
+
+
+def _laeuft(mid):
+    return MODULE[mid]["status"] in ("an", "abhaengig", "fehler")
+
+
+def paket_an(pid):
+    """Ein Paket gilt als gewählt, sobald eines seiner Module an ist (z. B. Brand an, WLAN-Wächter ab Werk aus)."""
+    return any(_laeuft(m) for m in paket_module(pid))
+
+
+def assistent_fertig():
+    return bool(modul_zustand().get("assistent", {}).get("fertig"))
+
+
+def assistent_merken():
+    with _modul_zustand_sperre:
+        z = modul_zustand()
+        z["assistent"] = {"fertig": True, "zeit": datetime.now().replace(microsecond=0).isoformat()}
+        json_schreiben(MODUL_ZUSTAND, z)
+
+
+def assistent_offen():
+    """Neue Installation, Assistent noch nicht durch: noch keine Kamera und kein Workspace."""
+    return not assistent_fertig() and not KAMERAS and not lade_workspaces()
+
+
+def assistent_ziel():
+    """Wohin nach dem Anlegen des Chef-Kontos?"""
+    return "/assistent" if assistent_offen() else "/"
+
+
+def pakete_waehlen(gewaehlt):
+    """Abgewählte Pakete: ihre Module aus. Neu gewählte (vorher war keines ihrer Module an): alle ihre Module an.
+    Schon gewählte bleiben, wie sie sind (einzelne Module dort ändert man unter Module). Ein Modul in mehreren
+    Paketen bleibt an, solange eines davon gewählt ist. → Liste der geänderten Modul-ids (leer = kein Neustart)."""
+    soll = {}
+    for pid, _ in PAKETE:
+        mids = paket_module(pid)
+        if pid in gewaehlt:
+            neu = not paket_an(pid)
+            for mid in mids:
+                soll[mid] = neu or soll.get(mid, False) or _laeuft(mid)
+        else:
+            for mid in mids:
+                soll.setdefault(mid, False)
+    geaendert = []
+    for mid, an in sorted(soll.items()):
+        if an != _laeuft(mid):
+            modul_zustand_aendern(mid, an=an)
+            geaendert.append(mid)
+    if geaendert:
+        melde(f"Einrichtungs-Assistent: Pakete {', '.join(sorted(gewaehlt)) or 'keine'} – geändert: {', '.join(geaendert)}")
+    return geaendert
+
+
+def _paket_karte(pid, symbol):
+    e = html.escape
+    mids = paket_module(pid)
+    if not mids:
+        return ""
+    namen = ", ".join(e(_mehrsprachig(MODULE[m]["steckbrief"].get("name"), m)) for m in mids)
+    return (f'<label class="karte" style="display:block;cursor:pointer;margin:10px 0">'
+            f'<input type="checkbox" name="paket" value="{e(pid)}"{" checked" if paket_an(pid) else ""} '
+            f'style="width:auto;transform:scale(1.4);margin-right:10px">'
+            f'<b style="font-size:18px">{symbol} {T(f"paket.{pid}.frage")}</b>'
+            f'<p style="margin:6px 0 4px">{T(f"paket.{pid}.text")}</p>'
+            f'<p class="klein" style="margin:0">🧩 {namen}</p></label>')
+
+
+def seite_assistent(meldung="", fehler=False):
+    karten = "".join(_paket_karte(pid, sym) for pid, sym in PAKETE)
+    inhalt = (f'<div class="karte"><h2 style="margin-top:0">👋 {T("assistent.titel")}</h2><p>{T("assistent.intro")}</p>'
+              f'<p class="klein">{T("assistent.grundprogramm")}</p></div>'
+              + (meldung_html(meldung, fehler) if meldung else "")
+              + f'<form method="post" action="/assistent">{karten}'
+              f'<p style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><button name="aktion" value="fertig">✅ {T("assistent.weiter")}</button>'
+              f'<button name="aktion" value="spaeter" class="zweit" formnovalidate>{T("assistent.spaeter")}</button>'
+              f'<a href="/module">🧩 {T("assistent.einzeln")}</a></p></form>')
+    return seite(T("assistent.titel"), inhalt, aktiv="module")
+
+
+def assistent_schritte():
+    """Nächste Schritte: feste aus dem Kern + angemeldete der laufenden Module (nur, was das Konto darf)."""
+    fest = [{"key": "kamera", "titel": T("assistent.s_kamera"), "text": T("assistent.s_kamera_text"), "ziel": "/usb", "recht": "kameras"},
+            {"key": "workspace", "titel": T("assistent.s_workspace"), "text": T("assistent.s_workspace_text"), "ziel": "/workspaces",
+             "recht": ALLE},
+            {"key": "konto", "titel": T("assistent.s_konto"), "text": T("assistent.s_konto_text"), "ziel": "/konto", "recht": ALLE}]
+    modul = [dict(s, titel=modul_text(s["herkunft"], s["titel"]), text=modul_text(s["herkunft"], s["text"]))
+             for s in ASSISTENT_SCHRITTE if s["herkunft"] and modul_an(s["herkunft"])]
+    return [s for s in fest + modul if darf_recht(s["recht"])]
+
+
+def seite_assistent_fertig():
+    e = html.escape
+    zeilen = "".join(f'<li style="margin:8px 0"><a href="{e(sicheres_ziel(s["ziel"]))}"><b>{e(s["titel"])}</b></a>'
+                     f'<br><span class="klein">{e(s["text"])}</span></li>' for s in assistent_schritte())
+    an = [f'{sym} {T(f"paket.{pid}.titel")}' for pid, sym in PAKETE if paket_an(pid)]
+    inhalt = (f'<div class="karte"><h2 style="margin-top:0">🌱 {T("assistent.fertig_titel")}</h2>'
+              f'<p>{T("assistent.fertig_text")}</p>'
+              f'<p class="klein">{T("assistent.pakete_an")}: {e(", ".join(an)) or "–"}</p>'
+              f'<h3>{T("assistent.naechste")}</h3><ul style="padding-left:20px">{zeilen}</ul>'
+              f'<p><a href="/"><button type="button">{T("assistent.zur_uebersicht")}</button></a> '
+              f'<a href="/assistent">{T("assistent.nochmal")}</a></p></div>')
+    return seite(T("assistent.titel"), inhalt, aktiv="module")
+
+
+def _assistent_post(a):
+    if a.wert("aktion") == "spaeter":
+        assistent_merken()
+        return Umleitung("/")
+    gewaehlt = {p for p in a.formular_alle.get("paket", []) if p in dict(PAKETE)}
+    geaendert = pakete_waehlen(gewaehlt)
+    assistent_merken()
+    if not geaendert:
+        return Umleitung("/assistent/fertig")
+    a.handler.senden(seite_modul_neustart(T("assistent.neustart", module=", ".join(geaendert)), ziel="/assistent/fertig"))
+    threading.Thread(target=dienst_ausfuehren, args=("neustart",), daemon=True, name="dienst").start()
+
+
+def assistent_karte():
+    """Karte auf der Startseite, solange eine neue Installation den Assistenten nicht durchlaufen hat."""
+    if not assistent_offen() or not darf("system"):
+        return ""
+    return (f'<div class="karte" style="border:3px solid var(--akzent)"><h3 style="margin-top:0">👋 {T("assistent.titel")}</h3>'
+            f'<p>{T("assistent.karte_text")}</p><p><a href="/assistent"><button type="button">{T("assistent.starten")}</button></a></p></div>')
+
+
+route("GET", "/assistent", lambda a: seite_assistent(), "system")
+route("GET", "/assistent/fertig", lambda a: seite_assistent_fertig(), "system")
+route("POST", "/assistent", _assistent_post, "system")

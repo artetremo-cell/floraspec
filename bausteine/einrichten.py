@@ -60,8 +60,8 @@ def seite_einrichten(meldung="", form=None):
         frei = f"""<div class="karte"><h3 style="margin-top:0">📹 {T("frei.statt_titel")}{hilfe_knopf("freecam")}</h3>
 <p>{T("frei.statt_text")}</p><form method="post" action="/modus" style="margin:0;display:flex;gap:8px;flex-wrap:wrap">
 <button name="modus" value="frei">📹 {T("frei.statt_knopf")}</button>
-<button name="modus" value="tracker" class="zweit">🪰 {T("tracker.statt_knopf")}</button></form>
-<p class="klein" style="margin-bottom:0">{T("tracker.statt_text")}</p></div>"""
+{f'<button name="modus" value="tracker" class="zweit">🪰 {T("tracker.statt_knopf")}</button>' if modul_an("tracker") else ""}</form>
+{f'<p class="klein" style="margin-bottom:0">{T("tracker.statt_text")}</p>' if modul_an("tracker") else ""}</div>"""
     return seite(titel, gemerkt + f"""<div class="karte"><h2 style="margin-top:0">{titel}{hilfe_knopf("einrichten")}</h2>{intro}
 {f'<p class="minus"><b>{html.escape(meldung)}</b></p>' if meldung else ""}
 <form method="post" action="/einrichten">{formular(c, abschnitte, anzahl_waehlbar=True, schritte=True, ohne_kamera=kam is None)}

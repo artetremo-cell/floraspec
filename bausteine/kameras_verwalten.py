@@ -123,9 +123,7 @@ def _nach_neuer_hardware(kam, alt_url):
                 json_schreiben(kam.pause, {"seit": datetime.now().replace(microsecond=0).isoformat(), "tausch": True})
                 melde("Grow ohne Kamera: Aufnahme pausiert, bis eine Kamera zugeordnet ist")
     mit_kamera(kam, innen)
-    kam.jetzt_foto.set()
-    kam.puffer_wecken.set()
-    kam.brand_wecken.set()
+    kam.alle_wecken()
 
 
 def kamera_zuordnen(quelle, ziel, name="", ip="", passwort=None, entfernen=False):
@@ -221,7 +219,7 @@ def pause_info_von(kam):
 
 def kamera_sicherung_ordner(kid, name):
     zeit = datetime.now().strftime("%Y%m%d-%H%M%S")
-    return SICHERUNG_ORDNER / f"geloeschte-kamera-{ordnername(name) or kid}-{zeit}"
+    return freier_name(SICHERUNG_ORDNER / f"geloeschte-kamera-{ordnername(name) or kid}-{zeit}")   # zwei in derselben Sekunde
 
 
 def kamera_loeschen(kid, ip="", passwort=None, grow_verwerfen=False):
@@ -251,8 +249,7 @@ def kamera_loeschen(kid, ip="", passwort=None, grow_verwerfen=False):
                 speichere_gesamt(roh)
             KAMERAS.pop(kid, None)
             messwerte_stilllegen(kid)
-        for ev in (kam.jetzt_foto, kam.puffer_wecken, kam.brand_wecken):
-            ev.set()
+        kam.alle_wecken()
         ziel = kamera_sicherung_ordner(kid, c["name"])
         ziel.parent.mkdir(parents=True, exist_ok=True)
         if kam.ordner.exists():
@@ -304,8 +301,8 @@ def seite_kamera_verwalten(kid, meldung="", fehler=False):
                      f'🌱 {T("zuordnen.grow_neu")}</label>'
                      f'<label style="display:block;margin:6px 0"><input type="radio" name="ziel" value="frei_neu" required> '
                      f'📹 {T("zuordnen.frei_neu")}</label>'
-                     f'<label style="display:block;margin:6px 0"><input type="radio" name="ziel" value="tracker_neu" required> '
-                     f'🪰 {T("zuordnen.tracker_neu")}</label>'
+                     + (f'<label style="display:block;margin:6px 0"><input type="radio" name="ziel" value="tracker_neu" required> '
+                        f'🪰 {T("zuordnen.tracker_neu")}</label>' if modul_an("tracker") else "") +
                      f'<label>{T("zuordnen.neuer_name")}</label><input type="text" name="name" maxlength="60" '
                      f'placeholder="{e(T("zuordnen.neuer_name_bsp"))}">')
         zuordnen = f"""<div class="karte"><h3 style="margin-top:0">🔀 {T("zuordnen.titel")}</h3>

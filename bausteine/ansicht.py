@@ -22,17 +22,17 @@ ANSICHT_ALT = "erweitert"           # Konten ohne Angabe (von vor der Einführun
 _ansicht_zwang = contextvars.ContextVar("ansicht_zwang", default=None)   # z. B. Suche: Index der erweiterten Ansicht
 _seite_pfad = contextvars.ContextVar("seite_pfad", default="")          # Adresse der laufenden GET-Anfrage
 
-NUR_ERWEITERT = frozenset({
+NUR_ERWEITERT = set({      # Kern-Module tragen ihre Themen selbst ein
     # 📷 Kamera
     "frei", "fotos", "bild", "livebild", "puffer", "aufbewahrung", "firmware", "tauschen", "modus", "geraetestatus",
     # 🌱 Grow
-    "erkennung", "tracker", "profile",
+    "erkennung", "profile",
     # 🌡 Sensoren
-    "sensornamen", "boden", "abgleich", "anzeige", "display",
+    "sensornamen", "boden", "abgleich",
     # ⚠ Warnungen (Grenzwerte je Kamera), Zusatzfunktionen
-    "warnungen", "brand", "speicher",
+    "warnungen", "speicher",
     # 🔌 Geräte
-    "verbund", "steckdosen", "smarthome",
+    "verbund",
     # 🖌 Aussehen, 🛠 Wartung
     "hintergrund", "protokoll", "dienst", "werksreset",
 })

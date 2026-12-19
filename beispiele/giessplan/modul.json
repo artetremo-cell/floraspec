@@ -1,0 +1,11 @@
+{
+  "id": "giessplan",
+  "name": {"de": "Gießplan (Beispiel)", "en": "Watering plan (example)"},
+  "version": "1.0.0",
+  "api": "1.2",
+  "autor": "Dein Name",
+  "beschreibung": {"de": "Beispielmodul für Entwickler: merkt sich je Workspace, wann zuletzt gegossen wurde, und zeigt eine Ampel.",
+                   "en": "Example module for developers: remembers per workspace when it was last watered and shows a traffic light."},
+  "berechtigungen": ["meldungen"],
+  "pakete": []
+}

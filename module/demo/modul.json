@@ -1,0 +1,13 @@
+{
+  "id": "demo",
+  "name": {"de": "Demo-Galerie", "en": "Demo gallery"},
+  "version": "1.0.0",
+  "api": "1.1",
+  "autor": "yingasamo",
+  "standard_an": true,
+  "bausteine": ["demo.py"],
+  "beschreibung": {"de": "Zeigt vor dem ersten Login in Bildern, was FloraSpec kann (Seite /demo ohne Anmeldung).",
+                   "en": "Shows what FloraSpec can do in pictures before the first login (page /demo without sign-in)."},
+  "berechtigungen": [],
+  "pakete": []
+}

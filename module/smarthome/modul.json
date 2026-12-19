@@ -1,0 +1,14 @@
+{
+  "id": "smarthome",
+  "name": {"de": "Smarthome (Home Assistant, Apple Home, Siri)", "en": "Smart home (Home Assistant, Apple Home, Siri)"},
+  "version": "1.0.0",
+  "api": "1.1",
+  "autor": "yingasamo",
+  "standard_an": true,
+  "bausteine": ["smarthome.py", "smarthome_mqtt.py", "smarthome_homekit.py"],
+  "kann": {"steckdosen": ">=1.0"},
+  "beschreibung": {"de": "Gibt Klima, Boden, Durchgang und Steckdosen an Home Assistant (MQTT), Apple Home (HomeKit) und Kurzbefehle/Siri weiter. Alle Anbindungen ab Werk aus.",
+                   "en": "Shares climate, soil, grow and plugs with Home Assistant (MQTT), Apple Home (HomeKit) and Shortcuts/Siri. All connections off by default."},
+  "berechtigungen": ["netzwerk"],
+  "pakete": ["steuerung"]
+}

@@ -1,0 +1,16 @@
+{
+  "kachel.brand": "Smoke & flames",
+  "kachel.brand_text": "Fire suspicion via camera (in addition to a smoke alarm)",
+  "brand.titel": "Smoke and flame suspicion",
+  "brand.kein_ersatz": "⚠ Not a replacement for a smoke alarm! A real smoke alarm in the room (right next to lamps or equipment) is a must – the camera is only an extra.",
+  "brand.text": "When switched on, FloraSpec takes a small picture every {minuten} minutes and compares it with the previous ones: new, very bright red-orange-yellow spots point to <b>flames</b>, a suddenly hazy picture with far fewer edges and colour to <b>smoke</b>. Every suspicion is checked with a second picture, smoke also at the next check. Then a warning with photo comes right away – on screen and via Telegram to <b>all</b> linked accounts. Limits: the camera only sees its own frame, smoke can't be seen in the dark, and false alarms are possible (hand in the picture, backlight). When switched off, FloraSpec takes no pictures for this.",
+  "brand.an": "Check for smoke and flames",
+  "brand.an_ok": "Smoke/flame check is on.",
+  "brand.aus_ok": "Smoke/flame check is off – FloraSpec no longer takes pictures for it.",
+  "warnung.brand_flamme.titel": "🔥 FLAME SUSPICION",
+  "warnung.brand_flamme.text": "New, very bright red-orange spots appeared in the camera picture – possibly fire. Check immediately! (Check the smoke alarm, cut the power if needed.)",
+  "warnung.brand_rauch.titel": "💨 SMOKE SUSPICION",
+  "warnung.brand_rauch.text": "The camera picture has suddenly been hazy for several minutes (far fewer edges and colours) – possibly smoke, e.g. from a fan or cable. Check immediately!",
+  "hilfe.brand.titel": "Smoke and flame suspicion",
+  "hilfe.brand.text": "<p><b>Only an extra – not a smoke alarm!</b> A real smoke alarm (ideally connected) in the room is a must.</p><ul><li><b>How:</b> every 2 minutes a small picture at live-view resolution (without switching), compared with the last unremarkable pictures.</li><li><b>Flames:</b> new, very bright, warm-coloured spots that weren't there before – also with the light off.</li><li><b>Smoke:</b> the picture gets hazy (edges and colours vanish) at similar brightness. Not detectable in the dark.</li><li><b>Against false alarms:</b> every suspicion is checked with a second picture after 4 seconds, smoke also 2 minutes later. Light on/off is recognised and not reported. With a lasting suspicion at most one new message every 30 minutes.</li><li><b>Message:</b> at the top of the page, on screen and via Telegram with photo to <b>all</b> linked accounts – no matter which messages they get otherwise. The photo stays in <code>daten/kameras/&lt;id&gt;/brand/</code>.</li><li><b>Off</b> means off: FloraSpec then takes no pictures for this.</li></ul>"
+}

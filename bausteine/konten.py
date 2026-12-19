@@ -571,9 +571,7 @@ def seite_login(meldung="", weiter="/", benutzer="", code_meldung=""):
         else:
             meldung = f'<p class="minus"><b>{T("zugang.erst_abgelaufen", min=ERST_FENSTER_MIN)}</b></p>' + meldung
     code_meldung = f'<p class="minus"><b>{e(code_meldung)}</b></p>' if code_meldung else ""
-    # Vor dem ersten eigenen Login: Wer FloraSpec gerade installiert hat, kann sich vorher ansehen, was es kann
-    demo = (f'<p style="border-top:1px solid var(--linie);padding-top:12px"><a href="/demo"><button type="button">'
-            f'✨ {T("demo.knopf")}</button></a><br><span class="klein">{T("demo.knopf_hilfe")}</span></p>' if not admin_da() else "")
+    demo = haken_html("login_unten")            # z. B. Knopf zur Demo (Modul demo) vor dem ersten eigenen Login
     return seite(T("seite.login"), f"""<div class="karte" style="max-width:420px;margin:30px auto">
 <img class="login-logo hell" src="/marke/floraspec-logo-quer.svg" alt="FloraSpec"><img class="login-logo dunkel" src="/marke/floraspec-logo-quer-hell.svg" alt="FloraSpec">
 <h2 style="margin-top:0">🔐 {T("zugang.login_titel")}{hilfe_knopf("login")}</h2>{meldung}

@@ -19,6 +19,7 @@ def einrichten(fs):
     fs.uebersicht("stand", "name", o.karte_workspace, ort="workspace")
     fs.uebersicht("stand", "name", o.karte_start)
     fs.karten(o.karten_einfach)
+    fs.assistent_schritt("anlernen", "schritt.titel", "schritt.text", "/", recht="kameras")
     fs.geraetetyp("sensor", o.geraetestatus)
     fs.oeffentlich({"zelt_offen": w.zelt_offen})
     for key in ("wie", "kamera", "falsch", "weg"):

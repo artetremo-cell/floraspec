@@ -1,7 +1,7 @@
-# Baustein von FloraSpec: Smarthome – eine gemeinsame Geräteliste für Home Assistant (MQTT), Apple Home (HomeKit)
+# Kern-Modul „smarthome“ von FloraSpec: Smarthome – eine gemeinsame Geräteliste für Home Assistant (MQTT), Apple Home (HomeKit)
 # und Siri-Kurzbefehle; später auch für Matter (Alexa, Google).
-# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
-# Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
+# Läuft wie ein Baustein im gemeinsamen Namensraum (module/README.md, „Kern-Module“). Steckdosen schalten geht nur, wenn
+# das Modul „steckdosen“ läuft (modul.json: "kann").
 #
 # smarthome_geraete() ist die einzige Stelle, die weiß, was nach außen geht: je Klima-Ziel (Pflanze oder ganzer
 # Durchgang) ein Gerät „klima“ (temp, rlf, vpd), je Bodensensor ein Gerät „boden“, je Kamera mit Grow ein Gerät
@@ -186,7 +186,8 @@ def smarthome_geraete(alle=False, frisch=False):
                 continue
             except Exception as e:                       # eine kaputte Kamera darf die anderen nicht verstecken
                 melde(f"Smarthome: Kamera {kam.id}: {e}")
-        liste += _sh_steckdosen_geraete()
+        if modul_an("steckdosen"):
+            liste += _sh_steckdosen_geraete()
         _sh_cache.update(zeit=time.time(), geraete=liste)
     st = lade_smarthome()
     aus = []
@@ -202,7 +203,7 @@ def smarthome_geraete(alle=False, frisch=False):
 
 def smarthome_schalten(gid, an, wer="Smarthome"):
     """Steckdose schalten (Modus „von Hand“: neuer Zustand, sonst Übersteuern für uebersteuern_min Minuten)."""
-    if not isinstance(gid, str) or not gid.startswith("st-"):
+    if not isinstance(gid, str) or not gid.startswith("st-") or not modul_an("steckdosen"):
         raise ValueError(T("sh.kein_schalter"))
     g = next((x for x in smarthome_geraete() if x["id"] == gid), None)
     if not g:
@@ -604,3 +605,10 @@ def smarthome_post(handler, pfad, form):
 
 # Adressen (bausteine/einhaengen.py)
 route("GET", "/smarthome", lambda a: seite_smarthome(), "system")
+for _p in ("geraete", "mqtt", "homekit", "homekit/zuruecksetzen", "schluessel/neu", "schluessel/loeschen"):
+    route("POST", f"/smarthome/{_p}", lambda a: smarthome_post(a.handler, a.pfad, a.formular_alle), "system")
+haken_anmelden("oeffentlich_get", lambda handler, u: u.path.startswith("/api/smarthome/") and (smarthome_api(handler, "GET", u) or True))
+oeffentlich_post_anmelden("/api/smarthome/", lambda handler, u, form: smarthome_api(handler, "POST", u, form))
+einst_thema_anmelden(("geraete", "zugang"), "smarthome", "🏠", None, "system", ort="/smarthome", nach="steckdosen")
+NUR_ERWEITERT.add("smarthome")
+FAQ_THEMEN.extend(["smarthome", "smarthome_sicher", "smarthome_alexa"])

@@ -7,10 +7,11 @@ unter `daten/module_installiert/`. Gleiche id an beiden Orten: die höhere Versi
 - Signieren (offizieller Schlüssel, liegt nur beim Entwickler): `python3 werkzeuge/modul_packen.py module/<id> --ins-verzeichnis`
   – nach JEDER Änderung an einer Datei des Moduls neu signieren, sonst gilt es als verändert (fremd).
 - Als Datei zum Hochladen: `python3 werkzeuge/modul_packen.py module/<id>` → `<id>-<version>.fsmod`
-- Beispiel für alle Einhängepunkte: `tests/module/hallo/`. Schnittstelle: `bausteine/module.py` (Klasse `ModulKontext`).
-- Verwaltung im Browser: Einstellungen → Wartung → Module (`/module`).
+- Anleitung für eigene Module: `docs/MODULE-ENTWICKELN.md`, Vorlage `beispiele/giessplan/`; jeder Einhängepunkt einmal: `tests/module/hallo/`. Schnittstelle: `bausteine/module.py` (Klasse `ModulKontext`).
+- Verwaltung im Browser: Einstellungen → Wartung → Module (`/module`), dort auch Modul-Katalog und Einrichtungs-Assistent (`/assistent`).
+- Katalog bauen: `python3 werkzeuge/katalog_bauen.py *.fsmod -o katalog.json` (offizieller Schlüssel).
 
-## Schnittstelle API 1.1 (was `fs` in `einrichten(fs)` kann)
+## Schnittstelle API 1.2 (was `fs` in `einrichten(fs)` kann)
 
 | Aufruf | Wofür |
 |---|---|
@@ -28,6 +29,7 @@ unter `daten/module_installiert/`. Gleiche id an beiden Orten: die höhere Versi
 | `fs.zeitleiste(ws, text)`, `fs.benachrichtigen(titel, text, workspace)` | *1.1:* Zeitleiste des Workspace; Meldung auf Desktop/Telegram/ntfy |
 | `fs.lan_json(adresse, pfad, timeout)` | *1.1:* JSON von einem Gerät im Heimnetz holen (nur private Adressen, ohne Weiterleitung) |
 | `fs.geheim(text)` / `fs.geheim_lesen(text)` | *1.1:* Passwörter verschlüsselt ablegen |
+| `fs.assistent_schritt(key, titel, text, pfad="/", recht="kameras")` | *1.2:* nächster Schritt nach dem Einrichtungs-Assistenten (z. B. „Sensor anlernen“) |
 | `fs.aufgabe(fn, name)` | Hintergrund-Faden, wird nach Absturz neu gestartet |
 | `fs.ereignis(art, fn)` / `fs.ausloesen(was, **daten)` | Ereignisse: `foto.neu`, `durchgang.gestartet`, `durchgang.abgeschlossen`, `stunde`, `tag`, `module.geladen`, eigene `<id>.<was>` |
 | `fs.recht(key, titel, text)` | eigenes Recht für die Rollenverwaltung → id für `recht=` |
@@ -37,3 +39,18 @@ unter `daten/module_installiert/`. Gleiche id an beiden Orten: die höhere Versi
 
 Ein Fehler in `einrichten()` (oder länger als 20 s) schaltet nur dieses Modul ab; Fehler in Seiten, Menü, Karten,
 Ereignissen usw. landen im Protokoll mit dem Namen des Moduls, der Rest von FloraSpec läuft weiter.
+
+## Kern-Module (nur offiziell signiert)
+
+Die meisten mitgelieferten Module sind **Kern-Module**: frühere Bausteine von FloraSpec, die jetzt einzeln an- und
+ausschaltbar sind – `brand`, `demo`, `beschnitt`, `tracker`, `display`, `steckdosen`, `smarthome`. Ihr `modul.json` nennt in
+`"bausteine"` die Python-Dateien, die FloraSpec **vor** dem Start in seinen gemeinsamen Namensraum lädt (wie die Dateien in
+`bausteine/`). Sie haben damit vollen Zugriff auf den Kern und melden sich mit den Funktionen aus `bausteine/einhaengen.py` an
+(`route()`, `einst_thema_anmelden()`, `haken_anmelden()` …; Übersicht in `bausteine/README.md`, Abschnitt „Kern-Module“).
+
+- Nur **offiziell signierte** Module dürfen das; ein fremdes Modul mit `"bausteine"` wird nicht geladen. Module von Dritten
+  benutzen ausschließlich `fs` (oben).
+- Ist ein Kern-Modul aus, existieren seine Namen nicht. Der Kern prüft `modul_an("id")` oder benutzt Haken.
+- Ein-/Ausschalten, Installieren und Updates gelten wie bei allen Modulen erst nach dem Neustart.
+- `__init__.py` mit `einrichten(fs)` gibt es trotzdem (für fs-Anmeldungen, darf leer sein).
+- Texte: `sprachen/de.json` + `en.json` des Moduls, Schlüssel wie bisher (z. B. `brand.titel`), gelesen mit dem normalen `T()`.

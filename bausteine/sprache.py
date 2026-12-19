@@ -86,6 +86,9 @@ def sprachen_pruefen():
     sprachen_laden()
     quelle = "\n".join(p.read_text(encoding="utf-8") for ordner in ("bausteine", "floraspec_kern")
                         for p in sorted((BASIS / ordner).glob("*.py")))
+    for ordner in sorted((BASIS / "module").glob("*/modul.json")):       # Kern-Module (Code im gemeinsamen Namensraum)
+        for datei in json.loads(ordner.read_text(encoding="utf-8")).get("bausteine", []):
+            quelle += "\n" + (ordner.parent / datei).read_text(encoding="utf-8")
     benutzt = set(re.findall(r"""\bT\(\s*["']([^"']+)["']""", quelle))
     for k in re.findall(r"""\bwarnen\(\s*["'][^"']+["']\s*,\s*["']([^"']+)["']""", quelle):
         benutzt |= {k + ".titel", k + ".text"}
@@ -93,40 +96,31 @@ def sprachen_pruefen():
     for k in HILFE_THEMEN:                      # Hilfethemen (Fenster hinter den ?-Knöpfen)
         benutzt |= {f"hilfe.{k}.titel", f"hilfe.{k}.text"}
     # zusammengesetzte Schlüssel (T("kachel." + b) usw.)
-    benutzt |= {f"kachel.{k}{x}" for k in KACHEL_IDS for x in ("", "_text")}
+    benutzt |= {f"kachel.{k}{x}" for k in KACHEL_IDS + tuple(z["thema"] for z in EINST_ZUSATZ) for x in ("", "_text")}
     benutzt |= {f"einst.kat.{k}" for k, _, _ in EINST_KATEGORIEN}
     benutzt |= {f"sensoren.art_{a}" for a in ("klima", "boden", "anzeige")} | {f"sensor.keiner_{a}" for a in ("sensornamen", "boden", "abgleich")}
-    benutzt |= {f"display.t_{k}" for k in DISPLAY_TEXTE} | {f"display.quelle_{q}" for q in KLIMA_QUELLEN}
-    benutzt |= {f"substrat.stufe_{st}" for _, st in SUBSTRAT_STUFEN}
-    benutzt |= {f"tracker.art_{a}" for a in TRACKER_ARTEN}
     benutzt |= {f"pp.wert_{k}" for k in PROFIL_GRENZEN}
     benutzt |= {f"klima.phase_{p}" for p in PHASEN} | {f"klima.quelle_{q}" for q in KLIMA_QUELLEN}
     benutzt |= {f"klima.stufe_{x}" for x in ("ok", "niedrig", "hoch")}
     benutzt |= {f"zert.g.{g}{x}" for g in ZERT_GERAETE for x in ("", "_text")}
     benutzt |= {f"recht.{r}{x}" for r in RECHTE for x in ("", "_text")} | {f"rechte.gruppe_{g}" for g, _ in RECHTE_GRUPPEN}
-    benutzt |= {f"warnung.brand_{a}.{x}" for a in ("flamme", "rauch") for x in ("titel", "text")}
     benutzt |= {f"faq.{k}.{x}" for k in FAQ_THEMEN for x in ("frage", "antwort")}
     benutzt |= {f"anl.{k}.{x}" for k in ANLEITUNGEN for x in ("titel", "text")}
-    benutzt |= {f"demo.{x}.{k}" for k in DEMO_BILDER for x in ("bild", "text")}
-    benutzt |= {f"ub.{liste}.{k}" for liste, ids in UB_LISTEN.items() for k in ids}
+    benutzt |= {f"ub.{liste}.{k}" for liste, ids in UB_LISTEN.items() for k in ids + uebersicht_ids(liste)}
     benutzt |= {f"kal.wdh_{w or 'keine'}" for w in KALENDER_WIEDERHOLUNG} | {"kal.tg_abgelehnt", "kal.tg_ausgetragen"}
     benutzt |= {f"fokus.modus_{m}" for m in FOKUS_MODI}
     benutzt |= ({f"groesse.{g}" for g in GROESSEN_FEST} | {f"ws.art_{a}" for a in ("keine",) + WS_ARTEN}
                 | {f"ws.standort_{s}" for s in STANDORTE})
-    benutzt |= {f"te.werkzeug_{w}" for w, _, _ in TRACKER_WERKZEUGE} | {f"te.{a}" for a, _ in TRACKER_ARTEN_EIN}
     benutzt |= {f"usb.verwendung_{v}" for v in USB_VERWENDUNGEN}
     benutzt |= ({f"marke.{x}.{v}" for v, _ in MARKE_VARIANTEN for x in ("farbe", "fuer")}
                 | {f"marke.licht.{l}" for l, _ in MARKE_LICHT})
     benutzt |= ({f"geraet.reset.{g}" for g in NEUSTART_TEXTE} | {f"geraet.f.{c}" for c in FEHLER_CODES}
                 | {f"geraet.wlan_grund.{g}" for g in WLAN_GRUENDE} | {f"geraet.aufgabe_{a}" for a in GERAET_AUFGABEN}
                 | {f"geraet.teil_{t}" for t in ("cpu", "wlan", "kamera", "psram", "sd")})
-    benutzt |= ({f"st.aufgabe.{a}" for a in STECKDOSE_AUFGABEN} | {f"st.modus.{m}" for m in STECKDOSE_MODI}
-                | {f"st.groesse.{g}" for g in STECKDOSE_GROESSEN} | {f"st.richtung.{r}" for r in ("ueber", "unter")}
-                | {f"st.modus_text.klima_{r}" for r in ("ueber", "unter")} | {f"st.tageszeit.{x}" for x in ("immer", "tag", "nacht")}
-                | {f"st.ausfall.{x}" for x in ("aus", "an", "halten")} | {f"st.grund_lang.{x}" for x in ("kein_plan", "sensor_fehlt", "max")}
-                | {f"st.grund.{x}" for x in ("hand", "uebersteuert", "licht", "zeit", "intervall", "nacht", "klima", "klima_halten",
-                                             "tageszeit", "sensor_fehlt", "max", "fremd", "kein_plan")}
-                | {f"warnung.steckdose_{x}.{y}" for x in ("weg", "strom", "max") for y in ("titel", "text")})
+    benutzt |= {f"paket.{p}.{x}" for p, _ in PAKETE for x in ("titel", "frage", "text")}
+    benutzt |= {f"kat.z_{z}" for z in ("verfuegbar", "installiert", "update", "aelter", "api")}
+    for fn in SPRACH_SCHLUESSEL:
+        benutzt |= set(fn())
     benutzt = {k for k in benutzt if not k.endswith((".", "_"))}
     fehlende_knoepfe = [k for k in HILFE_THEMEN if f'hilfe_knopf("{k}")' not in quelle]
     if fehlende_knoepfe:
@@ -135,7 +129,7 @@ def sprachen_pruefen():
     de = _pakete.get("de", (0, {}))[1]
     ok = True
     for code, name in sprachen():
-        texte = _pakete[code][1]
+        texte = dict(ZUSATZ_TEXTE.get(code, {}), **_pakete[code][1])       # Kern + Sprachdateien der Kern-Module
         fehlt = sorted(k for k in benutzt if k not in texte)
         unbenutzt = sorted(k for k in texte if not k.startswith("_") and k not in benutzt)
         falsch = sorted(k for k in texte if k in de and not k.startswith("_") and isinstance(texte[k], str)

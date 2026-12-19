@@ -1,7 +1,6 @@
-# Baustein von FloraSpec: Home Assistant über MQTT – eigener kleiner MQTT-3.1.1-Client (nur ausgehend, ohne
+# Kern-Modul „smarthome“ von FloraSpec: Home Assistant über MQTT – eigener kleiner MQTT-3.1.1-Client (nur ausgehend, ohne
 # Zusatzpaket) mit „MQTT Discovery“: Home Assistant legt die Geräte von selbst an.
-# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
-# Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
+# Läuft wie ein Baustein im gemeinsamen Namensraum (module/README.md, „Kern-Module“).
 #
 # Themen (praefix standardmäßig „floraspec“):
 #   <praefix>/status                 online/offline (Letzter Wille, behalten)

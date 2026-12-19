@@ -148,7 +148,7 @@ def verbund_frisch(kam, t):
     """Selbstständig: Foto gerade erst entstanden (jünger als zwei Intervalle) → wie ein eigenes auswerten."""
     def f():
         cfg = lade_config()
-        iv = tracker_intervall(cfg) if cfg.get("modus") == "frei" else int(cfg["intervall_minuten"])
+        iv = frei_intervall(cfg) if cfg.get("modus") == "frei" else int(cfg["intervall_minuten"])
         return verbund_selbst() and time.time() - t < 2 * 60 * max(1, int(iv or 30))
     return mit_kamera(kam, f)
 

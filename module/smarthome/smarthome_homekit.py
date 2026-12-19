@@ -1,8 +1,7 @@
-# Baustein von FloraSpec: Apple Home (HomeKit) – FloraSpec meldet sich im WLAN als HomeKit-Bridge. Danach stehen
+# Kern-Modul „smarthome“ von FloraSpec: Apple Home (HomeKit) – FloraSpec meldet sich im WLAN als HomeKit-Bridge. Danach stehen
 # Klima-Werte und Steckdosen in der Home-App, und Siri beantwortet „Wie warm ist es bei Lucy?“ oder schaltet
 # „Licht Zelt aus“ – lokal im WLAN, ohne HomePod und ohne Cloud.
-# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
-# Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
+# Läuft wie ein Baustein im gemeinsamen Namensraum (module/README.md, „Kern-Module“).
 #
 # Eigene Umsetzung des HomeKit Accessory Protocol (HAP über IP) mit dem Paket cryptography – kein Zusatzpaket:
 #   Bonjour (mDNS, _hap._tcp)        HkMdns: beantwortet Anfragen im WLAN, kündigt sich an, verabschiedet sich

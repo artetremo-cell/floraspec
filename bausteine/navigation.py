@@ -22,19 +22,19 @@ EINST_KATEGORIEN = (
                      ("livebild", "🔍", "k:/schaerfe"), ("puffer", "💾", "k"), ("aufbewahrung", "🗂", "k"),
                      ("firmware", "🔄", "k"), ("tauschen", "🔁", "k"), ("modus", "🌱", "k"), ("geraetestatus", "🩺", "/geraete"))),
     ("grow", "🌱", (("pflanzen", "🌱", "k"), ("licht", "💡", "k"), ("erkennung", "🔬", "k"), ("richtwerte", "🎯", "k"),
-                   ("tracker", "🔎", "k"), ("abschluss", "📦", "k"), ("profile", "📚", "k:/profile"))),
-    ("sensoren", "🌡", (("sensornamen", "🏷", "k"), ("boden", "🟫", "k"), ("abgleich", "🎚", "k"), ("anzeige", "📟", "k"),
-                       ("display", "🖥", "s"), ("alle_sensoren", "📋", "/sensoren"))),
-    ("warnungen", "⚠", (("warnungen", "⚠", "s"), ("telegram", "📨", "s"), ("brand", "🔥", "s"), ("speicher", "💽", "s"))),
+                   ("abschluss", "📦", "k"), ("profile", "📚", "k:/profile"))),
+    ("sensoren", "🌡", (("sensornamen", "🏷", "k"), ("boden", "🟫", "k"), ("abgleich", "🎚", "k"),
+                       ("alle_sensoren", "📋", "/sensoren"))),
+    ("warnungen", "⚠", (("warnungen", "⚠", "s"), ("telegram", "📨", "s"), ("speicher", "💽", "s"))),
     ("geraete", "🔌", (("kameraliste", "📷", "s"), ("usb", "🔌", "s"), ("kamera_wlan", "📡", "s"), ("verbund", "🔗", "s"),
-                      ("display", "🖥", "s"), ("steckdosen", "🔌", "/steckdosen"), ("smarthome", "🏠", "/smarthome"), ("geraetestatus", "🩺", "/geraete"))),
-    ("zugang", "👥", (("konten", "👥", "s"), ("netz", "📶", "s"), ("telegram", "📨", "s"), ("smarthome", "🏠", "/smarthome"))),
+                      ("geraetestatus", "🩺", "/geraete"))),
+    ("zugang", "👥", (("konten", "👥", "s"), ("netz", "📶", "s"), ("telegram", "📨", "s"))),
     ("aussehen", "🖌", (("darstellung", "🌓", "s"), ("hintergrund", "🖼", "s"))),
     ("wartung", "🛠", (("update", "⬆", "s"), ("protokoll", "📜", "s"), ("fehlerbericht", "🐞", "/fehlerbericht"),
                       ("dienst", "⏹", "s"), ("werksreset", "🧨", "s"))),
     ("module", "🧩", (("module", "🧩", "/module"),)),       # + Themen der Module (einhaengen.einst_thema_anmelden)
 )
-KACHEL_IDS = tuple(dict.fromkeys(th for _, _, themen in EINST_KATEGORIEN for th, _, _ in themen))
+KACHEL_IDS = tuple(dict.fromkeys(th for _, _, themen in EINST_KATEGORIEN for th, _, _ in themen))    # nur die festen
 NUR_FREI = {"frei", "modus"}                                   # nur bei Freecam/Trackercam
 NUR_GROW = {"fotos", "aufbewahrung", "tauschen", "pflanzen", "licht", "erkennung", "abschluss", "richtwerte"}
 # alte Sprungmarken (Reiter der früheren Einstellungs- und System-Seite) → Thema
@@ -114,11 +114,13 @@ def einst_kategorien_alle():
     """EINST_KATEGORIEN + angemeldete Themen (einhaengen.py); neue Kategorien kommen vor „Wartung“."""
     kats = [(k, s, list(t)) for k, s, t in EINST_KATEGORIEN]
     for z in EINST_ZUSATZ:
-        kat = next((x for x in kats if x[0] == z["kat"]), None)
-        if not kat:
-            kat = (z["kat"], "🧩", [])
-            kats.insert(next((i for i, x in enumerate(kats) if x[0] == "wartung"), len(kats)), kat)
-        kat[2].append((z["thema"], z["symbol"], "s"))
+        for kid in z["kat"] if isinstance(z["kat"], tuple) else (z["kat"],):     # ein Thema darf in mehreren Kategorien stehen
+            kat = next((x for x in kats if x[0] == kid), None)
+            if not kat:
+                kat = (kid, "🧩", [])
+                kats.insert(next((i for i, x in enumerate(kats) if x[0] == "wartung"), len(kats)), kat)
+            pos = next((i + 1 for i, t in enumerate(kat[2]) if t[0] == z["nach"]), len(kat[2]))
+            kat[2].insert(pos, (z["thema"], z["symbol"], z["ort"]))
     return kats
 
 
@@ -144,7 +146,7 @@ def sensoren_von(k, c=None, info=None):
             art = sensor_art(s)
             liste.append({"art": art, "sym": "🟫" if art == "boden" else "🌡", "name": sensor_name(c, s),
                           "anker": "boden" if art == "boden" else "sensornamen", "kam": k, "sensor": s})
-    if c.get("anzeige_an"):
+    if c.get("anzeige_an") and modul_an("tracker"):
         liste.append({"art": "anzeige", "sym": "📟", "name": T("anzeige.titel"), "anker": "anzeige", "kam": k})
     return liste
 
@@ -217,7 +219,7 @@ def menue_html(kam, aktiv):
         if not frei:
             eintraege += (_a(f"{basis}/tagebuch", T("nav.tagebuch"), aktiv == "tagebuch", r("/tagebuch"))
                           + _a(f"{basis}/klima", T("nav.klima"), aktiv == "klima", r("/klima")))
-        if substrat_aktiv(c0) and seite_sichtbar("/substrat"):
+        if modul_an("tracker") and substrat_aktiv(c0) and seite_sichtbar("/substrat"):
             eintraege += _a(f"{basis}/substrat", T("nav.substrat"), aktiv == "substrat", r("/substrat"))
         if not frei:
             eintraege += _a(f"{basis}/grows", T("nav.grows"), aktiv == "grows", r("/grows"))
@@ -227,7 +229,8 @@ def menue_html(kam, aktiv):
             eintraege += "<hr>"
             if c0["grow_laeuft"]:
                 eintraege += (_a(f"{basis}/umhaengen", "🔁 " + T("nav.umhaengen"), aktiv == "umhaengen", r("/umhaengen"))
-                              + _a(f"{basis}/beschneiden", "✂️ " + T("nav.beschneiden"), aktiv == "beschneiden", r("/beschneiden"))
+                              + (_a(f"{basis}/beschneiden", "✂️ " + T("nav.beschneiden"), aktiv == "beschneiden", r("/beschneiden"))
+                                 if modul_an("beschnitt") else "")
                               + _a(f"{basis}/ausrichten", "🎯 " + T("nav.markieren"), aktiv == "ausrichten", r("/ausrichten")))
             else:
                 eintraege += _a(f"{basis}/einrichten", "🌱 " + T("nav.neuer_grow"), rel=r("/einrichten"))
@@ -314,7 +317,7 @@ def _nav_kameras(m):
     if darf("kameras"):
         kam_eintraege += ("<hr>" + _a("/usb", T("nav.neue_kamera"))
                           + (_a("/usb?verwendung=tracker", "🪰 " + T("tracker.neue_trackercam"))
-                             if kams and not ansicht_einfach() else ""))
+                             if kams and not ansicht_einfach() and modul_an("tracker") else ""))
     return _unter(_a("/", "📷 " + T("nav.alle_kameras"), aktiv == "alle"), kam_eintraege)
 
 
@@ -333,24 +336,6 @@ def _nav_sensoren(m):
         name = e(s["name"]) + (f' <span class="mi-neben">{e(cfgs[k.id]["name"])}</span>' if len(kams) > 1 else "")
         s_eintraege += _unter(_a(f"/sensoren#{e(k.id)}-{s['art']}", f'{s["sym"]} {name}'), unter)
     return _unter(_a("/sensoren", "🌡 " + T("nav.alle_sensoren"), m["aktiv"] == "sensoren"), s_eintraege)
-
-
-def _nav_displays(m):
-    if not _darf("/display"):
-        return ""
-    d_eintraege = _a("/display", "🖥 " + T("nav.alle_displays"), m["aktiv"] == "display") + "".join(
-        _a(f"/display#display-{html.escape(d['id'])}", "🖥 " + html.escape(d["name"])) for d in lade_displays())
-    return _unter(_a("/display", "🖥 " + T("nav.displays"), m["aktiv"] == "display"), d_eintraege)
-
-
-def _nav_steckdosen(m):
-    if not _darf("/steckdosen"):
-        return ""
-    e = html.escape
-    st_eintraege = _a("/steckdosen", "🔌 " + T("nav.alle_steckdosen"), m["aktiv"] == "steckdosen") + "".join(
-        _a(f"/steckdosen#steckdose-{e(d['id'])}", STECKDOSE_SYMBOL.get(d["aufgabe"], "🔌") + " " + e(d["name"]))
-        for d in lade_steckdosen())
-    return _unter(_a("/steckdosen", "🔌 " + T("nav.steckdosen"), m["aktiv"] == "steckdosen"), st_eintraege)
 
 
 def _nav_anpassen(m):
@@ -386,8 +371,6 @@ def _nav_konto(m):
 
 menue_anmelden("uebersicht", _nav_kameras, 100)
 menue_anmelden("uebersicht", _nav_sensoren, 200)
-menue_anmelden("uebersicht", _nav_displays, 300)
-menue_anmelden("uebersicht", _nav_steckdosen, 400)
 menue_anmelden("uebersicht", lambda m: _a("/kalender", T("nav.kalender"), m["aktiv"] == "kalender"), 500)
 menue_anmelden("uebersicht", lambda m: _a("/geraete", T("nav.geraete"), m["aktiv"] == "geraete") if _darf("/geraete") else "", 800)
 menue_anmelden("uebersicht", _nav_anpassen, 990)
@@ -601,8 +584,7 @@ def sensoren_themen(c):
     z = zurueck_einstellungen
     return (thema("sensornamen", z(sensor_namen_karte(c)) or sensor_leer_karte("sensornamen"))
             + thema("boden", z(boden_karte(c)) or sensor_leer_karte("boden"))
-            + thema("abgleich", z(sensor_abgleich_karte(c)) or sensor_leer_karte("abgleich"))
-            + thema("anzeige", anzeige_karte()))
+            + thema("abgleich", z(sensor_abgleich_karte(c)) or sensor_leer_karte("abgleich")))
 
 
 # ------------------------------------------------------------------ Darstellung (Hell/Dunkel, Sprache, Übersicht anpassen)
@@ -689,20 +671,7 @@ def seite_sensoren():
             _aktuell.reset(token)
     if not karten:
         karten.append(f'<div class="karte"><p>{T("sensoren.keine")}</p><p class="klein">{T("sensor.keiner_hilfe")}</p></div>')
-    displays = lade_displays()
-    if displays and darf_pfad("GET", "/display"):
-        zeilen = ""
-        for d in displays:
-            st = DISPLAY_STATUS.get(d["id"], {})
-            zustand_ = (T("display.aus") if not d.get("an", True)
-                        else "✅ " + T("display.ok", zeit=e(_display_zeit(datetime.fromtimestamp(st["zeit"])))) if st.get("ok")
-                        else "⚠ " + e(st.get("fehler") or "?") if st.get("ok") is False else T("display.noch_nicht"))
-            namen = ", ".join(e(kamera_name(KAMERAS[i])) for i in d.get("kameras") or [] if i in KAMERAS) or "–"
-            zeilen += (f'<tr><td><b>🖥 {e(d["name"])}</b></td><td>{zustand_}</td><td>{namen}</td>'
-                       f'<td><a href="/display#display-{e(d["id"])}">⚙ {T("nav.einstellungen_kurz")}</a></td></tr>')
-        karten.append(f'<div class="karte"><h3 style="margin-top:0">🖥 {T("nav.displays")}</h3><div style="overflow-x:auto">'
-                      f'<table class="links"><tr><th>{T("sensoren.display")}</th><th>{T("sensoren.zustand")}</th>'
-                      f'<th>{T("display.kameras")}</th><th></th></tr>{zeilen}</table></div></div>')
+    karten.append(haken_html("alle_sensoren"))     # z. B. Displays (Modul display)
     kopf = (f'<div class="karte"><h2 style="margin:0 0 6px">🌡 {T("nav.alle_sensoren")}{hilfe_knopf("klima")}</h2>'
             f'<p class="klein" style="margin:0">{T("sensoren.text")}</p></div>')
     return seite(T("nav.alle_sensoren"), kopf + "".join(karten), nachladen=True, aktiv="sensoren")

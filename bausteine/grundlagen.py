@@ -167,12 +167,6 @@ STANDARD = {
     "sensor_ref": [],               # Abgleich Temperatur/Luftfeuchte des Sensors an der Kamera: [{zeit, roh:[t,h], ref:[t,h]}]
     "sensor_haupt": {},             # ab floraspec-17: Hauptsensor je Art {"klima": id, "boden": id} (siehe sensoren.py)
     "sensoren_extra": {},           # … Einstellungen der weiteren Sensoren {id: {name, ref, trocken, nass}}
-    "anzeige_an": False,            # Hygrometer-Anzeige im Bild bei jedem Foto ablesen
-    "anzeige_temp": [],             # Rechteck x1,y1,x2,y2 (Anteil des Bildes) um die Temperatur-Ziffern
-    "anzeige_rlf": [],              # … um die Luftfeuchte-Ziffern
-    "anzeige_drehung": 0,           # Drehung der Anzeige im Bild (0/90/180/270°, beim Speichern erkannt)
-    "anzeige_fuer": 0,              # Werte gelten für: 0 = ganzer Grow, sonst Pflanze Nr.
-    "brand_an": False,              # Rauch-/Flammenverdacht alle 2 Min. prüfen (aus = keine Prüfbilder)
     "fokus_modus": "aus",           # Kameras mit Fokusmotor (OV5640 AF): "aus", "auto" (täglich scharfstellen), "manuell"
     "fokus_wert": 400,              # Linsenposition 0–1023 (wird vor jedem Foto gesetzt, außer bei „aus“)
     "puffer_an": True,              # Kamera (ab floraspec-7) fotografiert selbst weiter, wenn FloraSpec nicht erreichbar ist
@@ -181,18 +175,9 @@ STANDARD = {
     "bewegung_pruefen": True,       # jedes Foto mit der Referenz vergleichen: Kamera verrutscht → automatisch neu einmessen
     "halterung_wackelt": False,     # kleine Bewegungen still ausgleichen (Markierungen je Foto mitschieben), keine Warnung
     "bezugsmarke": False,           # Karte mit 3 Punkten im Bild: Maßstab und Lage je Foto (bausteine/marke.py)
-    "substrat_rechteck": [],        # Bereich x1,y1,x2,y2 (Anteil des Bildes) mit freier Erde für „feucht/trocken“
-    "substrat_nass": [],            # Messwerte, bei denen der Nutzer „ist gerade feucht“ gesagt hat
-    "substrat_trocken": [],         # … „ist gerade trocken“
-    "substrat_warnen": False,       # Hinweis in der App, wenn die Oberfläche trocken wird (nicht per Telegram)
     "tracker": False,               # Freecam als Trackercam: Fotos nach Tracker-Plan (Gelbtafel, Hygrometer, Erde)
     "tracker_fotos_tag": 10,        # so viele Fotos am Tag (bei Befall alle 30 Min.)
-    "tracker_schwelle": 3,          # so viele neue Tiere seit „gesehen“ gelten als Befall
-    "tracker_laenge_mm": 250,       # lange Seite der Gelbtafel (für die grobe Größe der Tiere)
-    "tracker_breite_mm": 100,       # kurze Seite (Maßstab, wenn die Tafel oben/unten aus dem Bild ragt)
-    "gelbtafel_bereich": [],        # Bereich x1,y1,x2,y2, in dem die Gelbtafel hängt (Tracker einrichten)
-    # gelbtafel_an / substrat_an stehen absichtlich nicht hier: fehlen sie, gilt der Stand von vor „Tracker
-    # einrichten“ (alte Trackercams zählen weiter, markierte Erde bleibt an) – siehe gelbtafel_aktiv(), substrat_aktiv()
+    # Einstellungen von Kern-Modulen (Tracker, Anzeige, Substrat …) trägt das Modul selbst in STANDARD ein
 }
 FREI_INTERVALLE = (0, 1, 2, 5, 10, 15, 30, 60, 120, 180, 240, 360, 480, 720, 1440)
 FREI_DATEI = re.compile(r"\d{2}-\d{2}-\d{2}(?: \(\d+\))?\.jpg")     # von der Freecam gemachte Fotos
@@ -318,7 +303,7 @@ class Kamera:
         self.anzeige_bild = None
         self.entfernt = False                           # Kamera wurde gelöscht: alle Fäden beenden sich
         self.puffer_wecken = threading.Event()          # Fotospeicher der Kamera sofort abgleichen
-        self.brand_wecken = threading.Event()           # Rauch-/Flammenprüfung ein- oder ausgeschaltet                        # Foto zum Einrichten der Anzeige (volle Auflösung)
+        self.wecker_module = {}                         # name → Event für die Fäden der Module (kamera_faden_anmelden)
         self.basis = f"/k/{pid}"                      # Adresse in der Weboberfläche
         self.sperre = threading.Lock()
         self.rechnet = threading.Lock()               # „Alle Fotos neu messen“ läuft
@@ -330,10 +315,19 @@ class Kamera:
         self.ordner.mkdir(parents=True, exist_ok=True)
         self.fotos.mkdir(exist_ok=True)
 
+    def wecker(self, name):
+        """Event, mit dem ein Modul seinen Faden dieser Kamera aufweckt (z. B. nach dem Einschalten)."""
+        return self.wecker_module.setdefault(name, threading.Event())
+
+    def alle_wecken(self):
+        for ev in (self.jetzt_foto, self.puffer_wecken, *list(self.wecker_module.values())):
+            ev.set()
+
     def starten(self):
         pid = self.id
         threading.Thread(target=aufnahme_schleife, args=(self,), daemon=True, name=pid).start()
-        threading.Thread(target=brand_schleife, args=(self,), daemon=True, name=pid + "-brand").start()
+        for f in KAMERA_FAEDEN:                     # Fäden der Module je Kamera (einhaengen.kamera_faden_anmelden)
+            threading.Thread(target=f["fn"], args=(self,), daemon=True, name=f"{pid}-{f['name']}").start()
         threading.Thread(target=puffer_schleife, args=(self,), daemon=True, name=pid + "-puffer").start()
 
 

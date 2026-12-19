@@ -78,5 +78,7 @@
  "faq.weg.f": "What does “A different sensor answers at this address” mean?",
  "faq.weg.a": "Your router handed out new addresses. Enter the sensor's new address, and ideally tell the router to always give it the same one.",
  "anl.titel": "Set up the Wi-Fi Guard",
- "anl.text": "1. Power an ESP32 running the Wi-Fi Guard firmware 0.4.0 or later and connect it to your Wi-Fi.\n2. For a tent: put the sensor inside and teach it on its own page (open its address in the browser), once with the door closed and once with it open.\n3. In FloraSpec, open Wi-Fi Guard, enter the address and choose the workspace.\n4. If you want messages: arm the sensor. Telegram is set up under Settings → Warnings."
+ "anl.text": "1. Power an ESP32 running the Wi-Fi Guard firmware 0.4.0 or later and connect it to your Wi-Fi.\n2. For a tent: put the sensor inside and teach it on its own page (open its address in the browser), once with the door closed and once with it open.\n3. In FloraSpec, open Wi-Fi Guard, enter the address and choose the workspace.\n4. If you want messages: arm the sensor. Telegram is set up under Settings → Warnings.",
+ "schritt.titel": "Set up the Wi-Fi guard",
+ "schritt.text": "Add an ESP with the guard firmware and teach it the tent open/closed once."
 }

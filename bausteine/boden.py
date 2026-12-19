@@ -488,5 +488,5 @@ def sensor_namen_post(form):
                 raise ValueError(T("klima.fehler_pflanze"))
             cfg[f"{art}_sensor_name"], cfg[f"{art}_sensor_pflanze"] = name, nr
     speichere_config(cfg)
-    DISPLAY_WECKEN.set()
+    ausloesen("sensor.geaendert", kamera=P().id)        # z. B. Displays sofort neu beschicken
     return T("meldung.gespeichert")

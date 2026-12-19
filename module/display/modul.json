@@ -1,0 +1,13 @@
+{
+  "id": "display",
+  "name": {"de": "Displays", "en": "Displays"},
+  "version": "1.0.0",
+  "api": "1.1",
+  "autor": "yingasamo",
+  "standard_an": true,
+  "bausteine": ["display.py"],
+  "beschreibung": {"de": "ESP32-Displays (CYD, 7-Zoll-Board) per USB einrichten; FloraSpec schickt ihnen Klima, Boden und ein Vorschaubild – signiert, mit Firmware-Update über WLAN.",
+                   "en": "Set up ESP32 displays (CYD, 7-inch board) over USB; FloraSpec sends them climate, soil and a preview picture – signed, with firmware updates over Wi-Fi."},
+  "berechtigungen": ["netzwerk", "usb"],
+  "pakete": ["anzeige"]
+}

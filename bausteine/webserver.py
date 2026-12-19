@@ -132,9 +132,6 @@ class Handler(BaseHTTPRequestHandler):
     def oeffentlich_get(self, u):
         """Login und Ersteinrichtung des Zugangs (ohne Anmeldung erreichbar). True = beantwortet."""
         q = urllib.parse.parse_qs(u.query)
-        if u.path.startswith("/api/smarthome/"):       # Kurzbefehle: Schlüssel statt Anmeldung
-            smarthome_api(self, "GET", u)
-            return True
         if u.path.startswith("/marke/") and u.path[7:] in MARKE_DATEIEN:
             daten = (MARKE_ORDNER / u.path[7:]).read_bytes()
             self.send_response(200)
@@ -153,11 +150,7 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(daten)
             return True
-        if u.path == "/demo":
-            self.senden(seite_demo())
-            return True
-        if u.path.startswith("/demo/") and u.path.endswith(".jpg"):
-            demo_bild_senden(self, u.path[6:-4])
+        if any(haken("oeffentlich_get", self, u)):    # Seiten von Modulen ohne Anmeldung (z. B. /demo)
             return True
         if u.path in ("/floraspec-ca.crt", "/planty-ca.crt"):  # ALT_PLANTY: alte Links
             ca = TLS_ORDNER / "ca.pem"
@@ -266,7 +259,7 @@ class Handler(BaseHTTPRequestHandler):
             melde(f"Zugang eingerichtet (von {ip}) – Erstanmeldung admin/admin abgeschaltet")
             benachrichtigen_allgemein(T("zugang.eingerichtet_titel"), T("zugang.eingerichtet_meldung", ip=ip), "zugang")
             k = next(x for x in lade_konten() if x["id"] == kid)
-            return self.umleiten("/", cookie_text(sitzung_neu(k, False, ip)))
+            return self.umleiten(assistent_ziel(), cookie_text(sitzung_neu(k, False, ip)))   # neu: „Was hast du?“
         return None
 
     def erstanmeldung(self, ip, benutzer, pw):
@@ -578,8 +571,6 @@ class Handler(BaseHTTPRequestHandler):
                     return self.senden(seite_usb(kamera_id=q.get("kamera", [""])[0], verwendung=q.get("verwendung", [None])[0]))
                 if u.path == "/usb/geraete":
                     return self.senden(usb_geraete_html())
-                if u.path == "/display":
-                    return self.senden(seite_display())
                 if u.path == "/usb/wlan_geraete":
                     return self.senden(kwlan_html())
                 if u.path == "/wlan/netze.json":
@@ -650,7 +641,7 @@ class Handler(BaseHTTPRequestHandler):
                         b.save(puffer, "JPEG", quality=80)
                     return self.senden(puffer.getvalue(), "image/jpeg")
                 return self.senden(datei.read_bytes(), "image/jpeg")
-            seiten = {"/einstellungen": seite_einstellungen, "/umhaengen": seite_umhaengen, "/beschneiden": seite_beschneiden,
+            seiten = {"/einstellungen": seite_einstellungen, "/umhaengen": seite_umhaengen,
                       "/einrichten": seite_einrichten, "/ausrichten": seite_ausrichten}
             if pfad in seiten:
                 return self.senden(seiten[pfad]())
@@ -681,20 +672,6 @@ class Handler(BaseHTTPRequestHandler):
                 if not zustand["laeuft"] and not zustand["fehler"]:
                     zustand["wert"] = lade_config().get("fokus_wert")
                 return self.senden(json.dumps(zustand), "application/json; charset=utf-8")
-            if pfad == "/substrat":
-                return self.senden(seite_substrat())
-            if pfad == "/anzeige":                  # alte Adresse: Anzeige wird jetzt unter „Tracker einrichten“ markiert
-                return self.weiter("/tracker_einrichten")
-            if pfad == "/tracker_einrichten":
-                if "neu" in urllib.parse.parse_qs(u.query):
-                    P().anzeige_bild = None
-                return self.senden(seite_tracker_einrichten())
-            if pfad == "/tracker.jpg":
-                try:
-                    daten = tracker_bild_jpeg("neu" in urllib.parse.parse_qs(u.query))
-                except Exception as e:
-                    return self.senden(T("http.kamera_weg", fehler=e), "text/plain; charset=utf-8", 502)
-                return self.senden(daten, "image/jpeg")
             if pfad == "/tagebuch":
                 q = urllib.parse.parse_qs(u.query)
                 return self.senden(seite_tagebuch(q.get("grow", [""])[0],
@@ -802,7 +779,8 @@ class Handler(BaseHTTPRequestHandler):
             self.close_connection = True
             return self.senden(T("http.ungueltig"), "text/plain; charset=utf-8", 400)
         laenge = int(laenge_text)
-        if roh_pfad.startswith("/api/smarthome/"):           # Kurzbefehle: Schlüssel statt Anmeldung
+        api_post = oeffentlich_post_finden(roh_pfad)        # z. B. Kurzbefehle (Modul smarthome): Schlüssel statt Anmeldung
+        if api_post:
             if laenge > 10_000:
                 self.close_connection = True
                 return self.senden(T("http.zu_gross"), "text/plain; charset=utf-8", 413)
@@ -810,7 +788,7 @@ class Handler(BaseHTTPRequestHandler):
                 form = urllib.parse.parse_qs(self.rfile.read(laenge).decode(), max_num_fields=50)
             except (ValueError, UnicodeDecodeError):
                 return self.senden(T("http.ungueltig"), "text/plain; charset=utf-8", 400)
-            return smarthome_api(self, "POST", urllib.parse.urlparse(self.path), form)
+            return api_post(self, urllib.parse.urlparse(self.path), form)
         # erst anmelden und Recht prüfen (Tabelle in bausteine/rechte.py), dann Daten annehmen
         if not oeffentlich and (not self.tor() or not darf_pfad("POST", roh_pfad)):
             if 0 < laenge <= 10_000:
@@ -906,12 +884,6 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError as e:
                     antwort = {"fehler": str(e)}
                 return self.senden(json.dumps(antwort), "application/json; charset=utf-8")
-            if roh_pfad.startswith("/display/"):
-                return display_post(self, roh_pfad, form)
-            if roh_pfad.startswith("/steckdosen/"):
-                return steckdosen_post(self, roh_pfad, form)
-            if roh_pfad.startswith("/smarthome/"):
-                return smarthome_post(self, roh_pfad, form)
             if roh_pfad == "/usb/pruefen":
                 try:
                     with flash_sperre:
@@ -1090,11 +1062,6 @@ class Handler(BaseHTTPRequestHandler):
                 "/klima/sensornamen", "/klima/boden", "/klima/sensor",    # Sensor-Karten stehen auch in den Freecam-Einstellungen
                 "/netzwerk", "/hintergrund", "/logo", "/fokus"):
             return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
-        if pfad == "/tracker":
-            try:
-                return self.senden(seite_frei("", tracker_post(form)))
-            except ValueError as e:
-                return self.senden(seite_frei("", str(e), True))
         if pfad == "/modus":
             try:
                 modus_setzen(wert("modus"))
@@ -1147,13 +1114,6 @@ class Handler(BaseHTTPRequestHandler):
             return self.weiter("/einstellungen#firmware")
         if pfad == "/puffer":
             return self.senden(seite_einstellungen(puffer=puffer_post(form)))
-        if pfad == "/brand":
-            cfg = lade_config()
-            cfg["brand_an"] = "brand_an" in form
-            speichere_config(cfg)
-            P().brand_wecken.set()
-            melde(f"Rauch-/Flammenprüfung {'an' if cfg['brand_an'] else 'aus'}")
-            return self.system_antwort(meldungen={("brand", P().id): (T("brand.an_ok") if cfg["brand_an"] else T("brand.aus_ok"), False)})
         if pfad == "/warnungen":
             try:
                 cfg.update(formular_lesen(form, cfg, ("warnungen",), kamera_id=P().id))
@@ -1162,19 +1122,6 @@ class Handler(BaseHTTPRequestHandler):
             speichere_config(cfg)
             melde("Warnungen gespeichert")
             return self.system_antwort(meldungen={("warnungen", P().id): (T("meldung.gespeichert"), False)})
-        if pfad == "/substrat":
-            try:
-                return self.senden(seite_substrat(substrat_post(form)))
-            except ValueError as e:
-                return self.senden(seite_substrat(str(e), True))
-        if pfad == "/tracker_einrichten":
-            try:
-                meldung, neu, erg = tracker_einrichten_post(form)
-            except (KameraFehler, ValueError) as e:
-                return self.senden(seite_tracker_einrichten(str(e), True))   # Formular kann kaputt sein: gespeicherte Werte
-            except Exception as e:
-                return self.senden(seite_tracker_einrichten(T("http.kamera_weg", fehler=e), True))
-            return self.senden(seite_tracker_einrichten(meldung, False, neu, erg))
         if pfad == "/klima/loeschen":
             klima_loeschen(wert("id"))
             return self.weiter("/klima")
@@ -1243,28 +1190,6 @@ class Handler(BaseHTTPRequestHandler):
         if pfad == "/umhaengen/abbrechen":
             umhaengen_abbrechen()
             return self.weiter("/")
-        if pfad == "/beschneiden/start":
-            beschnitt_starten()
-            return self.weiter("/beschneiden")
-        if pfad == "/beschneiden/fertig":
-            beschnitt_fertig(wert("notiz"))
-            return self.weiter("/beschneiden")
-        if pfad == "/beschneiden/abbrechen":
-            beschnitt_abbrechen()
-            return self.weiter("/")
-        if pfad == "/beschneiden/pruefen":
-            if not beschnitt_pruefen(wert("id")):
-                return self.senden(seite_beschneiden(T("beschnitt.noch_keine_fotos")))
-            return self.weiter("/beschneiden")
-        if pfad == "/beschneiden/loeschen":
-            beschnitt_loeschen(wert("id"))
-            return self.weiter("/beschneiden")
-        if pfad == "/beschneiden/nachtragen":
-            try:
-                beschnitt_nachtragen(wert("start"), wert("ende"), wert("notiz"))
-            except ValueError as e:
-                return self.senden(seite_beschneiden(str(e)))
-            return self.weiter("/beschneiden")
         if pfad == "/einrichten" and ansicht_einfach():
             try:
                 ziel = einfach_einrichten(form)

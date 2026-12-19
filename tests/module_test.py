@@ -115,6 +115,109 @@ ok(fs.recht_fuer("POST", "/module/hochladen") == fs.CHEF and fs.recht_fuer("POST
    and fs.recht_fuer("GET", "/m/gibtsnicht/") == fs.CHEF, "Rechte: Module verwalten = system, fremder Code = nur Chef")
 shutil.rmtree(fs.MODUL_INSTALLIERT, ignore_errors=True)
 
+# ------------------------------------------------------------------ Kern-Module (Schritt 8)
+print("— Kern-Module —")
+KERN = ("brand", "demo", "beschnitt", "tracker", "display", "steckdosen", "smarthome")
+ok(all(fs.BAUSTEIN_STATUS.get(m) == ("an", "") and m in fs.BAUSTEIN_GELADEN for m in KERN),
+   f"mitgelieferte Kern-Module beim Start geladen ({', '.join(KERN)})")
+ok(all(fs.modul_an(m) for m in KERN) and not fs.modul_an("gibtsnicht"), "modul_an() kennt sie")
+ok(callable(getattr(fs, "brand_schleife", None)) and any(f["herkunft"] == "brand" for f in fs.KAMERA_FAEDEN)
+   and fs.ROUTEN[("POST", "kamera", "/brand")]["herkunft"] == "brand", "Anmeldungen eines Kern-Moduls tragen seine Herkunft")
+
+
+def kern_modul(mid, code, **steckbrief):
+    return dict(modul(mid, api="1.1", bausteine=["teil.py"], **steckbrief), **{"teil.py": code.encode()})
+
+
+def ablegen(dateien):
+    ziel = fs.MODUL_INSTALLIERT / json.loads(dateien["modul.json"])["id"]
+    shutil.rmtree(ziel, ignore_errors=True)
+    for n, d in dateien.items():
+        (ziel / n).parent.mkdir(parents=True, exist_ok=True)
+        (ziel / n).write_bytes(d)
+
+
+ablegen(kern_modul("fremdkern", "FREMD_KERN = 1\n"))
+ns = dict(vars(fs))
+status_vorher = dict(fs.BAUSTEIN_STATUS)
+fs.bausteinmodule_laden(ns)
+ok(fs.BAUSTEIN_STATUS["fremdkern"][0] == "fehler" and "FREMD_KERN" not in ns,
+   "fremdes Modul mit „bausteine“ wird nicht in den Kern geladen")
+if SK:
+    from cryptography.hazmat.primitives import serialization
+    echt = fs.MODUL_SCHLUESSEL_OFFIZIELL
+    fs.MODUL_SCHLUESSEL_OFFIZIELL = SK.public_key().public_bytes(serialization.Encoding.Raw,
+                                                                 serialization.PublicFormat.Raw).hex()
+    try:
+        ablegen(entwickler_signieren(kern_modul("testkern", "TEST_KERN = 1\nroute('GET', '/testkern', lambda a: 'x', ALLE)\n"), SK))
+        ablegen(entwickler_signieren(kern_modul("kaputtkern", "route('GET', '/kaputtkern', lambda a: 'x', ALLE)\n1/0\n"), SK))
+        ablegen(entwickler_signieren(kern_modul("braucht_kaputt", "BRAUCHT = 1\n", braucht={"kaputtkern": ""}), SK))
+        ablegen(entwickler_signieren(kern_modul("auskern", "AUS_KERN = 1\n", standard_an=False), SK))
+        ns = dict(vars(fs))
+        fs.bausteinmodule_laden(ns)
+        st = fs.BAUSTEIN_STATUS
+        ok(st["testkern"] == ("an", "") and ns.get("TEST_KERN") == 1 and ("GET", "global", "/testkern") in fs.ROUTEN,
+           "offizielles Kern-Modul: Code im Namensraum, Adresse angemeldet")
+        ok(st["kaputtkern"][0] == "fehler" and "ZeroDivisionError" in st["kaputtkern"][1]
+           and ("GET", "global", "/kaputtkern") not in fs.ROUTEN, "Fehler beim Laden: Modul aus, seine Anmeldungen entfernt")
+        ok(st["braucht_kaputt"][0] in ("abhaengig", "fehler") and "BRAUCHT" not in ns, "was ein kaputtes Modul braucht, bleibt aus")
+        ok(st["auskern"] == ("aus", "") and "AUS_KERN" not in ns, "ausgeschaltetes Kern-Modul wird nicht geladen")
+        fs.json_schreiben(fs.MODUL_ZUSTAND, {"module": {"auskern": {"an": True}, "testkern": {"an": False}}})
+        ns = dict(vars(fs))
+        fs.bausteinmodule_laden(ns)
+        ok(fs.BAUSTEIN_STATUS["auskern"] == ("an", "") and ns.get("AUS_KERN") == 1 and fs.BAUSTEIN_STATUS["testkern"][0] == "aus",
+           "Ein/Aus aus module.json gilt beim nächsten Laden")
+        ns = dict(vars(fs))
+        fs.bausteinmodule_laden(ns, alle=True)
+        ok(ns.get("TEST_KERN") == 1, "alle=True (Sprachprüfung) lädt auch ausgeschaltete")
+    finally:
+        fs.MODUL_SCHLUESSEL_OFFIZIELL = echt
+        fs.MODUL_ZUSTAND.unlink(missing_ok=True)
+for mid in ("testkern", "kaputtkern", "braucht_kaputt", "auskern", "fremdkern"):
+    fs.BAUSTEIN_GELADEN.pop(mid, None)
+fs.BAUSTEIN_STATUS.clear()
+fs.BAUSTEIN_STATUS.update(status_vorher)
+shutil.rmtree(fs.MODUL_INSTALLIERT, ignore_errors=True)
+
+# ------------------------------------------------------------------ Katalog (Schritt 10)
+print("— Katalog —")
+KATALOG_DIR = Path(tempfile.mkdtemp(prefix="floraspec-katalog-"))
+shutil.copy(HALLO, KATALOG_DIR / "hallo-1.0.0.fsmod")
+
+
+def katalog_bauen(schluessel, ziel=KATALOG_DIR / "katalog.json"):
+    r = subprocess.run([sys.executable, str(WURZEL / "werkzeuge" / "katalog_bauen.py"), str(KATALOG_DIR / "hallo-1.0.0.fsmod"),
+                        "-o", str(ziel)] + (["--schluessel", str(schluessel)] if schluessel else []),
+                       capture_output=True, text=True)
+    return r.returncode == 0
+
+
+if SK:
+    from cryptography.hazmat.primitives import serialization
+    pem = KATALOG_DIR / "test.pem"
+    pem.write_bytes(SK.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                     serialization.NoEncryption()))
+    pk = SK.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw).hex()
+    ok(katalog_bauen(pem, KATALOG_DIR / "test-katalog.json"), "werkzeuge/katalog_bauen.py baut einen Katalog")
+    roh = (KATALOG_DIR / "test-katalog.json").read_bytes()
+    k = fs.katalog_pruefen(roh, schluessel=pk)
+    ok(len(k["module"]) == 1 and k["module"][0]["id"] == "hallo" and k["module"][0]["url"] == "hallo-1.0.0.fsmod"
+       and k["module"][0]["sha256"] == __import__("hashlib").sha256(HALLO.read_bytes()).hexdigest(), "Katalog geprüft: Eintrag mit SHA-256")
+    for name, kaputt in (("falscher Schlüssel", None), ("veränderter Inhalt", roh.replace(b"hallo-1.0.0", b"boese-1.0.0")),
+                         ("kein JSON", b"<html>"), ("andere Signatur", roh.replace(b'"signatur": "', b'"signatur": "00'))):
+        try:
+            fs.katalog_pruefen(kaputt or roh, schluessel=None if kaputt is None else pk)
+            ok(False, f"Katalog abgelehnt: {name}")
+        except fs.ModulFehler:
+            ok(True, f"Katalog abgelehnt: {name}")
+else:
+    print("(cryptography fehlt – Katalog-Signatur übersprungen)")
+OFFIZIELL_PEM = Path(os.environ.get("FLORASPEC_MODUL_SIGNATUR") or
+                     Path.home() / "Schreibtisch/Projekte/Meine Infos/backup schlüssel global/planty/modul-signatur.pem")
+MIT_KATALOG = bool(SK) and OFFIZIELL_PEM.exists() and katalog_bauen(None)
+if not MIT_KATALOG:
+    print("(offizieller Schlüssel fehlt – Katalog im laufenden FloraSpec übersprungen)")
+
 # ================================================================== Teil 2: im laufenden FloraSpec
 print("— Teil 2: im laufenden FloraSpec —")
 daten = Path(tempfile.mkdtemp(prefix="floraspec-module-srv-"))
@@ -125,7 +228,8 @@ port = freier_port()
     {"id": "kamera-1", "name": "Testkamera", "kamera_url": "http://127.0.0.1:9", "benachrichtigen": False,
      "grow_laeuft": True, "pflanzen": [{"name": "A"}]}]}), encoding="utf-8")
 umgebung = dict(os.environ, PYTHONIOENCODING="utf-8", FLORASPEC_DATEN=str(daten), FLORASPEC_BILDER=str(daten / "bilder"),
-                FLORASPEC_MODUL_EINRICHTEN_S="3")          # hängendes Modul nach 3 s abschalten
+                FLORASPEC_MODUL_EINRICHTEN_S="3",          # hängendes Modul nach 3 s abschalten
+                FLORASPEC_MODUL_KATALOG=(KATALOG_DIR / "katalog.json").as_uri())
 ausgabe = daten / "ausgabe.txt"
 log = open(ausgabe, "w", encoding="utf-8")
 proc = subprocess.Popen([sys.executable, str(WURZEL / "floraspec.py")], stdout=log, stderr=subprocess.STDOUT, env=umgebung)
@@ -156,6 +260,53 @@ try:
     t = t.decode("utf-8", "replace")
     ok(code == 200 and 'action="/module/hochladen"' in t, "Seite Module erreichbar (leer, mit Hochladen)")
     ok("/module" in b.get("/system")[2].decode("utf-8", "replace"), "Einstellungen → Wartung verlinkt Module")
+
+    # Einrichtungs-Assistent „Was hast du?“ (Schritt 9)
+    t = b.get("/assistent")[2].decode("utf-8", "replace")
+    ok(all(f'value="{p}"' in t for p in ("kamera", "sicherheit", "steuerung", "anzeige")) and 'href="/assistent"' in
+       b.get("/module")[2].decode("utf-8", "replace"), "Assistent zeigt die Pakete, Seite Module verlinkt ihn")
+    ok('value="sicherheit" checked' in t, "Paket Sicherheit gilt als gewählt (Brand an, WLAN-Wächter ab Werk aus)")
+    vorher = starts()
+    code, _, t = b.post("/assistent", {"aktion": "fertig", "paket": ["kamera"]})
+    ok(NEUSTART.replace("/module", "/assistent/fertig") in t.decode("utf-8", "replace") and neustart_abwarten(vorher),
+       "Pakete abgewählt → Neustart, danach zur Fertig-Seite")
+    z = json.loads((daten / "daten" / "module.json").read_text(encoding="utf-8"))["module"]
+    ok(all(z.get(m, {}).get("an") is False for m in ("steckdosen", "smarthome", "display", "brand")) and "beschnitt" not in z
+       and "wlan_waechter" not in z, "abgewählte Pakete aus, schon gewählte unverändert")
+    ok(b.get("/steckdosen")[0] == 404, "Steckdosen-Seite nach Abwahl weg")
+    t = b.get("/assistent/fertig")[2].decode("utf-8", "replace")
+    ok('href="/usb"' in t and 'href="/workspaces"' in t and "/m/wlan_waechter/" not in t,
+       "Fertig-Seite mit nächsten Schritten (ohne den des ausgeschalteten WLAN-Wächters)")
+    ok('value="steuerung" checked' not in b.get("/assistent")[2].decode("utf-8", "replace"), "Steuerung jetzt abgewählt")
+    vorher = starts()
+    code, _, t = b.post("/assistent", {"aktion": "fertig", "paket": ["kamera", "sicherheit", "steuerung", "anzeige"]})
+    ok(neustart_abwarten(vorher) and b.get("/steckdosen")[0] == 200, "Paket wieder gewählt → Steckdosen zurück")
+    z = json.loads((daten / "daten" / "module.json").read_text(encoding="utf-8"))
+    ok(all(z["module"][m]["an"] for m in ("steckdosen", "smarthome", "display", "brand", "wlan_waechter"))
+       and z["assistent"]["fertig"], "neu gewählte Pakete: alle ihre Module an (auch der ab Werk aus), Assistent gemerkt")
+    ok('href="/m/wlan_waechter/"' in b.get("/assistent/fertig")[2].decode("utf-8", "replace"),
+       "nächster Schritt eines Moduls (fs.assistent_schritt) erscheint, sobald es läuft")
+    code, url, _ = b.post("/assistent", {"aktion": "spaeter"})
+    ok(code == 200 and url == "/", "„Später“ ändert nichts und führt zur Übersicht")
+
+    # Katalog (Schritt 10): laden, installieren
+    t = b.get("/module")[2].decode("utf-8", "replace")
+    ok('action="/module/katalog"' in t, "Seite Module: Knopf „Katalog laden“")
+    if MIT_KATALOG:
+        t = b.post("/module/katalog", {})[2].decode("utf-8", "replace")
+        ok("hallo" in t and 'action="/module/katalog/installieren"' in t, "Katalog geladen: hallo verfügbar")
+        t = b.post("/module/katalog/installieren", {"modul": "hallo", "login_passwort": "falsch"})[2].decode("utf-8", "replace")
+        ok(not (installiert / "hallo").exists(), "Installieren aus dem Katalog braucht das Passwort")
+        echt = (KATALOG_DIR / "hallo-1.0.0.fsmod").read_bytes()
+        (KATALOG_DIR / "hallo-1.0.0.fsmod").write_bytes(echt + b"x")
+        t = b.post("/module/katalog/installieren", {"modul": "hallo", "login_passwort": pw})[2].decode("utf-8", "replace")
+        ok(not (installiert / "hallo").exists() and "Prüfsumme" in t, "falsches Paket (Prüfsumme) wird nicht installiert")
+        (KATALOG_DIR / "hallo-1.0.0.fsmod").write_bytes(echt)
+        vorher = starts()
+        t = b.post("/module/katalog/installieren", {"modul": "hallo", "login_passwort": pw})[2].decode("utf-8", "replace")
+        ok(NEUSTART in t and neustart_abwarten(vorher) and (installiert / "hallo" / "modul.json").exists(),
+           "hallo aus dem Katalog installiert, Neustart")
+        ok("installiert (aktuell)" in b.get("/module")[2].decode("utf-8", "replace"), "Katalog zeigt hallo als aktuell")
 
     # offizielles Modul
     code, t, neu = hochladen(b, HALLO.read_bytes(), "hallo.fsmod")
@@ -300,6 +451,7 @@ finally:
     else:
         shutil.rmtree(daten, ignore_errors=True)
         shutil.rmtree(D, ignore_errors=True)
+        shutil.rmtree(KATALOG_DIR, ignore_errors=True)
 
 print("ALLES OK" if not FEHLER else f"{len(FEHLER)} FEHLER: " + "; ".join(FEHLER))
 sys.exit(1 if FEHLER else 0)

@@ -60,23 +60,22 @@ def frei_ablegen(cfg, zeit, daten):
     tmp.write_bytes(daten)
     ersetzen(tmp, ziel)
     frei_aufraeumen(cfg)
-    if gelbtafel_aktiv(cfg):
-        try:
-            tracker_auswerten(cfg, zeit, ziel)
-        except Exception as e:
-            melde(f"Tracker: Auswerten fehlgeschlagen: {e!r}")
-    if cfg.get("anzeige_an"):
-        try:
-            anzeige_auswerten(cfg, zeit, daten)
-        except Exception as e:
-            melde(f"Anzeige ablesen fehlgeschlagen: {e!r}")
-    if substrat_aktiv(cfg):
-        try:
-            with Image.open(io.BytesIO(daten)) as b:
-                substrat_auswerten(cfg, zeit, b.convert("RGB"))
-        except Exception as e:
-            melde(f"Substrat auswerten fehlgeschlagen: {e!r}")
+    haken("frei_foto", cfg=cfg, zeit=zeit, pfad=ziel, daten=daten)     # z. B. Gelbtafel, Anzeige, Erde (Modul tracker)
     return ziel
+
+
+def tracker_an(cfg):
+    """Trackercam: Freecam, die nach Tracker-Plan fotografiert (Gelbtafel, Hygrometer, Erde – was markiert ist).
+    Die Auswertung bringt das Modul „tracker“; ist es aus, bleibt die Kamera eine gewöhnliche Freecam."""
+    return cfg.get("modus") == "frei" and bool(cfg.get("tracker")) and modul_an("tracker")
+
+
+def frei_intervall(cfg):
+    """Minuten zwischen zwei Fotos einer Freecam – ein Modul darf den Plan bestimmen (Tracker), sonst wie eingestellt."""
+    for iv in haken("frei_intervall", cfg):
+        if iv is not None:
+            return int(iv)
+    return int(cfg.get("frei_intervall") or 0)
 
 
 def frei_zeiten(cfg):
@@ -118,7 +117,7 @@ def frei_warten_und_fotografieren():
     Werden die Einstellungen geändert, kommt es ohne Foto zurück und plant neu."""
     cfg = lade_config()
     P().nur_planen = False
-    iv = tracker_intervall(cfg) * 60
+    iv = frei_intervall(cfg) * 60
     if not iv:
         P().jetzt_foto.wait(30)
         P().jetzt_foto.clear()
@@ -164,12 +163,7 @@ def frei_felder(c):
             f'<label>{T("form.kamera_warnung")}</label><input type="number" name="kamera_warnung_minuten" '
             f'value="{e(str(c["kamera_warnung_minuten"]))}" required min="10" max="1440">'
             f'<label><input type="checkbox" name="benachrichtigen" {"checked" if an else ""}> {T("form.desktop")}</label>'
-            + zusatz_auswahl(c) + f'</fieldset>'
-            f'<fieldset><legend>🪰 {T("tracker.titel")}</legend>'
-            f'<label><input type="checkbox" name="tracker"{" checked" if c.get("tracker") else ""}> {T("tracker.feld_an")}</label>'
-            f'<div class="klein">{T("tracker.feld_hilfe")}</div>'
-            f'<label>{T("tracker.feld_fotos")}</label><input type="number" name="tracker_fotos_tag" '
-            f'value="{e(str(c.get("tracker_fotos_tag", 10)))}" required min="2" max="48"></fieldset>')
+            + zusatz_auswahl(c) + f'</fieldset>' + haken_html("frei_felder", c))
 
 
 def zusatz_auswahl(c):
@@ -193,8 +187,7 @@ def frei_lesen(form, c, kamera_id):
     if neu["frei_intervall"] not in FREI_INTERVALLE:
         raise ValueError(T("fehler.frei_intervall"))
     for k, lo, hi, titel in (("frei_tage", 0, 365, T("frei.feld_tage")),
-                             ("kamera_warnung_minuten", 10, 1440, T("feld.kamera_warnung")),
-                             ("tracker_fotos_tag", 2, 48, T("tracker.feld_fotos"))):
+                             ("kamera_warnung_minuten", 10, 1440, T("feld.kamera_warnung"))):
         try:
             v = int(wert(k))
         except ValueError:
@@ -204,7 +197,8 @@ def frei_lesen(form, c, kamera_id):
         neu[k] = v
     neu["archiv_ordner"] = archiv_ordner_lesen(wert("archiv_ordner"), c["name"], kamera_id, c.get("archiv_ordner"))
     neu["benachrichtigen"] = "benachrichtigen" in form
-    neu["tracker"] = "tracker" in form
+    for teil in haken("frei_lesen", form, c):      # Felder der Module (z. B. Tracker)
+        neu.update(teil or {})
     z = wert("zusatz_zu")
     if z and (z == kamera_id or z not in KAMERAS or kamera_modus(KAMERAS[z]) != "pflanzen"):
         raise ValueError(T("usb.ziel_fehlt"))
@@ -216,7 +210,7 @@ def modus_setzen(modus):
     """Pflanzenkamera ↔ Freecam ↔ Trackercam (Freecam mit Tracker-Plan). Nur ohne laufenden Grow; Fotos und Daten
     bleiben, wo sie sind."""
     cfg = lade_config()
-    if modus not in ("frei", "pflanzen", "tracker"):
+    if modus not in ("frei", "pflanzen", "tracker") or (modus == "tracker" and not modul_an("tracker")):
         raise ValueError(T("http.nicht_gefunden"))
     tracker = modus == "tracker"
     if modus == "tracker":
@@ -252,7 +246,7 @@ def seite_frei(tag="", meldung="", fehler=False):
                  else T("tracker.plan", n=int(cfg.get("tracker_fotos_tag") or 10))]
     else:
         infos = [T("frei.plan", plan=intervall_text(int(cfg.get("frei_intervall") or 0)))]
-    if gelbtafel_aktiv(cfg) and tracker_stand().get("liste"):
+    if modul_an("tracker") and gelbtafel_aktiv(cfg) and tracker_stand().get("liste"):
         neuestes_zeigen = False             # das neueste Foto zeigt die Gelbtafel-Karte schon (mit Markierungen)
     else:
         neuestes_zeigen = True
@@ -280,7 +274,7 @@ def seite_frei(tag="", meldung="", fehler=False):
                    + (" " + T("frei.nur_neueste", n=len(zeigen)) if len(fotos) > len(zeigen) else "")
                    + f'<br>{T("frei.ordner", pfad=e(str(frei_ordner(cfg))))}</p>'
                    f'<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px">{bilder}</div>')
-    if tracker_an(cfg) or any(tracker_status(cfg).values()):
+    if modul_an("tracker") and (tracker_an(cfg) or any(tracker_status(cfg).values())):
         held += tracker_ueberblick(cfg)
     if meldung:
         held = f'<div class="karte"><p class="{"minus" if fehler else "plus"}" style="margin:0"><b>{e(meldung)}</b></p></div>' + held

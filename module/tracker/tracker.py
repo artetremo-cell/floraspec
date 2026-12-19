@@ -1,6 +1,5 @@
-# Baustein von FloraSpec: Tracker (App-Seite): Gelbtafel-Kamera, Befall melden, Karten.
-# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
-# Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
+# Modul „tracker“ von FloraSpec: Tracker (App-Seite): Gelbtafel-Kamera, Befall melden, Karten.
+# Kern-Modul: läuft wie ein Baustein im gemeinsamen Namensraum (module/README.md); Anmeldungen: anmelden.py.
 
 # Gelbtafeln fangen Trauermücken, Weiße Fliegen, Thripse, Blattläuse … FloraSpec sucht die Tafel (große, kräftig gelbe,
 # rechteckige Fläche), zählt darauf dunkle und helle Punkte und ordnet sie grob nach Größe ein. Gedruckte Gitterlinien
@@ -10,11 +9,6 @@
 TRACKER_ALARM_MIN = 30                  # bei Befall alle 30 Min. ein Foto – bis „gesehen“ oder „ignorieren“
 TRACKER_MAX = 3000                      # so viele Zählungen merken
 TRACKER_ARTEN = ("winzig", "klein", "mittel", "gross", "hell")
-
-
-def tracker_an(cfg):
-    """Trackercam: Freecam, die nach Tracker-Plan fotografiert (Gelbtafel, Hygrometer, Erde – was markiert ist)."""
-    return cfg.get("modus") == "frei" and bool(cfg.get("tracker"))
 
 
 def gelbtafel_aktiv(cfg):

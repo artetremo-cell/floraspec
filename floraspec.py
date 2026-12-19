@@ -10,8 +10,9 @@ Nur Python-Standardbibliothek + Pillow (python3-pil).
 
 Aufbau (Übersicht: bausteine/README.md):
   floraspec_kern/  eigenständiges Paket mit der reinen Bildauswertung (ohne Webserver und Dateien) – auch für die App
-  bausteine/    das Programm nach Themen; diese Datei lädt die Bausteine der Reihe nach in EINEN gemeinsamen
-                Namensraum (so, als stünde alles wie früher in einer Datei) und startet dann main().
+  bausteine/    das Grundprogramm nach Themen; diese Datei lädt die Bausteine der Reihe nach in EINEN gemeinsamen
+                Namensraum (so, als stünde alles wie früher in einer Datei), danach die eingeschalteten Kern-Module
+                aus module/ (Kamera-Extras, Sensoren, Steckdosen …) und startet dann main().
 """
 import os
 import sys
@@ -54,7 +55,6 @@ BAUSTEINE = (
     "dienst",
     "aufnahme",
     "freecam",
-    "tracker",
     "zugang",
     "konten",
     "rechte",
@@ -67,7 +67,6 @@ BAUSTEINE = (
     "kamera_wlan",
     "wlan",
     "aussehen",
-    "demo",
     "hilfe",
     "oberflaeche",
     "suche",
@@ -80,26 +79,19 @@ BAUSTEINE = (
     "klima",
     "boden",
     "sensoren",
-    "anzeige",
-    "substrat",
-    "tracker_einrichten",
     "einstellungen",
     "navigation",
     "einrichten",
     "fehlerbericht",
     "update",
-    "brand",
     "puffer",
     "verbund",
     "kamera_ota",
     "kameras_verwalten",
     "geraete",
-    "display",
-    "steckdosen",
-    "smarthome",
-    "smarthome_mqtt",
-    "smarthome_homekit",
     "module",
+    "katalog",
+    "assistent",
     "webserver",
     "start",
 )
@@ -112,6 +104,8 @@ def _bausteine_laden(namensraum):
 
 
 _bausteine_laden(globals())
+# Kern-Module (offizielle Module mit "bausteine" in modul.json) laufen im selben Namensraum – nur die eingeschalteten
+bausteinmodule_laden(globals(), alle="--sprachen-pruefen" in sys.argv)  # noqa: F821 – kommt aus bausteine/module.py
 
 if __name__ == "__main__":
     main()  # noqa: F821 – kommt aus bausteine/start.py

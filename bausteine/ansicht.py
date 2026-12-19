@@ -32,7 +32,6 @@ NUR_ERWEITERT = set({      # Kern-Module tragen ihre Themen selbst ein
     # ⚠ Warnungen (Grenzwerte je Kamera), Zusatzfunktionen
     "warnungen", "speicher",
     # 🔌 Geräte
-    "verbund",
     # 🖌 Aussehen, 🛠 Wartung
     "hintergrund", "protokoll", "dienst", "werksreset",
 })

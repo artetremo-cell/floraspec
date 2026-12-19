@@ -28,7 +28,7 @@ POST_SYSTEM = {"/netzwerk": "system", "/hintergrund": "system", "/logo": "system
 POST_GLOBAL = dict(POST_SYSTEM, **{
     "/abmelden": ALLE, "/sprache": "system", "/ort": "einstellungen", "/einrichten": "kameras",
     "/usb/pruefen": "kameras", "/usb/einbinden": "kameras", "/usb/wlan_waehlen": "kameras", "/usb/wlan_einbinden": "kameras", "/usb/fertig": "kameras", "/wlan": "kameras",
-    "/verbund": "kameras", "/kamera_zuordnen": "kameras", "/geraete/ina": "kameras", "/geraete/leeren": "kameras", "/kamera_loeschen": "kameras",
+    "/kamera_zuordnen": "kameras", "/geraete/ina": "kameras", "/geraete/leeren": "kameras", "/kamera_loeschen": "kameras",
     "/update/suchen": "system", "/update/installieren": "system", "/sicherung.zip": "system",
     "/floraspec_dienst": "system", "/zertifikat/eintragen": "system", "/werksreset": CHEF,
 })
@@ -50,7 +50,7 @@ POST_KAMERA = dict(POST_SYSTEM, **{
     "/tauschen": "kameras", "/kamera_update": "kameras", "/kamera_vertrauen": "kameras",
 })
 # Kacheln der System-Seite
-SYSTEM_RECHT = {"kameraliste": "kameras", "usb": "kameras", "kamera_wlan": "kameras", "verbund": "kameras",
+SYSTEM_RECHT = {"kameraliste": "kameras", "usb": "kameras", "kamera_wlan": "kameras",
                 "warnungen": "einstellungen", "speicher": "system",
                 "konten": ALLE, "netz": "system", "hintergrund": "system",
                 "darstellung": ("system", "kameras", "einstellungen"), "update": "system", "protokoll": "system",

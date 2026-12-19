@@ -26,7 +26,7 @@ EINST_KATEGORIEN = (
     ("sensoren", "🌡", (("sensornamen", "🏷", "k"), ("boden", "🟫", "k"), ("abgleich", "🎚", "k"),
                        ("alle_sensoren", "📋", "/sensoren"))),
     ("warnungen", "⚠", (("warnungen", "⚠", "s"), ("speicher", "💽", "s"))),
-    ("geraete", "🔌", (("kameraliste", "📷", "s"), ("usb", "🔌", "s"), ("kamera_wlan", "📡", "s"), ("verbund", "🔗", "s"),
+    ("geraete", "🔌", (("kameraliste", "📷", "s"), ("usb", "🔌", "s"), ("kamera_wlan", "📡", "s"),
                       ("geraetestatus", "🩺", "/geraete"))),
     ("zugang", "👥", (("konten", "👥", "s"), ("netz", "📶", "s"))),
     ("aussehen", "🖌", (("darstellung", "🌓", "s"), ("hintergrund", "🖼", "s"))),

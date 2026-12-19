@@ -1,0 +1,29 @@
+{
+  "id": "verbund",
+  "name": {
+    "de": "Kamera-Verbund",
+    "en": "Camera network"
+  },
+  "version": "1.0.0",
+  "api": "1.3",
+  "autor": "yingasamo",
+  "standard_an": true,
+  "bausteine": [
+    "verbund.py"
+  ],
+  "kann": {
+    "telegram": ">=1.0"
+  },
+  "beschreibung": {
+    "de": "Mehrere Kameras helfen sich: Eine mit SD-Karte sammelt die Fotos der anderen, wenn FloraSpec aus ist – auf Wunsch arbeiten sie ganz selbstständig.",
+    "en": "Several cameras help each other: one with an SD card collects the others' photos while FloraSpec is off – if you like, they work fully on their own."
+  },
+  "berechtigungen": [
+    "netzwerk",
+    "kamera.bild",
+    "meldungen"
+  ],
+  "pakete": [
+    "kamera"
+  ]
+}

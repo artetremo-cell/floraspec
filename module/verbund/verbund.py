@@ -1,6 +1,5 @@
-# Baustein von FloraSpec: Kamera-Verbund (ab floraspec-8).
-# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
-# Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
+# Kern-Modul „verbund“ von FloraSpec: Kamera-Verbund (ab floraspec-8).
+# Läuft im gemeinsamen Namensraum (modul.json → "bausteine"); Regeln: bausteine/README.md, Abschnitt „Kern-Module“.
 
 # Eine Kamera mit SD-Karte wird „Server-Kamera“: Meldet sich FloraSpec nicht (PC aus, FloraSpec beendet …), schicken die
 # anderen Kameras ihre Notfall-Fotos über WLAN dorthin (HTTPS, Zertifikat per Fingerabdruck geprüft, eigener
@@ -587,3 +586,17 @@ konto=e(str(a.get("konto") or a.get("geraet") or "")), code=e(str(a.get("code") 
     elif not a:
         teile.append(f'<p class="klein">{T("verbund.keine_konten")}</p>')
     return "".join(teile)
+
+
+def _verbund_post(a):
+    try:
+        antwort = (verbund_speichern(a.formular_alle), False)
+    except (ValueError, OSError, http.client.HTTPException, KameraFehler, KameraHttpFehler) as e:
+        antwort = (str(e), True)
+    _aktuell.set(None)
+    return seite_system(meldungen={"verbund": antwort})
+
+
+route("POST", "/verbund", _verbund_post, "kameras")
+einst_thema_anmelden("geraete", "verbund", "🔗", lambda: verbund_karte(*einst_meldung("verbund")), "kameras", nach="kamera_wlan")
+NUR_ERWEITERT.add("verbund")

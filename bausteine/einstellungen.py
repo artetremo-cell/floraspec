@@ -682,14 +682,14 @@ def je_kamera_karten(fn, nur_grow=True):
 
 
 def seite_system(meldung="", speicher=("", False), netz="", wlan=("", False), reset="", dienst="",
-                 hintergrund=("", False), logo=("", False), meldungen=None, verbund=("", False)):
+                 hintergrund=("", False), logo=("", False), meldungen=None):
     """Alles, was für ganz FloraSpec gilt (nicht für eine Kamera): Kameras, Warnungen, Zugang, Aussehen, Wartung."""
     def th(name, *karten):          # nur Kacheln, für die das Konto das Recht hat (Tabelle in bausteine/rechte.py)
         return thema(name, *(k() for k in karten)) if darf_recht(SYSTEM_RECHT[name]) else ""
     _einst_meldungen.set(meldungen or {})
     warn = warnungen_karten(meldungen or {}) if darf("einstellungen") else ""
     inhalt = (th("kameraliste", kameras_liste_karte) + th("usb", usb_karte)
-              + th("kamera_wlan", lambda: wlan_karte(*wlan, zurueck="/system")) + th("verbund", lambda: verbund_karte(*verbund))
+              + th("kamera_wlan", lambda: wlan_karte(*wlan, zurueck="/system"))
               + warn + th("speicher", lambda: speicher_karte(*speicher))
               + th("konten", konto_verweis) + th("netz", lambda: netz_karte(netz), zertifikat_karte)
               + th("darstellung", darstellung_karte)

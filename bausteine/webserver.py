@@ -943,11 +943,6 @@ class Handler(BaseHTTPRequestHandler):
                 if zurueck == "/system" or re.fullmatch(r"/k/([^/]+)/einstellungen", zurueck):
                     return self.system_antwort(wlan=ergebnis)
                 return self.senden(seite_usb(wlan=ergebnis))
-            if roh_pfad == "/verbund":
-                try:
-                    return self.system_antwort(verbund=(verbund_speichern(form), False))
-                except ValueError as e:
-                    return self.system_antwort(verbund=(str(e), True))
             if roh_pfad == "/floraspec_dienst":
                 aktion = wert("aktion")
                 try:

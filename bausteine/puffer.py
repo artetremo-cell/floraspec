@@ -23,6 +23,24 @@ def firmware_nr(text):
     return int(m.group(1)) if m else 0
 
 
+# Kamera-Verbund = Modul „verbund“. Ohne das Modul ist keine Kamera im Verbund – und das wird ihr auch gesagt.
+def im_verbund_rolle():
+    """0 = kein Verbund, 1 = Server-Kamera, 2 = liefert an die Server-Kamera."""
+    return verbund_rolle() if modul_an("verbund") else 0
+
+
+def im_verbund_selbst():
+    return modul_an("verbund") and verbund_selbst()
+
+
+def im_verbund_plan():
+    """Verbund-Teil von /puffer/plan. Ohne Modul: „kein Verbund“ (nur an Firmware, die das Feld kennt)."""
+    if modul_an("verbund"):
+        return verbund_plan_werte()
+    fw = firmware_nr(kamera_info().get("firmware"))
+    return {**({"vrol": 0} if fw >= 8 else {}), **({"vsel": 0} if fw >= 11 else {})}
+
+
 def puffer_zustand():
     return json_lesen(P().ordner / "puffer.json", {})
 
@@ -44,7 +62,7 @@ def puffer_auswertbar(cfg):
 
 def puffer_soll_an(cfg):
     """Soll die Kamera selbst weiterfotografieren? Im selbstständigen Verbund immer (wenn es etwas aufzunehmen gibt)."""
-    return (bool(cfg.get("puffer_an")) or verbund_selbst()) and puffer_auswertbar(cfg)
+    return (bool(cfg.get("puffer_an")) or im_verbund_selbst()) and puffer_auswertbar(cfg)
 
 
 def puffer_dunkel(cfg):
@@ -68,7 +86,7 @@ def puffer_dunkel(cfg):
 def kamera_immer(cfg):
     """Modus „Kamera fotografiert immer selbst“ wirksam? Nur mit SD-Karte (ohne Karte: FloraSpec fotografiert wieder).
     Im selbstständigen Verbund (floraspec-11) immer – die Fotos gehen an die Server-Kamera, FloraSpec holt sie dort ab."""
-    if verbund_selbst():
+    if im_verbund_selbst():
         return True
     return bool(cfg.get("kamera_immer") and cfg.get("puffer_an") and puffer_moeglich(cfg)
                 and puffer_zustand().get("speicher") == "sd")
@@ -80,13 +98,13 @@ def puffer_plan(cfg, an=None):
     tz = int(datetime.now().astimezone().utcoffset().total_seconds())
     return {"zeit": int(time.time()), "tz": tz, "an": int(puffer_soll_an(cfg) if an is None else an), "iv": iv,
             "warten": min(2880, iv + PUFFER_WARTEN_MIN), "fs": int(cfg["foto_aufloesung"]), "dvon": von, "dbis": bis,
-            "beh": int(puffer_behalten(cfg)), "immer": int(kamera_immer(cfg)), **verbund_plan_werte()}
+            "beh": int(puffer_behalten(cfg)), "immer": int(kamera_immer(cfg)), **im_verbund_plan()}
 
 
 def puffer_behalten(cfg):
     """Fotos nach dem Abholen auf der Kamera lassen? Eingestellt – oder die Server-Kamera im selbstständigen Verbund
     (ihre SD-Karte ist das Archiv für FloraSpec UND die App, sie räumt selbst auf, wenn sie voll wird)."""
-    return bool(cfg.get("puffer_behalten")) or (verbund_selbst() and verbund_rolle() == 1)
+    return bool(cfg.get("puffer_behalten")) or (im_verbund_selbst() and im_verbund_rolle() == 1)
 
 
 def puffer_moeglich(cfg):
@@ -169,7 +187,7 @@ def puffer_abholen(cfg):
                 puffer_zustand_merken(bis=int(liste["naechste_nr"]) - 1)
             break
         # selbstständiges Mitglied (Server lange weg): nichts löschen – es liefert die Fotos später noch an den Server
-        sd_behalten = (behalten and liste.get("speicher") == "sd") or (verbund_selbst() and verbund_rolle() == 2)
+        sd_behalten = (behalten and liste.get("speicher") == "sd") or (im_verbund_selbst() and im_verbund_rolle() == 2)
         zeiten = puffer_zeiten(fotos, liste["boot"], liste["uptime_s"], time.time())
         for f, (t, q) in zip(fotos, zeiten):
             daten = kamera_anfrage(cfg, "/puffer/foto?n=" + f["n"], 60)
@@ -265,14 +283,15 @@ def puffer_abgleich(cfg, an=None):
                               v_offen=antwort.get("v_offen", 0), v_server_ok_s=antwort.get("v_server_ok_s", -1),
                               zeit=datetime.now().replace(microsecond=0).isoformat(), fehler="")
     if antwort.get("verbund") == 1:         # Server-Kamera: Pläne hinterlegen, gesammelte Fotos der anderen abholen
-        verbund_server_abgleich(cfg)
+        if modul_an("verbund"):
+            verbund_server_abgleich(cfg)
     if antwort.get("id") == z.get("liste_id") and antwort.get("naechste_nr", 0) <= z.get("bis", 0) + 1:
         try:                                        # keine neuen Fotos (z. B. nachts) – Messwerte trotzdem ab und zu
             messwerte_abholen(cfg, nur_alle_min=30)
         except (OSError, http.client.HTTPException, KameraHttpFehler, ValueError) as e:
             melde(f"Messwerte aus dem Kameraspeicher nicht abgeholt: {e}")
         return                                      # nichts Neues auf der Kamera
-    if (verbund_selbst() and verbund_rolle() == 2
+    if (im_verbund_selbst() and im_verbund_rolle() == 2
             and not (int(antwort.get("v_offen") or 0) and not 0 <= int(antwort.get("v_server_ok_s", -1)) < VERBUND_NACH_FLORASPEC_S)):
         return              # selbstständiges Mitglied: liefert an die Server-Kamera, FloraSpec holt es dort ab – außer der
         #                     Server ist seit über einer Stunde nicht erreichbar (dann direkt, die Fotos bleiben dort)
@@ -311,7 +330,7 @@ def puffer_schleife(kam):
             cfg = lade_config()
             if not puffer_moeglich(cfg):
                 pass
-            elif puffer_soll_an(cfg) or verbund_rolle() == 1:   # Server-Kamera: immer abgleichen (Verbund-Fotos)
+            elif puffer_soll_an(cfg) or im_verbund_rolle() == 1:   # Server-Kamera: immer abgleichen (Verbund-Fotos)
                 puffer_abgleich(cfg)
                 gesendet_aus = False
             elif not gesendet_aus:              # Pause, kein Grow, Freecam, ausgeschaltet: Kamera soll nicht selbst
@@ -391,7 +410,7 @@ def puffer_post(form):
                 abgeholt, gewertet = puffer_abholen(cfg)
             if abgeholt:
                 melde(f"{abgeholt} Fotos aus dem Kameraspeicher abgeholt, {gewertet} davon ausgewertet")
-            n = verbund_abholen(cfg)
+            n = verbund_abholen(cfg) if modul_an("verbund") else 0
             abgeholt, gewertet = abgeholt + n, gewertet + n
             return T("puffer.abgeholt", n=abgeholt, gewertet=gewertet), False
         if aktion == "loeschen":

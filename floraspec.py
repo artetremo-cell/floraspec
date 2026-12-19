@@ -85,7 +85,6 @@ BAUSTEINE = (
     "fehlerbericht",
     "update",
     "puffer",
-    "verbund",
     "kamera_ota",
     "kameras_verwalten",
     "geraete",

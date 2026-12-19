@@ -1,4 +1,4 @@
-# Baustein von FloraSpec: Messungen: CSV, Einmessen/Korrektur, Erreichbarkeit, auswerten() nach jedem Foto.
+# Baustein von FloraSpec: Messungen: CSV, Markierungen, Korrektur über Umhängungen, Erreichbarkeit (auswerten: Modul „kamera“).
 # Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 

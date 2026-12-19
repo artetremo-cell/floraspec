@@ -378,7 +378,7 @@ Oben steht, welche Kamera angeschlossen ist (Name, Sensor, Chip, WLAN-Stärke, F
 *⚙ Einstellungen › 📷 Kamera › 🔍 Livebild & Schärfe* (Recht „Einstellungen“):
 
 - **Live-Messung:** FloraSpec holt laufend Bilder und misst die Kantenschärfe im gelben Rahmen (um die markierten Pflanzen, sonst die Bildmitte). Großer Wert, Balken bis zum besten bisher gemessenen Wert und Trend (↑ schärfer / ↓ unschärfer) – damit lässt sich eine **feste Linse von Hand** genau einstellen. Schritt-für-Schritt-Anleitung in der **❓ FAQ**.
-- **Autofokus** (nur Kameras mit Fokusmotor, z. B. **OV5640 AF**, Kamera-Firmware **floraspec-6** oder neuer – ältere Kameras per USB neu einbinden): FloraSpec fährt die Linse in Schritten durch, misst jeweils die Schärfe und nimmt die beste Stelle (Kontrast-Autofokus, ca. 30 s). Modi: **Automatisch** (einmal am Tag bei Licht neu scharfstellen), **Fest** (Position per Regler, bewegt die Linse sofort) oder **Aus**. Die Position wird vor jedem Foto gesetzt. Die Firmware stellt den Linsenmotor direkt über die Register des Sensors (ohne die Autofokus-Firmware des Herstellers). *Neu und erst mit simulierter Kamera getestet.*
+- **Autofokus** (nur Kameras mit Fokusmotor, z. B. **OV5640 AF**; den OV5640 gibt es auch ohne, dann **Hat keinen Fokusmotor** drücken; Kamera-Firmware **floraspec-6** oder neuer – ältere Kameras per USB neu einbinden): FloraSpec fährt die Linse in Schritten durch, misst jeweils die Schärfe und nimmt die beste Stelle (Kontrast-Autofokus, ca. 30 s). Modi: **Automatisch** (einmal am Tag bei Licht neu scharfstellen), **Fest** (Position per Regler, bewegt die Linse sofort) oder **Aus**. Die Position wird vor jedem Foto gesetzt. Die Firmware stellt den Linsenmotor direkt über die Register des Sensors (ohne die Autofokus-Firmware des Herstellers). *Neu und erst mit simulierter Kamera getestet.*
 
 ### Kamera-Firmware aktualisieren
 
@@ -408,6 +408,16 @@ Kamera-Firmware **floraspec-7** oder neuer (ältere Kameras per USB neu einbinde
 - **Installieren** braucht dein FloraSpec-Passwort. Windows: der Installer läuft mit kleinem Fortschrittsfenster und startet FloraSpec danach neu. Linux/Pi: FloraSpec startet nach dem Update neu.
 - **Sicherung:** vor einem Update sinnvoll. Als ZIP herunterladen (ohne oder mit Messbildern) oder per Häkchen vor dem Update automatisch anlegen lassen (`<Datenordner>/sicherungen/`, wird nie automatisch gelöscht). Sie enthält Einstellungen, Konten, Kameras, WLAN, Messwerte, Tagebuch, Durchgänge – auch verschlüsselte Passwörter samt Schlüssel, also gut aufbewahren. Zurückholen: FloraSpec beenden, `config.json` und `daten/` aus dem ZIP in den Datenordner kopieren, starten.
 - **Umstieg von Planty healthcare** (alter Name bis Dezember 2026): Der Update-Knopf einer Planty-Version findet FloraSpec nicht (er erwartet noch den alten Namen des Repositorys) – einmal von Hand aktualisieren. Windows: `FloraSpec-Setup-….exe` von den [Releases](https://github.com/artetremo-cell/floraspec/releases) herunterladen und starten. Linux/Pi: im Programmordner `git pull` und danach `./install.sh` (ersetzt den alten Dienst `planty-healthcare` durch `floraspec`). Daten, Zugang, Kameras und Tagesfotos bleiben, wo sie sind; danach geht der Update-Knopf wieder. Kameras mit Firmware `planty-…` laufen weiter, die Nummer zählt einfach weiter (`floraspec-12` folgt auf `planty-11`).
+
+### Module: an- und abschalten, was du brauchst
+
+FloraSpec besteht aus einem Grundprogramm (Pflanzen, Workspaces, Licht, Tagebuch, Kalender, Konten) und Modulen. Unter **⚙ Einstellungen → 🧩 Module** schaltest du jedes einzeln ab und wieder an; danach startet FloraSpec kurz neu. Deine Daten bleiben dabei erhalten.
+
+- **Einrichtungs-Assistent „Was hast du?“:** fragt beim ersten Start nach Kamera, Sensoren, Steckdosen usw. und schaltet die passenden Module ein. Er lässt sich auf der Module-Seite jederzeit wieder öffnen.
+- **Abhängigkeiten:** Freecam, Tracker, Beschneiden, Rauch/Flammen und Verbund brauchen das Kamera-Modul. Beim Ausschalten steht da, was mit ausfällt; beim Einschalten geht das Nötige mit an.
+- **Ohne Kamera-Modul** ist jeder Platz ein Durchgang ohne Kamera: Tagebuch, Klima und Kalender laufen weiter, alte Fotos und Messwerte bleiben.
+- **Fremde Module** laufen erst, wenn der Chef sie mit Passwort bestätigt hat. Installiere nur, wem du vertraust: Ein Modul kann alles, was FloraSpec kann.
+- Ist ein Modul beschädigt, steht oben auf jeder Seite ein roter Hinweis.
 
 ### Hilfe
 
@@ -740,7 +750,8 @@ Die Blattfläche von oben hängt gut mit der Pflanzenmasse zusammen, besonders b
 
 ## Programmaufbau
 
-`floraspec.py` ist nur noch die Startdatei. Das Programm steckt in zwei Ordnern (Übersicht: [`bausteine/README.md`](../bausteine/README.md)):
+`floraspec.py` ist nur noch die Startdatei. Das Programm steckt in drei Ordnern (Übersicht: [`bausteine/README.md`](../bausteine/README.md)):
 
 - **`floraspec_kern/`**: eigenständiges Python-Paket mit der reinen Bildauswertung (Blattfläche, Gelbanteil, Tracker, Bewegung, Schärfe, Hygrometer ablesen, Substrat, Rauch/Flammen, VPD, Sonnenzeiten). Ohne Webserver, Dateien oder Einstellungen, nur Pillow. Es soll später auch in einer Android-App laufen. Test: `python3 tests/kern_test.py`
 - **`bausteine/`**: der Rest des Programms, je Thema eine Datei (Kamera, Messungen, Telegram, Konten, Klima, Webserver …). `floraspec.py` lädt sie in einen gemeinsamen Namensraum, als stünde alles in einer Datei.
+- **`module/`**: alles, was man abschalten kann, je Modul ein Ordner: Kamera, Sensoren, Freecam, Tracker, Beschneiden, Rauch/Flammen, Steckdosen, Display, Smarthome, Telegram/ntfy, Verbund, Einbinden, Demo. Offizielle Module sind signiert; ist eines aus, gibt es seine Seiten nicht. Übersicht: [`module/README.md`](../module/README.md)

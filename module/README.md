@@ -2,13 +2,14 @@
 
 Hier liegen die Module, die mit FloraSpec ausgeliefert werden – je Modul ein Ordner `<id>/` mit `modul.json`,
 `__init__.py` (Funktion `einrichten(fs)`) und `signatur.json`. Hochgeladene Module landen dagegen im Datenordner
-unter `daten/module_installiert/`. Gleiche id an beiden Orten: die höhere Version gewinnt.
+unter `daten/module_installiert/`. Gleiche id an beiden Orten: die höhere Version gewinnt – ein offizielles Modul ersetzt aber nur
+ein brauchbares offizielles (beschädigte oder fremde Dateien schalten nie ein mitgeliefertes ab).
 
 - Signieren (offizieller Schlüssel, liegt nur beim Entwickler): `python3 werkzeuge/modul_packen.py module/<id> --ins-verzeichnis`
   – nach JEDER Änderung an einer Datei des Moduls neu signieren, sonst gilt es als verändert (fremd).
 - Als Datei zum Hochladen: `python3 werkzeuge/modul_packen.py module/<id>` → `<id>-<version>.fsmod`
 - Anleitung für eigene Module: `docs/MODULE-ENTWICKELN.md`, Vorlage `beispiele/giessplan/`; jeder Einhängepunkt einmal: `tests/module/hallo/`. Schnittstelle: `bausteine/module.py` (Klasse `ModulKontext`).
-- Verwaltung im Browser: Einstellungen → Wartung → Module (`/module`), dort auch Modul-Katalog und Einrichtungs-Assistent (`/assistent`).
+- Verwaltung im Browser: Einstellungen → Module (`/module`), dort auch Modul-Katalog und Einrichtungs-Assistent (`/assistent`).
 - Katalog bauen: `python3 werkzeuge/katalog_bauen.py *.fsmod -o katalog.json` (offizieller Schlüssel).
 
 ## Schnittstelle API 1.3 (was `fs` in `einrichten(fs)` kann)
@@ -32,7 +33,7 @@ unter `daten/module_installiert/`. Gleiche id an beiden Orten: die höhere Versi
 | `fs.assistent_schritt(key, titel, text, pfad="/", recht="kameras")` | *1.2:* nächster Schritt nach dem Einrichtungs-Assistenten (z. B. „Sensor anlernen“) |
 | `fs.meldeweg(key, senden, hat)` | *1.3:* eigener Weg für Warnungen: `senden(konten, titel, text, foto)`, `hat(konto)`; konten = `{"id", "name"}` |
 | `fs.aufgabe(fn, name)` | Hintergrund-Faden, wird nach Absturz neu gestartet |
-| `fs.ereignis(art, fn)` / `fs.ausloesen(was, **daten)` | Ereignisse: `foto.neu`, `durchgang.gestartet`, `durchgang.abgeschlossen`, `stunde`, `tag`, `module.geladen`, eigene `<id>.<was>` |
+| `fs.ereignis(art, fn)` / `fs.ausloesen(was, **daten)` | Ereignisse: `foto.neu`, `durchgang.gestartet`, `durchgang.abgeschlossen`, `stunde`, `tag`, `module.geladen`, `messwert.neu` (`workspace, groesse, wert, quelle, pflanze, zeit`), `sensor.geaendert` (`kamera`), eigene `<id>.<was>` |
 | `fs.recht(key, titel, text)` | eigenes Recht für die Rollenverwaltung → id für `recht=` |
 | `fs.oeffentlich({...})` / `fs.modul(id)` | Funktionen für andere Module freigeben / nutzen (nur mit `braucht`/`kann` in modul.json) |
 | `fs.faq(key, frage, antwort)`, `fs.anleitung(key, titel, text)` | Hilfe des Moduls – nur sichtbar, solange es läuft |
@@ -44,7 +45,7 @@ Ereignissen usw. landen im Protokoll mit dem Namen des Moduls, der Rest von Flor
 ## Kern-Module (nur offiziell signiert)
 
 Die meisten mitgelieferten Module sind **Kern-Module**: frühere Bausteine von FloraSpec, die jetzt einzeln an- und
-ausschaltbar sind – `brand`, `demo`, `beschnitt`, `tracker`, `display`, `steckdosen`, `smarthome`. Ihr `modul.json` nennt in
+ausschaltbar sind (Liste mit Inhalt: `bausteine/README.md`, Tabelle „Kern-Module“). Ihr `modul.json` nennt in
 `"bausteine"` die Python-Dateien, die FloraSpec **vor** dem Start in seinen gemeinsamen Namensraum lädt (wie die Dateien in
 `bausteine/`). Sie haben damit vollen Zugriff auf den Kern und melden sich mit den Funktionen aus `bausteine/einhaengen.py` an
 (`route()`, `einst_thema_anmelden()`, `haken_anmelden()` …; Übersicht in `bausteine/README.md`, Abschnitt „Kern-Module“).
@@ -52,6 +53,8 @@ ausschaltbar sind – `brand`, `demo`, `beschnitt`, `tracker`, `display`, `steck
 - Nur **offiziell signierte** Module dürfen das; ein fremdes Modul mit `"bausteine"` wird nicht geladen. Module von Dritten
   benutzen ausschließlich `fs` (oben).
 - Ist ein Kern-Modul aus, existieren seine Namen nicht. Der Kern prüft `modul_an("id")` oder benutzt Haken.
+- Die Signatur gilt für die genauen Bytes: `.gitattributes` verhindert, dass Git unter Windows Zeilenenden umwandelt.
+- Fällt ein mitgeliefertes Modul aus (beschädigt, Datei fehlt), steht das als rote Karte auf jeder Seite und es gibt eine Meldung.
 - Ein-/Ausschalten, Installieren und Updates gelten wie bei allen Modulen erst nach dem Neustart.
 - `__init__.py` mit `einrichten(fs)` gibt es trotzdem (für fs-Anmeldungen, darf leer sein).
 - Texte: `sprachen/de.json` + `en.json` des Moduls, Schlüssel wie bisher (z. B. `brand.titel`), gelesen mit dem normalen `T()`.

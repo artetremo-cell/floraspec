@@ -1,4 +1,4 @@
-# Baustein von FloraSpec: Ausreißer: nachmessen, dann glauben (Blattfläche und Klima).
+# Baustein von FloraSpec: Ausreißer: merken und anzeigen (nachmessen: Module „kamera“ und „sensoren“).
 # Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 

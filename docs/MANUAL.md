@@ -378,7 +378,7 @@ At the top it shows which camera is connected (name, sensor, chip, Wi-Fi strengt
 *⚙ Settings › 📷 Camera › 🔍 Live view & focus* (“Settings” right):
 
 - **Live measurement:** FloraSpec keeps fetching pictures and measures the edge sharpness inside the yellow frame (around the marked plants, otherwise the centre). Big value, a bar up to the best value measured so far and a trend (↑ sharper / ↓ blurrier) – so you can adjust a **fixed lens by hand** precisely. Step-by-step guide in the **❓ FAQ**.
-- **Autofocus** (only cameras with a focus motor, e.g. **OV5640 AF**, camera firmware **floraspec-6** or newer – connect older cameras again via USB): FloraSpec moves the lens step by step, measures the sharpness each time and takes the best position (contrast autofocus, about 30 s). Modes: **Automatic** (refocus once a day while the light is on), **Fixed** (position via slider, moves the lens right away) or **Off**. The position is set before every photo. The firmware drives the lens motor directly via the sensor's registers (without the manufacturer's autofocus firmware). *New and so far only tested with a simulated camera.*
+- **Autofocus** (only cameras with a focus motor, e.g. **OV5640 AF**; the OV5640 is also sold without one, then press **Has no focus motor**; camera firmware **floraspec-6** or newer – connect older cameras again via USB): FloraSpec moves the lens step by step, measures the sharpness each time and takes the best position (contrast autofocus, about 30 s). Modes: **Automatic** (refocus once a day while the light is on), **Fixed** (position via slider, moves the lens right away) or **Off**. The position is set before every photo. The firmware drives the lens motor directly via the sensor's registers (without the manufacturer's autofocus firmware). *New and so far only tested with a simulated camera.*
 
 ### Updating the camera firmware
 
@@ -408,6 +408,16 @@ Camera firmware **floraspec-7** or newer (re-flash older cameras via USB). If Fl
 - **Installing** needs your FloraSpec password. Windows: the installer runs with a small progress window and restarts FloraSpec afterwards. Linux/Pi: FloraSpec restarts after the update.
 - **Backup:** a good idea before updating. Download it as a ZIP (with or without working photos) or tick the box to have one made automatically before the update (`<data folder>/sicherungen/`, never deleted automatically). It contains settings, accounts, cameras, Wi-Fi, measurements, diary, cycles – including encrypted passwords with their key, so keep it safe. Restore: stop FloraSpec, copy `config.json` and `daten/` from the ZIP into the data folder, start it.
 - **Switching from Planty healthcare** (the old name until December 2026): the update button of a Planty version can't find FloraSpec (it still expects the old repository name) – update once by hand. Windows: download `FloraSpec-Setup-….exe` from the [releases](https://github.com/artetremo-cell/floraspec/releases) and run it. Linux/Pi: run `git pull` in the program folder, then `./install.sh` (replaces the old `planty-healthcare` service with `floraspec`). Data, login, cameras and daily photos stay where they are; afterwards the update button works again. Cameras with `planty-…` firmware keep working, the number simply counts on (`floraspec-12` follows `planty-11`).
+
+### Modules: switch on what you need
+
+FloraSpec consists of a basic program (plants, workspaces, light, diary, calendar, accounts) and modules. Under **⚙ Settings → 🧩 Modules** you can switch each one off and on again; FloraSpec then restarts briefly. Your data is kept.
+
+- **Setup assistant “What do you have?”:** asks about camera, sensors, power sockets etc. on first start and switches on the matching modules. You can open it again on the modules page at any time.
+- **Dependencies:** free cam, tracker, pruning, smoke/flames and camera network need the camera module. When switching off, FloraSpec tells you what stops working too; when switching on, whatever is needed is switched on as well.
+- **Without the camera module** every place is a grow without a camera: diary, climate and calendar keep working, old photos and measurements stay.
+- **Third-party modules** only run after the boss has confirmed them with the password. Only install what you trust: a module can do everything FloraSpec can.
+- If a module is damaged, a red notice appears at the top of every page.
 
 ### Help
 
@@ -740,7 +750,8 @@ The top-view leaf area correlates well with plant biomass, especially for young 
 
 ## Program structure
 
-`floraspec.py` is only the start file. The program lives in two folders (overview, in German: [`bausteine/README.md`](../bausteine/README.md)):
+`floraspec.py` is only the start file. The program lives in three folders (overview, in German: [`bausteine/README.md`](../bausteine/README.md)):
 
 - **`floraspec_kern/`**: standalone Python package with the pure image analysis (leaf area, yellow share, tracker, movement, sharpness, hygrometer reading, substrate, smoke/flames, VPD, sun times). No web server, files or settings, only Pillow. It is meant to run in an Android app later too. Test: `python3 tests/kern_test.py`
 - **`bausteine/`** ("building blocks"): the rest of the program, one file per topic (camera, measurements, Telegram, accounts, climate, web server …). `floraspec.py` loads them into one shared namespace, as if everything were still one file.
+- **`module/`**: everything you can switch off, one folder per module: camera, sensors, free cam, tracker, pruning, smoke/flames, power sockets, display, smart home, Telegram/ntfy, camera network, connecting cameras, demo. Official modules are signed; when one is off, its pages do not exist. Overview (German): [`module/README.md`](../module/README.md)

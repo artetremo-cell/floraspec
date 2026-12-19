@@ -1,4 +1,4 @@
-# Baustein von FloraSpec: Grow: Umhängen, Starten, Aufräumen, Neu berechnen, Abschließen, Fortsetzen, CSV.
+# Baustein von FloraSpec: Grow: Starten, Abschließen, Fortsetzen, Pause, CSV (Umhängen, Neu messen: Modul „kamera“).
 # Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 

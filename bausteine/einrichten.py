@@ -1,4 +1,4 @@
-# Baustein von FloraSpec: Einrichten: neue Kamera, neuer Grow, Pflanzen markieren.
+# Baustein von FloraSpec: Einrichten: neuer Platz, neuer Grow (Pflanzen markieren: Modul „kamera“).
 # Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 

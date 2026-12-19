@@ -4,11 +4,11 @@ FloraSpec gibt aktuelle Werte und Steckdosen an Smarthome-Systeme weiter. **Jede
 sich einzeln wieder abschalten (Seite `/smarthome`). FloraSpec selbst muss dafür weiterlaufen: Das Smarthome zeigt
 nur an und schaltet. Messen, Fotos, Warnungen und die Steckdosen-Pläne bleiben in FloraSpec.
 
-| Anbindung | Weg | Baustein | Stand |
+| Anbindung | Weg | Datei | Stand |
 |---|---|---|---|
-| Home Assistant | MQTT 3.1.1 mit MQTT Discovery, nur ausgehend | `bausteine/smarthome_mqtt.py` | fertig, getestet gegen Schein-Broker und amqtt |
-| Apple Home / Siri | HomeKit-Bridge (HAP über IP), lokal im WLAN | `bausteine/smarthome_homekit.py` | fertig, getestet mit eigenem Test-Controller und aiohomekit (Bonjour, Koppeln, Lesen, Schalten, Ereignisse); echtes iPhone steht noch aus |
-| Siri-Kurzbefehle, eigene Programme | `GET/POST /api/smarthome/…` mit Schlüssel | `bausteine/smarthome.py` | fertig |
+| Home Assistant | MQTT 3.1.1 mit MQTT Discovery, nur ausgehend | `module/smarthome/smarthome_mqtt.py` | fertig, getestet gegen Schein-Broker und amqtt |
+| Apple Home / Siri | HomeKit-Bridge (HAP über IP), lokal im WLAN | `module/smarthome/smarthome_homekit.py` | fertig, getestet mit eigenem Test-Controller und aiohomekit (Bonjour, Koppeln, Lesen, Schalten, Ereignisse); echtes iPhone steht noch aus |
+| Siri-Kurzbefehle, eigene Programme | `GET/POST /api/smarthome/…` mit Schlüssel | `module/smarthome/smarthome.py` | fertig |
 | Alexa / Google Home direkt | Matter (Bridge) | – | vorbereitet (siehe unten) |
 
 ## Gemeinsame Geräteliste

@@ -231,7 +231,7 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
     neu = (SKRIPT + "setInterval(function(){var a=document.activeElement;if(document.hidden||(a&&/^(INPUT|TEXTAREA|SELECT)$/"
            ".test(a.tagName))||document.querySelector('details[open],nav .offen,nav :focus')||document.body.classList.contains('ub-an'))return;"
            "location.reload()},300000)</script>"
-           if nachladen else "") + TEIL_JS
+           if nachladen else "")
     kam = _aktuell.get()
     if not TLS["an"]:
         inhalt = f'<div class="karte" style="border:3px solid var(--gefahr)"><p>⚠ {T("zugang.tls_aus")}</p></div>' + inhalt
@@ -257,7 +257,7 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
                      else '<img class="titel-zeichen" src="/marke/floraspec-app-icon.svg" alt="">')
     return f"""<!DOCTYPE html><html lang="{html.escape(SPRACHE["code"])}" data-thema="auto"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-{SKRIPT}document.documentElement.dataset.thema=localStorage.getItem("floraspec-thema")||"auto"</script>{AKTION_JS}
+{SKRIPT}document.documentElement.dataset.thema=localStorage.getItem("floraspec-thema")||"auto"</script>{AKTION_JS}{TEIL_JS}
 <title>{html.escape(titel)}</title><link rel="icon" href="/marke/floraspec-app-icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/marke/floraspec-app-icon-180.png">
 {STIL}{CSS}{NAV_CSS}{EINST_CSS}{ANSICHT_CSS}{EINFACH_CSS}{EW_CSS}{EK_CSS}{KACHEL_CSS}{LOGO_CSS}{AVATAR_CSS}{hintergrund_css(oeffentlich)}</style></head><body{' class="mit-logo"' if rahmen else ''}>

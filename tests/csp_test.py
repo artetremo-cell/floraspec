@@ -99,6 +99,7 @@ ok("unsafe-inline" not in re.search(r"script-src [^;]*", c1)[0] and "'self'" not
 ok("<script>var boese" in t1 and f'<script nonce="{n1}">var gut' in t1, "nur eigene Skripte bekommen den Code, eingeschleuste nicht")
 ohne = [x for x in re.findall(r"<(?:script|style)[^>]*>", t1) if n1 not in x]
 ok(ohne == ["<script>"], f"auf der Seite trägt sonst jedes Skript und jeder Stil den Code {ohne}")
+ok(t1.index("function floraspecTeil") < t1.index("<main>"), "Nachlade-Funktion steht vor dem Inhalt, der sie aufruft")
 ok(fs.NONCE_MARKE not in t1 + json.dumps(k1), "die geheime Marke steht nicht in der Seite")
 t3, k3 = antwort(h, json.dumps({"x": fs.SKRIPT}), "application/json; charset=utf-8")
 ok(fs.NONCE_MARKE not in t3 and "script-src 'none'" in k3["Content-Security-Policy"], "auch nicht in JSON; dort laufen gar keine Skripte")

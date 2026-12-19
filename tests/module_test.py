@@ -241,7 +241,8 @@ port = freier_port()
 (daten / "config.json").write_text(json.dumps({"web_port": port, "kameras": [
     {"id": "kamera-1", "name": "Testkamera", "kamera_url": "http://127.0.0.1:9", "benachrichtigen": False,
      "grow_laeuft": True, "pflanzen": [{"name": "A"}]}]}), encoding="utf-8")
-umgebung = dict(os.environ, PYTHONIOENCODING="utf-8", FLORASPEC_DATEN=str(daten), FLORASPEC_BILDER=str(daten / "bilder"),
+umgebung = dict(os.environ, PYTHONIOENCODING="utf-8", LC_ALL="de_DE.UTF-8",   # geprüft werden deutsche Texte, auch auf englischen Rechnern
+                FLORASPEC_DATEN=str(daten), FLORASPEC_BILDER=str(daten / "bilder"),
                 FLORASPEC_MODUL_EINRICHTEN_S="3",          # hängendes Modul nach 3 s abschalten
                 FLORASPEC_MODUL_KATALOG=(KATALOG_DIR / "katalog.json").as_uri())
 ausgabe = daten / "ausgabe.txt"

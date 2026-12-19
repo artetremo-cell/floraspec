@@ -139,7 +139,7 @@ melden; nach einer Durchsicht wird es gegengezeichnet („geprüft“) und aufge
 ## 6. Versionen und Updates
 
 - Neue Version = höhere `version` in `modul.json`. Gleiche id: die höhere Version gewinnt.
-- `api`: Kern 1.x führt nur Neues ein, ein Modul mit `"api": "1.0"` läuft auch auf 1.2. Verlangt dein Modul eine neuere
+- `api`: Kern 1.x führt nur Neues ein, ein Modul mit `"api": "1.0"` läuft auch auf 1.3. Verlangt dein Modul eine neuere
   API als der Kern hat, bleibt es mit Hinweis aus.
 - Installieren, Entfernen, Ein- und Ausschalten gelten nach dem Neustart (macht FloraSpec selbst).
 

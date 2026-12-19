@@ -30,7 +30,7 @@ Themen aufgeteilt:
 ## Kern-Module (seit Schritt 8 des modularen Umbaus)
 
 Fachliche Zusätze, die nicht jeder braucht, liegen nicht mehr hier, sondern als **Kern-Module** in `module/<id>/`:
-`brand`, `demo`, `beschnitt`, `tracker` (Gelbtafel, Anzeige ablesen, Substrat), `display`, `steckdosen`, `smarthome`.
+`beschnitt`, `brand`, `demo`, `display`, `einbinden`, `freecam`, `kamera`, `sensoren`, `smarthome`, `steckdosen`, `telegram`, `tracker`, `verbund` (Tabelle unten).
 Ihr Code läuft genauso im gemeinsamen Namensraum (Liste `"bausteine"` in `modul.json`), aber nur, wenn das Modul an ist.
 Daraus folgen zwei Regeln für den Kern:
 
@@ -39,6 +39,13 @@ Daraus folgen zwei Regeln für den Kern:
 - Ein Kern-Modul darf alles aus dem Kern benutzen, aber nichts aus einem anderen Kern-Modul, das es nicht in `braucht`
   (oder mit `modul_an()`-Prüfung in `kann`) nennt.
 
+Ohne das Modul `kamera` ist jeder Platz ein „Grow ohne Kamera“: `hat_kamera(c)` fragt, ob es eine benutzbare Kamera gibt,
+`abschnitte_da()`/`KAMERA_THEMEN` (ansicht.py) blenden Formular-Abschnitte und Themen aus. Gespeicherte Werte bleiben.
+Einen Link auf „Neue Kamera“ immer mit `neue_kamera_ziel()` bauen.
+
+`tests/modul_aus_test.py` startet FloraSpec einmal ohne jedes einzelne Kern-Modul, ohne alle und mit allen und klickt in
+beiden Ansichten alle Seiten durch. Nach jeder Änderung an einem Modul oder an dessen Nahtstellen laufen lassen (~1 Min).
+
 Der Systemtest startet am Ende ohne alle Kern-Module neu, klickt alle Seiten durch und macht ein Foto – so fällt auf, wenn der
 Kern doch noch einen Namen eines Moduls braucht.
 
@@ -46,14 +53,16 @@ Kern doch noch einen Namen eines Moduls braucht.
 
 | Haken | Wer ruft | Argumente → Ergebnis |
 |---|---|---|
-| `foto_hell` | `messungen.auswerten()` nach jedem hellen, gemessenen Foto | `cfg, zeit, daten, bild` (Schlüsselwörter) |
-| `frei_foto` | `freecam.frei_ablegen()` nach jedem Freecam-Foto | `cfg, zeit, pfad, daten` |
+| `foto_hell` | `auswerten()` (Modul `kamera`) nach jedem hellen, gemessenen Foto | `cfg, zeit, daten, bild` (Schlüsselwörter) |
+| `frei_foto` | `frei_ablegen()` (Modul `freecam`) nach jedem Freecam-Foto | `cfg, zeit, pfad, daten` |
 | `frei_intervall` | `frei_intervall(cfg)` | `cfg` → Minuten oder `None` (das erste Nicht-None gilt) |
 | `frei_felder` / `frei_lesen` | Einstellungsformular der Freecam | `c` → HTML / `form, c` → dict mit neuen Werten |
 | `pause_karte` | Hinweis oben auf jeder Seite während einer Pause | `pause` → HTML oder "" |
 | `pause_abgelaufen` | Aufnahme-Schleife, wenn eine Pause zu lange dauert | `pause` → True, wenn das Modul sie beendet hat |
 | `oeffentlich_get` | Webserver vor der Anmeldung | `handler, url` → True, wenn beantwortet |
 | `login_unten` | Login-Seite | → HTML |
+| `kamera_status` | Kern oder Modul hat `/status` eines Geräts gelesen | `status` (dict mit Sensorwerten) |
+| `kamera_wechsel` | Platz hat eine andere Kamera bekommen oder wurde gelöscht | `kamera_id` |
 | `alle_sensoren` | Seite „Alle Sensoren“ | → HTML-Karte |
 
 Weitere Einhängepunkte für Kern-Module: `kamera_faden_anmelden(name, fn)` (Faden je Kamera, `kam.wecker(name)` weckt ihn),
@@ -67,6 +76,7 @@ Weitere Einhängepunkte für Kern-Module: `kamera_faden_anmelden(name, fn)` (Fad
 - `python3 tests/systemtest.py` und `LANG=en_US.UTF-8 python3 tests/systemtest.py --sprache en`
 - `python3 tests/regression_test.py`: Fehler, die es schon einmal gab (schnell, ohne Webserver).
 - `python3 tests/module_test.py`: Modulverwaltung (Signatur, Hochladen, Bestätigen, Lader, Kern-Module, Einrichtungs-Assistent, Katalog, FAQ der Module), ~2 Min.
+- `python3 tests/modul_aus_test.py [modul …]`: jedes Kern-Modul einzeln aus, alle aus, alle an.
 - `python3 tests/beispielmodul_test.py`: Beispielmodul `beispiele/giessplan` läuft mit der aktuellen Schnittstelle (~5 s).
 - `python3 floraspec.py --sprachen-pruefen` liest alle Bausteine und den Kern nach benutzten Texten durch.
 
@@ -88,71 +98,82 @@ Weitere Einhängepunkte für Kern-Module: `kamera_faden_anmelden(name, fn)` (Fad
 | `ed25519.py` | Ed25519-Signaturen prüfen (RFC 8032), rein in Python; nimmt `cryptography`, wenn vorhanden – für signierte Module | 100 |
 | `modulpaket.py` | Inhalt eines Moduls für die Signatur (sortierte Dateiliste mit SHA-256), Dateinamen prüfen, Versionen vergleichen – gleiche Rechnung in FloraSpec und `werkzeuge/modul_packen.py` | 90 |
 
+## Kern-Module (`module/<id>/`)
+
+| Modul | Inhalt | braucht | Zeilen |
+|---|---|---|---|
+| `beschnitt` | Pause zum Schneiden mit Fotos vorher/nachher: FloraSpec prüft, ob wirklich Blätter fehlen, trägt es ins Tagebuch ein und zählt den Schnitt nicht als Schrumpfen. | `kamera` | 348 |
+| `brand` | Die Kamera prüft alle 2 Minuten, ob im Bild Flammen oder Rauch auftauchen, und meldet es sofort an alle – als Zusatz zum Rauchmelder, nie statt ihm. | `kamera` | 131 |
+| `demo` | Zeigt vor dem ersten Login in Bildern, was FloraSpec kann (Seite /demo ohne Anmeldung). | – | 80 |
+| `display` | ESP32-Displays (CYD, 7-Zoll-Board) per USB einrichten; FloraSpec schickt ihnen Klima, Boden und ein Vorschaubild – signiert, mit Firmware-Update über WLAN. | – | 853 |
+| `einbinden` | Neue Kameras per USB bespielen oder im WLAN finden und sicher einbinden – mit eigenem Zertifikat und Passwort je Kamera. | – | 744 |
+| `freecam` | Kamera ohne Pflanzen: Livebild und Fotos nach festem Plan, auch als Zusatzkamera für einen Durchgang. | `kamera` | 243 |
+| `kamera` | Fotos nach Plan, Blattfläche und Wachstum aus dem Bild messen, Livebild, Schärfe, Fotospeicher und Firmware der Kameras. Ohne dieses Modul sind alle Plätze Grows ohne Kamera – Tagebuch, Klima und Kalender laufen weiter. | – | 2491 |
+| `sensoren` | Temperatur, Luftfeuchte, VPD und Bodenfeuchte: messen, von Hand eintragen, abgleichen, warnen – mit Verlauf und Richtwerten. | – | 1565 |
+| `smarthome` | Gibt Klima, Boden, Durchgang und Steckdosen an Home Assistant (MQTT), Apple Home (HomeKit) und Kurzbefehle/Siri weiter. Alle Anbindungen ab Werk aus. | – | 1943 |
+| `steckdosen` | WLAN-Steckdosen (Tuya/Smart Life lokal, Shelly, Tasmota) nach Lichtplan, Zeitplan, Intervall oder Klima-Regel schalten, mit Stromverbrauch. | – | 1335 |
+| `telegram` | Schickt Warnungen mit Foto, Kalender-Aufträge und Erinnerungen aufs Handy – über deinen eigenen Telegram-Bot oder über ntfy. Ohne dieses Modul stehen Warnungen nur in der App. | – | 723 |
+| `tracker` | Liest zusätzlich aus dem Foto: Tiere auf der Gelbtafel zählen (Befall melden), Thermo-/Hygrometer-Anzeige ablesen, Erde feucht oder trocken. Dazu die Trackercam (Freecam nach Tracker-Plan). | `kamera` | 996 |
+| `verbund` | Mehrere Kameras helfen sich: Eine mit SD-Karte sammelt die Fotos der anderen, wenn FloraSpec aus ist – auf Wunsch arbeiten sie ganz selbstständig. | `kamera` | 604 |
+
 ## Bausteine (in Ladereihenfolge)
 
 | Baustein | Inhalt | Zeilen |
 |---|---|---|
-| `grundlagen.py` | Grundlagen: Importe, Datenorte, Standard-Einstellungen, Kamera-Objekt, Protokoll | 390 |
+| `grundlagen.py` | Grundlagen: Importe, Datenorte, Standard-Einstellungen, Kamera-Objekt, Protokoll | 425 |
 | `analyse.py` | Auswertung: bindet floraspec_kern ein (reine Bildauswertung, auch für die App) | 22 |
-| `sprache.py` | Sprachpakete und T() für alle Texte | 142 |
-| `einhaengen.py` | Einhängepunkte: Sammelstellen, an denen sich Bausteine und Module anmelden – Hintergrundaufgaben, Adressen mit Recht (`route`), Menü-Blöcke, Einstellungs-Themen, Übersicht, Karten der Einfachen Ansicht, Gerätetypen, Ereignisse, Zusatztexte; `CHEF`/`ALLE` | 353 |
-| `konfiguration.py` | Konfiguration, verschlüsselte Felder, Änderungsprotokoll, JSON sicher schreiben/lesen | 388 |
-| `workspaces.py` | Workspaces (Zelt, Beet …): Licht, Standort, Pflanzen, Durchgang; Brücke zu den Kamera-Einträgen, Datenumzug, Geräte der Module | 494 |
-| `messwerte.py` | Messwert-Speicher und Zeitleiste je Workspace (SQLite) | 328 |
-| `kamera.py` | Kamera: Verbindung (HTTPS, Zertifikat), Bildeinstellungen, Foto machen, Livebild | 450 |
-| `belichtung.py` | Belichtung nach der Pflanze: Korrektur der Kamera-Automatik langsam nachregeln, Umstellung beim Update | 79 |
-| `fokus.py` | Schärfe & Fokus: Autofokus (OV5640) und Schärfe-Assistent | 239 |
-| `messungen.py` | Messungen: CSV, Einmessen/Korrektur, Erreichbarkeit, auswerten() nach jedem Foto | 412 |
-| `warnungen.py` | Warnungen: speichern, Desktop-Meldung, benachrichtigen, Prüfungen nach jedem Foto | 268 |
-| `telegram.py` | Telegram: Bot, Verbinden-Links, Versand, Karten auf Einstellungen/Konto | 551 |
-| `speicherplatz.py` | Speicherplatz: Wächter, Messbilder löschen | 196 |
-| `ausreisser.py` | Ausreißer: nachmessen, dann glauben (Blattfläche und Klima) | 185 |
-| `bewegung.py` | Kamera bewegt? (App-Seite: Referenzbild, Prüfung, neu einmessen) | 92 |
-| `marke.py` | Wackelige Halterung und Bezugsmarke: Ausgleich je Foto, Druckvorlage, Overlay | 231 |
-| `licht.py` | Licht: Lichtplan, Sonnenzeiten, Ort suchen, Lichtkontrolle | 179 |
-| `grow.py` | Grow: Umhängen, Starten, Aufräumen, Neu berechnen, Abschließen, Fortsetzen, CSV | 540 |
-| `beschnitt.py` | Beschnitt-Ausgleich im Wachstum (eingetragene Beschnitte zählen nicht als Schrumpfen); Eintragen/Prüfen bringt das Modul `beschnitt` | 95 |
-| `tagebuch.py` | Tagebuch je Grow | 368 |
-| `grows.py` | Grows: Liste, Download (ZIP), Löschen | 174 |
-| `netzwerk.py` | Netzwerk: Zugriff im WLAN | 55 |
+| `sprache.py` | Sprachpakete und T() für alle Texte | 140 |
+| `einhaengen.py` | Einhängepunkte: Sammelstellen, an denen sich Bausteine und Module anmelden – Hintergrundaufgaben, Adressen mit Recht (`route`), Menü-Blöcke, Einstellungs-Themen, Übersicht, Karten der Einfachen Ansicht, Gerätetypen, Ereignisse, Zusatztexte; `CHEF`/`ALLE` | 481 |
+| `konfiguration.py` | Konfiguration, verschlüsselte Felder, Änderungsprotokoll, JSON sicher schreiben/lesen | 394 |
+| `workspaces.py` | Workspaces (Zelt, Beet …): Licht, Standort, Pflanzen, Durchgang; Brücke zu den Kamera-Einträgen, Datenumzug, Geräte der Module | 564 |
+| `messwerte.py` | Messwert-Speicher und Zeitleiste je Workspace (SQLite) | 386 |
+| `kamera.py` | Verbindung zu den Geräten (HTTPS, gemerktes Zertifikat, `/status`), Kamera-Infos, Firmware-Versionen, `hat_kamera()`; fotografieren und messen macht das Modul `kamera` | 200 |
+| `messungen.py` | Messungen lesen und schreiben (CSV), Markierungen, Korrektur über Umhängungen hinweg, Erreichbarkeit | 192 |
+| `warnungen.py` | Warnungen: speichern, anzeigen, Desktop-Meldung, `benachrichtigen()` | 159 |
+| `nachrichten.py` | Nachrichten aufs Handy: wer bekommt was; die Wege (Telegram, ntfy) bringt das Modul `telegram` | 137 |
+| `speicherplatz.py` | Speicherplatz: Wächter, Messbilder löschen | 199 |
+| `ausreisser.py` | Ausreißer: merken und anzeigen (nachmessen: Module `kamera` und `sensoren`) | 57 |
+| `marke.py` | Bezugsmarke und wackelnde Halterung: gespeicherte Werte je Foto verrechnen | 53 |
+| `licht.py` | Licht: Lichtplan, Sonnenzeiten, Ort suchen | 118 |
+| `grow.py` | Grow: Starten, Abschließen, Fortsetzen, Pause, CSV | 330 |
+| `beschnitt.py` | Beschnitt-Ausgleich im Wachstum (eingetragene Beschnitte zählen nicht als Schrumpfen); Eintragen/Prüfen bringt das Modul `beschnitt` | 103 |
+| `tagebuch.py` | Tagebuch je Grow | 370 |
+| `grows.py` | Grows: Liste, Download (ZIP), Löschen | 175 |
+| `netzwerk.py` | Netzwerk: Zugriff im WLAN | 117 |
 | `dienst.py` | Dienst: Neustart, Beenden, Öffnen | 126 |
-| `aufnahme.py` | Aufnahme: Uhr abwarten, Foto-Schleife je Kamera | 148 |
-| `freecam.py` | Freecam: Fotos ohne Messung, Modus-Wahl | 316 |
+| `kameramodus.py` | Modus eines Platzes (Pflanzen, Freecam, Tracker) und Freecam-Ordner; Hinweiskarte, wenn das Modul `freecam` aus ist | 103 |
 | `zugang.py` | Zugang: Passwörter, Sitzungen, Login-Sperre | 198 |
-| `konten.py` | Konten: Chef, Rollen (bis 4, je 20 Mitglieder) mit Rechten, Erstanmeldung, Konto-Seite | 836 |
-| `rechte.py` | Rechte: welche Seite/welcher Knopf welches Recht braucht (eine Tabelle für Webserver und Ausblenden) | 159 |
-| `ansicht.py` | Ansicht je Konto: einfach (Ampeln, wenige Einstellungen) oder erweitert; Gäste immer einfach; Tabelle NUR_ERWEITERT für Einstellungen, Menü, Suche und das Lesen der Formulare; Umschalter | 139 |
+| `konten.py` | Konten: Chef, Rollen (bis 4, je 20 Mitglieder) mit Rechten, Erstanmeldung, Konto-Seite | 893 |
+| `rechte.py` | Rechte: welche Seite/welcher Knopf welches Recht braucht (eine Tabelle für Webserver und Ausblenden) | 153 |
+| `ansicht.py` | Ansicht je Konto: einfach (Ampeln, wenige Einstellungen) oder erweitert; Gäste immer einfach; Tabelle NUR_ERWEITERT für Einstellungen, Menü, Suche und das Lesen der Formulare; Umschalter | 149 |
 | `steckbrief.py` | Steckbrief: Profilbild und Aufgabe (Jobbeschreibung) je Konto | 109 |
 | `tls.py` | HTTPS: eigene Zertifizierungsstelle (Name Constraints), Server-Zertifikat, TLS-Kontext, Server mit Verbindungsgrenzen | 368 |
 | `zertifikat.py` | Zertifikat eintragen: Seite /zertifikat, Download, Eintragen per Knopf/Startmenü | 110 |
-| `werksreset.py` | Werksreset | 100 |
-| `usb.py` | Kamera per USB einbinden (flashen mit esptool) | 509 |
-| `kamera_wlan.py` | Kamera im WLAN einbinden (Einrichtungsmodus ab floraspec-10: mDNS-Suche, Bestätigung per BOOT-Taster) | 288 |
+| `werksreset.py` | Werksreset | 101 |
+| `flashen.py` | Werkzeug zum Bespielen per USB (esptool) für die Module `einbinden` und `display`, `neue_kamera_ziel()` | 123 |
 | `wlan.py` | WLAN der Kameras: Netze suchen, speichern | 155 |
 | `aussehen.py` | Aussehen: Hintergrund, eigenes Logo, Abzeichen | 263 |
-| `hilfe.py` | Hilfe (?-Knöpfe) und FAQ | 97 |
+| `hilfe.py` | Hilfe (?-Knöpfe) und FAQ | 103 |
 | `oberflaeche.py` | Weboberfläche: CSS, Menüleiste, Seitenrahmen seite() | 247 |
-| `suche.py` | Suche (Strg+K) und Teil-Nachladen | 224 |
-| `uebersicht.py` | Übersicht: Hinweise, Diagramme, Pflanzen-Chips, Startseite, Alle Kameras | 607 |
+| `navigation.py` | Navigation: Menüleiste mit Untermenüs, Einstellungs-Zentrale (Seitenleiste, Startseite) | 552 |
+| `suche.py` | Suche (Strg+K) und Teil-Nachladen | 241 |
+| `uebersicht.py` | Übersicht: Hinweise, Diagramme, Pflanzen-Chips, Startseite, Alle Kameras | 628 |
 | `workspace_seiten.py` | Seiten `/workspaces` und `/w/<id>/` | 290 |
-| `einfach.py` | Einfache Ansicht: Ampel-Karte je Pflanze (Verlauf als Farbband), Einrichtungs-Assistent mit 4 Fragen, gebündelte Nachrichten (≤ 1 je Pflanze / 6 Std.), „⚙ angepasst“ und „Alles auf Standard“ | 705 |
-| `anordnung.py` | Übersicht frei anordnen: Blöcke, Kacheln und Infos je Konto verschieben und ausblenden | 137 |
-| `kalender.py` | Kalender: Termine, Aufträge, Bestätigen, Erinnerungen per Telegram | 658 |
+| `einfach.py` | Einfache Ansicht: Ampel-Karte je Pflanze (Verlauf als Farbband), Einrichtungs-Assistent mit 4 Fragen, gebündelte Nachrichten (≤ 1 je Pflanze / 6 Std.), „⚙ angepasst“ und „Alles auf Standard“ | 724 |
+| `anordnung.py` | Übersicht frei anordnen: Blöcke, Kacheln und Infos je Konto verschieben und ausblenden | 143 |
+| `kalender.py` | Kalender: Termine, Aufträge, Bestätigen, Erinnerungen per Telegram | 594 |
 | `pflanzenprofile.py` | Pflanzenprofile | 392 |
-| `klima.py` | Klima: Temperatur, Luftfeuchte, VPD, Richtwerte, Klima-Seite | 550 |
-| `boden.py` | Sensoren an der Kamera: Bodenfeuchte (Einmessen, Karte, Warnung), Abgleich Temperatur/Luftfeuchte, Messwerte aus dem Kameraspeicher | 491 |
-| `sensoren.py` | Mehrere Sensoren je Kamera (ab floraspec-17, automatisch erkannt): Hauptsensoren, Rohwerte aller Sensoren, Karte „Sensoren an der Kamera“, Abgleich/Einmessen weiterer Sensoren | 758 |
-| `einstellungen.py` | Einstellungen: Formular, Prüfen, Reiter Grow/Kamera, System-Seite, Änderungsprotokoll | 731 |
-| `einrichten.py` | Einrichten: neue Kamera, neuer Grow, Pflanzen markieren | 204 |
-| `fehlerbericht.py` | Fehlerbericht | 242 |
-| `update.py` | Update (nur auf Knopfdruck) und Sicherung | 421 |
-| `puffer.py` | Fotospeicher der Kamera (ab floraspec-7) | 405 |
-| `verbund.py` | Kamera-Verbund (ab floraspec-8), selbstständiger Verbund, Warnungen und Handys an der Server-Kamera (ab floraspec-11) | 589 |
-| `kamera_ota.py` | Kamera-Firmware über WLAN aktualisieren | 135 |
-| `kameras_verwalten.py` | Kameras zuordnen und löschen | 340 |
-| `geraete.py` | Gerätestatus: Diagnose der Kameras (Temperatur, WLAN, Speicher, Fehlerliste, Strom/INA219), des FloraSpec-Rechners, der Steckdosen und Displays | 541 |
-| `module.py` | Module: Lader (Signatur/Vertrauen, API-Version, Abhängigkeiten, Fehler schalten nur das Modul ab), Schnittstelle `fs` (ModulKontext), Seiten `/m/<id>/…`, Seite „Module“ (ein/aus, hochladen, fremde bestätigen), FAQ/Anleitungen der Module | 762 |
+| `klima.py` | Klima: Werte lesen, VPD, Richtwerte der Phase (Seite und Eintragen: Modul `sensoren`) | 196 |
+| `boden.py` | Bodenfeuchte und Abgleich: Werte lesen und umrechnen | 67 |
+| `sensoren.py` | Mehrere Sensoren je Gerät: erkennen, Hauptsensoren, Namen | 258 |
+| `einstellungen.py` | Einstellungen: Formular, Prüfen, Reiter Grow/Kamera, System-Seite, Änderungsprotokoll | 746 |
+| `einrichten.py` | Einrichten: neuer Platz, neuer Grow | 114 |
+| `fehlerbericht.py` | Fehlerbericht | 246 |
+| `update.py` | Update (nur auf Knopfdruck) und Sicherung | 442 |
+| `kameras_verwalten.py` | Kameras zuordnen und löschen | 342 |
+| `geraete.py` | Gerätestatus: Diagnose der Kameras (Temperatur, WLAN, Speicher, Fehlerliste, Strom/INA219), des FloraSpec-Rechners, der Steckdosen und Displays | 443 |
+| `module.py` | Module: Lader (Signatur/Vertrauen, API-Version, Abhängigkeiten, Fehler schalten nur das Modul ab), Schnittstelle `fs` (ModulKontext), Seiten `/m/<id>/…`, Seite „Module“ (ein/aus, hochladen, fremde bestätigen), FAQ/Anleitungen der Module | 1002 |
 | `katalog.py` | Modul-Katalog: signierte Liste von GitHub (nur auf Knopfdruck), Prüfung Signatur + SHA-256, Installieren/Update aus der Liste | 158 |
-| `assistent.py` | Einrichtungs-Assistent „Was hast du?“: Pakete (Module nach `pakete` in modul.json) ein-/ausschalten, nächste Schritte (Kern + `fs.assistent_schritt`) | 160 |
-| `webserver.py` | Webserver: Sicherheits-Kopfzeilen und Handler (alle Routen) | 1407 |
-| `start.py` | Start: alte Daten umziehen, main() | 145 |
+| `assistent.py` | Einrichtungs-Assistent „Was hast du?“: Pakete (Module nach `pakete` in modul.json) ein-/ausschalten, nächste Schritte (Kern + `fs.assistent_schritt`) | 162 |
+| `webserver.py` | Webserver: Sicherheits-Kopfzeilen und Handler (alle Routen) | 1106 |
+| `start.py` | Start: alte Daten umziehen, main() | 158 |

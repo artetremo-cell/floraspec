@@ -315,6 +315,8 @@ def seite_kamera_verwalten(kid, meldung="", fehler=False):
 <p><button>🔀 {T("zuordnen.knopf")}</button></p></form></div>"""
     else:
         quellen = [(k, ck) for k, ck in andere if ck["kamera_url"]]
+        usb_knopf = (f'<p><a href="/usb?kamera={e(urllib.parse.quote(kid))}"><button type="button">🔌 {T("usb.knopf")}</button></a></p>'
+                     if modul_an("einbinden") else "")
         optionen = "".join(
             f'<label style="display:block;margin:6px 0"><input type="radio" name="quelle" value="{e(k.id)}" required> '
             f'📷 {e(hardware_text(ck))} <span class="klein">({e(platz_beschreibung(ck))})</span></label>' for k, ck in quellen)
@@ -322,7 +324,7 @@ def seite_kamera_verwalten(kid, meldung="", fehler=False):
 <p>{T("zuordnen.holen_text", platz=f"<b>{e(c['name'])}</b>")}</p>""" + (f"""
 <form method="post" action="/kamera_zuordnen"><input type="hidden" name="ziel" value="{e(kid)}">{optionen}{pw}
 <p><button>🔀 {T("zuordnen.knopf")}</button></p></form>""" if quellen else f'<p>{T("zuordnen.keine_quellen")}</p>') + f"""
-<p><a href="/usb?kamera={e(urllib.parse.quote(kid))}"><button type="button">🔌 {T("usb.knopf")}</button></a></p></div>"""
+{usb_knopf}</div>"""
     laeuft = c["grow_laeuft"] and c.get("modus") != "frei"
     loeschen = f"""<div class="karte" style="border:2px solid var(--gefahr)"><h3 style="margin-top:0">🗑 {T("loeschen.titel")}</h3>
 <p>{T("loeschen.text", platz=f"<b>{e(c['name'])}</b>", ordner=f"<code>{e(str(SICHERUNG_ORDNER))}</code>")}</p>

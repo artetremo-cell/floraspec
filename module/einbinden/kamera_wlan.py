@@ -1,6 +1,5 @@
-# Baustein von FloraSpec: Kamera im WLAN einbinden (ab Firmware floraspec-10).
-# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
-# Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
+# Kern-Modul „einbinden“ von FloraSpec: Kamera im WLAN einbinden (ab Firmware floraspec-10).
+# Läuft im gemeinsamen Namensraum (modul.json → "bausteine"); Regeln: bausteine/README.md, Abschnitt „Kern-Module“.
 
 # Eine FloraSpecCam ohne Konfiguration (neu oder nach 7 s BOOT-Taster) holt sich das WLAN per WPS oder Bluetooth,
 # erzeugt selbst Schlüssel + Zertifikat und meldet sich per mDNS als _floraspec-einr._tcp. FloraSpec findet sie hier,
@@ -286,3 +285,8 @@ def kwlan_job(g, ziel, name, platz, leds_aus, modus):
         with flash_sperre:
             FLASH["laeuft"] = False
             FLASH["wlan_gewaehlt"] = None
+
+
+route("GET", "/usb/wlan_geraete", lambda a: kwlan_html(), "kameras")
+route("POST", "/usb/wlan_waehlen", _usb_post(lambda a: kwlan_waehlen(a.wert("ip"))), "kameras")
+route("POST", "/usb/wlan_einbinden", _usb_post(lambda a: kwlan_einbinden(a.formular_alle, a.ip)), "kameras")

@@ -25,7 +25,7 @@ EINST_KATEGORIEN = (
                    ("abschluss", "📦", "k"), ("profile", "📚", "k:/profile"))),
     ("sensoren", "🌡", ()),                                     # Themen: Module „sensoren“ und „tracker“
     ("warnungen", "⚠", (("warnungen", "⚠", "s"), ("speicher", "💽", "s"))),
-    ("geraete", "🔌", (("kameraliste", "📷", "s"), ("usb", "🔌", "s"), ("kamera_wlan", "📡", "s"),
+    ("geraete", "🔌", (("kameraliste", "📷", "s"), ("kamera_wlan", "📡", "s"),
                       ("geraetestatus", "🩺", "/geraete"))),
     ("zugang", "👥", (("konten", "👥", "s"), ("netz", "📶", "s"))),
     ("aussehen", "🖌", (("darstellung", "🌓", "s"), ("hintergrund", "🖼", "s"))),
@@ -288,9 +288,9 @@ def _nav_kameras(m):
                     if _darf("/kamera_verwalten") else ""))
         kam_eintraege += _unter(_a(f"{k.basis}/", f'{kamera_symbol(k)} {e(c["name"])}', k is kam), unter)
     if darf("kameras"):
-        kam_eintraege += ("<hr>" + _a("/usb", T("nav.neue_kamera"))
+        kam_eintraege += ("<hr>" + _a(neue_kamera_ziel(), T("nav.neue_kamera"))
                           + (_a("/usb?verwendung=tracker", "🪰 " + T("tracker.neue_trackercam"))
-                             if kams and not ansicht_einfach() and modul_an("tracker") and modul_an("freecam") else ""))
+                             if kams and not ansicht_einfach() and modul_an("einbinden") and modul_an("tracker") and modul_an("freecam") else ""))
     return _unter(_a("/", "📷 " + T("nav.alle_kameras"), aktiv == "alle"), kam_eintraege)
 
 

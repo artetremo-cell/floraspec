@@ -707,8 +707,8 @@ def seite_display(meldung="", fehler=False):
         if not any(display_firmware_info(t).get("teile") for t in DISPLAY_TYPEN):
             hinweise += f'<p class="minus">⚠ {T("usb.keine_firmware")}</p>'
         w = lade_wlan()
-        wlan = (f'<p>📶 {T("usb.wlan_nutzt", ssid=e(w.get("ssid", "")))} <a href="/usb#wlan">{T("usb.wlan_aendern")}</a></p>'
-                if w.get("ssid") else f'<p class="minus">⚠ {T("wlan.fehlt")} <a href="/usb#wlan">{T("usb.wlan_aendern")}</a></p>')
+        wlan = (f'<p>📶 {T("usb.wlan_nutzt", ssid=e(w.get("ssid", "")))} <a href="{"/usb#wlan" if modul_an("einbinden") else "/system#kamera_wlan"}">{T("usb.wlan_aendern")}</a></p>'
+                if w.get("ssid") else f'<p class="minus">⚠ {T("wlan.fehlt")} <a href="{"/usb#wlan" if modul_an("einbinden") else "/system#kamera_wlan"}">{T("usb.wlan_aendern")}</a></p>')
         geraete = usb_geraete()
         zeilen = "".join(
             f'<tr><td><code>{e(g["port"])}</code></td><td>{e(g["art"])}<br><span class="klein">{e(g["produkt"])}</span></td>'

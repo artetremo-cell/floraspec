@@ -39,7 +39,7 @@ def formular(c, abschnitte, anzahl_waehlbar=False, schritte=False, loeschen=Fals
                              hilfe=T("form.kamera_url_hilfe"))
                       + f'<label>{T("form.kamera_passwort")}</label><input type="password" name="kamera_passwort" '
                         f'autocomplete="new-password" placeholder="{e(T("form.kamera_passwort_gespeichert") if c.get("kamera_passwort") else "")}">'
-                      + f'<div class="klein">{T("form.kamera_passwort_hilfe")}</div>'
+                      + f'<div class="klein">{T("form.kamera_passwort_hilfe").replace("/usb", neue_kamera_ziel())}</div>'
                       + (kamera_sicherheit_html(c) if loeschen else "")))
     if "pflanzen" in abschnitte:
         n = len(c["pflanzen"])
@@ -552,13 +552,6 @@ def tauschen_karte(c):
             + '</div></div>')
 
 
-def usb_karte():
-    kam = _aktuell.get()
-    ziel = f"/usb?kamera={urllib.parse.quote(kam.id)}" if kam else "/usb"
-    return (f'<div class="karte"><h3 style="margin-top:0">🔌 {T("usb.neu_titel")}{hilfe_knopf("flashen")}</h3>'
-            f'<p>{T("usb.neu_text")}</p><p><a href="{ziel}"><button type="button">🔌 {T("usb.knopf")}</button></a></p></div>')
-
-
 def seite_einstellungen(meldung="", form=None, puffer=("", False), kfw=("", False), standard=""):
     """Einstellungen dieser Kamera in zwei Reitern: 🌱 Grow (Pflanzen, Licht, Messung, Abschluss) und 📷 Kamera
     (Verbindung, Tauschen, Fotos, Aufbewahrung, Bild, Speicherkarte, Firmware)."""
@@ -566,7 +559,7 @@ def seite_einstellungen(meldung="", form=None, puffer=("", False), kfw=("", Fals
     if form:
         c = form_werte(c, form)
     e = html.escape
-    firmware = thema("firmware", kamera_update_karte(*kfw), usb_karte())
+    firmware = thema("firmware", kamera_update_karte(*kfw), usb_karte() if modul_an("einbinden") else "")
     kamera = thema("kamera", formular_karte(c, "kamera"))
     bild = thema("bild", formular_karte(c, "belichtung"))
     if c.get("modus") == "frei":
@@ -636,9 +629,9 @@ def kameras_liste_karte():
                f'<th>{T("kameras.firmware")}</th><th></th></tr>{"".join(zeilen)}</table></div>' if zeilen
                else f'<p>{T("kameras.keine")}</p>')
     return (f'<div class="karte"><h3 style="margin-top:0">📷 {T("kameras.titel")}{hilfe_knopf("alle")}</h3>{tabelle}'
-            f'<p style="display:flex;gap:8px;flex-wrap:wrap"><a href="/usb"><button type="button">{T("nav.neue_kamera")}</button></a>'
+            f'<p style="display:flex;gap:8px;flex-wrap:wrap"><a href="{neue_kamera_ziel()}"><button type="button">{T("nav.neue_kamera")}</button></a>'
             + (f'<a href="/usb?verwendung=tracker"><button type="button" class="zweit">🪰 {T("tracker.neue_trackercam")}</button></a>'
-               if modul_an("tracker") and modul_an("freecam") else "") + '</p></div>')
+               if modul_an("einbinden") and modul_an("tracker") and modul_an("freecam") else "") + '</p></div>')
 
 
 def warnungen_karten(meldungen):
@@ -688,7 +681,7 @@ def seite_system(meldung="", speicher=("", False), netz="", wlan=("", False), re
         return thema(name, *(k() for k in karten)) if darf_recht(SYSTEM_RECHT[name]) else ""
     _einst_meldungen.set(meldungen or {})
     warn = warnungen_karten(meldungen or {}) if darf("einstellungen") else ""
-    inhalt = (th("kameraliste", kameras_liste_karte) + th("usb", usb_karte)
+    inhalt = (th("kameraliste", kameras_liste_karte)
               + th("kamera_wlan", lambda: wlan_karte(*wlan, zurueck="/system"))
               + warn + th("speicher", lambda: speicher_karte(*speicher))
               + th("konten", konto_verweis) + th("netz", lambda: netz_karte(netz), zertifikat_karte)

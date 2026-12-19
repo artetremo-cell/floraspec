@@ -8,7 +8,7 @@
 GET_GLOBAL = {      # (Seiten, die sich mit route() anmelden, bringen ihr Recht selbst mit – siehe einhaengen.py)
     "/": ALLE, "/zertifikat": ALLE, "/floraspec-ca.crt": ALLE, "/planty-ca.crt": ALLE, "/login": ALLE, "/hilfe": ALLE,
     "/system": ("system", "kameras", "einstellungen"),
-    "/einrichten": "kameras", "/usb": "kameras", "/usb/geraete": "kameras", "/usb/wlan_geraete": "kameras", "/wlan/netze.json": "kameras",
+    "/einrichten": "kameras", "/wlan/netze.json": "kameras",
     "/kamera_verwalten": "kameras",
 }
 GET_GLOBAL_PRAEFIX = ("/profilbild/", "/logo/", "/hintergrund/", "/p/")
@@ -27,7 +27,7 @@ POST_SYSTEM = {"/netzwerk": "system", "/hintergrund": "system", "/logo": "system
                "/speicher": "system"}
 POST_GLOBAL = dict(POST_SYSTEM, **{
     "/abmelden": ALLE, "/sprache": "system", "/ort": "einstellungen", "/einrichten": "kameras",
-    "/usb/pruefen": "kameras", "/usb/einbinden": "kameras", "/usb/wlan_waehlen": "kameras", "/usb/wlan_einbinden": "kameras", "/usb/fertig": "kameras", "/wlan": "kameras",
+    "/wlan": "kameras",
     "/kamera_zuordnen": "kameras", "/geraete/ina": "kameras", "/geraete/leeren": "kameras", "/kamera_loeschen": "kameras",
     "/update/suchen": "system", "/update/installieren": "system", "/sicherung.zip": "system",
     "/floraspec_dienst": "system", "/zertifikat/eintragen": "system", "/werksreset": CHEF,
@@ -48,7 +48,7 @@ POST_KAMERA = dict(POST_SYSTEM, **{
     "/tauschen": "kameras", "/kamera_update": "kameras", "/kamera_vertrauen": "kameras",
 })
 # Kacheln der System-Seite
-SYSTEM_RECHT = {"kameraliste": "kameras", "usb": "kameras", "kamera_wlan": "kameras",
+SYSTEM_RECHT = {"kameraliste": "kameras", "kamera_wlan": "kameras",
                 "warnungen": "einstellungen", "speicher": "system",
                 "konten": ALLE, "netz": "system", "hintergrund": "system",
                 "darstellung": ("system", "kameras", "einstellungen"), "update": "system", "protokoll": "system",

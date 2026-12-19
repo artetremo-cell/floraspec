@@ -7,7 +7,7 @@
 HILFE_THEMEN = ["uebersicht", "werte", "protokoll", "warnung", "kamera_weg", "tagebuch", "grows", "alle",
                 "einstellungen", "kamera", "pflanzen", "licht", "fotos", "bild", "belichtung", "bildwerte", "farbe",
                 "experte", "aufbewahrung", "warnungen", "erkennung", "neu_messen", "speicher", "zugang",
-                "netz", "konten", "abschliessen", "umhaengen", "ausrichten", "livebild", "einrichten", "login", "flashen", "wlan", "werksreset", "update",
+                "netz", "konten", "abschliessen", "umhaengen", "ausrichten", "livebild", "einrichten", "login", "wlan", "werksreset", "update",
                 "hintergrund", "schaerfe", "profile", "kalender", "geraete", "ansicht"]
 
 
@@ -21,7 +21,7 @@ def hilfe_json(thema):
         return re.sub(r"\[\[(\w+)(?:\|([^\]]+))?\]\]",
                       lambda m: (f'<a href="#" onclick="hilfe(\'{m.group(1)}\');return false">'
                                  + (m.group(2) or T(f"hilfe.{m.group(1)}.titel")) + "</a>")
-                      if m.group(1) in HILFE_THEMEN else m.group(0), text)
+                      if m.group(1) in HILFE_THEMEN else html.escape(m.group(2) or m.group(1).capitalize()), text)     # Thema eines ausgeschalteten Moduls: nur das Wort
     if thema in HILFE_THEMEN:
         return {"titel": T(f"hilfe.{thema}.titel"), "text": links(T(f"hilfe.{thema}.text"))}
     liste = "".join(f'<li><a href="#" onclick="hilfe(\'{t}\');return false">{T(f"hilfe.{t}.titel")}</a></li>'

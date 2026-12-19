@@ -104,7 +104,8 @@ def kamera_update_karte(meldung="", fehler=False):
         teil = f'<p>{T("kfw.unbekannt")}</p>'
     elif firmware_nr(fw) < OTA_FIRMWARE:
         teil = (f'<p>{T("kfw.nur_usb", firmware=e(fw))}</p>'
-                f'<p><a href="/usb?kamera={e(P().id)}"><button type="button">🔌 {T("usb.knopf")}</button></a></p>')
+                + (f'<p><a href="/usb?kamera={e(P().id)}"><button type="button">🔌 {T("usb.knopf")}</button></a></p>'
+                   if modul_an("einbinden") else ""))
     elif firmware_veraltet(fw):
         frage = json.dumps(T("kfw.frage", alt=fw, neu=neu))
         teil = f"""<p>{T("kfw.text")}</p>

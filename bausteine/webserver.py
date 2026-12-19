@@ -522,13 +522,6 @@ class Handler(BaseHTTPRequestHandler):
                     return self.senden(seite_alle())
                 if u.path == "/einrichten":
                     return self.senden(seite_einrichten())
-                if u.path == "/usb":
-                    q = urllib.parse.parse_qs(u.query)
-                    return self.senden(seite_usb(kamera_id=q.get("kamera", [""])[0], verwendung=q.get("verwendung", [None])[0]))
-                if u.path == "/usb/geraete":
-                    return self.senden(usb_geraete_html())
-                if u.path == "/usb/wlan_geraete":
-                    return self.senden(kwlan_html())
                 if u.path == "/wlan/netze.json":
                     return self.senden(json.dumps(wlan_netze(), ensure_ascii=False), "application/json; charset=utf-8")
                 if u.path == "/kamera_verwalten":
@@ -838,34 +831,6 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError as e:
                     antwort = {"fehler": str(e)}
                 return self.senden(json.dumps(antwort), "application/json; charset=utf-8")
-            if roh_pfad == "/usb/pruefen":
-                try:
-                    with flash_sperre:
-                        if FLASH["laeuft"]:
-                            raise ValueError(T("usb.laeuft_schon"))
-                        FLASH.update(ergebnis=None, fehler="", log=[], schritt="", prozent=0)
-                    usb_pruefen(wert("port"))
-                    return self.weiter("/usb")
-                except (ValueError, RuntimeError) as e:
-                    return self.senden(seite_usb(str(e), fehler=True))
-            if roh_pfad == "/usb/einbinden":
-                try:
-                    usb_einbinden(form, self.client_address[0])
-                    return self.weiter("/usb")
-                except ValueError as e:
-                    return self.senden(seite_usb(str(e), fehler=True))
-            if roh_pfad == "/usb/wlan_waehlen":
-                try:
-                    kwlan_waehlen(wert("ip"))
-                    return self.weiter("/usb")
-                except ValueError as e:
-                    return self.senden(seite_usb(str(e), fehler=True))
-            if roh_pfad == "/usb/wlan_einbinden":
-                try:
-                    kwlan_einbinden(form, self.client_address[0])
-                    return self.weiter("/usb")
-                except ValueError as e:
-                    return self.senden(seite_usb(str(e), fehler=True))
             if roh_pfad == "/update/suchen":
                 with update_sperre:
                     laeuft = UPDATE["laeuft"]
@@ -938,7 +903,7 @@ class Handler(BaseHTTPRequestHandler):
                     ergebnis = (wlan_speichern(form, self.client_address[0]), False)
                 except ValueError as e:
                     ergebnis = (str(e), True)
-                if zurueck == "/system" or re.fullmatch(r"/k/([^/]+)/einstellungen", zurueck):
+                if not modul_an("einbinden") or zurueck == "/system" or re.fullmatch(r"/k/([^/]+)/einstellungen", zurueck):
                     return self.system_antwort(wlan=ergebnis)
                 return self.senden(seite_usb(wlan=ergebnis))
             if roh_pfad == "/floraspec_dienst":
@@ -992,11 +957,6 @@ class Handler(BaseHTTPRequestHandler):
                     seite_ = seite_kamera_verwalten(kid, str(e), True)
                     return self.senden(seite_ or str(e), code=200 if seite_ else 404)
                 return self.weiter("/system#kameraliste" if KAMERAS else "/einrichten")
-            if roh_pfad == "/usb/fertig":
-                with flash_sperre:
-                    if not FLASH["laeuft"]:
-                        FLASH.update(ergebnis=None, fehler="", log=[], schritt="", prozent=0)
-                return self.weiter("/usb")
             if self.path == "/einrichten":
                 try:
                     kam = kamera_anlegen(form)
@@ -1015,7 +975,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.weiter({"frei": "/", "tracker": "/tracker_einrichten"}.get(wert("modus"), "/einrichten"))
         if pfad == "/tauschen":
             umhaengen_starten(tausch=True)
-            return self.umleiten(f"/usb?kamera={urllib.parse.quote(P().id)}")
+            return self.umleiten(neue_kamera_ziel(P().id))
         if pfad == "/jetzt":
             if cfg.get("modus") == "frei":          # Freecam/Tracker: ein Foto außer der Reihe (Tracker zählt gleich)
                 try:

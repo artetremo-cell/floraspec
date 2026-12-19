@@ -101,8 +101,10 @@ def pause_hinweis():
     ende = datetime.fromisoformat(pause.get("eingebunden") or pause["seit"]) + timedelta(minutes=PAUSE_MAX_MIN)
     if pause.get("tausch"):
         titel = T("pause.tausch_titel", seit=f"{seit:%H:%M}")
-        text = (f'<p>{T("pause.tausch_text")}</p><p><a href="/usb?kamera={html.escape(P().id)}"><button type="button">'
-                f'🔌 {T("pause.tausch_usb")}</button></a> <a href="/kamera_verwalten?kamera={urllib.parse.quote(P().id)}">'
+        text = (f'<p>{T("pause.tausch_text")}</p><p>'
+                + (f'<a href="/usb?kamera={html.escape(P().id)}"><button type="button">🔌 {T("pause.tausch_usb")}</button></a> '
+                   if modul_an("einbinden") else "")
+                + f'<a href="/kamera_verwalten?kamera={urllib.parse.quote(P().id)}">'
                 f'<button type="button">🔀 {T("zuordnen.holen_titel")}</button></a></p>')
         auto = T("pause.automatisch", ende=f"{ende:%H:%M}") if pause.get("eingebunden") else T("pause.tausch_wartet")
     else:
@@ -604,8 +606,8 @@ def seite_alle(meldung=""):
 <div class="karte"><h3 style="margin-top:0">{T("alle.hinzufuegen")}{hilfe_knopf("alle")}</h3>
 {f'<p><b>{html.escape(meldung)}</b></p>' if meldung else ""}
 <p>{T("alle.hinzufuegen_text")}</p>
-<p><a href="/usb"><button type="button">🔌 {T("usb.knopf")}</button></a> <a href="/einrichten"><button type="button">{T("alle.hinzufuegen_knopf")}</button></a></p>
-<p class="klein">{T("usb.knopf_hilfe")}</p></div>
+<p>{f'<a href="/usb"><button type="button">🔌 {T("usb.knopf")}</button></a> ' if modul_an("einbinden") else ""}<a href="/einrichten"><button type="button">{T("alle.hinzufuegen_knopf")}</button></a></p>
+{f'<p class="klein">{T("usb.knopf_hilfe")}</p>' if modul_an("einbinden") else ""}</div>
 {"" if einfach or not darf("system") else protokoll}""", nachladen=True, aktiv="alle")
 
 
@@ -613,7 +615,7 @@ def democam_karte():
     """Noch keine Kamera: ein Platzhalter, der zur Einrichtung einer frischen Kamera führt (nur Admins)."""
     if KAMERAS or not darf("kameras"):
         return ""
-    return f"""<a href="/usb" style="text-decoration:none;color:inherit"><div class="karte kamkarte democam">
+    return f"""<a href="{neue_kamera_ziel()}" style="text-decoration:none;color:inherit"><div class="karte kamkarte democam">
 <div class="oben">📷 {T("demo.cam_name")}</div><h3 style="margin:2px 0 10px">🌱 {T("demo.cam_titel")}</h3>
 <div class="democam-bild"><img src="/marke/floraspec-icon.svg" alt=""></div>
 <p>{T("demo.cam_text")}</p><p><span class="knopf-look">🔌 {T("demo.cam_knopf")}</span></p></div></a>

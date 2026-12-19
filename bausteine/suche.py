@@ -148,7 +148,7 @@ def _suchindex_bauen():
         if darf_pfad("GET", "/system") and KAMERAS:
             _aktuell.set(None)
             themen_eintraege(seite_system(), "/system", "⚙ " + T("einst.titel"), einst_themen("s"))
-        for schluessel, pfad in (("nav.update", "/update"), ("nav.protokoll", "/aenderungen"), ("nav.neue_kamera", "/usb"), ("nav.geraete", "/geraete")):
+        for schluessel, pfad in (("nav.update", "/update"), ("nav.protokoll", "/aenderungen"), ("nav.neue_kamera", neue_kamera_ziel()), ("nav.geraete", "/geraete")):
             if darf_pfad("GET", pfad) and seite_sichtbar(pfad):
                 neu(T("suche.g_seiten"), T(schluessel), pfad)
     finally:

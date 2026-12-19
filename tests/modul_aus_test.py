@@ -70,6 +70,7 @@ def fall(aus):
         kam = lambda i: json.loads((daten / "config.json").read_text(encoding="utf-8"))["kameras"][i]
         ok(t[0] == 200 and kam(0).get("blatt_abweichung") == 1.5, "Richtwerte speichern")
         ok(('href="/k/kamera-1/klima"' in html_("/k/kamera-1/")) == ("sensoren" not in aus), "Klima-Seite im Menü passt zum Modul")
+        ok((b.get("/usb")[0] == 200) == ("einbinden" not in aus) and b.get("/einrichten")[0] == 200, "Einbinden-Seite nur mit Modul, Formular immer")
         ok((b.get("/k/kamera-1/klima")[0] == 200) == ("sensoren" not in aus), "Klima-Seite nur mit Modul")
         if "sensoren" in aus:
             ok(len(json.loads((ordner / "klima.json").read_text())["eintraege"]) == 3, "Klimawerte bleiben erhalten")

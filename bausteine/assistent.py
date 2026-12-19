@@ -113,7 +113,7 @@ def seite_assistent(meldung="", fehler=False):
 
 def assistent_schritte():
     """Nächste Schritte: feste aus dem Kern + angemeldete der laufenden Module (nur, was das Konto darf)."""
-    fest = [{"key": "kamera", "titel": T("assistent.s_kamera"), "text": T("assistent.s_kamera_text"), "ziel": "/usb", "recht": "kameras"},
+    fest = [{"key": "kamera", "titel": T("assistent.s_kamera"), "text": T("assistent.s_kamera_text"), "ziel": neue_kamera_ziel(), "recht": "kameras"},
             {"key": "workspace", "titel": T("assistent.s_workspace"), "text": T("assistent.s_workspace_text"), "ziel": "/workspaces",
              "recht": ALLE},
             {"key": "konto", "titel": T("assistent.s_konto"), "text": T("assistent.s_konto_text"), "ziel": "/konto", "recht": ALLE}]

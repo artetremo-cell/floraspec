@@ -156,7 +156,7 @@ def seite_workspace(wid, meldung="", fehler=False):
             kameras += (f'<a href="{kam.basis}/" style="text-decoration:none;color:inherit"><div class="karte kamkarte"><div class="oben">📷 {e(kamera_name(kam))}</div>'
                         f'{bild}<div style="margin-top:10px">{k["chips"]}</div></div></a>')
         elif kam:
-            kameras += frei_karte(kam)
+            kameras += frei_karte_html(kam)
     kopf_text = " · ".join(x for x in (T("ws.art_" + w["art"]) if w.get("art") else "", T("ws.standort_" + w.get("standort", "innen")),
                                        T("alle.licht", plan=licht_text(workspace_einstellungen(w)))) if x)
     verwalten = ""

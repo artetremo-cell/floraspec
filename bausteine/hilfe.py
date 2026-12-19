@@ -8,7 +8,7 @@ HILFE_THEMEN = ["uebersicht", "werte", "protokoll", "warnung", "kamera_weg", "ta
                 "einstellungen", "kamera", "pflanzen", "licht", "fotos", "bild", "belichtung", "bildwerte", "farbe",
                 "experte", "aufbewahrung", "warnungen", "erkennung", "neu_messen", "speicher", "zugang",
                 "netz", "konten", "abschliessen", "umhaengen", "ausrichten", "livebild", "einrichten", "login", "flashen", "wlan", "werksreset", "update", "klima",
-                "freecam", "hintergrund", "schaerfe", "profile", "kalender", "geraete", "ansicht"]
+                "hintergrund", "schaerfe", "profile", "kalender", "geraete", "ansicht"]
 
 
 def hilfe_knopf(thema):

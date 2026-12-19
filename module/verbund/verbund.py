@@ -120,6 +120,8 @@ def verbund_foto_verarbeiten(daten, t, q, name, frisch=False):
     with P().foto_sperre:
         cfg = lade_config()
         if cfg.get("modus") == "frei":
+            if not modul_an("freecam"):
+                return False
             if any(abs(v - t) < PUFFER_DOPPELT_S for v in frei_zeiten(cfg)):
                 return False
             frei_ablegen(cfg, zeit, puffer_exif_zeit(daten, t, q))

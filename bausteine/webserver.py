@@ -1021,7 +1021,8 @@ class Handler(BaseHTTPRequestHandler):
         if pfad == "/jetzt":
             if cfg.get("modus") == "frei":          # Freecam/Tracker: ein Foto außer der Reihe (Tracker zählt gleich)
                 try:
-                    frei_foto()
+                    if modul_an("freecam"):
+                        frei_foto()
                 except Exception as e:
                     melde(f"Fehler beim Foto: {e}")
                 return self.weiter("/")
@@ -1245,7 +1246,7 @@ class Handler(BaseHTTPRequestHandler):
                 # nur sichtbare Abschnitte lesen: in der einfachen Ansicht fehlen die erweiterten Felder im Formular
                 if cfg.get("modus") == "frei":
                     cfg.update(formular_lesen(form, cfg, abschnitte_sichtbar(("kamera", "belichtung")), kamera_id=P().id))
-                    if thema_sichtbar("frei"):
+                    if thema_sichtbar("frei") and modul_an("freecam"):
                         cfg.update(frei_lesen(form, cfg, P().id))
                 else:
                     cfg.update(formular_lesen(form, cfg, abschnitte_sichtbar(EINSTELLUNGEN), kamera_id=P().id))

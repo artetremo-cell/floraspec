@@ -56,6 +56,8 @@ def nachmessen_planen(kam, art):
         elif mit_kamera(kam, lade_config).get("modus") == "frei":
             # Freecam/Trackercam (liest die Anzeige): Geweckt plant ihr Aufnahme-Faden nur neu, ohne Foto –
             # das Kontrollfoto darum hier selbst machen (wie „Foto jetzt“)
+            if not modul_an("freecam"):
+                return
             token = _aktuell.set(kam)
             try:
                 frei_foto()

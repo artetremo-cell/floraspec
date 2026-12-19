@@ -71,7 +71,11 @@ def _aufnahme(kam):
             P().jetzt_foto.clear()
             continue
         if lade_config().get("modus") == "frei":
-            frei_warten_und_fotografieren()
+            if modul_an("freecam"):
+                frei_warten_und_fotografieren()
+            else:
+                P().jetzt_foto.wait(30)
+                P().jetzt_foto.clear()
             nach_pause = True           # zurück im Pflanzenmodus: kein Foto außer der Reihe
             continue
         if not lade_config()["grow_laeuft"]:

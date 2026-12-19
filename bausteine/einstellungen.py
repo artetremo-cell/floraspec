@@ -570,7 +570,7 @@ def seite_einstellungen(meldung="", form=None, puffer=("", False), kfw=("", Fals
     kamera = thema("kamera", formular_karte(c, "kamera"))
     bild = thema("bild", formular_karte(c, "belichtung"))
     if c.get("modus") == "frei":
-        inhalt = (thema("frei", f'<div class="karte formular-karte">{zum_formular(frei_felder(c))}</div>')
+        inhalt = (thema("frei", f'<div class="karte formular-karte">{zum_formular(frei_felder(c))}</div>' if modul_an("freecam") else frei_pause_html())
                   + kamera + bild
                   + thema("puffer", puffer_karte(*puffer)) + firmware
                   + thema("modus", f"""<div class="karte"><h3 style="margin-top:0">🌱 {T("frei.zurueck_titel")}</h3><p>{T("frei.zurueck_text")}</p>
@@ -638,7 +638,7 @@ def kameras_liste_karte():
     return (f'<div class="karte"><h3 style="margin-top:0">📷 {T("kameras.titel")}{hilfe_knopf("alle")}</h3>{tabelle}'
             f'<p style="display:flex;gap:8px;flex-wrap:wrap"><a href="/usb"><button type="button">{T("nav.neue_kamera")}</button></a>'
             + (f'<a href="/usb?verwendung=tracker"><button type="button" class="zweit">🪰 {T("tracker.neue_trackercam")}</button></a>'
-               if modul_an("tracker") else "") + '</p></div>')
+               if modul_an("tracker") and modul_an("freecam") else "") + '</p></div>')
 
 
 def warnungen_karten(meldungen):

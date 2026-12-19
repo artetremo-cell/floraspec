@@ -148,7 +148,7 @@ def sensoren_von(k, c=None, info=None):
             art = sensor_art(s)
             liste.append({"art": art, "sym": "🟫" if art == "boden" else "🌡", "name": sensor_name(c, s),
                           "anker": "boden" if art == "boden" else "sensornamen", "kam": k, "sensor": s})
-    if c.get("anzeige_an") and modul_an("tracker"):
+    if c.get("anzeige_an") and modul_an("tracker") and modul_an("freecam"):
         liste.append({"art": "anzeige", "sym": "📟", "name": T("anzeige.titel"), "anker": "anzeige", "kam": k})
     return liste
 
@@ -221,7 +221,7 @@ def menue_html(kam, aktiv):
         if not frei:
             eintraege += (_a(f"{basis}/tagebuch", T("nav.tagebuch"), aktiv == "tagebuch", r("/tagebuch"))
                           + _a(f"{basis}/klima", T("nav.klima"), aktiv == "klima", r("/klima")))
-        if modul_an("tracker") and substrat_aktiv(c0) and seite_sichtbar("/substrat"):
+        if modul_an("tracker") and modul_an("freecam") and substrat_aktiv(c0) and seite_sichtbar("/substrat"):
             eintraege += _a(f"{basis}/substrat", T("nav.substrat"), aktiv == "substrat", r("/substrat"))
         if not frei:
             eintraege += _a(f"{basis}/grows", T("nav.grows"), aktiv == "grows", r("/grows"))
@@ -319,7 +319,7 @@ def _nav_kameras(m):
     if darf("kameras"):
         kam_eintraege += ("<hr>" + _a("/usb", T("nav.neue_kamera"))
                           + (_a("/usb?verwendung=tracker", "🪰 " + T("tracker.neue_trackercam"))
-                             if kams and not ansicht_einfach() and modul_an("tracker") else ""))
+                             if kams and not ansicht_einfach() and modul_an("tracker") and modul_an("freecam") else ""))
     return _unter(_a("/", "📷 " + T("nav.alle_kameras"), aktiv == "alle"), kam_eintraege)
 
 

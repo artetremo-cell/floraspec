@@ -1,7 +1,7 @@
 # Kern-Modul „tracker“ von FloraSpec: Anmeldungen (Seiten, Kacheln, Einstellungs-Themen, Haken nach jedem Foto).
 # Das Modul bündelt, was FloraSpec aus einem Foto zusätzlich herausliest: Gelbtafel zählen (tracker.py), Hygrometer-
 # Anzeige ablesen (anzeige.py), Erde feucht/trocken (substrat.py) – eingerichtet auf einer gemeinsamen Seite
-# (tracker_einrichten.py). Eine Freecam mit Tracker-Plan heißt Trackercam (tracker_an() steht im Kern, freecam.py).
+# (tracker_einrichten.py). Eine Freecam mit Tracker-Plan heißt Trackercam (tracker_an() steht im Kern, kameramodus.py).
 
 STANDARD.update({
     "anzeige_an": False,            # Hygrometer-Anzeige im Bild bei jedem Foto ablesen
@@ -54,9 +54,10 @@ def _substrat_post(a):
 
 def _tracker_post(a):
     try:
-        return seite_frei("", tracker_post(a.formular_alle))
+        text = tracker_post(a.formular_alle)
+        return seite_frei("", text) if modul_an("freecam") else Umleitung("/")
     except ValueError as e:
-        return seite_frei("", str(e), True)
+        return seite_frei("", str(e), True) if modul_an("freecam") else Umleitung("/")
 
 
 def _einzeln(text, fn, *args):
@@ -124,7 +125,8 @@ uebersicht_anmelden("kacheln", "gelbtafel", lambda kid: gelbtafel_kachel(lade_co
 einst_thema_anmelden("grow", "tracker", "🔎", lambda: tracker_einrichten_karte(lade_config()), "einstellungen", ort="k",
                      nach="richtwerte")
 einst_thema_anmelden("sensoren", "anzeige", "📟", lambda: anzeige_karte(), "einstellungen", ort="k", nach="abgleich")
-USB_VERWENDUNGEN.append("tracker")
+if modul_an("freecam"):                  # Trackercam = Freecam mit Tracker-Plan
+    USB_VERWENDUNGEN.append("tracker")
 NUR_ERWEITERT.update({"tracker", "anzeige"})
 HILFE_THEMEN.extend(["anzeige", "tracker_einrichten", "tracker", "substrat"])
 sprachschluessel_anmelden(lambda: ({f"substrat.stufe_{st}" for _, st in SUBSTRAT_STUFEN} | {f"tracker.art_{a}" for a in TRACKER_ARTEN}

@@ -392,7 +392,7 @@ def pflanzen_status(cfg, messungen):
 def seite_start(tag=""):
     cfg = lade_config()
     if cfg.get("modus") == "frei":
-        return seite_frei(tag)
+        return frei_start(tag)
     if ansicht_einfach():
         return seite_start_einfach()
     messungen = lese_messungen()
@@ -569,7 +569,7 @@ def seite_alle(meldung=""):
     einfach = ansicht_einfach()
     for kam in KAMERAS.values():
         if kamera_modus(kam) == "frei":
-            karten.append(frei_karte(kam))
+            karten.append(frei_karte_html(kam))
             continue
         if einfach:                     # einfache Ansicht: je Pflanze eine Ampel-Karte
             karten.append(einfach_karten(kam) or kamera_leer_karte(kam))

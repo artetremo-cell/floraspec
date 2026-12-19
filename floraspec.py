@@ -54,7 +54,7 @@ BAUSTEINE = (
     "netzwerk",
     "dienst",
     "aufnahme",
-    "freecam",
+    "kameramodus",
     "zugang",
     "konten",
     "rechte",

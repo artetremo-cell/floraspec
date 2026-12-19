@@ -12,7 +12,7 @@ FIRMWARE_ORDNER = Path(os.environ.get("FLORASPEC_FIRMWARE_ORDNER")       # Umgeb
 USB_HERSTELLER = {"303a": "Espressif", "10c4": "Silicon Labs CP210x", "1a86": "WCH CH340/CH9102", "0403": "FTDI"}
 FLASH = {"laeuft": False, "schritt": "", "prozent": 0, "log": [], "ergebnis": None, "fehler": "", "geprueft": None,
          "verwendung": "pflanzen", "art": "usb", "wlan_gewaehlt": None}   # art: „usb“ oder „wlan“ (kamera_wlan.py)     # Vorwahl „Verwendung“ (/usb?verwendung=tracker: „Neue Trackercam“)
-USB_VERWENDUNGEN = ["pflanzen", "frei"]       # + "tracker" (Modul tracker)
+USB_VERWENDUNGEN = ["pflanzen"]       # + "frei" (Modul freecam), "tracker" (Modul tracker)
 flash_sperre = threading.Lock()
 ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 

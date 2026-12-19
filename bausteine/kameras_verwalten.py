@@ -137,6 +137,8 @@ def kamera_zuordnen(quelle, ziel, name="", ip="", passwort=None, entfernen=False
         if not a:
             raise ValueError(T("usb.ziel_fehlt"))
         ca = mit_kamera(a, lade_config)
+        if (ziel.startswith("zusatz:") or ziel in ("frei_neu", "tracker_neu")) and not modul_an("freecam"):
+            raise ValueError(T("usb.ziel_fehlt"))
         if ziel.startswith("zusatz:"):
             haupt = KAMERAS.get(ziel[7:])
             ch = mit_kamera(haupt, lade_config) if haupt and haupt is not a else None
@@ -296,13 +298,13 @@ def seite_kamera_verwalten(kid, meldung="", fehler=False):
         optionen += "".join(
             f'<label style="display:block;margin:6px 0"><input type="radio" name="ziel" value="zusatz:{e(k.id)}" required> '
             f'➕ {T("zuordnen.zusatz", grow=e(ck["name"]))}<span class="klein"> – {T("zuordnen.zusatz_hilfe")}</span></label>'
-            for k, ck in andere if ck.get("modus", "pflanzen") == "pflanzen" and (ck["grow_laeuft"] or ck["einrichtung"]))
+            for k, ck in andere if modul_an("freecam") and ck.get("modus", "pflanzen") == "pflanzen" and (ck["grow_laeuft"] or ck["einrichtung"]))
         optionen += (f'<label style="display:block;margin:6px 0"><input type="radio" name="ziel" value="grow_neu" required> '
                      f'🌱 {T("zuordnen.grow_neu")}</label>'
-                     f'<label style="display:block;margin:6px 0"><input type="radio" name="ziel" value="frei_neu" required> '
-                     f'📹 {T("zuordnen.frei_neu")}</label>'
+                     + (f'<label style="display:block;margin:6px 0"><input type="radio" name="ziel" value="frei_neu" required> '
+                        f'📹 {T("zuordnen.frei_neu")}</label>' if modul_an("freecam") else "")
                      + (f'<label style="display:block;margin:6px 0"><input type="radio" name="ziel" value="tracker_neu" required> '
-                        f'🪰 {T("zuordnen.tracker_neu")}</label>' if modul_an("tracker") else "") +
+                        f'🪰 {T("zuordnen.tracker_neu")}</label>' if modul_an("tracker") and modul_an("freecam") else "") +
                      f'<label>{T("zuordnen.neuer_name")}</label><input type="text" name="name" maxlength="60" '
                      f'placeholder="{e(T("zuordnen.neuer_name_bsp"))}">')
         zuordnen = f"""<div class="karte"><h3 style="margin-top:0">🔀 {T("zuordnen.titel")}</h3>

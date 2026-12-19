@@ -1,0 +1,23 @@
+{
+  "frei.intervall_aus": "no automatic photos",
+  "frei.jede_minute": "a photo every minute",
+  "frei.alle_minuten": "a photo every {n} minutes",
+  "frei.jede_stunde": "a photo every hour",
+  "frei.alle_stunden": "a photo every {n} hours",
+  "frei.einmal_am_tag": "one photo a day (midnight)",
+  "frei.plan": "Photos: {plan}",
+  "frei.letztes": "last photo {zeit}",
+  "frei.neuestes": "Latest photo (click = full size):",
+  "frei.keine": "No photos yet – they are taken on the schedule set in the settings.",
+  "frei.fotos": "Photos",
+  "frei.tag": "Day",
+  "frei.anzahl": "{n} photos on this day.",
+  "frei.nur_neueste": "Showing the latest {n}.",
+  "frei.ordner": "Folder: {pfad}",
+  "frei.feld_intervall": "Automatic photos",
+  "frei.feld_ordner": "Folder for the photos",
+  "frei.feld_tage": "Delete photos after … days (0 = never)",
+  "frei.tage_hilfe": "Only photos taken by FloraSpec are deleted (folders YYYY-MM-DD, files HH-MM-SS.jpg). Your own files stay.",
+  "hilfe.freecam.titel": "Freecam",
+  "hilfe.freecam.text": "<p>A freecam is a camera without a cycle: it shows the <b>live view</b> and – if you like – takes <b>photos on a fixed schedule</b>, from every minute to once a day. Meant e.g. as a surveillance camera or to watch something else.</p><p>A <b>tracker camera</b> is a freecam with a tracker schedule: it watches a sticky trap, a hygrometer and/or the soil – see [[tracker_einrichten]].</p><p>The photos (full resolution) are stored in the chosen folder, one subfolder per day. They are only deleted if you set “Delete photos after … days”. If the camera stops responding, FloraSpec warns you like for any camera (desktop/Telegram).</p><p>You choose freecam or tracker camera when connecting a camera via USB, when assigning a camera, or on the “New cycle” page of a camera without a cycle. Switching back to a plant camera is in the settings.</p>"
+}

@@ -16,7 +16,7 @@ RECHTE_GRUPPEN = (("alltag", ("tagebuch", "klima", "warnungen", "fotos", "herunt
                   ("technik", ("kameras", "system", "konten")),
                   ("anmeldung", ("angemeldet_bleiben",)))
 RECHTE = tuple(r for _, g in RECHTE_GRUPPEN for r in g)
-TECHNIK_RECHTE = ("kameras", "system")          # wer eines davon hat, bekommt auch Technik-Meldungen per Telegram
+TECHNIK_RECHTE = ("kameras", "system")          # wer eines davon hat, bekommt auch Technik-Meldungen aufs Handy
 
 
 def rollen_roh(roh):
@@ -460,7 +460,7 @@ def geheimnisse_aufraeumen():
     zugang_umstellen()
     konten_umstellen()
     rollen_umstellen()
-    telegram_umstellen()
+    haken("umstellen")          # Module stellen alte Einträge um (z. B. Telegram)
 
 
 def protokoll_namen_entfernen():
@@ -725,7 +725,7 @@ def rolle_formular(r=None):
             f'{"💾 " + T("knopf.speichern") if r else "➕ " + T("rollen.anlegen")}</button>{loeschen}</p></form>')
 
 
-def mitglied_zeile(k, rollen, bot, ich):
+def mitglied_zeile(k, rollen, ich):
     e = html.escape
     status = []
     ein = k.get("einladung") if isinstance(k.get("einladung"), dict) else None
@@ -762,7 +762,7 @@ def mitglied_zeile(k, rollen, bot, ich):
                   f'</form></details>')
     return (f'<tr><td><span class="steckbrief" style="gap:8px;flex-wrap:nowrap">{avatar_html(k, 34)}<span>'
             f'{"👑 " if ist_chef(k) else ""}{name}</span></span></td><td style="text-align:left">{" · ".join(status)}</td>'
-            f'<td style="text-align:left">{telegram_konto_html(k, bot) if bot else "–"}</td>'
+            + "".join(f'<td style="text-align:left">{x}</td>' for x in haken("konten_spalte", k)) +
             f'<td style="text-align:left">{aktion}</td></tr>')
 
 
@@ -793,16 +793,15 @@ def konten_karte(meldung="", fehler=False, neu=None):
         text = T("rollen.allein_text") if len(konten) <= 1 else T("rollen.keine_rollen_text")
         return (f'<div class="karte" id="konten"><h3 style="margin-top:0">👥 {T("rollen.team")}{hilfe_knopf("konten")}</h3>'
                 f'{meldung}<p>{text}</p>{neue_rolle}</div>')
-    tg = lade_telegram()
-    bot = tg["bot_name"] if tg["token"] else ""
+    spalten = "".join(f'<th style="text-align:left">{x}</th>' for x in haken("konten_spalte"))       # z. B. Telegram
     kopf = (f'<tr><th>{T("konten.name")}</th><th style="text-align:left">{T("konten.status")}</th>'
-            f'<th style="text-align:left">{T("telegram.spalte")}</th><th></th></tr>')
+            f'{spalten}<th></th></tr>')
     chef_konto = next((k for k in konten if ist_chef(k)), None)
     teile = ""
     if chef_konto:
         teile += (f'<h4 style="margin-bottom:4px">👑 {T("rolle.chef")}</h4><p class="klein" style="margin:0 0 6px">'
                   f'{T("rollen.chef_text")}</p><div style="overflow-x:auto"><table>{kopf}'
-                  f'{mitglied_zeile(chef_konto, rollen, bot, ich)}</table></div>')
+                  f'{mitglied_zeile(chef_konto, rollen, ich)}</table></div>')
     for r in rollen:
         mitglieder = [k for k in konten if k.get("rolle") == r["id"]]
         bearbeiten = (f'<details style="margin:4px 0"><summary style="cursor:pointer">✏ {T("rollen.bearbeiten")}</summary>'
@@ -814,7 +813,7 @@ def konten_karte(meldung="", fehler=False, neu=None):
                         f'<input type="hidden" name="rolle" value="{e(r["id"])}">'
                         f'<label>{T("konten.bezeichnung")}</label><input type="text" name="bezeichnung" maxlength="60" required>'
                         f'{pw_feld()}<p><button>➕ {T("konten.neu_knopf")}</button></p></form></details>')
-        zeilen = "".join(mitglied_zeile(k, rollen, bot, ich) for k in mitglieder)
+        zeilen = "".join(mitglied_zeile(k, rollen, ich) for k in mitglieder)
         tabelle = (f'<div style="overflow-x:auto"><table>{kopf}{zeilen}</table></div>' if mitglieder
                    else f'<p class="klein">{T("rollen.leer")}</p>')
         teile += (f'<div style="border-top:1px solid var(--linie);margin-top:12px;padding-top:4px">'
@@ -836,13 +835,14 @@ def konten_karte(meldung="", fehler=False, neu=None):
                       f'<p><button class="gefahr" onclick="return confirm({e(json.dumps(T("chef.frage")))})">👑 '
                       f'{T("chef.uebergeben")}</button></p></form></details>')
     return (f'<div class="karte" id="konten"><h3 style="margin-top:0">👥 {T("rollen.team")}{hilfe_knopf("konten")}</h3>'
-            f'<p>{T("konten.text")}</p>{meldung}{code_box}{"" if bot else "<p class=klein>" + T("telegram.spalte_kein_bot") + "</p>"}{TELEGRAM_JS}'
+            f'<p>{T("konten.text")}</p>{meldung}{code_box}{haken_html("konten_hinweis")}'
             f'{teile}{neue_rolle}{uebergeben}</div>')
 
 
-def seite_konto(zugang=("", False), konten=("", False), neu=None, telegram=("", False), steckbrief=("", False)):
+def seite_konto(zugang=("", False), konten=("", False), neu=None, steckbrief=("", False), meldungen=None):
+    _einst_meldungen.set(meldungen or {})
     verwaltung = konten_karte(*konten, neu=neu) if (ist_chef() or darf("konten")) else ""
-    inhalt = steckbrief_karte(*steckbrief) + zugang_karte(*zugang) + telegram_eigen_karte(*telegram) + verwaltung
+    inhalt = steckbrief_karte(*steckbrief) + zugang_karte(*zugang) + haken_html("konto_karten") + verwaltung
     return seite(T("seite.konto"), inhalt, aktiv="konto")
 
 

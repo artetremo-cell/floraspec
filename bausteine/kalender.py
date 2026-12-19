@@ -248,31 +248,15 @@ def kalender_loeschen(eid):
         e = weg[0]
         if not termin_vorbei(e):
             for kid in set(e.get("an") or {}) | set(e.get("dabei", [])):
-                kalender_telegram(kid, kalender_nachricht(e, T("kal.tg_abgesagt")), termin=e)
+                kalender_schicken(kid, kalender_nachricht(e, T("kal.tg_abgesagt")), termin=e)
     return bool(weg)
 
 
-# ----------------------------------------------------------------------------------------------- Telegram
-
-def kalender_sig(eid, akt, chat):
-    return hmac.new(kalender_schluessel(), f"{eid}|{akt}|{chat}".encode(), hashlib.sha256).hexdigest()[:16]
-
-
-def kalender_knoepfe(e, kid, chat):
-    """Inline-Knöpfe passend zum Stand dieser Person."""
-    def knopf(text, akt):
-        return {"text": text, "callback_data": f"pk|{e['id']}|{akt}|{kalender_sig(e['id'], akt, chat)}"}
-    reihen = []
-    if e.get("art") == "auftrag" and (e.get("an") or {}).get(kid) == "offen":
-        reihen.append([knopf("✅ " + T("kal.knopf_bestaetigen"), "b"), knopf("❌ " + T("kal.knopf_ablehnen"), "a")])
-    elif e.get("art") == "offen" and kid not in e.get("dabei", []):
-        reihen.append([knopf("🙋 " + T("kal.knopf_eintragen"), "t")])
-    if kid in teilnehmer(e):
-        an = (e.get("erinnerung") or {}).get(kid, [])
-        reihen.append([knopf(("🔔 " if m in an else "🔕 ") + T("kal.knopf_min", n=m), str(m)) for m in KALENDER_ERINNERUNGEN])
-        if e.get("art") == "offen":
-            reihen.append([knopf("↩️ " + T("kal.knopf_austragen"), "x")])
-    return {"inline_keyboard": reihen}
+# ----------------------------------------------------------------------------------------------- Nachrichten
+def kalender_schicken(kid, text, e=None, termin=None):
+    """Persönliche Nachricht zu einem Termin an ein Konto – über Module mit dem Haken „kalender_nachricht“ (Telegram, dort mit
+    Knöpfen zum Bestätigen, wenn e angegeben ist)."""
+    haken("kalender_nachricht", kid, text, e, termin)
 
 
 def kalender_nachricht(e, kopf):
@@ -290,44 +274,14 @@ def kalender_nachricht(e, kopf):
     return "\n".join(zeilen)
 
 
-def kalender_telegram(kid, text, e=None, termin=None):
-    """Nachricht (mit Knöpfen, wenn e angegeben) an das Telegram eines Kontos, im Hintergrund."""
-    tg = lade_telegram()
-    k = next((x for x in lade_konten() if x["id"] == kid), None)
-    if k and (termin or e) and not termin_fuer(termin or e, k):
-        return False
-    chat = konto_telegram(k)["chat"] if k else ""
-    if not (tg["an"] and tg["token"] and chat):
-        return False
-    felder = {"chat_id": chat, "parse_mode": "HTML", "text": text[:4096]}
-    if e:
-        felder["reply_markup"] = json.dumps(kalender_knoepfe(e, kid, chat))
-
-    def senden():
-        fehler = ""
-        for warten in (0, 30, 120):
-            time.sleep(warten)
-            try:
-                telegram_api(tg["token"], "sendMessage", felder)
-                return
-            except ValueError as f:
-                fehler = f
-                if not getattr(f, "netz", False):
-                    break
-        melde(f"Kalender: Telegram-Nachricht nicht verschickt ({fehler})")
-    threading.Thread(target=contextvars.copy_context().run, args=(senden,), daemon=True).start()
-    TELEGRAM_WECKEN.set()                       # ab jetzt auf Knöpfe achten
-    return True
-
-
 def kalender_ankuendigen(e):
     if e["art"] == "auftrag":
         for kid in e["an"]:
-            kalender_telegram(kid, kalender_nachricht(e, T("kal.tg_auftrag")), e)
+            kalender_schicken(kid, kalender_nachricht(e, T("kal.tg_auftrag")), e)
     else:
         for k in lade_konten():
             if eingerichtet(k):
-                kalender_telegram(k["id"], kalender_nachricht(e, T("kal.tg_offen")), e)
+                kalender_schicken(k["id"], kalender_nachricht(e, T("kal.tg_offen")), e)
 
 
 def kalender_admin_melden(eid, kid, aktion):
@@ -337,52 +291,7 @@ def kalender_admin_melden(eid, kid, aktion):
         return
     namen = {k["id"]: konto_name(k) for k in lade_konten()}
     kopf = T("kal.tg_abgelehnt" if aktion == "ablehnen" else "kal.tg_ausgetragen", name=namen.get(kid, "?"))
-    kalender_telegram(e["von"], kalender_nachricht(e, kopf), termin=e)
-
-
-def kalender_wartet():
-    """Gibt es Termine, auf deren Telegram-Knöpfe noch jemand tippen könnte?"""
-    tg = lade_telegram()
-    return bool(tg["an"] and tg["token"]) and any(not termin_vorbei(e) for e in lade_kalender()["eintraege"])
-
-
-def kalender_knopf(cq, tg):
-    """Tipp auf einen Knopf in Telegram (callback_query, abgeholt per getUpdates)."""
-    nachricht = cq.get("message") or {}
-    chat = str((nachricht.get("chat") or {}).get("id", ""))
-    absender = str((cq.get("from") or {}).get("id", ""))
-    teile = str(cq.get("data") or "").split("|")
-
-    def antwort(text):
-        try:
-            telegram_api(tg["token"], "answerCallbackQuery", {"callback_query_id": cq.get("id", ""), "text": text[:190]})
-        except ValueError:
-            pass
-    if len(teile) != 4 or teile[0] != "pk" or teile[2] not in KALENDER_AKTIONEN or not chat:
-        return
-    if absender != chat:                                   # nur private Chats: in Gruppen könnte jeder drücken
-        return antwort(T("kal.tg_nur_privat"))
-    k = next((x for x in lade_konten() if konto_telegram(x)["chat"] == chat), None)
-    if not k or not hmac.compare_digest(kalender_sig(teile[1], teile[2], chat).encode(), teile[3].encode()):
-        melde("Kalender: ungültiger Telegram-Knopf abgelehnt")
-        return antwort(T("kal.tg_ungueltig"))
-    if not termin_fuer(kalender_eintrag(teile[1]) or {}, k):
-        return antwort(T("kal.unbekannt"))
-    token = _konto.set(k)
-    try:
-        text, fehler = kalender_antwort(k["id"], teile[1], KALENDER_AKTIONEN[teile[2]])
-        antwort(("⚠️ " if fehler else "✅ ") + text)
-        e = kalender_eintrag(teile[1])
-        if e and nachricht.get("message_id"):
-            try:
-                telegram_api(tg["token"], "editMessageText",
-                             {"chat_id": chat, "message_id": nachricht["message_id"], "parse_mode": "HTML",
-                              "text": kalender_nachricht(e, T("kal.tg_stand", stand=text))[:4096],
-                              "reply_markup": json.dumps(kalender_knoepfe(e, k["id"], chat))})
-            except ValueError:
-                pass
-    finally:
-        _konto.reset(token)
+    kalender_schicken(e["von"], kalender_nachricht(e, kopf), termin=e)
 
 
 def kalender_waechter():
@@ -415,7 +324,7 @@ def kalender_erinnern(jetzt=None):
     if any((e.get("erinnerung") or {}) for e in lade_kalender()["eintraege"]):
         kalender_aendern(aendern)
     for e, kid, m in faellig:
-        kalender_telegram(kid, kalender_nachricht(e, T("kal.tg_erinnerung", n=m)), termin=e)
+        kalender_schicken(kid, kalender_nachricht(e, T("kal.tg_erinnerung", n=m)), termin=e)
     return faellig
 
 
@@ -559,7 +468,6 @@ def kalender_formular(konten):
     kameras = "".join(f'<option value="{esc(kid)}">{esc(kamera_name(kam))}</option>' for kid, kam in KAMERAS.items())
     wdh = "".join(f'<option value="{w}">{T("kal.wdh_" + (w or "keine"))}</option>' for w in KALENDER_WIEDERHOLUNG)
     morgen = date.today() + timedelta(days=1)
-    tg = lade_telegram()
     return f"""<details class="karte" id="neu"><summary style="cursor:pointer"><b>➕ {T("kal.neu_titel")}</b></summary>
 <form method="post" action="/kalender/neu">
 <label>{T("kal.titel")}</label><input type="text" name="titel" maxlength="{KALENDER_TITEL_MAX}" required placeholder="{esc(T("kal.titel_beispiel"))}">
@@ -575,7 +483,7 @@ def kalender_formular(konten):
 <label style="font-weight:400"><input type="radio" name="art" value="offen" onchange="kalArt(this)"> {T("kal.art_offen_lang")}</label>
 <div id="kal-an" class="kal-leute"><label style="font-weight:700;display:block">{T("kal.an")}</label>{leute}</div>
 <div id="kal-plaetze" hidden><label>{T("kal.plaetze")}</label><input type="number" name="plaetze" min="0" max="999" value="0"></div>
-<p class="klein">{T("kal.tg_hinweis") if tg["an"] and tg["token"] else T("kal.tg_aus")}</p>
+{haken_html("kalender_hinweis", "formular", None)}
 <p><button>📅 {T("kal.anlegen")}</button></p></form>
 <script>function kalArt(r){{var o=r.value=="offen";document.getElementById("kal-an").hidden=o;document.getElementById("kal-plaetze").hidden=!o}}</script>
 </details>"""
@@ -607,9 +515,7 @@ def seite_kalender(monat="", meldung="", fehler=False):
             return ""
         inhalt = "".join(eintrag_html(e, ich, namen, admin, z) for z, e in liste) or f'<p class="klein">{leer}</p>'
         return f'<div class="karte"><h3 style="margin-top:0">{titel}</h3>{inhalt}</div>'
-    tg = konto_telegram(namen.get(ich, {}))
-    tg_hinweis = ("" if tg["chat"] else
-                  f'<p class="klein">💡 {T("kal.tg_verbinden")} <a href="/konto#telegram">{T("kal.tg_verbinden_link")}</a></p>')
+    tg_hinweis = haken_html("kalender_hinweis", "seite", namen.get(ich, {}))
     inhalt = (meldung
               + f'<div class="karte"><h2 style="margin-top:0">📅 {T("kal.seite")}{hilfe_knopf("kalender")}</h2>'
                 f'<p>{T("kal.intro")}</p>{tg_hinweis}{monat_html(m, eintraege)}</div>'

@@ -297,11 +297,11 @@ def verbund_warnung_senden(test=False):
         raise ValueError(T("verbund.erst_server"))
     felder = {"an": int(w["an"]), "still": w["still"], "sd": w["sd"], "ntfy": w["ntfy"],
               "en": int(SPRACHE["code"] != "de")}
-    tg = lade_telegram()
     chef = next((k for k in lade_konten() if ist_chef(k)), None)
-    chat = konto_telegram(chef)["chat"] if chef else ""
-    if w["telegram"] and tg["token"] and chat:
-        felder.update(tg_token=tg["token"], tg_chat=chat)
+    token = lade_telegram()["token"] if modul_an("telegram") else ""
+    chat = konto_telegram(chef)["chat"] if chef and token else ""
+    if w["telegram"] and chat:
+        felder.update(tg_token=token, tg_chat=chat)
     else:
         felder.update(tg_token="", tg_chat="")
     if test:
@@ -533,7 +533,7 @@ def verbund_warnung_html(server, v):
     e = html.escape
     w = v["warnung"]
     z = mit_kamera(server, puffer_zustand).get("verbund_warnung") or {}
-    tg = lade_telegram()
+    tg_token = modul_an("telegram") and lade_telegram()["token"]
     stand = ""
     if z:
         stand = T("verbund.warnung_stand", an=T("verbund.ist_an") if z.get("an") else T("verbund.ist_aus"),
@@ -542,7 +542,7 @@ def verbund_warnung_html(server, v):
     return f"""<h4>{T("verbund.warnung_titel")}</h4><p class="klein">{T("verbund.warnung_text")}</p>
 <form method="post" action="/verbund"><input type="hidden" name="aktion" value="warnung">
 <label><input type="checkbox" name="an"{" checked" if w["an"] else ""}> {T("verbund.warnung_an")}</label><br>
-<label><input type="checkbox" name="telegram"{" checked" if w["telegram"] else ""}{"" if tg["token"] else " disabled"}> {T("verbund.warnung_telegram")}</label><br>
+<label><input type="checkbox" name="telegram"{" checked" if w["telegram"] else ""}{"" if tg_token else " disabled"}> {T("verbund.warnung_telegram")}</label><br>
 <label>{T("verbund.warnung_ntfy")}</label><input name="ntfy" value="{e(w["ntfy"])}" placeholder="https://ntfy.sh/…" autocomplete="off">
 <label>{T("verbund.warnung_still")}</label><input name="still" type="number" min="10" max="1440" value="{w["still"]}">
 <label>{T("verbund.warnung_sd")}</label><input name="sd" type="number" min="50" max="99" value="{w["sd"]}">

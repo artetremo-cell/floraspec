@@ -11,7 +11,7 @@
 
 from floraspec_kern import ed25519 as _ed25519, modulpaket as _modulpaket
 
-MODUL_API = "1.2"           # 1.1: Workspaces, Messwerte, Geräte, Zeitleiste, Meldungen; 1.2: Assistent-Schritte
+MODUL_API = "1.3"           # 1.1: Workspaces, Messwerte, Geräte, Zeitleiste, Meldungen; 1.2: Assistent-Schritte; 1.3: Meldewege
 # öffentlicher Teil des offiziellen Modul-Schlüssels (privater Teil nur beim Entwickler, nie im Repo)
 MODUL_SCHLUESSEL_OFFIZIELL = "30ce1b2acebebef756b8b0a6bdab7e1616e203a14e1dad97945041c28dd76c5e"
 MODUL_ORDNER = BASIS / "module"
@@ -444,7 +444,7 @@ class ModulKontext:
         self._einst_standard = {}
         self._texte = {}
         self._neu = {"seiten": {}, "menue": [], "faq": [], "anleitungen": [], "aufgaben": [], "themen": [], "uebersicht": [], "karten": [], "geraete": [], "ereignisse": [],
-                    "rechte": [], "oeffentlich": {}, "groessen": [], "schritte": []}
+                    "rechte": [], "oeffentlich": {}, "groessen": [], "schritte": [], "meldewege": []}
         self._oeffentlich = {}
         for f in (self.ordner / "sprachen").glob("*.json") if (self.ordner / "sprachen").is_dir() else ():
             try:
@@ -684,6 +684,12 @@ class ModulKontext:
         Textschlüssel des Moduls, pfad eine Adresse des Moduls."""
         self._neu["schritte"].append((str(key), titel, text, self.adresse(pfad), self._recht(recht)))
 
+    def meldeweg(self, key, senden, hat):
+        """API 1.3: eigener Weg, auf dem Warnungen ankommen (z. B. ein anderer Nachrichtendienst). Wer was bekommt, entscheidet
+        der Kern. senden(konten, titel, text, foto) – konten: Liste von {"id", "name"}, foto: JPEG-Bytes oder None – läuft in
+        einem eigenen Faden. hat(konto) → True, wenn dieses Konto den Weg eingerichtet hat (muss schnell sein)."""
+        self._neu["meldewege"].append((str(key)[:30], senden, hat))
+
     def aufgabe(self, fn, name="aufgabe"):
         """Hintergrund-Faden; läuft, solange FloraSpec läuft. Stürzt er ab, startet der Kern ihn neu."""
         self._neu["aufgaben"].append((str(name)[:30], fn))
@@ -704,6 +710,23 @@ class ModulKontext:
 
     def melde(self, text):
         melde(f"[{self.id}] {text}")
+
+    def _meldeweg_anmelden(self, key, senden, hat):
+        oeffentlich = lambda k: {"id": k.get("id", ""), "name": konto_name(k)}         # nie Passwort-Hash, Token oder Chat
+
+        def verschicken(konten, nachricht, foto=None):
+            ziel = [oeffentlich(k) for k in konten if hat(oeffentlich(k))]
+            if not ziel:
+                return
+            titel, text = nachricht_klartext(nachricht)
+
+            def lauf():
+                try:
+                    senden(ziel, titel, text, Path(foto).read_bytes() if foto and Path(foto).is_file() else None)
+                except Exception as ex:     # noqa: BLE001
+                    melde(f"Modul {self.id}: Nachricht über {key} nicht verschickt ({type(ex).__name__}: {str(ex)[:200]})")
+            threading.Thread(target=contextvars.copy_context().run, args=(lauf,), daemon=True).start()
+        meldeweg_anmelden(f"m-{self.id}-{key}", verschicken, lambda k: bool(hat(oeffentlich(k))), herkunft=self.id)
 
     def _uebernehmen(self):
         for (methode, ebene, pfad), (fn, recht) in self._neu["seiten"].items():
@@ -726,6 +749,8 @@ class ModulKontext:
         self._oeffentlich = dict(self._neu["oeffentlich"])
         for key, titel, text, ziel, recht in self._neu["schritte"]:
             assistent_schritt_anmelden(key, titel, text, ziel, recht, herkunft=self.id)
+        for key, senden, hat in self._neu["meldewege"]:
+            self._meldeweg_anmelden(key, senden, hat)
         for typ, fn, recht in self._neu["geraete"]:
             geraetetyp_anmelden(typ, fn, recht, herkunft=self.id)
         for fn in self._neu["karten"]:

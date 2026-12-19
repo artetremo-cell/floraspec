@@ -300,8 +300,6 @@ class Handler(BaseHTTPRequestHandler):
             weg = sitzungen_beenden(ich["id"], ausser=self.token())
             melde(f"Andere Geräte von Konto {ich['id']} abgemeldet ({weg})")
             return self.senden(seite_konto(zugang=(T("zugang.alle_abgemeldet", n=weg), False)))
-        if pfad.startswith("/konto/telegram/"):
-            return self.telegram_post(pfad[len("/konto/telegram/"):], form, ich)
         if pfad == "/konto/steckbrief":
             try:
                 antwort = steckbrief_post(form, dateien)
@@ -316,15 +314,6 @@ class Handler(BaseHTTPRequestHandler):
                 return self.senden(str(e), "text/plain; charset=utf-8", 400)
             melde(f"Konto {ich['id']}: Ansicht {wert('ansicht')}")
             return self.umleiten(sicheres_ziel(wert("weiter")))
-        if pfad == "/konto/ntfy":
-            try:
-                ntfy_setzen(ich["id"], wert("ntfy"))
-            except ValueError as e:
-                return self.senden(seite_konto(telegram=(str(e), True)))
-            melde(f"Konto {ich['id']}: ntfy {'an' if wert('ntfy').strip() else 'aus'}")
-            if wert("ntfy").strip():
-                ntfy_testen(ich["id"], wert("ntfy").strip())
-            return self.senden(seite_konto(telegram=(T("ntfy.gespeichert" if wert("ntfy").strip() else "ntfy.aus_gespeichert"), False)))
         if pfad == "/konto/uebersicht":
             try:
                 ub_speichern(wert("anordnung"))
@@ -437,52 +426,6 @@ class Handler(BaseHTTPRequestHandler):
             melde(f"Konto {k['id']} gelöscht ({weg} Gerät(e) abgemeldet)")
             return self.senden(seite_konto(konten=(T("konten.geloescht", name=konto_name(k)), False)))
         return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
-
-    def telegram_post(self, aktion, form, ich):
-        """Eigenes Telegram verbinden/prüfen/trennen (alle Konten); für andere Konten und die Auswahl der
-        Nachrichten (aktion „einstellen“) nur Admins."""
-        wert = lambda k: form.get(k, [""])[0]
-        if aktion != "einstellen":
-            try:
-                if aktion == "link":
-                    if not lade_telegram()["bot_name"]:
-                        raise ValueError(T("telegram.konto_kein_bot"))
-                    telegram_link_neu(ich["id"])
-                    return self.senden(seite_konto(telegram=(T("telegram.link_erzeugt"), False)))
-                if aktion == "pruefen":
-                    telegram_abholen()
-                    # nach dem Stand fragen, nicht nach der Rückgabe: der Hintergrund-Thread kann schneller gewesen sein
-                    jetzt = next((x for x in lade_konten() if x["id"] == ich["id"]), ich)
-                    if konto_telegram(jetzt)["chat"]:
-                        return self.senden(seite_konto(telegram=(T("telegram.jetzt_verbunden"), False)))
-                    return self.senden(seite_konto(telegram=(T("telegram.noch_nicht"), True)))
-                if aktion == "trennen":
-                    telegram_konto_aendern(ich["id"], chat=None, chat_name=None)
-                    melde(f"Telegram von Konto {ich['id']} getrennt")
-                    return self.senden(seite_konto(telegram=(T("telegram.getrennt"), False)))
-            except ValueError as e:
-                return self.senden(seite_konto(telegram=(str(e), True)))
-            return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
-        k = next((x for x in lade_konten() if x["id"] == wert("id")), None)
-        if not k or not (ist_chef() or (darf("konten") and not ist_chef(k) and rolle_erreichbar(k.get("rolle")))):
-            return self.senden(T("http.keine_rechte"), "text/plain; charset=utf-8", 403)
-        unter = wert("aktion")
-        if unter == "link":
-            if not lade_telegram()["bot_name"]:
-                return self.senden(seite_konto(konten=(T("telegram.konto_kein_bot"), True)))
-            telegram_link_neu(k["id"])
-            melde(f"Telegram-Verbinden-Link für Konto {k['id']} erzeugt ({TELEGRAM_LINK_TAGE} Tage gültig)")
-            return self.senden(seite_konto(konten=(T("telegram.link_erzeugt_fuer", name=konto_name(k)), False)))
-        if unter == "trennen":
-            telegram_konto_aendern(k["id"], chat=None, chat_name=None)
-            melde(f"Telegram von Konto {k['id']} getrennt (durch Konto {ich['id']})")
-            return self.senden(seite_konto(konten=(T("telegram.getrennt_fuer", name=konto_name(k)), False)))
-        arten = [a for a in ALLE_NACHRICHTEN if a in form.get("art", [])]
-        kameras = [i for i in KAMERAS if i in form.get("kamera", [])]
-        telegram_konto_aendern(k["id"], arten=arten, arten_stand=NACHRICHTEN_STAND, kameras=None if len(kameras) == len(KAMERAS) else kameras)
-        melde(f"Telegram-Nachrichten für Konto {k['id']} geändert ({len(arten)} Arten, "
-              f"{'alle Kameras' if len(kameras) == len(KAMERAS) else f'{len(kameras)} Kamera(s)'})")
-        return self.senden(seite_konto(konten=(T("telegram.gespeichert_fuer", name=konto_name(k)), False)))
 
     def klima_antwort(self, form, meldung, fehler=False):
         """Sensor-/Klima-Karten stehen auf der Klima-Seite und in den Einstellungen: dorthin zurück, woher das Formular kam."""
@@ -1250,12 +1193,6 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 grow_abschliessen(wert("name"))
             return self.weiter("/einrichten")
-        if pfad == "/telegram":
-            try:
-                antwort = (telegram_formular(form), False)
-            except ValueError as e:
-                antwort = (str(e), True)
-            return self.system_antwort(telegram=antwort)
         if pfad == "/kamera_vertrauen":
             # Mit gespeichertem Passwort nur gegen erneute Eingabe: sonst könnte man eine fremde Adresse eintragen,
             # deren Zertifikat „vertrauen“ und so das gespeicherte Kamera-Passwort an fremde Geräte schicken

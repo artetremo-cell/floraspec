@@ -11,7 +11,7 @@ unter `daten/module_installiert/`. Gleiche id an beiden Orten: die höhere Versi
 - Verwaltung im Browser: Einstellungen → Wartung → Module (`/module`), dort auch Modul-Katalog und Einrichtungs-Assistent (`/assistent`).
 - Katalog bauen: `python3 werkzeuge/katalog_bauen.py *.fsmod -o katalog.json` (offizieller Schlüssel).
 
-## Schnittstelle API 1.2 (was `fs` in `einrichten(fs)` kann)
+## Schnittstelle API 1.3 (was `fs` in `einrichten(fs)` kann)
 
 | Aufruf | Wofür |
 |---|---|
@@ -30,6 +30,7 @@ unter `daten/module_installiert/`. Gleiche id an beiden Orten: die höhere Versi
 | `fs.lan_json(adresse, pfad, timeout)` | *1.1:* JSON von einem Gerät im Heimnetz holen (nur private Adressen, ohne Weiterleitung) |
 | `fs.geheim(text)` / `fs.geheim_lesen(text)` | *1.1:* Passwörter verschlüsselt ablegen |
 | `fs.assistent_schritt(key, titel, text, pfad="/", recht="kameras")` | *1.2:* nächster Schritt nach dem Einrichtungs-Assistenten (z. B. „Sensor anlernen“) |
+| `fs.meldeweg(key, senden, hat)` | *1.3:* eigener Weg für Warnungen: `senden(konten, titel, text, foto)`, `hat(konto)`; konten = `{"id", "name"}` |
 | `fs.aufgabe(fn, name)` | Hintergrund-Faden, wird nach Absturz neu gestartet |
 | `fs.ereignis(art, fn)` / `fs.ausloesen(was, **daten)` | Ereignisse: `foto.neu`, `durchgang.gestartet`, `durchgang.abgeschlossen`, `stunde`, `tag`, `module.geladen`, eigene `<id>.<was>` |
 | `fs.recht(key, titel, text)` | eigenes Recht für die Rollenverwaltung → id für `recht=` |

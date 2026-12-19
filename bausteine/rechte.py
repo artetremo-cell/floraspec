@@ -23,7 +23,7 @@ GET_KAMERA = {
     "/daten.csv": "herunterladen", "/profile/export": "herunterladen",
 }
 # gehen mit und ohne /k/<id>/ davor (SYSTEM_POSTS)
-POST_SYSTEM = {"/telegram": "system", "/netzwerk": "system", "/hintergrund": "system", "/logo": "system",
+POST_SYSTEM = {"/netzwerk": "system", "/hintergrund": "system", "/logo": "system",
                "/speicher": "system"}
 POST_GLOBAL = dict(POST_SYSTEM, **{
     "/abmelden": ALLE, "/sprache": "system", "/ort": "einstellungen", "/einrichten": "kameras",
@@ -51,7 +51,7 @@ POST_KAMERA = dict(POST_SYSTEM, **{
 })
 # Kacheln der System-Seite
 SYSTEM_RECHT = {"kameraliste": "kameras", "usb": "kameras", "kamera_wlan": "kameras", "verbund": "kameras",
-                "warnungen": "einstellungen", "telegram": "system", "speicher": "system",
+                "warnungen": "einstellungen", "speicher": "system",
                 "konten": ALLE, "netz": "system", "hintergrund": "system",
                 "darstellung": ("system", "kameras", "einstellungen"), "update": "system", "protokoll": "system",
                 "dienst": "system", "werksreset": CHEF}

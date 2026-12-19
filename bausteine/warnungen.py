@@ -70,12 +70,12 @@ def desktop_meldung(titel, text):
 
 
 def benachrichtigen(titel, text, foto=None, nachsehen=True, art="kamera_weg"):
-    """Meldung als Desktop-Benachrichtigung (je Kamera abschaltbar) und über Telegram an alle Konten,
+    """Meldung als Desktop-Benachrichtigung (je Kamera abschaltbar) und über die Meldewege (Telegram …) an alle Konten,
     die diese Art von Nachricht für diese Kamera bekommen sollen (legt ein Admin unter Konten fest)."""
     cfg = lade_config()
     if cfg["benachrichtigen"] or art in NOTFALL_NACHRICHTEN:
         desktop_meldung(f"FloraSpec: {cfg['name']} – {titel}", text)
-    telegram_verteilen(art, P().id, telegram_text(cfg["name"], titel, text, nachsehen), foto)
+    nachricht_verteilen(art, P().id, nachricht_html(cfg["name"], titel, text, nachsehen), foto)
 
 
 def benachrichtigen_allgemein(titel, text, art, workspace=None):
@@ -84,7 +84,7 @@ def benachrichtigen_allgemein(titel, text, art, workspace=None):
     kameras = lade_gesamt().get("kameras", [])
     if not kameras or any(e.get("benachrichtigen", True) for e in kameras):
         desktop_meldung(f"FloraSpec – {titel}", text)
-    telegram_verteilen(art, None, telegram_text(socket.gethostname(), titel, text), workspace=workspace)
+    nachricht_verteilen(art, None, nachricht_html(socket.gethostname(), titel, text), workspace=workspace)
 
 
 def warnungen_erledigen(passt, grund, nr=None):

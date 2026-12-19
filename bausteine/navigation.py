@@ -16,7 +16,7 @@
 #   "s"        Thema auf der Seite für ganz FloraSpec       (/system#<thema>)
 #   "k:/pfad"  eigene Seite unter der Kamera                (/k/<id>/pfad)
 #   "/pfad"    eigene Seite für ganz FloraSpec
-# Ein Thema darf in mehreren Kategorien stehen (z. B. Telegram unter Warnungen und Zugang) – es ist dieselbe Stelle.
+# Ein Thema darf in mehreren Kategorien stehen (das Modul „telegram“ steht unter Warnungen und Zugang) – es ist dieselbe Stelle.
 EINST_KATEGORIEN = (
     ("kamera", "📷", (("frei", "📹", "k"), ("kamera", "📡", "k"), ("fotos", "📸", "k"), ("bild", "🎨", "k"),
                      ("livebild", "🔍", "k:/schaerfe"), ("puffer", "💾", "k"), ("aufbewahrung", "🗂", "k"),
@@ -25,10 +25,10 @@ EINST_KATEGORIEN = (
                    ("abschluss", "📦", "k"), ("profile", "📚", "k:/profile"))),
     ("sensoren", "🌡", (("sensornamen", "🏷", "k"), ("boden", "🟫", "k"), ("abgleich", "🎚", "k"),
                        ("alle_sensoren", "📋", "/sensoren"))),
-    ("warnungen", "⚠", (("warnungen", "⚠", "s"), ("telegram", "📨", "s"), ("speicher", "💽", "s"))),
+    ("warnungen", "⚠", (("warnungen", "⚠", "s"), ("speicher", "💽", "s"))),
     ("geraete", "🔌", (("kameraliste", "📷", "s"), ("usb", "🔌", "s"), ("kamera_wlan", "📡", "s"), ("verbund", "🔗", "s"),
                       ("geraetestatus", "🩺", "/geraete"))),
-    ("zugang", "👥", (("konten", "👥", "s"), ("netz", "📶", "s"), ("telegram", "📨", "s"))),
+    ("zugang", "👥", (("konten", "👥", "s"), ("netz", "📶", "s"))),
     ("aussehen", "🖌", (("darstellung", "🌓", "s"), ("hintergrund", "🖼", "s"))),
     ("wartung", "🛠", (("update", "⬆", "s"), ("protokoll", "📜", "s"), ("fehlerbericht", "🐞", "/fehlerbericht"),
                       ("dienst", "⏹", "s"), ("werksreset", "🧨", "s"))),
@@ -363,8 +363,7 @@ def _nav_hilfe_ende(m):
 
 
 def _nav_konto(m):
-    eintraege = (_a("/konto", T("nav.konto"), m["aktiv"] == "konto")
-                 + _a("/konto#telegram", "📨 " + T("nav.mein_telegram")))
+    eintraege = (_a("/konto", T("nav.konto"), m["aktiv"] == "konto"))
     grow_kam = _anpassen_kamera(m)
     if grow_kam:
         eintraege += _a(f"{grow_kam.basis}/?anpassen=1", "✏️ " + T("ub.menue"), rel=None if m["kam"] else "/?anpassen=1")

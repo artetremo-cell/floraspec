@@ -102,10 +102,10 @@ ok(all(fs.nachricht_fuer(k2, a, "kamera-1") for a in ("boden_trocken", "sensor_s
    "Erde trocken, Sensor still und Kamera bewegt gibt es als Nachricht")
 
 # Wiederkehrendes Problem, während ein anderes bestehen bleibt
-echt = fs.kamera_ampeln, fs.einfach_empfaenger, fs.ntfy_verteilen
+echt = fs.kamera_ampeln, fs.einfach_empfaenger, fs.nachricht_zustellen
 gesendet = []
 fs.einfach_empfaenger = lambda kid: [{"id": "x", "ansicht": "einfach"}]
-fs.ntfy_verteilen = lambda konten, n: gesendet.append(n)
+fs.nachricht_zustellen = lambda konten, n, foto=None: gesendet.append(n)
 
 
 def runde(*tun):
@@ -123,7 +123,7 @@ def runde(*tun):
 b, t = "boden_hoch", "temp_hoch"
 ok([runde(b), runde(b, t), runde(b), runde(b, t), runde(b, t), runde(), runde(t)] == [1, 1, 0, 1, 0, 0, 1],
    "Wiederkehrendes Problem wird neu gemeldet, bestehendes nicht")
-fs.kamera_ampeln, fs.einfach_empfaenger, fs.ntfy_verteilen = echt
+fs.kamera_ampeln, fs.einfach_empfaenger, fs.nachricht_zustellen = echt
 
 # Sensorausfall: erst beim zweiten Abruf, Entwarnung bei neuem Wert
 neu(sensor_haupt={"klima": "dht-1"})
@@ -274,7 +274,7 @@ ok(fs.alles_auf_standard() == (0, None) and all(zipfile.is_zipfile(z) for z in z
 
 # Maßstab nach dem Umhängen: selbst umgehängt = nur Hinweis in der App, automatisch erkannt = Telegram
 gesendet = []
-fs.telegram_verteilen = lambda art, *a, **k: gesendet.append(art)
+fs.nachricht_verteilen = lambda art, *a, **k: gesendet.append(art)
 for automatisch, erwartet in ((None, []), ("bewegung", ["einmessen"])):
     kam = neu()
     gesendet.clear()

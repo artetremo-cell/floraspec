@@ -515,7 +515,7 @@ def update_karte():
 # Einstellungen: Welche Themen es gibt und wo sie stehen, steht in EINST_KATEGORIEN (bausteine/navigation.py).
 # Die Einstellungsseite der Kamera enthält die Kamera-Themen, /system die Themen für ganz FloraSpec; beide teilen
 # dieselbe Seitenleiste. Das Thema ist zugleich der Anker in der Adresse (#licht), die Suche springt dorthin.
-SYSTEM_POSTS = ("/telegram", "/netzwerk", "/hintergrund", "/logo", "/speicher")   # gehen auch ohne /k/<id>/
+SYSTEM_POSTS = ("/netzwerk", "/hintergrund", "/logo", "/speicher")   # gehen auch ohne /k/<id>/
 FORM_BEREICHE = ("kamera", "pflanzen", "licht", "fotos", "bild", "aufbewahrung", "erkennung", "frei")
 
 
@@ -681,7 +681,7 @@ def je_kamera_karten(fn, nur_grow=True):
     return "".join(teile)
 
 
-def seite_system(meldung="", telegram=("", False), speicher=("", False), netz="", wlan=("", False), reset="", dienst="",
+def seite_system(meldung="", speicher=("", False), netz="", wlan=("", False), reset="", dienst="",
                  hintergrund=("", False), logo=("", False), meldungen=None, verbund=("", False)):
     """Alles, was für ganz FloraSpec gilt (nicht für eine Kamera): Kameras, Warnungen, Zugang, Aussehen, Wartung."""
     def th(name, *karten):          # nur Kacheln, für die das Konto das Recht hat (Tabelle in bausteine/rechte.py)
@@ -690,7 +690,7 @@ def seite_system(meldung="", telegram=("", False), speicher=("", False), netz=""
     warn = warnungen_karten(meldungen or {}) if darf("einstellungen") else ""
     inhalt = (th("kameraliste", kameras_liste_karte) + th("usb", usb_karte)
               + th("kamera_wlan", lambda: wlan_karte(*wlan, zurueck="/system")) + th("verbund", lambda: verbund_karte(*verbund))
-              + warn + th("telegram", lambda: telegram_karte(*telegram)) + th("speicher", lambda: speicher_karte(*speicher))
+              + warn + th("speicher", lambda: speicher_karte(*speicher))
               + th("konten", konto_verweis) + th("netz", lambda: netz_karte(netz), zertifikat_karte)
               + th("darstellung", darstellung_karte)
               + th("hintergrund", lambda: logo_karte(*logo), lambda: hintergrund_karte(*hintergrund))

@@ -257,9 +257,9 @@ def kamera_loeschen(kid, ip="", passwort=None, grow_verwerfen=False):
         ziel.mkdir(parents=True, exist_ok=True)
         json_schreiben(ziel / "eintrag.json", {k: v for k, v in eintrag.items() if k not in GEHEIME_FELDER})
         for k in lade_konten():
-            t = konto_telegram(k)
+            t = konto_nachrichten(k)
             if t["kameras"] and kid in t["kameras"]:
-                telegram_konto_aendern(k["id"], kameras=[i for i in t["kameras"] if i != kid])
+                konto_nachrichten_aendern(k["id"], kameras=[i for i in t["kameras"] if i != kid])
         AUTOFOKUS.pop(kid, None)
         KAMERA_UPDATE.pop(kid, None)
     melde(f"Kamera „{c['name']}“ ({kid}, {c['kamera_url'] or 'ohne Kamera'}) gelöscht – Daten gesichert in {ziel}")

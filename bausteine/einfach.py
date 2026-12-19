@@ -420,9 +420,8 @@ EINFACH_JS = ('<script>function eaAuf(i){var d=document.getElementById(i);if(!d)
 # ------------------------------------------------------------------ Einrichtungs-Assistent (einfache Ansicht)
 # Höchstens 4 Fragen, alles andere setzt FloraSpec selbst (Zuordnung: Inventur, Gruppen A/B/C):
 #   1) Welche Pflanze? (freie Eingabe, Suche über „namen“ der Profile)  2) Drinnen, Zelt oder draußen?
-#   3) Startdatum? (optional, sonst heute)  4) Wohin sollen Warnungen gehen? (App, Telegram, ntfy)
+#   3) Startdatum? (optional, sonst heute)  4) Wohin sollen Warnungen gehen? (App, dazu die Meldewege der Module: Telegram, ntfy)
 ORTE_EINFACH = ("zelt", "drinnen", "draussen")
-WARNWEGE = ("app", "telegram", "ntfy")
 KEIMUNG_TAGE = 10                   # Startdatum so weit zurück: nicht mehr in der Keimphase anfangen
 
 
@@ -463,22 +462,16 @@ def seite_einrichten_einfach(meldung="", form=None):
     orte = "".join(f'<label class="ew-wahl"><input type="radio" name="ort" value="{o}"{" checked" if o == ort else ""}> '
                    f'<b>{T("ew.ort_" + o)}</b><span class="klein">{T("ew.ort_" + o + "_text")}</span></label>'
                    for o in ORTE_EINFACH)
-    tg = lade_telegram()
-    tg_da = tg["an"] and tg["token"]
-    ich = _konto.get() or {}
-    tg_verbunden = bool(konto_telegram(ich)["chat"]) if ich else False
-    ntfy_alt = konto_ntfy(ich) if ich else ""
-    weg = wert("warnung", "ntfy" if ntfy_alt else "telegram" if tg_verbunden else "app")
+    zusatz_wege, zusatz_html = [], ""
+    for liste_, feld in haken("ew_wege", wert):                 # Meldewege der Module (Telegram, ntfy …)
+        zusatz_wege += liste_
+        zusatz_html += feld
+    weg = wert("warnung", next((w for w, _, _, an in zusatz_wege if an), "app"))
     wege = ""
-    for w in WARNWEGE:
-        aus = w == "telegram" and not tg_da
-        zusatz = (T("ew.telegram_verbunden") if w == "telegram" and tg_verbunden
-                  else T("ew.telegram_fehlt") if aus else T("ew.warnung_" + w + "_text"))
+    for w, text, aus, _ in [("app", T("ew.warnung_app_text"), False, False)] + zusatz_wege:
         wege += (f'<label class="ew-wahl"><input type="radio" name="warnung" value="{w}"{" checked" if w == weg else ""}'
-                 f'{" disabled" if aus else ""}> <b>{T("ew.warnung_" + w)}</b><span class="klein">{zusatz}</span></label>')
-    wege += (f'<div class="ew-ntfy"><label>{T("ew.ntfy_adresse")}</label><input name="ntfy" type="url" '
-             f'value="{e(wert("ntfy", ntfy_alt))}" placeholder="https://ntfy.sh/…" autocomplete="off">'
-             f'<div class="klein">{T("ew.ntfy_hilfe")}</div></div>')
+                 f'{" disabled" if aus else ""}> <b>{T("ew.warnung_" + w)}</b><span class="klein">{text}</span></label>')
+    wege += zusatz_html
     heute = date.today()
     inhalt = f"""<div class="karte ew"><h2 style="margin-top:0">🌱 {T("ew.titel")}{hilfe_knopf("ansicht")}</h2>
 <p>{T("ew.intro")}</p>{f'<p class="minus"><b>{e(meldung)}</b></p>' if meldung else ""}
@@ -516,10 +509,10 @@ def einfach_einrichten(form):
             raise ValueError(T("ew.fehler_start")) from None
         if not date.today() - timedelta(days=KEIMUNG_MAX_TAGE) <= beginn <= date.today():
             raise ValueError(T("ew.fehler_start"))
-    weg = wert("warnung") if wert("warnung") in WARNWEGE else "app"
-    ntfy = wert("ntfy")
-    if weg == "ntfy" and not NTFY_MUSTER.fullmatch(ntfy):
-        raise ValueError(T("ew.fehler_ntfy"))
+    weg = wert("warnung") if re.fullmatch(r"[a-z0-9_-]{1,40}", wert("warnung")) else "app"
+    fehler = next((f for f in haken("ew_pruefen", weg, wert) if f), "")
+    if fehler:
+        raise ValueError(fehler)
     profil = profil_suchen(text)
     art = text
     phase = start_phase(profil, beginn)
@@ -539,13 +532,7 @@ def einfach_einrichten(form):
     c.update(neu)
     c["einrichtung"] = "ausrichten"
     speichere_config(c)
-    ich = _konto.get()
-    ziel = "/"
-    if weg == "ntfy":
-        ntfy_setzen(ich["id"], ntfy)
-    elif weg == "telegram" and not konto_telegram(ich)["chat"]:
-        telegram_link_neu(ich["id"])
-        ziel = "/konto#telegram"
+    ziel = next((z for z in haken("ew_setzen", weg, wert) if z), "/")
     melde(f"Einrichtungs-Assistent: {text} ({ort}), Profil {profil['id'] if profil else '–'}, Phase {phase or '–'}, "
           f"Warnungen {weg}")
     melde(startprotokoll(lade_config()))
@@ -573,14 +560,12 @@ AMPEL_PUNKT = {"gelb": "🟡", "rot": "🔴"}
 
 
 def einfach_empfaenger(kamera_id):
-    """Konten in der einfachen Ansicht, die Pflanzen-Nachrichten dieser Kamera bekommen und Telegram oder ntfy haben."""
-    tg = lade_telegram()
-    tg_an = tg["an"] and tg["token"]
+    """Konten in der einfachen Ansicht, die Pflanzen-Nachrichten dieser Kamera bekommen und einen Meldeweg haben."""
     erg = []
     for k in lade_konten():
-        t = konto_telegram(k)
+        t = konto_nachrichten(k)
         if (konto_ansicht(k) == "einfach" and workspace_erlaubt(workspace_von_kamera(kamera_id), k) and any(a in t["arten"] for a in NACHRICHTEN["pflanzen"])
-                and (t["kameras"] is None or kamera_id in t["kameras"]) and ((t["chat"] and tg_an) or konto_ntfy(k))):
+                and (t["kameras"] is None or kamera_id in t["kameras"]) and konto_erreichbar(k)):
             erg.append(k)
     return erg
 
@@ -620,21 +605,16 @@ def einfach_melden(cfg, messungen):
             continue
         gemeldet[nr] = {"zeit": jetzt.replace(microsecond=0).isoformat(), "tun": tun}
         text = einfach_satz(p["name"], probleme) + "\n\n" + T("einfach.was_tun") + " " + tun_satz(p["tun"])
-        senden.append(telegram_text(cfg["name"], T("einfach.nachricht_titel", name=p["name"]), text))
+        senden.append(nachricht_html(cfg["name"], T("einfach.nachricht_titel", name=p["name"]), text))
     with P().warn_sperre:
         w = lade_warnungen()
         w["zustand"]["einfach_gemeldet"] = gemeldet
         speichere_warnungen(w)
     if not senden:
         return
-    tg = lade_telegram()
     for nachricht in senden:
-        melde("Einfache Ansicht: " + ntfy_text(nachricht)[1].split("\n")[0])
-        ntfy_verteilen(konten, nachricht)
-        if tg["an"] and tg["token"]:
-            for chat in {konto_telegram(k)["chat"] for k in konten if konto_telegram(k)["chat"]}:
-                threading.Thread(target=contextvars.copy_context().run,
-                                 args=(telegram_mit_wiederholung, tg, chat, nachricht, None), daemon=True).start()
+        melde("Einfache Ansicht: " + nachricht_klartext(nachricht)[1].split("\n")[0])
+        nachricht_zustellen(konten, nachricht)
 
 
 # ------------------------------------------------------------------ „⚙ angepasst“ und „Alles auf Standard“

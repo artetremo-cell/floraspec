@@ -77,7 +77,7 @@ def oeffentlich_post_finden(pfad):
 
 def anmeldungen_entfernen(mid):
     """Alles, was ein Modul angemeldet hat, wieder austragen (Modul scheitert beim Laden)."""
-    for liste in (HINTERGRUND, MENUE, EINST_ZUSATZ, UEBERSICHT, KARTEN, GERAETETYPEN, KAMERA_FAEDEN):
+    for liste in (HINTERGRUND, MENUE, EINST_ZUSATZ, UEBERSICHT, KARTEN, GERAETETYPEN, KAMERA_FAEDEN, NACHRICHTEN_WEGE):
         liste[:] = [x for x in liste if x.get("herkunft") != mid]
     for k in [k for k, v in ROUTEN.items() if v["herkunft"] == mid]:
         del ROUTEN[k]

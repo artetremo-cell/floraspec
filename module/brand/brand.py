@@ -125,7 +125,7 @@ def brand_post(a):
 
 kamera_faden_anmelden("brand", brand_schleife)
 route("POST", "/brand", brand_post, "einstellungen", ebene="kamera")
-einst_thema_anmelden("warnungen", "brand", "🔥", lambda: je_kamera_karten(brand_karte), "einstellungen", nach="telegram")
+einst_thema_anmelden("warnungen", "brand", "🔥", lambda: je_kamera_karten(brand_karte), "einstellungen", nach=("telegram", "warnungen"))
 NUR_ERWEITERT.add("brand")
 HILFE_THEMEN.append("brand")
 sprachschluessel_anmelden(lambda: {f"warnung.brand_{a}.{x}" for a in ("flamme", "rauch") for x in ("titel", "text")})

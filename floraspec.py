@@ -41,7 +41,7 @@ BAUSTEINE = (
     "fokus",
     "messungen",
     "warnungen",
-    "telegram",
+    "nachrichten",
     "speicherplatz",
     "ausreisser",
     "bewegung",

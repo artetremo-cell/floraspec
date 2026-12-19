@@ -382,7 +382,7 @@ def eintrag_html(e, ich, namen, admin, z=None):
             knoepfe.append(form(f'<span class="klein">🔔 {T("kal.erinnern")}</span>{haken}<button>{T("knopf.speichern")}</button>',
                                 "/kalender/erinnerung"))
     if admin:
-        knoepfe.append(form(f'<button class="gefahr" onclick="return confirm({esc(json.dumps(T("kal.loeschen_frage")))})">'
+        knoepfe.append(form(f'<button class="gefahr" data-frage="{esc(T("kal.loeschen_frage"))}">'
                             f'🗑 {T("kal.loeschen")}</button>', "/kalender/loeschen"))
     kamera = f' · 📷 {esc(kamera_name(KAMERAS[e["kamera"]]))}' if e.get("kamera") in KAMERAS else ""
     art = T("kal.art_auftrag") if e.get("art") == "auftrag" else T("kal.art_offen")
@@ -441,7 +441,7 @@ def kalender_monat_ok(monat):
     return abs((m.year - heute.year) * 12 + m.month - heute.month) <= KALENDER_MONATE
 
 
-KALENDER_CSS = """<style>
+KALENDER_CSS = STIL + """
 .kal-nav{display:flex;gap:10px;align-items:center;margin-bottom:10px}.kal-nav h3{min-width:170px;text-align:center}
 .kal-raster{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
 .kal-kopf{font-weight:700;font-size:13px;text-align:center;color:var(--leise)}
@@ -479,13 +479,13 @@ def kalender_formular(konten):
 <label>{T("kal.kamera")}</label><select name="kamera"><option value="">{T("kal.kamera_keine")}</option>{kameras}</select>
 <label>{T("kal.text")}</label><textarea name="text" rows="2" maxlength="{KALENDER_TEXT_MAX}"></textarea>
 <label>{T("kal.art")}</label>
-<label style="font-weight:400"><input type="radio" name="art" value="auftrag" checked onchange="kalArt(this)"> {T("kal.art_auftrag_lang")}</label>
-<label style="font-weight:400"><input type="radio" name="art" value="offen" onchange="kalArt(this)"> {T("kal.art_offen_lang")}</label>
+<label style="font-weight:400"><input type="radio" name="art" value="auftrag" checked {bei_ereignis("change", "kalArt")}> {T("kal.art_auftrag_lang")}</label>
+<label style="font-weight:400"><input type="radio" name="art" value="offen" {bei_ereignis("change", "kalArt")}> {T("kal.art_offen_lang")}</label>
 <div id="kal-an" class="kal-leute"><label style="font-weight:700;display:block">{T("kal.an")}</label>{leute}</div>
 <div id="kal-plaetze" hidden><label>{T("kal.plaetze")}</label><input type="number" name="plaetze" min="0" max="999" value="0"></div>
 {haken_html("kalender_hinweis", "formular", None)}
 <p><button>📅 {T("kal.anlegen")}</button></p></form>
-<script>function kalArt(r){{var o=r.value=="offen";document.getElementById("kal-an").hidden=o;document.getElementById("kal-plaetze").hidden=!o}}</script>
+{SKRIPT}function kalArt(r){{var o=r.value=="offen";document.getElementById("kal-an").hidden=o;document.getElementById("kal-plaetze").hidden=!o}}aktion({{kalArt:kalArt}})</script>
 </details>"""
 
 
@@ -555,7 +555,7 @@ def kalender_karte():
                    f'<b>{html.escape(e["titel"])}</b></a>{mark}</li>')
     return (f'<div class="karte"><h3 style="margin-top:0">📅 {T("kal.naechste")}</h3><ul style="margin:0;padding-left:20px">{zeilen}</ul>'
             f'<p class="klein" style="margin-bottom:0"><a href="/kalender">{T("kal.zum_kalender")}</a></p></div>'
-            '<style>.kal-art{font-size:11px;border-radius:6px;padding:1px 6px;background:var(--akzent);color:#fff}</style>')
+            + STIL + '.kal-art{font-size:11px;border-radius:6px;padding:1px 6px;background:var(--akzent);color:#fff}</style>')
 
 
 def kalender_post(handler, pfad, form):

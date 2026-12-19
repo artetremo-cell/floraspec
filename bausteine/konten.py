@@ -594,14 +594,14 @@ def passwort_felder(neu=True):
     r = {"laenge": T("pw.laenge", min=PW_MIN, max=PW_MAX), "buchstabe": T("pw.buchstabe"), "zahl": T("pw.zahl"),
          "sonder": T("pw.sonderzeichen"), "name": T("pw.name")}
     # Vorab-Anzeige im Browser; verbindlich prüft FloraSpec beim Speichern
-    js = ("<script>function staerke(f){var p=f.passwort.value,n=(f.benutzer&&f.benutzer.value||'').trim().toLowerCase(),"
+    js = (SKRIPT + "function staerke(f){var p=f.passwort.value,n=(f.benutzer&&f.benutzer.value||'').trim().toLowerCase(),"
           f"w=[],r={json.dumps(r, ensure_ascii=False)};if(p){{if(p.length<{PW_MIN}||p.length>{PW_MAX})w.push(r.laenge);"
           "if(!/\\p{L}/u.test(p))w.push(r.buchstabe);if(!/\\p{Nd}/u.test(p))w.push(r.zahl);"
           "if(!/[^\\p{L}\\p{N}\\s]/u.test(p))w.push(r.sonder);if(n.length>=3&&p.toLowerCase().indexOf(n)>=0)w.push(r.name)}"
           "var s=document.getElementById('staerke');s.className='klein '+(w.length?'minus':'plus');"
-          f"s.textContent=w.length?{json.dumps(T('pw.fehlt_noch'))}+' '+w.join(' · '):(p?{json.dumps(T('pw.ok'))}:'')}}</script>")
+          f"s.textContent=w.length?{json.dumps(T('pw.fehlt_noch'))}+' '+w.join(' · '):(p?{json.dumps(T('pw.ok'))}:'')}}aktion({{staerke:function(el){{staerke(el.form)}}}})</script>")
     return (f'<label>{T("zugang.passwort_neu")}</label><input type="password" name="passwort" autocomplete="new-password" '
-            f'maxlength="{PW_MAX}" {"required " if neu else ""}oninput="staerke(this.form)" placeholder="{html.escape(hinweis)}">'
+            f'maxlength="{PW_MAX}" {"required " if neu else ""}{bei_ereignis("input", "staerke")} placeholder="{html.escape(hinweis)}">'
             f'<label>{T("zugang.passwort_wiederholen")}</label><input type="password" name="passwort2" '
             f'autocomplete="new-password" maxlength="{PW_MAX}" {"required " if neu else ""}>'
             f'<p class="klein" id="staerke"></p><p class="klein">{T("pw.regeln", min=PW_MIN, max=PW_MAX)}</p>' + js)
@@ -654,7 +654,7 @@ def zugang_karte(meldung="", fehler=False):
 {passwort_felder(neu=False)}
 <p><button>{T("knopf.speichern")}</button></p></form>
 <form method="post" action="/konto/abmelden_alle" style="margin:0"
- onsubmit="return confirm({e(json.dumps(T("zugang.alle_abmelden_frage")))})"><button class="gefahr">{T("zugang.alle_abmelden")}</button></form>
+ data-frage="{e(T("zugang.alle_abmelden_frage"))}"><button class="gefahr">{T("zugang.alle_abmelden")}</button></form>
 <p class="klein">{T("zugang.hilfe", tage=SITZUNG_MAX_TAGE)}</p></div>"""
 
 
@@ -716,7 +716,7 @@ def rolle_formular(r=None):
     loeschen = ""
     if r:
         loeschen = (f'<button name="aktion" value="loeschen" class="gefahr" formnovalidate '
-                    f'onclick="return confirm({e(json.dumps(T("rollen.loeschen_frage")))})">🗑 {T("rollen.loeschen")}</button>')
+                    f'data-frage="{e(T("rollen.loeschen_frage"))}">🗑 {T("rollen.loeschen")}</button>')
     return (f'<form method="post" action="/konto/rolle#konten" style="text-align:left">{rid}'
             f'<label>{T("rollen.name")}</label><input type="text" name="name" maxlength="{ROLLE_NAME_MAX}" required '
             f'value="{e(r["name"]) if r else ""}" placeholder="{e(T("rollen.name_beispiel"))}">'
@@ -758,7 +758,7 @@ def mitglied_zeile(k, rollen, ich):
                   f'<input type="text" name="job" maxlength="{JOB_MAX}" value="{e(job_text(k))}">'
                   f'<button name="aktion" value="job">{T("knopf.speichern")}</button></span><p>'
                   f'<button name="aktion" value="loeschen" class="gefahr" '
-                  f'onclick="return confirm({e(json.dumps(T("konten.loeschen_frage")))})">🗑 {T("konten.loeschen")}</button></p>'
+                  f'data-frage="{e(T("konten.loeschen_frage"))}">🗑 {T("konten.loeschen")}</button></p>'
                   f'</form></details>')
     return (f'<tr><td><span class="steckbrief" style="gap:8px;flex-wrap:nowrap">{avatar_html(k, 34)}<span>'
             f'{"👑 " if ist_chef(k) else ""}{name}</span></span></td><td style="text-align:left">{" · ".join(status)}</td>'
@@ -832,7 +832,7 @@ def konten_karte(meldung="", fehler=False, neu=None):
                       f'<form method="post" action="/konto/chef#konten" style="text-align:left">'
                       f'<label>{T("chef.ziel")}</label><select name="ziel" required>{ziele}</select>'
                       f'<label>{T("chef.meine_rolle")}</label><select name="meine_rolle" required>{meine}</select>{pw_feld()}'
-                      f'<p><button class="gefahr" onclick="return confirm({e(json.dumps(T("chef.frage")))})">👑 '
+                      f'<p><button class="gefahr" data-frage="{e(T("chef.frage"))}">👑 '
                       f'{T("chef.uebergeben")}</button></p></form></details>')
     return (f'<div class="karte" id="konten"><h3 style="margin-top:0">👥 {T("rollen.team")}{hilfe_knopf("konten")}</h3>'
             f'<p>{T("konten.text")}</p>{meldung}{code_box}{haken_html("konten_hinweis")}'

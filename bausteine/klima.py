@@ -151,7 +151,7 @@ def klima_einstellung_karte(c):
                      for ph in (profil["phasen"] if profil else []))
     je_profil = {p["id"]: [[ph["id"], ph["name"]] for ph in p["phasen"]] for p in profile.values()}
     phase_felder = (
-        f'<label>{T("pp.profil")}</label><select name="profil" id="profil-wahl" onchange="profilPhasen()">'
+        f'<label>{T("pp.profil")}</label><select name="profil" id="profil-wahl" {bei_ereignis("change", "profilPhasen")}>'
         f'<option value=""{"" if c.get("profil") in profile else " selected"}>'
         f'{e(T("pp.automatisch", name=auto["name"]) if auto else T("pp.automatisch_keins"))}</option>{wahl}</select>'
         + (f'<div class="klein"><a href="/profile">📚 {T("pp.verwalten")}</a></div>' if darf("einstellungen") else "")
@@ -162,11 +162,11 @@ def klima_einstellung_karte(c):
         + (f'<div class="klein">{T("klima.aussen_hinweis")}</div>' if c.get("standort") == "aussen" else "")
         + f'<label><input type="checkbox" name="klima_warnen"{" checked" if c.get("klima_warnen", True) else ""}> {T("klima.warnen")}</label>'
         f'<div class="klein">{e(klima_grenzen_text(profil))}</div>'
-        f'<script>const jeProfil={js_wert(je_profil)},autoProfil={js_wert(auto["id"] if auto else "")},'
+        f'{SKRIPT}const jeProfil={js_wert(je_profil)},autoProfil={js_wert(auto["id"] if auto else "")},'
         f'keinePhase={json.dumps(T("klima.phase_keine"))};function profilPhasen(){{'
         f'const id=document.getElementById("profil-wahl").value||autoProfil,s=document.getElementById("phase-wahl"),l=jeProfil[id];'
         f'document.getElementById("phase-feld").hidden=!l;document.getElementById("kein-profil").hidden=!!l;'
-        f'const alt=s.value;s.replaceChildren(new Option(keinePhase,""),...(l||[]).map(p=>new Option(p[1],p[0],false,p[0]===alt)))}}</script>')
+        f'const alt=s.value;s.replaceChildren(new Option(keinePhase,""),...(l||[]).map(p=>new Option(p[1],p[0],false,p[0]===alt)))}};aktion({{profilPhasen:profilPhasen}})</script>')
     return f"""<div class="karte" id="richtwerte"><h3 style="margin-top:0">⚙ {T("klima.einstellung")}</h3>
 <form method="post" action="/klima/einstellung">
 {phase_felder}

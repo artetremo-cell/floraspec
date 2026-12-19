@@ -401,7 +401,7 @@ def seite_update(meldung="", fehler=False):
         text = T("upd.fertig_neustart") if zustand["fertig"] else e(zustand["schritt"]) + prozent
         # FloraSpec startet gleich neu: so lange nachfragen, bis das neue FloraSpec antwortet (kein Fehlerbild im Browser)
         teil = (f'<p><b id="upd-stand">⏳ {text}</b></p><p class="klein">{T("upd.nicht_schliessen")}</p>'
-                '<script>setInterval(function(){fetch("/update/status",{cache:"no-store"}).then(function(r){'
+                + SKRIPT + 'setInterval(function(){fetch("/update/status",{cache:"no-store"}).then(function(r){'
                 'return r.json()}).then(function(d){if(!d.laeuft)location.href="/update";'
                 'else document.getElementById("upd-stand").textContent="⏳ "+d.text}).catch(function(){})},2000)</script>')
     elif art == "ordner":
@@ -422,7 +422,7 @@ def seite_update(meldung="", fehler=False):
 {release_firmware_hinweis(info)}
 <p class="klein">✅ {T("upd.echt", repo=e(REPO_NAME), nummer=REPO_ID)}<br>{pruef}</p>
 <form method="post" action="/update/installieren" autocomplete="off"
- onsubmit="return confirm({e(json.dumps(T("upd.frage", tag=info["tag"])))})">
+ data-frage="{e(T("upd.frage", tag=info["tag"]))}">
 <input type="hidden" name="tag" value="{e(info["tag"])}">
 <label><input type="checkbox" name="sichern" checked> {T("upd.vorher_sichern", ordner=e(str(SICHERUNG_ORDNER)))}</label>
 <p class="klein">{T("upd.ablauf_windows") if info["art"] == "windows" else T("upd.ablauf_git")}</p>

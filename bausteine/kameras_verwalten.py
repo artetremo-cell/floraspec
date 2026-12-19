@@ -318,7 +318,7 @@ def seite_kamera_verwalten(kid, meldung="", fehler=False):
     laeuft = c["grow_laeuft"] and c.get("modus") != "frei"
     loeschen = f"""<div class="karte" style="border:2px solid var(--gefahr)"><h3 style="margin-top:0">🗑 {T("loeschen.titel")}</h3>
 <p>{T("loeschen.text", platz=f"<b>{e(c['name'])}</b>", ordner=f"<code>{e(str(SICHERUNG_ORDNER))}</code>")}</p>
-<form method="post" action="/kamera_loeschen" onsubmit="return confirm({e(json.dumps(T("loeschen.frage", platz=c["name"])))})">
+<form method="post" action="/kamera_loeschen" data-frage="{e(T("loeschen.frage", platz=c["name"]))}">
 <input type="hidden" name="kamera" value="{e(kid)}">""" + (
         f'<p class="minus">{T("loeschen.grow_warnung")}</p><label style="display:block;margin:6px 0">'
         f'<input type="checkbox" name="grow_verwerfen" value="1" required> {T("loeschen.grow_verstanden")}</label>'

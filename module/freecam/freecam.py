@@ -198,7 +198,7 @@ def seite_frei(tag="", meldung="", fehler=False):
             f'style="width:100%;border-radius:6px"><div class="klein" style="text-align:center">{e(f[:8].replace("-", ":"))}</div></a>'
             for f in zeigen)
         galerie = (f'<form method="get" action="/" style="margin:0 0 10px"><label>{T("frei.tag")}</label>'
-                   f'<select name="tag" onchange="this.form.submit()">{wahl}</select></form>'
+                   f'<select name="tag" {bei_ereignis("change", "absenden")}>{wahl}</select></form>'
                    f'<p class="klein">{T("frei.anzahl", n=len(fotos))}'
                    + (" " + T("frei.nur_neueste", n=len(zeigen)) if len(fotos) > len(zeigen) else "")
                    + f'<br>{T("frei.ordner", pfad=e(str(frei_ordner(cfg))))}</p>'

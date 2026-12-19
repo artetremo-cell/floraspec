@@ -163,8 +163,8 @@ def seite_schaerfe(meldung="", fehler=False):
     meldung_html = (f'<p class="{"minus" if fehler else "plus"}"><b>{e(meldung)}</b></p>' if meldung else "")
     assistent = f"""<div class="karte"><h3 style="margin-top:0">🔍 {T("schaerfe.titel")}{hilfe_knopf("schaerfe")}</h3>
 {meldung_html}{kamera_info_html(info)}<p>{art}</p>
-<p><button type="button" id="sch-knopf" onclick="schUmschalten()">▶ {T("schaerfe.start")}</button>
-<button type="button" onclick="schBest=0;schZeigen()">{T("schaerfe.best_vergessen")}</button>
+<p><button type="button" id="sch-knopf" {bei_ereignis("click", "schUmschalten")}>▶ {T("schaerfe.start")}</button>
+<button type="button" {bei_ereignis("click", "schVergessen")}>{T("schaerfe.best_vergessen")}</button>
 <a href="/faq#linse">{T("schaerfe.anleitung_link")}</a></p>
 <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start">
 <div style="position:relative;max-width:640px;flex:1 1 320px"><img id="sch-bild" alt="" style="width:100%;border-radius:8px;background:var(--bg);min-height:120px;display:block">
@@ -191,15 +191,15 @@ def seite_schaerfe(meldung="", fehler=False):
 <label>{T("fokus.modus")}</label><select name="fokus_modus">{optionen}</select>
 <label>{T("fokus.position", max=FOKUS_MAX)}</label>
 <div style="display:flex;gap:10px;align-items:center"><input type="range" name="fokus_wert" id="fokus-wert" min="0" max="{FOKUS_MAX}" value="{wert}" style="flex:1"
-oninput="this.nextElementSibling.value=this.value" onchange="fokusBewegen(this.value)"><output style="min-width:3em">{wert}</output></div>
+{bei_ereignis("input", "wertDaneben")} {bei_ereignis("change", "fokusBewegen")}><output style="min-width:3em">{wert}</output></div>
 <p class="klein">{T("fokus.position_hilfe")}</p>
-<p><button>{T("fokus.speichern")}</button> <button type="button" id="af-knopf" onclick="autofokus()">⚡ {T("fokus.jetzt")}</button>
+<p><button>{T("fokus.speichern")}</button> <button type="button" id="af-knopf" {bei_ereignis("click", "autofokus")}>⚡ {T("fokus.jetzt")}</button>
 <span id="af-stand" class="klein">{stand}</span></p></form><p class="klein">{T("fokus.erklaerung")}</p></div>"""
     texte = json.dumps({"start": "▶ " + T("schaerfe.start"), "stop": "⏸ " + T("schaerfe.stop"), "besser": "↑ " + T("schaerfe.besser"),
                         "schlechter": "↓ " + T("schaerfe.schlechter"), "gleich": "→ " + T("schaerfe.gleich"),
                         "best": T("schaerfe.best"), "dunkel": T("schaerfe.dunkel"), "fehler": T("schaerfe.fehler"),
                         "af_laeuft": T("fokus.laeuft")}).replace("<", "\\u003c")
-    skript = """<script>
+    skript = SKRIPT + """
 const schT=%s;let schAn=false,schBest=0,schLetzt=[],schUrl=null,schVor=null;
 function schZeigen(w){const z=document.getElementById("sch-zahl"),b=document.getElementById("sch-balken");
 if(w!==undefined){z.textContent=w;schBest=Math.max(schBest,w)}
@@ -221,6 +221,7 @@ function afStand(){fetch("fokus/status").then(r=>r.json()).then(d=>{const s=docu
 if(d.laeuft){s.textContent=schT.af_laeuft.replace("{prozent}",d.prozent);setTimeout(afStand,1000)}
 else{s.textContent=d.meldung||"";document.getElementById("af-knopf").disabled=false;
 if(!d.fehler&&d.wert!==undefined){const r=document.getElementById("fokus-wert");if(r){r.value=d.wert;r.nextElementSibling.value=d.wert}}}})}
+aktion({schUmschalten:schUmschalten,schVergessen:()=>{schBest=0;schZeigen()},fokusBewegen:el=>fokusBewegen(el.value),autofokus:()=>autofokus()});
 </script>""" % (texte, FOKUS_MIN_HELL)
     return seite(T("schaerfe.titel"), assistent + fokus + skript, aktiv="einstellungen")
 

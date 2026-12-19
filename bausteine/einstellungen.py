@@ -32,8 +32,9 @@ def formular(c, abschnitte, anzahl_waehlbar=False, schritte=False, loeschen=Fals
                       feld("name", T("form.kamera_name"), c["name"],
                            extra=f'required maxlength="60" placeholder="{T("form.kamera_name_bsp")}"')
                       + (f'<label style="font-weight:400"><input type="checkbox" name="ohne_kamera" id="ohne-kamera"'
-                         f'{" checked" if c.get("_ohne_kamera") else ""} onchange="var u=this.form.kamera_url;u.required=!this.checked;'
-                         f'u.disabled=this.checked"> {T("form.ohne_kamera")}</label><div class="klein">{T("form.ohne_kamera_hilfe")}</div>'
+                         f'{" checked" if c.get("_ohne_kamera") else ""} {bei_ereignis("change", "ohneKamera")}>'
+                         f' {T("form.ohne_kamera")}</label><div class="klein">{T("form.ohne_kamera_hilfe")}</div>'
+                         f'{SKRIPT}aktion({{ohneKamera:function(el){{var u=el.form.kamera_url;u.required=!el.checked;u.disabled=el.checked}}}})</script>'
                          if ohne_kamera else "")
                       + feld("kamera_url", T("form.kamera_url"), c["kamera_url"],
                              extra=('required ' if c["kamera_url"] or not loeschen else '') + 'placeholder="https://floraspec-cam1.local"',
@@ -50,7 +51,7 @@ def formular(c, abschnitte, anzahl_waehlbar=False, schritte=False, loeschen=Fals
             opts = "".join(f'<option value="{i}"{" selected" if i == n else ""}>{i}</option>'
                            for i in range(1, MAX_PFLANZEN + 1))
             inhalt += (f'<label>{T("form.anzahl")}</label>'
-                       f'<select name="anzahl" onchange="pflanzenZeigen(this.value)">{opts}</select>'
+                       f'<select name="anzahl" {bei_ereignis("change", "pflanzenZeigen")}>{opts}</select>'
                        f'<div class="klein">{T("form.anzahl_hilfe")}</div>')
         for i in range(1, MAX_PFLANZEN + 1):
             if i > n and not anzahl_waehlbar:
@@ -65,13 +66,13 @@ def formular(c, abschnitte, anzahl_waehlbar=False, schritte=False, loeschen=Fals
                        + feld(f"pflanze{i}", f'<span style="color:{pflanzen_farbe(i)}">●</span> '
                               + T("form.pflanze_name", nr=i), name, extra='maxlength="40"')
                        + f'</div><div><label>{T("form.herkunft")}</label><select name="herkunft{i}" '
-                       f'onchange="pflanzeExtras({i})">{hk}</select></div></div>'
+                       f'{bei_ereignis("change", "pflanzeExtras", i)}>{hk}</select></div></div>'
                        + f'<div id="keim{i}">'
                        + feld(f"keimung{i}", T("form.keimung"), c["pflanzen"][i - 1].get("keimung", "") if i <= n else "",
                               "date", f'max="{date.today().isoformat()}"', hilfe=T("form.keimung_hilfe")) + '</div>'
                        + '<div class="zwei" style="gap:0 10px"><div>'
                        + feld(f"art{i}", T("form.art"), c["pflanzen"][i - 1].get("art", "") if i <= n else "",
-                              extra=f'maxlength="40" list="arten" placeholder="{html.escape(T("form.art_bsp"))}" oninput="pflanzeExtras({i})"')
+                              extra=f'maxlength="40" list="arten" placeholder="{html.escape(T("form.art_bsp"))}" {bei_ereignis("input", "pflanzeExtras", i)}')
                        + f'<div class="klein" id="artprofil{i}"></div>'
                        + '</div><div>'
                        + feld(f"sorte{i}", T("form.sorte"), c["pflanzen"][i - 1].get("sorte", "") if i <= n else "",
@@ -95,7 +96,7 @@ def formular(c, abschnitte, anzahl_waehlbar=False, schritte=False, loeschen=Fals
                    f"/k/{urllib.parse.quote(next(iter(KAMERAS)))}/profile?bearbeiten=" if KAMERAS else "")
         profil_block = (f'<div style="border-top:1px solid var(--linie);margin-top:14px;padding-top:4px">'
                    '<input type="hidden" name="profil_feld" value="1">'
-                   f'<label>📚 {T("pp.profil")}</label><select name="profil" id="pp-wahl" onchange="ppAnzeigen()">'
+                   f'<label>📚 {T("pp.profil")}</label><select name="profil" id="pp-wahl" {bei_ereignis("change", "ppAnzeigen")}>'
                    f'<option value=""{"" if c.get("profil") in profile else " selected"}>{e(auto_text)}</option>{wahl}</select>'
                    f'<label>{T("form.startphase")}</label><select name="phase" id="pp-phase">'
                    f'<option value="">{T("klima.phase_keine")}</option>'
@@ -110,7 +111,7 @@ def formular(c, abschnitte, anzahl_waehlbar=False, schritte=False, loeschen=Fals
                     "anlegen": T("form.profil_anlegen"), "auto": T("pp.automatisch", name="{name}"),
                     "auto_keins": T("pp.automatisch_keins"), "phase_keine": T("klima.phase_keine")}
         js = js_wert          # maskiert jedes „<“ (nicht nur „</“) – siehe oberflaeche.py
-        profil_block += ("<script>const ppDaten=" + js(pp_daten) + ",ppTexte=" + js(pp_texte)
+        profil_block += (SKRIPT + "const ppDaten=" + js(pp_daten) + ",ppTexte=" + js(pp_texte)
                    + ",ppStandard=" + js(ART_STANDARD) + ",ppPhase=" + js(c.get("phase", "")) + ",ppMax=" + str(MAX_PFLANZEN) + """;
 function ppFuer(art){const a=(art.trim()||ppStandard).toLowerCase();return ppDaten.find(p=>p.namen.includes(a))}
 function ppAnzeigen(){const s=document.querySelector('[name=anzahl]'),n=s?+s.value:document.querySelectorAll('.pfl').length;
@@ -126,32 +127,33 @@ const l=p?p.phasen:[];ph.replaceChildren(new Option(ppTexte.phase_keine,''),...l
 ph.value=l.some(x=>x[0]==alt)?alt:(l.length?l[0][0]:'');ph.disabled=!l.length}
 document.addEventListener('input',ev=>{if(/^art\\d+$/.test(ev.target.name||''))ppAnzeigen()});
 document.addEventListener('change',ev=>{if((ev.target.name||'')=='anzahl')ppAnzeigen()});
-ppAnzeigen()</script>""")
-        inhalt += ("<script>const cannabisNamen=" + json.dumps(CANNABIS_NAMEN) + ";"
+aktion({ppAnzeigen:ppAnzeigen});ppAnzeigen()</script>""")
+        inhalt += (SKRIPT + "const cannabisNamen=" + json.dumps(CANNABIS_NAMEN) + ";"
                    "function pflanzeExtras(i){const h=document.querySelector('[name=herkunft'+i+']'),"
                    "a=document.querySelector('[name=art'+i+']'),k=document.getElementById('keim'+i),"
                    "t=document.getElementById('typ'+i);if(!h||!a)return;"
                    "k.style.display=h.value=='samen'?'':'none';"
                    "t.style.display=cannabisNamen.includes((a.value.trim()||" + json.dumps(ART_STANDARD) + ").toLowerCase())?'':'none'}"
-                   f"for(let i=1;i<={MAX_PFLANZEN};i++)pflanzeExtras(i)</script>")
+                   f"for(let i=1;i<={MAX_PFLANZEN};i++)pflanzeExtras(i);aktion({{pflanzeExtras:function(el,i){{pflanzeExtras(i)}}}})</script>")
         # viele gleiche Pflanzen (z. B. eine Aussaat): Angaben von Pflanze 1 auf alle übertragen
-        inhalt += (f'<p id="wie1"{"" if n > 1 or anzahl_waehlbar else " hidden"}><button type="button" onclick="wieEins()">'
+        inhalt += (f'<p id="wie1"{"" if n > 1 or anzahl_waehlbar else " hidden"}><button type="button" {bei_ereignis("click", "wieEins")}>'
                    f'{T("form.wie_pflanze1")}</button></p>'
-                   "<script>function wieEins(){const s=document.querySelector('[name=anzahl]'),"
+                   + SKRIPT + "function wieEins(){const s=document.querySelector('[name=anzahl]'),"
                    f"n=s?+s.value:{n};for(let i=2;i<=n;i++){{for(const f of ['art','sorte','herkunft','keimung','typ'])"
                    "{const q=document.querySelector('[name='+f+'1]'),z=document.querySelector('[name='+f+i+']');"
-                   "if(q&&z)z.value=q.value}pflanzeExtras(i)}if(window.ppAnzeigen)ppAnzeigen()}</script>")
+                   "if(q&&z)z.value=q.value}pflanzeExtras(i)}if(window.ppAnzeigen)ppAnzeigen()}aktion({wieEins:wieEins})</script>")
         if anzahl_waehlbar:
-            inhalt += ('<script>function pflanzenZeigen(n){document.querySelectorAll(".pfl").forEach('
+            inhalt += (SKRIPT + 'function pflanzenZeigen(n){document.querySelectorAll(".pfl").forEach('
                        'd=>d.style.display=+d.dataset.nr<=+n?"":"none");'
-                       'document.getElementById("wie1").hidden=+n<2}pflanzenZeigen(document.querySelector("[name=anzahl]").value)</script>')
+                       'document.getElementById("wie1").hidden=+n<2}pflanzenZeigen(document.querySelector("[name=anzahl]").value);'
+                       'aktion({pflanzenZeigen:function(el){pflanzenZeigen(el.value)}})</script>')
         else:
             inhalt += f'<div class="klein">{T("form.anzahl_fest")}</div>'
         teile.append((T("form.pflanzen"), inhalt + profil_block))
     if "licht" in abschnitte:
         st = licht_stunden(c)
         an = c["licht_an"] if licht_plan(c) else ""
-        presets = "".join(f'<button type="button" onclick="lichtSetzen({h})">{h}/{24 - h}</button> '
+        presets = "".join(f'<button type="button" {bei_ereignis("click", "lichtSetzen", h)}>{h}/{24 - h}</button> '
                           for h in (24, 20, 18, 16, 12, 6))
         js_texte = json.dumps({"dauer": T("form.licht_js_dauer"), "aus": T("form.licht_js_aus")}).replace("</", "<\\/")
         art = c.get("licht_art") or "kunstlicht"
@@ -159,37 +161,36 @@ ppAnzeigen()</script>""")
                  "aussen": T("form.standort.aussen"),
                  "kunstlicht": T("form.licht_art.kunstlicht"), "tageslicht": T("form.licht_art.tageslicht"),
                  "beides": T("form.licht_art.beides")}
-        auswahl = lambda name, werte, jetzt, js: (
-            f'<select name="{name}" onchange="{js}">'
+        auswahl = lambda name, werte, jetzt, aktion: (
+            f'<select name="{name}" {bei_ereignis("change", aktion)}>'
             + "".join(f'<option value="{w}"{" selected" if w == jetzt else ""}>{texte[w]}</option>'
                       for w in werte) + '</select>')
         inhalt = ('<div class="zwei"><div>'
                   + f'<label>{T("form.standort")}</label>'
-                  + auswahl("standort", STANDORTE, c.get("standort") or "innen", "standortGewaehlt(this.value)")
+                  + auswahl("standort", STANDORTE, c.get("standort") or "innen", "standortGewaehlt")
                   + f'<div class="klein" id="standort_hilfe">{T("form.standort_hilfe")}</div>'
                   + f'</div><div><label>{T("form.licht_art")}</label>'
-                  + auswahl("licht_art", LICHTARTEN, art, "lichtartGewaehlt()")
+                  + auswahl("licht_art", LICHTARTEN, art, "lichtartGewaehlt")
                   + '</div></div><div id="lampe_feld">'
                   + feld("lampe", T("form.lampe"), c.get("lampe", ""), extra=f'maxlength="80" placeholder="{T("form.lampe_bsp")}"')
                   + f'</div><div id="licht_tag"><div class="klein" style="margin-top:10px">{T("form.lichtplan_tageslicht")}</div>'
                   + f'<label>{T("form.ort")}</label><div style="display:flex;gap:8px">'
                   + f'<input type="text" name="ort" value="{e(c.get("ort", ""))}" maxlength="100" '
-                    f'placeholder="{e(T("form.ort_bsp"))}" oninput="ortGeaendert()" '
-                    'onkeydown="if(event.key==\'Enter\'){event.preventDefault();ortSuchen()}">'
-                  + f'<button type="button" onclick="ortSuchen()">{T("form.ort_suchen")}</button></div>'
+                    f'placeholder="{e(T("form.ort_bsp"))}" {bei_ereignis("input", "ortGeaendert")}>'
+                  + f'<button type="button" {bei_ereignis("click", "ortSuchen")}>{T("form.ort_suchen")}</button></div>'
                   + '<div class="klein" id="ort_treffer"></div>'
                   + feld("koordinaten", T("form.koordinaten"), c.get("koordinaten", ""),
                          extra='maxlength="40" placeholder="52.5, 13.4"', hilfe=T("form.koordinaten_hilfe")) + '</div>'
                   + f'<div id="lichtplan"><div class="klein" id="licht_frei" style="margin-top:10px">{T("form.lichtplan_beides")}</div>'
                   + '<div class="zwei"><div>'
-                  + feld("licht_an", T("form.licht_an"), an, "time", 'oninput="lichtInfo()"')
+                  + feld("licht_an", T("form.licht_an"), an, "time", bei_ereignis("input", "lichtInfo"))
                   + '</div><div>'
                   + feld("licht_stunden", T("form.licht_stunden", min=LICHT_MIN_STUNDEN),
                          "" if st is None else f"{st:g}", "number",
-                         f'min="{LICHT_MIN_STUNDEN}" max="24" step="0.25" oninput="lichtInfo()"')
+                         f'min="{LICHT_MIN_STUNDEN}" max="24" step="0.25" {bei_ereignis("input", "lichtInfo")}')
                   + f'</div></div><p>{presets}</p><div class="klein" id="licht_info"></div>'
                   + f'<div class="klein">{T("form.licht_hilfe", min=LICHT_KONTROLLE)}</div></div>'
-                  + "<script>const lichtTexte=" + js_texte + """;
+                  + SKRIPT + "const lichtTexte=" + js_texte + """;
 function lichtartGewaehlt(){const a=document.querySelector('[name=licht_art]').value;
 document.getElementById('lichtplan').style.display=a=='tageslicht'?'none':'';
 document.getElementById('lampe_feld').style.display=a=='tageslicht'?'none':'';
@@ -217,6 +218,9 @@ if(h>=24){o.textContent=lichtTexte.dauer;return}
 if(!a){o.textContent='';return}
 const[s,m]=a.split(':').map(Number),x=(s*60+m+Math.round(h*60))%1440,z=v=>String(v).padStart(2,'0');
 o.textContent=lichtTexte.aus.replace('{zeit}',z(Math.floor(x/60))+':'+z(x%60)).replace('{plan}',h+'/'+(24-h))}
+document.querySelector('[name=ort]').addEventListener('keydown',ev=>{if(ev.key=='Enter'){ev.preventDefault();ortSuchen()}});
+aktion({lichtSetzen:(el,h)=>lichtSetzen(h),standortGewaehlt:el=>standortGewaehlt(el.value),lichtartGewaehlt:()=>lichtartGewaehlt(),
+ortGeaendert:ortGeaendert,ortSuchen:()=>ortSuchen(),lichtInfo:()=>lichtInfo()});
 lichtInfo()</script>""")
         teile.append((T("form.licht"), inhalt))
     if "fotos" in abschnitte:
@@ -289,7 +293,7 @@ def messbilder_knoepfe():
     e = html.escape
     knoepfe = "".join(
         f'<button type="submit" class="gefahr" formaction="/messbilder_loeschen" formnovalidate name="behalten" '
-        f'value="{wert}" onclick="return confirm({e(json.dumps(frage))})">{text}</button> '
+        f'value="{wert}" data-frage="{e(frage)}">{text}</button> '
         for wert, text, frage in (("1", T("messbilder.ausser_24h"), T("messbilder.frage_24h")),
                                   ("7", T("messbilder.ausser_7t"), T("messbilder.frage_7t")),
                                   ("0", T("messbilder.alle"), T("messbilder.frage_alle"))))
@@ -545,7 +549,7 @@ def tauschen_karte(c):
     if c.get("modus") == "frei" or not c["grow_laeuft"]:
         knopf = f'<p class="klein">{T("tauschen.ohne_grow")}</p>'
     else:
-        knopf = (f'<form method="post" action="/tauschen" style="margin:0" onsubmit="return confirm({e(json.dumps(T("start.tauschen_frage")))})">'
+        knopf = (f'<form method="post" action="/tauschen" style="margin:0" data-frage="{e(T("start.tauschen_frage"))}">'
                  f'<button>{T("start.tauschen")}</button></form>')
     return (f'<div class="karte"><h3 style="margin-top:0">🔁 {T("tauschen.titel")}{hilfe_knopf("umhaengen")}</h3>'
             f'<p>{T("start.tauschen_hilfe")}</p><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">{knopf}'
@@ -572,13 +576,13 @@ def seite_einstellungen(meldung="", form=None, puffer=("", False), kfw=("", Fals
                   + kamera + bild
                   + speicherkarte + firmware
                   + thema("modus", f"""<div class="karte"><h3 style="margin-top:0">🌱 {T("frei.zurueck_titel")}</h3><p>{T("frei.zurueck_text")}</p>
-<form method="post" action="/modus" onsubmit="return confirm({e(json.dumps(T("frei.zurueck_frage")))})">
+<form method="post" action="/modus" data-frage="{e(T("frei.zurueck_frage"))}">
 <input type="hidden" name="modus" value="pflanzen"><button>🌱 {T("frei.zurueck_knopf")}</button></form></div>"""))
     else:
         abschluss = ""
         if c["grow_laeuft"] or c["einrichtung"]:
             abschluss = f"""<p>{T("abschluss.text", pfad=f"daten/kameras/{P().id}/grows/&lt;Name&gt;")}</p>
-<form method="post" action="/abschliessen" onsubmit="return confirm({e(json.dumps(T("abschluss.frage")))})">
+<form method="post" action="/abschliessen" data-frage="{e(T("abschluss.frage"))}">
 <label>{T("abschluss.name")}</label>
 <input type="text" name="name" value="{e(c["grow_name"])}" placeholder="{e(T("form.grow_name_bsp"))}">
 <p><button class="gefahr">{T("abschluss.knopf")}</button></p></form>"""

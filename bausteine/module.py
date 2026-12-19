@@ -11,7 +11,7 @@
 
 from floraspec_kern import ed25519 as _ed25519, modulpaket as _modulpaket
 
-MODUL_API = "1.3"           # 1.1: Workspaces, Messwerte, Geräte, Zeitleiste, Meldungen; 1.2: Assistent-Schritte; 1.3: Meldewege
+MODUL_API = "1.4"           # 1.1: Workspaces, Messwerte, Geräte, Zeitleiste, Meldungen; 1.2: Assistent-Schritte; 1.3: Meldewege; 1.4: Skripte (fs.skript)
 # öffentlicher Teil des offiziellen Modul-Schlüssels (privater Teil nur beim Entwickler, nie im Repo)
 MODUL_SCHLUESSEL_OFFIZIELL = "30ce1b2acebebef756b8b0a6bdab7e1616e203a14e1dad97945041c28dd76c5e"
 MODUL_ORDNER = BASIS / "module"
@@ -730,6 +730,23 @@ class ModulKontext:
         """HTML-Maskierung für eigene Texte in Seiten."""
         return html.escape(str(text))
 
+    @staticmethod
+    def skript(js):
+        """JavaScript für eine Seite: fs.skript("…") statt <script>…</script> – ohne den Einmal-Code darin führt der Browser
+        es nicht aus. onclick="…" geht nicht, dafür fs.bei() (API 1.4)."""
+        return f"{SKRIPT}{js}</script>"
+
+    @staticmethod
+    def stil(css):
+        """CSS für eine Seite: fs.stil("…") statt <style>…</style> (API 1.4). style="…" an Elementen geht weiter."""
+        return f"{STIL}{css}</style>"
+
+    @staticmethod
+    def bei(art, name, *werte):
+        """Attribute statt onclick="…": f'<button {fs.bei("click", "giessen", 3)}>' ruft die Funktion auf, die dein Skript mit
+        aktion({giessen:function(element,menge){…}}) angemeldet hat. art: click, change, input, submit (API 1.4)."""
+        return bei_ereignis(art, name, *werte)
+
     def melde(self, text):
         melde(f"[{self.id}] {text}")
 
@@ -983,7 +1000,7 @@ def _modul_karte(mid, e):
                       f'<button type="submit" class="gefahr">{T("mod.bestaetigen")}</button></form></div>')
     elif status in ("an", "abhaengig") or (status == "fehler" and m):
         davon = modul_gebraucht_von(mid)
-        frage = (f' onclick="return confirm({html.escape(json.dumps(T("mod.aus_frage", module=", ".join(modul_name(m) for m in davon))))})"'
+        frage = (f' data-frage="{html.escape(T("mod.aus_frage", module=", ".join(modul_name(m) for m in davon)))}"'
                  if davon else "")
         knoepfe.append(f'<button type="submit" name="an" value="0"{frage}>⏸ {T("mod.ausschalten")}</button>')
     elif status == "aus":
@@ -1019,7 +1036,7 @@ def seite_module(meldung="", fehler=False):
 
 def seite_modul_neustart(text, ziel="/module"):
     inhalt = (f'<h2 style="margin-top:0">🔁 {T("dienst.startet_neu")}</h2><p>{html.escape(text)}</p><p>{T("mod.neustart_text")}</p>'
-              '<script>setTimeout(function(){setInterval(function(){fetch("/login",{cache:"no-store"})'
+              + SKRIPT + 'setTimeout(function(){setInterval(function(){fetch("/login",{cache:"no-store"})'
               '.then(function(r){if(r.ok)location.href=' + json.dumps(sicheres_ziel(ziel)).replace("</", "<\\/") + '}).catch(function(){})},2000)},4000)</script>')
     return seite(T("mod.titel"), f'<div class="karte" style="max-width:560px;margin:30px auto">{inhalt}</div>',
                  hinweise=False, oeffentlich=True)

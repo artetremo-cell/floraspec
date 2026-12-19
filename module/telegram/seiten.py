@@ -121,7 +121,7 @@ def telegram_eigen_teil(k, t, tg, kopf):
     if t["chat"]:
         return kopf + f"""<p>✅ {T("telegram.verbunden_mit", chat=e(t["chat_name"] or t["chat"]), bot=e("@" + tg["bot_name"]))}</p>{was}
 <form method="post" action="/konto/telegram/trennen#telegram" style="margin:0"
- onsubmit="return confirm({e(json.dumps(T("telegram.trennen_frage")))})"><button class="gefahr">{T("telegram.trennen")}</button></form></div>"""
+ data-frage="{e(T("telegram.trennen_frage"))}"><button class="gefahr">{T("telegram.trennen")}</button></form></div>"""
     link = telegram_link_html(t, tg["bot_name"])
     if link:
         knoepfe = (f'<form method="post" action="/konto/telegram/pruefen#telegram" style="margin:0;display:inline">'
@@ -142,10 +142,10 @@ def telegram_konto_html(k, bot):
     for g, arten in NACHRICHTEN.items():
         alle = all(a in t["arten"] for a in arten)
         einzeln = "".join(f'<label style="margin:2px 0 2px 22px"><input type="checkbox" name="art" value="{a}" data-g="{g}"'
-                          f'{" checked" if a in t["arten"] else ""} onchange="tgGruppe(this.form,\'{g}\')"> {T(f"nachricht.{a}")}</label>'
+                          f'{" checked" if a in t["arten"] else ""} {bei_ereignis("change", "tgGruppe", g)}> {T(f"nachricht.{a}")}</label>'
                           for a in arten)
         gruppen += (f'<label><input type="checkbox" data-gruppe="{g}"{" checked" if alle else ""} '
-                    f'onchange="tgAlle(this)"> <b>{T(f"nachricht.gruppe.{g}")}</b></label>'
+                    f'{bei_ereignis("change", "tgAlle")}> <b>{T(f"nachricht.gruppe.{g}")}</b></label>'
                     f'<details style="margin:0 0 6px 22px"><summary class="klein" style="cursor:pointer">{T("telegram.einzeln")}</summary>{einzeln}</details>')
     kams = "".join(f'<label style="display:inline;margin-right:14px"><input type="checkbox" name="kamera" value="{e(kam.id)}"'
                    f'{" checked" if t["kameras"] is None or kam.id in t["kameras"] else ""}> {e(kamera_name(kam))}</label>'
@@ -161,7 +161,7 @@ def telegram_konto_html(k, bot):
                   f'<button name="aktion" value="link" formnovalidate>📱 {T("telegram.link_erzeugen")}</button>')
     knopf_trennen = ("" if not t["chat"] else
                      f'<button name="aktion" value="trennen" class="gefahr" formnovalidate '
-                     f'onclick="return confirm({e(json.dumps(T("telegram.trennen_frage_admin")))})">{T("telegram.trennen")}</button>')
+                     f'data-frage="{e(T("telegram.trennen_frage_admin"))}">{T("telegram.trennen")}</button>')
     return (f'<details><summary style="cursor:pointer">📱 {status}</summary>'
             f'<form method="post" action="/konto/telegram/einstellen#konten" style="text-align:left">'
             f'<input type="hidden" name="id" value="{kid}">{link}'
@@ -171,9 +171,9 @@ def telegram_konto_html(k, bot):
             f'{knopf_link}{knopf_trennen}</p></form></details>')
 
 
-TELEGRAM_JS = ("<script>function tgAlle(c){c.form.querySelectorAll('[data-g='+c.dataset.gruppe+']').forEach("
+TELEGRAM_JS = (SKRIPT + "function tgAlle(c){c.form.querySelectorAll('[data-g='+c.dataset.gruppe+']').forEach("
                "function(x){x.checked=c.checked})}function tgGruppe(f,g){var l=f.querySelectorAll('[data-g='+g+']'),"
-               "a=true;l.forEach(function(x){if(!x.checked)a=false});f.querySelector('[data-gruppe='+g+']').checked=a}</script>")
+               "a=true;l.forEach(function(x){if(!x.checked)a=false});f.querySelector('[data-gruppe='+g+']').checked=a}aktion({tgAlle:tgAlle,tgGruppe:function(el,g){tgGruppe(el.form,g)}})</script>")
 
 
 def _tg_fehler(text):

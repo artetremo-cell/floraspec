@@ -66,7 +66,7 @@ def muster_js(oeffentlich=False):
         art = "floraspec"
     if art == "aus" or (art == "bild" and not oeffentlich):
         return ""
-    return ("""<script>(function(){var G=%d,A=%s,AU=%s,B=%s,BU=%s,F="%s";
+    return (SKRIPT + """(function(){var G=%d,A=%s,AU=%s,B=%s,BU=%s,F="%s";
 function lok(x,y,t){var dx=x-t[0],dy=y-t[1],w=t[2]*Math.PI/180,c=Math.cos(w),s=Math.sin(w);return[(dx*c+dy*s)/t[3],(dy*c-dx*s)/t[3]]}
 function trifft(x,y,L,u){x=((x%%G)+G)%%G;y=((y%%G)+G)%%G;for(var i=-1;i<2;i++)for(var j=-1;j<2;j++)for(var k=0;k<L.length;k++){
 var p=lok(x+i*G,y+j*G,L[k]);if(p[0]>=u[0]&&p[0]<=u[1]&&p[1]>=u[2]&&p[1]<=u[3])return true}return false}
@@ -85,7 +85,7 @@ var dx=(Math.random()-.5)*240,dr=(Math.random()-.5)*720,dauer=2200+Math.random()
 s.animate([{transform:"translate(0,0) rotate(0deg)"},{transform:"translate("+dx/2+"px,"+(h/2+40)+"px) rotate("+dr/2+"deg)"},
 {transform:"translate("+dx+"px,"+(h+140)+"px) rotate("+dr+"deg)"}],{duration:dauer,easing:"ease-in",fill:"forwards"})}
 if(++n>=22)clearInterval(t)},100);setTimeout(function(){r.remove()},5000)}
-document.addEventListener("click",function(e){var z=e.target;if(!(z instanceof Element)||z.closest(".karte,a,button,input,select,textarea,label,form,img,svg,canvas,table,details,dialog,h1,h2,h3,p,li,span,b,output,[onclick]"))return;
+document.addEventListener("click",function(e){var z=e.target;if(!(z instanceof Element)||z.closest(".karte,a,button,input,select,textarea,label,form,img,svg,canvas,table,details,dialog,h1,h2,h3,p,li,span,b,output,[data-click]"))return;
 var st=getComputedStyle(z);if(st.backgroundColor!="rgba(0, 0, 0, 0)"&&z!=document.body&&z!=document.documentElement)return;
 if(trifft(e.clientX,e.clientY,A,AU))bild();else if(trifft(e.clientX,e.clientY,B,BU))regen()})})()</script>"""
             % (MUSTER_GROESSE, _BLATT_A[0], _BLATT_A[1], _BLATT_B[0], _BLATT_B[1], _BLATT_B_FORM))
@@ -116,8 +116,9 @@ def hintergrund_karte(meldung="", fehler=False):
 <label>{T("hg.anordnung")}</label><select name="anordnung">{anordnung}</select>
 <label>{T("hg.staerke")} <output id="hg-wert">{d["staerke"]} %</output></label>
 <input type="range" name="staerke" min="5" max="100" step="5" value="{d["staerke"]}"
- oninput="document.getElementById('hg-wert').textContent=this.value+' %'">
-<p><button name="aktion" value="speichern">{T("knopf.speichern")}</button> {jetzt}</p></form></div>"""
+ {bei_ereignis("input", "hgStaerke")}>
+<p><button name="aktion" value="speichern">{T("knopf.speichern")}</button> {jetzt}</p></form>
+{SKRIPT}aktion({{hgStaerke:function(el){{document.getElementById("hg-wert").textContent=el.value+" %"}}}})</script></div>"""
 
 
 def bild_hochladen(daten, art, max_pixel):

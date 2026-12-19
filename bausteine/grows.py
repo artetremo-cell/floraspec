@@ -140,10 +140,10 @@ def seite_grows(meldung="", fehler=False):
                       f'<a href="/grow.csv?name={q}" download="{e(g["name"])}.csv">CSV</a>' if g["messungen"] else ""))
         if not g["laufend"]:
             knoepfe += (f' <form method="post" action="/fortsetzen" style="margin:0;display:inline" '
-                        f'onsubmit="return confirm({e(json.dumps(frage_f))})"><input type="hidden" name="name" '
+                        f'data-frage="{e(frage_f)}"><input type="hidden" name="name" '
                         f'value="{e(g["name"])}"><button>{T("grows.fortsetzen")}</button></form>'
                         f' <form method="post" action="/grow_loeschen" style="margin:0;display:inline" '
-                        f'onsubmit="return confirm({e(json.dumps(T("grows.loeschen_frage", name=g["name"], groesse=platz_text(g["groesse"]))))})">'
+                        f'data-frage="{e(T("grows.loeschen_frage", name=g["name"], groesse=platz_text(g["groesse"])))}">'
                         f'<input type="hidden" name="name" value="{e(g["name"])}">'
                         f'<button class="gefahr">🗑 {T("grows.loeschen")}</button></form>')
         marke = f' <span class="info">{T("grows.laeuft")}</span>' if g["laufend"] else ""
@@ -169,17 +169,18 @@ def seite_grows(meldung="", fehler=False):
             ("groesse", T("grows.sort_groesse"))))
         inhalt = f"""<p style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">
 <a href="/alle_grows.zip"><button type="button">⬇ {T("grows.alles", n=len(liste), groesse=platz_text(gesamt))}</button></a>
-<label style="margin:0">{T("grows.sortieren")} <select id="sortierung" onchange="growsSortieren(this.value)">{optionen}</select></label></p>
+<label style="margin:0">{T("grows.sortieren")} <select id="sortierung" {bei_ereignis("change", "growsSortieren")}>{optionen}</select></label></p>
 <div style="overflow-x:auto"><table id="grows"><tr><th>{T("grows.name")}</th><th>{T("grows.von")}</th><th>{T("grows.bis")}</th>
 <th>{T("grows.tage")}</th><th>{T("grows.messungen")}</th><th>{T("grows.groesse")}</th><th></th></tr>{"".join(zeilen)}</table></div>
-<script>function growsSortieren(art){{var z=[].slice.call(document.querySelectorAll('#grows tr[data-name]'));if(!z.length)return;
+{SKRIPT}function growsSortieren(art){{var z=[].slice.call(document.querySelectorAll('#grows tr[data-name]'));if(!z.length)return;
 var t=z[0].parentNode;z.sort(function(a,b){{var A=a.dataset,B=b.dataset;
 if(art=='alt')return A.start<B.start?-1:A.start>B.start?1:0;
 if(art=='name')return A.name.localeCompare(B.name);
 if(art=='groesse')return B.groesse-A.groesse;
 return A.start<B.start?1:A.start>B.start?-1:0}});
 z.forEach(function(r){{t.appendChild(r)}});localStorage.setItem('floraspec-grows-sortierung',art)}}
-(function(){{var a=localStorage.getItem('floraspec-grows-sortierung')||'neu';document.getElementById('sortierung').value=a;growsSortieren(a)}})()</script>"""
+(function(){{var a=localStorage.getItem('floraspec-grows-sortierung')||'neu';document.getElementById('sortierung').value=a;growsSortieren(a)}})();
+aktion({{growsSortieren:function(el){{growsSortieren(el.value)}}}})</script>"""
     return seite(T("seite.grows"), f"""<div class="karte"><h3 style="margin-top:0">{T("grows.ueberschrift")}{hilfe_knopf("grows")}</h3>
 {meldung}{inhalt}
 <p class="klein">{T("grows.zip_hilfe")}</p>

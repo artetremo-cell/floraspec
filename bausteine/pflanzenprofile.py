@@ -255,7 +255,7 @@ def seite_profile(meldung="", fehler=False, bearbeiten=None, name=""):
         if not p.get("eingebaut") or p.get("geaendert"):
             frage = T("pp.zuruecksetzen_frage") if p.get("geaendert") else T("pp.loeschen_frage", name=p["name"])
             weg = (f'<form method="post" action="/profile/loeschen" style="display:inline;margin:0" '
-                   f'onsubmit="return confirm({e(json.dumps(frage))})"><input type="hidden" name="id" value="{e(p["id"])}">'
+                   f'data-frage="{e(frage)}"><input type="hidden" name="id" value="{e(p["id"])}">'
                    f'<button class="gefahr">{"↺ " + T("pp.zuruecksetzen") if p.get("geaendert") else "🗑 " + T("pp.loeschen")}</button></form>')
         zeilen.append(
             f'<tr><td style="text-align:left"><b>{e(p["name"])}</b><div class="klein">{e(", ".join(p["namen"]))}</div>'
@@ -303,12 +303,12 @@ def seite_profile(meldung="", fehler=False, bearbeiten=None, name=""):
                     f'<input name="ph_name" value="{e(ph["name"])}" maxlength="40" required placeholder="{e(T("pp.phase"))}" '
                     f'style="flex:1 1 12em;min-width:0;font-weight:600">'
                     '<span style="white-space:nowrap;display:flex;gap:4px">'
-                    '<button type="button" onclick="phSchieben(this,-1)" title="↑">↑</button>'
-                    '<button type="button" onclick="phSchieben(this,1)" title="↓">↓</button>'
-                    f'<button type="button" class="gefahr" onclick="phWeg(this)" title="{T("pp.phase_weg")}">✕</button></span></div>'
+                    f'<button type="button" {bei_ereignis("click", "phSchieben", -1)} title="↑">↑</button>'
+                    f'<button type="button" {bei_ereignis("click", "phSchieben", 1)} title="↓">↓</button>'
+                    f'<button type="button" class="gefahr" {bei_ereignis("click", "phWeg")} title="{T("pp.phase_weg")}">✕</button></span></div>'
                     f'<div style="display:flex;flex-wrap:wrap;gap:10px 22px;margin-top:8px">{werte}</div>'
                     f'<label class="klein" style="display:block;margin:8px 0 0;font-weight:normal">'
-                    f'<input type="checkbox" name="nacht"{" checked" if nacht else ""} onchange="phNacht(this)"> '
+                    f'<input type="checkbox" name="nacht"{" checked" if nacht else ""} {bei_ereignis("change", "phNacht")}> '
                     f'🌙 {T("pp.nachtwerte")}</label>'
                     f'<label class="klein" style="display:block;margin:4px 0 0;font-weight:normal">'
                     f'<input type="checkbox" name="stillstand"{" checked" if ph.get("stillstand") else ""}> '
@@ -318,7 +318,7 @@ def seite_profile(meldung="", fehler=False, bearbeiten=None, name=""):
         weitere = ", ".join(n.strip() for n in namen if n.strip() and n.strip().lower() != p["name"].strip().lower())
         editor = f"""<div class="karte" id="editor"><h3 style="margin-top:0">✏ {T("pp.editor_neu") if not p["id"] else T("pp.editor", name=e(p["name"]))}</h3>
 {f'<p class="klein">{T("pp.eingebaut_hinweis")}</p>' if p.get("eingebaut") and not p.get("geaendert") else ""}
-<form method="post" action="/profile/speichern" onsubmit="return phNummern(this)">
+<form method="post" action="/profile/speichern" {bei_ereignis("submit", "phNummern")}>
 <input type="hidden" name="id" value="{e(p["id"])}">
 <label>{T("pp.name")}</label><input name="name" value="{e(p["name"])}" maxlength="60" required style="width:100%;max-width:28em;box-sizing:border-box">
 <label>{T("pp.namen")}</label><input name="namen" value="{e(weitere)}" maxlength="600" style="width:100%;max-width:40em;box-sizing:border-box">
@@ -330,10 +330,10 @@ def seite_profile(meldung="", fehler=False, bearbeiten=None, name=""):
 <label>{T("pp.phasen")}</label>
 <div id="phasen">{"".join(reihe(ph) for ph in p["phasen"])}</div>
 <div class="klein">{T("pp.nacht_hilfe")}</div>
-<p><button type="button" onclick="phNeu()">➕ {T("pp.phase_neu")}</button></p>
+<p><button type="button" {bei_ereignis("click", "phNeu")}>➕ {T("pp.phase_neu")}</button></p>
 <p style="display:flex;flex-wrap:wrap;gap:8px"><button>{T("knopf.speichern")}</button><a href="/profile"><button type="button">{T("pp.abbrechen")}</button></a></p></form></div>
 <template id="phase-leer">{leer}</template>
-<script>
+{SKRIPT}
 function phNeu(){{const t=document.getElementById('phasen');if(t.querySelectorAll('.phase').length>={PROFIL_MAX_PHASEN})return;
 t.appendChild(document.getElementById('phase-leer').content.firstElementChild.cloneNode(true))}}
 function phNacht(c){{const z=c.closest('.phase');z.querySelectorAll('.nachtwerte').forEach(d=>{{d.hidden=!c.checked;
@@ -344,6 +344,7 @@ function phSchieben(b,r){{const z=b.closest('.phase'),n=r<0?z.previousElementSib
 if(n&&n.classList.contains('phase'))r<0?n.before(z):n.after(z)}}
 function phNummern(f){{f.querySelectorAll('.phase').forEach((z,i)=>z.querySelectorAll('[name]').forEach(x=>{{
 x.name=x.name.replace(/(_\\d+)?$/,'_'+i)}}));return true}}
+aktion({{phNeu:phNeu,phNacht:phNacht,phWeg:phWeg,phSchieben:phSchieben,phNummern:phNummern}});
 </script>"""
     return seite(T("pp.titel"), liste + editor, aktiv="klima")
 

@@ -161,7 +161,7 @@ def seite_fehlerbericht():
     js_daten = json.dumps(daten, ensure_ascii=False).replace("<", "\\u003c")
     bereiche = "".join(f"<option>{e(b)}</option>" for b in FB_BEREICHE)
     ziele = "".join(
-        f'<div style="margin:10px 0"><button type="button" onclick="fbSenden({i})">{e(w["symbol"])} '
+        f'<div style="margin:10px 0"><button type="button" {bei_ereignis("click", "fbSenden", i)}>{e(w["symbol"])} '
         f'{T("fb.knopf_ziel", name=e(w["name"]))}</button><div class="klein">'
         f'{meldeweg_hinweis(w)}'
         f'</div></div>' for i, w in enumerate(MELDEWEGE))
@@ -181,11 +181,11 @@ def seite_fehlerbericht():
 <p><label><input type="checkbox" id="fb-log-an" checked> {T("fb.log_an")}</label></p>
 <p class="klein">{T("fb.log_hinweis")}</p>
 <textarea id="fb-log" rows="14" spellcheck="false" style="width:100%;box-sizing:border-box;font-family:monospace;font-size:12px">{e(protokoll_auszug())}</textarea>
-<p><button type="button" onclick="fbLogSpeichern()">{T("fb.log_laden")}</button></p></div>
+<p><button type="button" {bei_ereignis("click", "fbLogSpeichern")}>{T("fb.log_laden")}</button></p></div>
 <div class="karte"><h3 style="margin-top:0">{T("fb.ziel_titel")}</h3>{ziele}
 <p id="fb-meldung" style="font-weight:600"></p>
 <textarea id="fb-text" rows="12" readonly hidden style="width:100%;box-sizing:border-box;font-family:monospace;font-size:12px"></textarea></div>
-<script>
+{SKRIPT}
 const FB={js_daten};
 function fbW(id){{return document.getElementById(id).value.trim()}}
 function fbBereiche(){{return Array.from(document.getElementById("fb-bereich").selectedOptions).map(o=>o.text)}}
@@ -238,6 +238,7 @@ function fbSenden(i){{
   const w=FB.wege[i];
   if(w.art==="github")fbGithub(w);else fbKopieren(w);
 }}
+aktion({{fbSenden:function(el,i){{fbSenden(i)}},fbLogSpeichern:function(){{fbLogSpeichern()}}}});
 </script>"""
     return seite(T("fb.titel"), inhalt, hinweise=False)
 

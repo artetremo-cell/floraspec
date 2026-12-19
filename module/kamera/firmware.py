@@ -88,9 +88,9 @@ def kamera_update_karte(meldung="", fehler=False):
                 + (f'<p><a href="/usb?kamera={e(P().id)}"><button type="button">🔌 {T("usb.knopf")}</button></a></p>'
                    if modul_an("einbinden") else ""))
     elif firmware_veraltet(fw):
-        frage = json.dumps(T("kfw.frage", alt=fw, neu=neu))
+        frage = T("kfw.frage", alt=fw, neu=neu)
         teil = f"""<p>{T("kfw.text")}</p>
-<form method="post" action="/kamera_update" autocomplete="off" onsubmit="return confirm({e(frage)})">
+<form method="post" action="/kamera_update" autocomplete="off" data-frage="{e(frage)}">
 <label>{T("usb.login_passwort")}</label><input type="password" name="login_passwort" autocomplete="current-password" required>
 <p><button>🔄 {T("kfw.knopf", alt=e(fw), neu=e(neu))}</button></p></form>"""
     else:

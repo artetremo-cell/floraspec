@@ -235,7 +235,7 @@ def tagebuch_eintrag_html(e, grow, pflanzen, start, knoepfe=True):
     if knoepfe:
         k = (f'<a class="tb-knopf" href="/tagebuch?grow={g}&bearbeiten={e["id"]}#formular">{T("tagebuch.bearbeiten")}</a>'
              f'<form method="post" action="/tagebuch/loeschen" style="display:inline;margin:0" '
-             f'onsubmit="return confirm(tbTexte.loeschen)"><input type="hidden" name="grow" value="{html.escape(grow)}">'
+             f'data-frage="{html.escape(T("tagebuch.loeschen_frage"))}"><input type="hidden" name="grow" value="{html.escape(grow)}">'
              f'<input type="hidden" name="id" value="{e["id"]}"><button class="tb-knopf">{T("tagebuch.loeschen")}</button></form>')
     return (f'<div class="eintrag {art}" id="e-{e["id"]}" data-art="{art}">'
             f'<div class="klein">{e["zeit"][11:16]} · {TAGEBUCH_SYMBOL[art]} {arten[art]}'
@@ -279,7 +279,7 @@ def seite_tagebuch(grow="", bearbeiten="", meldung="", form=None):
     if grows:
         opts = f'<option value=""{"" if grow else " selected"}>{T("tagebuch.aktuell")}</option>' + "".join(
             f'<option value="{e(g)}"{" selected" if g == grow else ""}>{e(g)}</option>' for g in reversed(grows))
-        wahl = (f'<select onchange="location.href=\'tagebuch?grow=\'+encodeURIComponent(this.value)" '
+        wahl = (f'<select {bei_ereignis("change", "tbGrow")} '
                 f'style="max-width:100%">{opts}</select>')
     # Formular (neu oder bearbeiten)
     alt = next((x for x in eintraege if x["id"] == bearbeiten), None) if bearbeiten else None
@@ -344,7 +344,6 @@ def seite_tagebuch(grow="", bearbeiten="", meldung="", form=None):
         liste += tagebuch_eintrag_html(x, grow, pflanzen, start)
     filter_knoepfe = (f'<button type="button" class="an" data-f="">{T("tagebuch.alle")}</button>' + "".join(
         f'<button type="button" data-f="{a}">{TAGEBUCH_SYMBOL[a]}</button>' for a in TAGEBUCH_ARTEN))
-    js_texte = json.dumps({"loeschen": T("tagebuch.loeschen_frage")}).replace("</", "<\\/")
     kopf = T("tagebuch.titel_grow", name=e(grow)) if grow else T("tagebuch.titel")
     return seite(T("seite.tagebuch"), f"""
 {tagebuch_gemerkt_html() if not grow else ""}
@@ -356,8 +355,7 @@ def seite_tagebuch(grow="", bearbeiten="", meldung="", form=None):
 <input type="text" id="tb-suche" placeholder="{e(T("tagebuch.suche"))}" style="flex:1;min-width:160px">{filter_knoepfe}</div>
 {liste or f'<p class="klein">{T("tagebuch.leer")}</p>'}
 <p class="klein" id="tb-nichts" style="display:none">{T("tagebuch.nichts_gefunden")}</p></div>
-<script>const tbTexte={js_texte};
-(function(){{let art="";const s=document.getElementById("tb-suche");
+{SKRIPT}(function(){{let art="";const s=document.getElementById("tb-suche");
 function filtern(){{const q=s.value.toLowerCase();let n=0;
 document.querySelectorAll(".eintrag[data-art]").forEach(d=>{{const ok=(!art||d.dataset.art==art)&&(!q||d.textContent.toLowerCase().includes(q));
 d.style.display=ok?"":"none";if(ok)n++}});
@@ -366,5 +364,6 @@ while(x&&!x.classList.contains("tb-tag")){{if(x.style.display!="none")sicht=true
 document.getElementById("tb-nichts").style.display=n||!document.querySelector(".eintrag[data-art]")?"none":""}}
 s.addEventListener("input",filtern);
 document.querySelectorAll(".tb-filter button").forEach(b=>b.addEventListener("click",()=>{{art=b.dataset.f;
-document.querySelectorAll(".tb-filter button").forEach(c=>c.classList.toggle("an",c==b));filtern()}}))}})()</script>
+document.querySelectorAll(".tb-filter button").forEach(c=>c.classList.toggle("an",c==b));filtern()}}))}})();
+aktion({{tbGrow:function(el){{location.href="tagebuch?grow="+encodeURIComponent(el.value)}}}})</script>
 """, aktiv="tagebuch")

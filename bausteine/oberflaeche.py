@@ -134,11 +134,30 @@ svg .leise{{fill:var(--leise)}} svg .text{{fill:var(--text)}}
 """
 
 
-SPRACH_JS = """<script>function spracheWechseln(c){fetch('/sprache',{method:'POST',
+# Klicks & Co. ohne onclick="…" (die Content-Security-Policy erlaubt das nicht mehr): Elemente nennen in data-click /
+# data-change / data-input / data-submit nur einen NAMEN (bei_ereignis(), grundlagen.py), Skripte der Seite melden die Funktion
+# dazu mit aktion({name:function(element,werte…){…}}) an; gibt sie false zurück, unterbleibt die normale Wirkung.
+# data-frage="Text" an Formular oder Knopf: erst nachfragen. Wirkt auch für nachgeladene Teile der Seite.
+AKTION_JS = SKRIPT + """(function(){var A=Object.create(null);
+window.aktion=function(o){Object.keys(o).forEach(function(k){A[k]=o[k]})};
+function stopp(ev){ev.preventDefault();ev.stopImmediatePropagation()}
+document.addEventListener("submit",function(ev){var f=ev.target.getAttribute("data-frage");if(f!==null&&!confirm(f))stopp(ev)},true);
+document.addEventListener("click",function(ev){var b=ev.target.closest&&ev.target.closest("[data-frage]:not(form)");
+if(b&&!b.disabled&&!confirm(b.getAttribute("data-frage")))stopp(ev)},true);
+["click","change","input","submit"].forEach(function(art){document.addEventListener(art,function(ev){
+for(var el=ev.target;el&&el.getAttribute;el=el.parentNode){var n=el.getAttribute("data-"+art);if(n===null||!A[n]||el.disabled)continue;
+if(A[n].apply(null,[el].concat(JSON.parse(el.getAttribute("data-a")||"[]")))===false)ev.preventDefault()}})});
+aktion({neuLaden:function(){location.reload()},drucken:function(){print()},absenden:function(el){el.form.submit()},
+dialogZu:function(el){el.closest("dialog").close()},wertDaneben:function(el){el.nextElementSibling.value=el.value},
+thema:function(el){localStorage.setItem("floraspec-thema",el.value);document.documentElement.dataset.thema=el.value}})})()</script>"""
+
+
+SPRACH_JS = SKRIPT + """function spracheWechseln(c){fetch('/sprache',{method:'POST',
 headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'sprache='+encodeURIComponent(c)}).then(function(){
 var p=location.pathname,e=p.split('/').pop(),z={telegram:'einstellungen',neuberechnen:'einstellungen',
 speicher:'einstellungen',messbilder_loeschen:'einstellungen',netzwerk:'einstellungen',kamera_vertrauen:'einstellungen',hintergrund:'einstellungen',fortsetzen:'grows',grow_loeschen:'grows'}[e];
-if(z)p=p.slice(0,-e.length)+z;if(p.indexOf('/konto')==0)p='/konto';location.href=p})}</script>"""
+if(z)p=p.slice(0,-e.length)+z;if(p.indexOf('/konto')==0)p='/konto';location.href=p})}
+aktion({sprache:function(el){spracheWechseln(el.value)}})</script>"""
 
 
 LOGO_CSS = """
@@ -183,8 +202,8 @@ KACHEL_CSS = (".kacheln{display:grid;grid-template-columns:repeat(auto-fill,minm
 
 
 def thema_wahl():
-    return (f'<select id="thema" title="{T("kopf.darstellung")}" onchange="localStorage.setItem(\'floraspec-thema\',this.value);'
-            f'document.documentElement.dataset.thema=this.value"><option value="auto">{T("kopf.thema_auto")}</option>'
+    return (f'<select id="thema" title="{T("kopf.darstellung")}" {bei_ereignis("change", "thema")}>'
+            f'<option value="auto">{T("kopf.thema_auto")}</option>'
             f'<option value="hell">{T("kopf.thema_hell")}</option><option value="dunkel">{T("kopf.thema_dunkel")}</option></select>')
 
 
@@ -200,7 +219,7 @@ def effekt_css(cfg):
         f = EFFEKT_FILTER.get(int(cfg.get("bild_effekt") or 0))
     except (TypeError, ValueError):
         f = None
-    return f"<style>{EFFEKT_ZIELE}{{filter:{f}}}</style>" if f else ""
+    return f"{STIL}{EFFEKT_ZIELE}{{filter:{f}}}</style>" if f else ""
 
 
 def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=False):
@@ -209,7 +228,7 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
     aktiv: hervorgehobener Menüpunkt ("start", "einstellungen", "alle")."""
     sprachen_laden()
     # Alle 5 Min. neu laden – aber nicht, während jemand tippt, ein Klappmenü offen ist oder der Tab im Hintergrund liegt
-    neu = ("<script>setInterval(function(){var a=document.activeElement;if(document.hidden||(a&&/^(INPUT|TEXTAREA|SELECT)$/"
+    neu = (SKRIPT + "setInterval(function(){var a=document.activeElement;if(document.hidden||(a&&/^(INPUT|TEXTAREA|SELECT)$/"
            ".test(a.tagName))||document.querySelector('details[open],nav .offen,nav :focus')||document.body.classList.contains('ub-an'))return;"
            "location.reload()},300000)</script>"
            if nachladen else "") + TEIL_JS
@@ -238,10 +257,10 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
                      else '<img class="titel-zeichen" src="/marke/floraspec-app-icon.svg" alt="">')
     return f"""<!DOCTYPE html><html lang="{html.escape(SPRACHE["code"])}" data-thema="auto"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<script>document.documentElement.dataset.thema=localStorage.getItem("floraspec-thema")||"auto"</script>
+{SKRIPT}document.documentElement.dataset.thema=localStorage.getItem("floraspec-thema")||"auto"</script>{AKTION_JS}
 <title>{html.escape(titel)}</title><link rel="icon" href="/marke/floraspec-app-icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/marke/floraspec-app-icon-180.png">
-<style>{CSS}{NAV_CSS}{EINST_CSS}{ANSICHT_CSS}{EINFACH_CSS}{EW_CSS}{EK_CSS}{KACHEL_CSS}{LOGO_CSS}{AVATAR_CSS}{hintergrund_css(oeffentlich)}</style></head><body{' class="mit-logo"' if rahmen else ''}>
+{STIL}{CSS}{NAV_CSS}{EINST_CSS}{ANSICHT_CSS}{EINFACH_CSS}{EW_CSS}{EK_CSS}{KACHEL_CSS}{LOGO_CSS}{AVATAR_CSS}{hintergrund_css(oeffentlich)}</style></head><body{' class="mit-logo"' if rahmen else ''}>
 {rahmen}<header><h1><a href="/" style="color:inherit;text-decoration:none">{titel_zeichen}FloraSpec</a></h1>{menue}</header>
-<script>var th=document.getElementById("thema");if(th)th.value=document.documentElement.dataset.thema</script>
+{SKRIPT}var th=document.getElementById("thema");if(th)th.value=document.documentElement.dataset.thema</script>
 <main>{inhalt}</main>{marke_html()}{hilfe_rahmen()}{neu}{muster_js(oeffentlich)}</body></html>"""

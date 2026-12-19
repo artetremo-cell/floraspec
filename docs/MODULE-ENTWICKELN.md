@@ -65,6 +65,19 @@ Wichtig:
   `einstellungs_thema` usw. sind Textschlüssel.
 - **HTML**: fremden Text immer mit `fs.e(text)` maskieren. `fs.rahmen(titel, inhalt)` setzt deine Seite in den
   FloraSpec-Rahmen (Menü, Hell/Dunkel).
+- **Skripte und Klicks** (ab API 1.4, also `"api": "1.4"` angeben): FloraSpec lässt im Browser nur Skripte mit einem
+  Einmal-Code laufen. Ein nacktes `<script>` oder `onclick="…"` wird deshalb **still blockiert**. Stattdessen:
+
+  ```python
+  f'<button type="button" {fs.bei("click", "giessen", 3)}>💧</button>'      # statt onclick="giessen(3)"
+  + fs.skript('aktion({giessen:function(knopf,menge){knopf.textContent=menge+" l"}})')   # statt <script>…</script>
+  + fs.stil('.gruen{color:green}')                                          # statt <style>…</style>
+  f'<form method="post" action="…" data-frage="{fs.e(frage)}">'             # vorher nachfragen, statt onsubmit="return confirm(…)"
+  ```
+
+  `fs.bei` kennt `click`, `change`, `input` und `submit`. Gibt die Funktion `false` zurück, unterbleibt die normale Wirkung
+  (Link folgen, Formular senden). Daten für das Skript mit `json.dumps(...).replace("<", "\\u003c")` einsetzen.
+  `style="…"` direkt an Elementen geht weiter. Meldet der Browser in der Konsole „Content-Security-Policy“, fehlt hier etwas.
 - **Rechte**: `fs.seite` ist ohne Angabe für jedes angemeldete Konto sichtbar, `fs.post` ohne Angabe „system“ (Einstellungen für ganz FloraSpec) – gib für alles andere ein passendes Recht an.
   Eigene Rechte mit `fs.recht(...)` erscheinen in der Rollenverwaltung.
 - **Daten** gehören in `fs.daten` (eigener Ordner, bleibt beim Update erhalten). Erst in eine Hilfsdatei schreiben,
@@ -139,7 +152,7 @@ melden; nach einer Durchsicht wird es gegengezeichnet („geprüft“) und aufge
 ## 6. Versionen und Updates
 
 - Neue Version = höhere `version` in `modul.json`. Gleiche id: die höhere Version gewinnt.
-- `api`: Kern 1.x führt nur Neues ein, ein Modul mit `"api": "1.0"` läuft auch auf 1.3. Verlangt dein Modul eine neuere
+- `api`: Kern 1.x führt nur Neues ein, ein Modul mit `"api": "1.0"` läuft auch auf 1.4. Verlangt dein Modul eine neuere
   API als der Kern hat, bleibt es mit Hinweis aus.
 - Installieren, Entfernen, Ein- und Ausschalten gelten nach dem Neustart (macht FloraSpec selbst).
 

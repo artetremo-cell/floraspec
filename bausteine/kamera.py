@@ -178,7 +178,7 @@ def kamera_sicherheit_html(c):
         return f'<p class="klein">🔒 {T("kamera.verschluesselt_neu")}</p>'
     return (f'<p class="klein">🔒 {T("kamera.verschluesselt", fp=fingerabdruck_kurz(c["kamera_zertifikat"]))} '
             f'<button type="submit" formaction="/kamera_vertrauen" formnovalidate class="tb-knopf" '
-            f'onclick="return confirm({html.escape(json.dumps(T("kamera.vertrauen_frage")))})">'
+            f'data-frage="{html.escape(T("kamera.vertrauen_frage"))}">'
             f'{T("kamera.vertrauen")}</button></p>')
 
 

@@ -181,7 +181,7 @@ def seite_bezugsmarke():
                          for s in MARKE_GROESSEN for _ in range(2))
         boegen.append(f'<div class="karte marke-bogen"><h3 style="margin-top:0">{T("marke.farbe." + v)} – '
                       f'{e(T("marke.fuer." + v))}</h3><div class="marke-reihe">{karten}</div></div>')
-    stil = ('<style>.marke-tab{border-collapse:collapse;margin:8px 0}.marke-tab td,.marke-tab th{border-bottom:1px solid var(--linie);'
+    stil = (STIL + '.marke-tab{border-collapse:collapse;margin:8px 0}.marke-tab td,.marke-tab th{border-bottom:1px solid var(--linie);'
             'padding:4px 10px;text-align:left}.marke-reihe{display:flex;flex-wrap:wrap;gap:6mm;align-items:flex-end}'
             '.marke-karte{text-align:center}.marke-karte svg{display:block;background:#fff}'
             '@media print{body *{visibility:hidden}.marke-druck,.marke-druck *{visibility:visible}'
@@ -191,6 +191,6 @@ def seite_bezugsmarke():
               f'<h3>{T("marke.groesse_titel")}</h3>{T("marke.groesse_text")}'
               f'<h3>{T("marke.licht_titel")}</h3>{T("marke.licht_text")}{tabelle}'
               f'<h3>{T("marke.tipps_titel")}</h3>{T("marke.tipps")}'
-              f'<p class="kein-druck"><button type="button" onclick="window.print()">🖨 {T("marke.drucken")}</button></p></div>'
+              f'<p class="kein-druck"><button type="button" {bei_ereignis("click", "drucken")}>🖨 {T("marke.drucken")}</button></p></div>'
               f'<div class="marke-druck">{"".join(boegen)}</div>' + stil)
     return seite(T("marke.titel"), inhalt, aktiv="faq")

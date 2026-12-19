@@ -611,7 +611,7 @@ def _display_firmware_teil(d, st):
     z = DISPLAY_UPDATE.get(did, {})
     if z.get("laeuft"):
         return (f'<p><b>⏳ {e(z.get("schritt", ""))}</b></p><p class="klein">{T("dfw.nicht_ausstecken")}</p>'
-                '<script>setTimeout(function(){location.reload()},3000)</script>')
+                + SKRIPT + 'setTimeout(function(){location.reload()},3000)</script>')
     teil = ""
     if z.get("fehler"):
         teil += f'<p class="minus"><b>{T("kfw.fehler", fehler=e(z["fehler"]))}</b></p>'
@@ -622,8 +622,8 @@ def _display_firmware_teil(d, st):
         if typ == "cyd" and display_fw_nr(ist, typ) < 2:
             teil += f'<p class="klein">{T("dfw.nur_usb", firmware=e(ist))}</p>'
         else:
-            frage = json.dumps(T("dfw.frage", alt=ist, neu=neu))
-            teil += f"""<form method="post" action="/display/update" autocomplete="off" onsubmit="return confirm({e(frage)})">
+            frage = T("dfw.frage", alt=ist, neu=neu)
+            teil += f"""<form method="post" action="/display/update" autocomplete="off" data-frage="{e(frage)}">
 <input type="hidden" name="id" value="{e(did)}">
 <label>{T("usb.login_passwort")}</label><input type="password" name="login_passwort" autocomplete="current-password" required>
 <p><button>🔄 {T("dfw.knopf", alt=e(ist), neu=e(neu))}</button></p></form>"""
@@ -670,7 +670,7 @@ def _display_zeile(d):
 <div class="klein">{T("display.adresse_hilfe")}</div>
 <p style="display:flex;gap:8px;flex-wrap:wrap"><button>💾 {T("knopf.speichern")}</button>
 <button formaction="/display/senden" class="zweit">📤 {T("display.jetzt_senden")}</button>
-<button formaction="/display/loeschen" class="gefahr" onclick="return confirm('{e(T("display.loeschen_frage"))}')">🗑 {T("display.loeschen")}</button></p>
+<button formaction="/display/loeschen" class="gefahr" data-frage="{e(T("display.loeschen_frage"))}">🗑 {T("display.loeschen")}</button></p>
 </form></div>"""
 
 
@@ -692,7 +692,7 @@ def seite_display(meldung="", fehler=False):
         elif z["fehler"]:
             ende = f'<p class="minus"><b>⚠ {e(z["fehler"])}</b></p>'
         else:
-            ende = '<script>setTimeout(function(){location.reload()},2000)</script>'
+            ende = SKRIPT + 'setTimeout(function(){location.reload()},2000)</script>'
         protokoll = e("\n".join(z["log"][-12:]))
         einrichten = (f'<div class="karte"><h3 style="margin-top:0">🔌 {T("display.einrichten")}</h3>'
                       f'<p><b>{e(z["schritt"])}</b> ({int(z["prozent"])} %)</p>'

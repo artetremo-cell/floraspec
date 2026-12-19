@@ -34,21 +34,23 @@ def seite_ausrichten(meldung=""):
     return seite(T("seite.markieren"), f"""<div class="karte"><h2 style="margin-top:0">{titel}{hilfe_knopf("ausrichten")}</h2>
 {f'<p class="minus"><b>{html.escape(meldung)}</b></p>' if meldung else ""}
 <p>{T("ausrichten.anleitung")} {erklaerung}</p>{live_html()}
-<p><button type="button" onclick="neuesFoto()">{T("ausrichten.neues_foto")}</button>
-{f'<button type="button" onclick="pts.pop();zeichnen()">{T("ausrichten.letzte_weg")}</button> ' if n > 1 else ""}<button type="button" class="gefahr" onclick="pts=[];zeichnen()">{T("ausrichten.loeschen")}</button>
+<p><button type="button" {bei_ereignis("click", "neuesFoto")}>{T("ausrichten.neues_foto")}</button>
+{f'<button type="button" {bei_ereignis("click", "letzterWeg")}>{T("ausrichten.letzte_weg")}</button> ' if n > 1 else ""}<button type="button" class="gefahr" {bei_ereignis("click", "alleWeg")}>{T("ausrichten.loeschen")}</button>
 <b id="ansage" style="margin-left:10px"></b></p>
 <div style="position:relative;max-width:800px">
 <img id="bild" src="/vorschau.jpg" style="width:100%;border-radius:8px;cursor:crosshair;display:block;min-height:120px;background:var(--bg)"
- alt="" onerror="this.alt=texte.weg">
+ alt="">
 <div id="marken" style="position:absolute;inset:0;pointer-events:none"></div></div>
-<form method="post" action="/ausrichten" onsubmit="return pruefen()">
+<form method="post" action="/ausrichten" {bei_ereignis("submit", "pruefen")}>
 <input type="hidden" name="punkte" id="punkte">{zusatz}
 <p><button>{knopf}</button> <a href="/">{T("knopf.abbrechen")}</a></p></form></div>
-<script>
+{SKRIPT}
 const n={n}, gr=n>4?22:28, namen={namen}, farben={json.dumps([pflanzen_farbe(i) for i in range(1, MAX_PFLANZEN + 1)])}, texte={texte};
 let pts={json.dumps([p for p in alt if p])};
 const bild=document.getElementById('bild');
 bild.alt=texte.holen;
+bild.addEventListener('error',()=>{{bild.alt=texte.weg}});
+if(bild.complete&&!bild.naturalWidth)bild.alt=texte.weg;
 function neuesFoto(){{bild.alt=texte.holen;bild.src=bild.src.split('?')[0]+'?t='+Date.now()}}
 function zeichnen(){{
  document.getElementById('marken').innerHTML=pts.map((p,i)=>`<div style="position:absolute;left:${{p[0]*100}}%;top:${{p[1]*100}}%;
@@ -63,6 +65,7 @@ bild.addEventListener('click',e=>{{const r=bild.getBoundingClientRect(),p=[(e.cl
  if(pts.length<n)pts.push(p);else{{let j=0,d=9;pts.forEach((q,i)=>{{const dd=(q[0]-p[0])**2+(q[1]-p[1])**2;if(dd<d){{d=dd;j=i}}}});pts[j]=p}}
  zeichnen()}});
 function pruefen(){{if(n>1&&pts.length<n){{alert(texte.fehlt.replace('{{n}}',n));return false}}return true}}
+aktion({{neuesFoto:neuesFoto,pruefen:pruefen,letzterWeg:()=>{{pts.pop();zeichnen()}},alleWeg:()=>{{pts=[];zeichnen()}}}});
 zeichnen();
 </script>""", hinweise=False)
 

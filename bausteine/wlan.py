@@ -87,7 +87,7 @@ def wlan_netze():
     return {"netze": netze[:40]}
 
 
-WLAN_JS = """<script>(function(){var k=document.currentScript.closest(".karte");
+WLAN_JS = SKRIPT + """(function(){var k=document.currentScript.closest(".karte");
 var pw=k.querySelector("input[name=wlan_passwort]"),zeigen=k.querySelector(".wlan-zeigen"),warn=k.querySelector(".wlan-warn");
 zeigen.addEventListener("change",function(){pw.type=zeigen.checked?"text":"password";warn.hidden=!zeigen.checked});
 var knopf=k.querySelector(".wlan-suchen"),liste=k.querySelector(".wlan-liste"),ssid=k.querySelector("input[name=ssid]");
@@ -111,7 +111,7 @@ def wlan_karte(meldung="", fehler=False, zurueck="/usb"):
     stand = (T("wlan.stand", ssid=e(w["ssid"]), datum=e(datum_zeit_kurz(w["geaendert"])) if w.get("geaendert") else "–")
              if w.get("ssid") else T("wlan.stand_leer"))
     loeschen = (f'<button class="gefahr" name="aktion" value="loeschen" formnovalidate '
-                f'onclick="return confirm({e(json.dumps(T("wlan.loeschen_frage")))})">{T("wlan.loeschen")}</button>'
+                f'data-frage="{e(T("wlan.loeschen_frage"))}">{T("wlan.loeschen")}</button>'
                 if w.get("ssid") else "")
     return f"""<div class="karte" id="wlan"><h3 style="margin-top:0">📶 {T("wlan.titel")}{hilfe_knopf("wlan")}</h3>{meldung}
 <p>{stand}</p>

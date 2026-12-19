@@ -304,7 +304,7 @@ def pflanze_karte(kam, c, p, letzte=None):
     if probleme:
         # nur kurze Knöpfe – der Tipp steht im aufgeklappten Wert (Antippen öffnet ihn)
         knoepfe = "".join(
-            f'<button type="button" class="ek-chip" onclick="eaAuf(\'{ident(a)}\')">{AMPEL_PUNKT[a["stufe"]]} '
+            f'<button type="button" class="ek-chip" {bei_ereignis("click", "eaAuf", ident(a))}>{AMPEL_PUNKT[a["stufe"]]} '
             f'{T("ampel.label." + a["groesse"])} {T("ampel.wort." + a["wort"])}</button>' for a in probleme)
         tun = (f'<div class="ek-tun" style="border-color:{farbe}"><div class="klein">{T("einfach.was_tun")} '
                f'{T("einfach.antippen")}</div><div class="ek-chips">{knoepfe}</div></div>')
@@ -413,9 +413,9 @@ EINFACH_CSS = """
 @media(max-width:500px){.ea summary{padding:11px 6px} .ea-innen{padding-left:12px}}
 """
 # Knopf „🔴 Bodenfeuchte zu hoch“ → genau diese Ampel aufklappen und hinscrollen
-EINFACH_JS = ('<script>function eaAuf(i){var d=document.getElementById(i);if(!d)return;d.open=true;'
+EINFACH_JS = (SKRIPT + 'function eaAuf(i){var d=document.getElementById(i);if(!d)return;d.open=true;'
               'd.scrollIntoView({block:"nearest",behavior:"smooth"});d.classList.remove("blinkt");void d.offsetWidth;'
-              'd.classList.add("blinkt")}</script>')
+              'd.classList.add("blinkt")}aktion({eaAuf:function(el,i){eaAuf(i)}})</script>')
 
 
 # ------------------------------------------------------------------ Einrichtungs-Assistent (einfache Ansicht)
@@ -680,10 +680,10 @@ def standard_karte(meldung=""):
     namen = feld_beschriftungen(c)
     zeilen = "".join(f'<li>{e(namen.get(k) or k.replace("_", " "))}: <b>{e(str(c.get(k)))}</b> '
                      f'<span class="klein">({T("standard.statt")} {e(str(voreinstellung(k)))})</span></li>' for k in liste)
-    frage = json.dumps(T("standard.frage", n=len(liste)))
+    frage = T("standard.frage", n=len(liste))
     return kopf + (f'<p>{T("standard.text", n=len(liste))}</p><details><summary>{T("standard.zeigen")}</summary>'
                    f'<ul class="klein">{zeilen}</ul></details>'
-                   f'<form method="post" action="/standard" style="margin:10px 0 0" onsubmit="return confirm({e(frage)})">'
+                   f'<form method="post" action="/standard" style="margin:10px 0 0" data-frage="{e(frage)}">'
                    f'<button class="zweit">↺ {T("standard.knopf")}</button></form>'
                    f'<p class="klein" style="margin:6px 0 0">{T("standard.sicherung")}</p></div>')
 

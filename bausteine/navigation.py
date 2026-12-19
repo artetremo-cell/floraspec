@@ -248,14 +248,14 @@ def menue_html(kam, aktiv):
         optionen = "".join(f'<option value="{e(c)}"{" selected" if c == SPRACHE["code"] else ""}>{e(n)}</option>'
                            for c, n in sprachen())
         eintraege += (f'<label class="dd-zeile">🌐 <select id="sprache" title="{T("kopf.sprache")}" '
-                      f'onchange="spracheWechseln(this.value)">{optionen}</select></label>' + SPRACH_JS)
+                      f'{bei_ereignis("change", "sprache")}>{optionen}</select></label>' + SPRACH_JS)
     eintraege += (f'<div class="dd-zeile">👁 {ansicht_schalter(_weiter_hier())}</div>'
                   f'<label class="dd-zeile">🌓 {thema_wahl()}</label>'
                   f'<form method="post" action="/abmelden" class="dd-zeile"><button class="dd-abmelden">'
                   f'🚪 {T("zugang.abmelden")}</button></form>')
     teile.append(_menue("konto", f'<a href="/konto">{avatar_html(ko, 22)} <span class="mm-name">{e(konto_name(ko))}</span></a>',
                         eintraege, an=aktiv == "konto", rechts=True))
-    skript = (f'<script>(function(){{var b=localStorage.getItem("floraspec-kamera"),basen={json.dumps([x.basis for x in kams])};'
+    skript = (f'{SKRIPT}(function(){{var b=localStorage.getItem("floraspec-kamera"),basen={json.dumps([x.basis for x in kams])};'
               + (f'localStorage.setItem("floraspec-kamera","{kam.basis}");' if kam else
                  'if(basen.indexOf(b)>=0)document.querySelectorAll("a[data-kam]").forEach(function(a){a.href=b+a.dataset.kam});')
               + MENUE_JS + '})()</script>' + suche_js())
@@ -307,8 +307,8 @@ def _nav_anpassen(m):
 def _nav_hilfe(m):
     hilfe = SEITEN_HILFE.get(m["aktiv"])
     e = html.escape
-    return ((f'<a href="#" onclick="hilfe({e(json.dumps(hilfe))});return false">📖 {T("nav.hilfe_seite")}</a>' if hilfe else "")
-            + f'<a href="#" onclick="hilfe(\'index\');return false">{T("nav.hilfe")}</a>'
+    return ((f'<a href="#" {bei_ereignis("click", "hilfe", hilfe)}>📖 {T("nav.hilfe_seite")}</a>' if hilfe else "")
+            + f'<a href="#" {bei_ereignis("click", "hilfe", "index")}>{T("nav.hilfe")}</a>'
             + _a("/faq", T("nav.faq"), m["aktiv"] == "faq") + _a("/anleitungen", T("nav.anleitungen"), m["aktiv"] == "anleitungen"))
 
 
@@ -414,7 +414,7 @@ def einst_rahmen(inhalt, meldung="", formular_ziel="", umleiten=None, standard_m
     if kams and kam:
         optionen = "".join(f'<option value="{e(k.basis)}"{" selected" if k is kam else ""}>{kamera_symbol(k)} {e(kamera_name(k))}</option>'
                            for k in kams)
-        leiste += (f'<label class="el-kamera">{T("einst.kamera_wahl")}<select onchange="einstKamera(this.value)"'
+        leiste += (f'<label class="el-kamera">{T("einst.kamera_wahl")}<select {bei_ereignis("change", "einstKamera")}'
                    f'{" disabled" if len(kams) < 2 else ""}>{optionen}</select></label>')
     leiste += f'<a class="el-start" href="#" data-thema="">🧭 {T("einst.start")}</a>'
     for kat, sym, themen in kats:
@@ -446,10 +446,10 @@ def einst_rahmen(inhalt, meldung="", formular_ziel="", umleiten=None, standard_m
     kopf = (f'<div class="karte einst-kopf" id="einst-kopf" hidden><div class="klein" id="einst-pfad"></div>'
             f'<h2 style="margin:2px 0 0" id="einst-titel"></h2></div>')
     return f"""<div class="einst"><aside class="einst-leiste" id="einst-leiste">
-<button type="button" class="el-auf" onclick="this.parentNode.classList.toggle('offen')">☰ <span id="el-aktuell">{T("einst.bereiche")}</span></button>
+<button type="button" class="el-auf" {bei_ereignis("click", "leisteAuf")}>☰ <span id="el-aktuell">{T("einst.bereiche")}</span></button>
 <div class="el-liste">{leiste}</div></aside>
 <div class="einst-inhalt">{kopf}{meldung}{start}{inhalt}{speichern}</div></div>
-<script>(function(){{
+{SKRIPT}(function(){{
 var versteckt={json.dumps(versteckt)},formular={json.dumps(list(FORM_BEREICHE))},umleiten={json.dumps(umleiten or {})},alt={json.dumps(ALTE_ANKER)},
 kamName={js_wert(lade_config()["name"] if kam else "")};
 var lokal={{}};document.querySelectorAll("[data-bereich]").forEach(function(x){{lokal[x.dataset.bereich]=1}});
@@ -461,8 +461,8 @@ function themaVon(h){{
   var l=link(h);if(l&&l.pathname!==location.pathname){{location.replace(l.href);return null}}
   return "";
 }}
-window.einstKamera=function(basis){{var h=location.hash.slice(1),l=link(alt[h]||h);
-  location.href=basis+"/einstellungen"+(l&&l.getAttribute("href").indexOf("/k/")===0&&l.getAttribute("href").indexOf("/einstellungen#")>0?location.hash:"")}};
+aktion({{leisteAuf:function(el){{el.parentNode.classList.toggle("offen")}},einstKamera:function(el){{var basis=el.value,h=location.hash.slice(1),l=link(alt[h]||h);
+  location.href=basis+"/einstellungen"+(l&&l.getAttribute("href").indexOf("/k/")===0&&l.getAttribute("href").indexOf("/einstellungen#")>0?location.hash:"")}}}});
 function zeigen(){{
   var h=decodeURIComponent(location.hash.slice(1));
   if(umleiten[h]){{location.replace(umleiten[h]);return}}
@@ -536,12 +536,12 @@ def darstellung_karte():
     if len(sprachen()) > 1 and darf("system"):
         optionen = "".join(f'<option value="{e(c)}"{" selected" if c == SPRACHE["code"] else ""}>{e(n)}</option>'
                            for c, n in sprachen())
-        sprache = (f'<label>🌐 {T("kopf.sprache")}</label><select onchange="spracheWechseln(this.value)">{optionen}</select>'
+        sprache = (f'<label>🌐 {T("kopf.sprache")}</label><select {bei_ereignis("change", "sprache")}>{optionen}</select>'
                    f'<div class="klein">{T("darstellung.sprache_hilfe")}</div>' + SPRACH_JS)
     thema_ = (f'<label>🌓 {T("kopf.darstellung")}</label>'
               + thema_wahl().replace('id="thema"', 'id="thema-einst"')
               + f'<div class="klein">{T("darstellung.thema_hilfe")}</div>'
-              '<script>var te=document.getElementById("thema-einst");if(te)te.value=document.documentElement.dataset.thema</script>')
+              + SKRIPT + 'var te=document.getElementById("thema-einst");if(te)te.value=document.documentElement.dataset.thema</script>')
     anpassen = "".join(
         f'<a href="{k.basis}/?anpassen=1"><button type="button">✏️ {e(kamera_name(k))}</button></a> '
         for k in KAMERAS.values() if _kam_cfg(k).get("modus") != "frei") if not ansicht_einfach() else ""

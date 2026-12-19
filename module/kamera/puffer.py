@@ -364,7 +364,7 @@ def puffer_karte(meldung="", fehler=False):
         if z.get("fehler"):
             stand += f'<p class="klein">{T("puffer.letzter_fehler", fehler=e(z["fehler"]))}</p>'
     sd = z.get("speicher") == "sd"
-    frage = json.dumps(T("puffer.loeschen_frage"))
+    frage = T("puffer.loeschen_frage")
     return f"""<div class="karte"><h3 style="margin-top:0">📥 {T("puffer.titel")}</h3>{meldung}
 <p>{T("puffer.text", minuten=PUFFER_WARTEN_MIN)}</p>{stand}
 <form method="post" action="/puffer"><input type="hidden" name="aktion" value="speichern">
@@ -376,7 +376,7 @@ def puffer_karte(meldung="", fehler=False):
 <p><button>{T("knopf.speichern")}</button></p></form>
 <form method="post" action="/puffer" style="display:inline"><input type="hidden" name="aktion" value="abholen">
 <button>📥 {T("puffer.abholen")}</button></form>
-<form method="post" action="/puffer" style="display:inline" onsubmit="return confirm({e(frage)})">
+<form method="post" action="/puffer" style="display:inline" data-frage="{e(frage)}">
 <input type="hidden" name="aktion" value="loeschen"><button class="gefahr">🗑 {T("puffer.loeschen")}</button></form></div>"""
 
 

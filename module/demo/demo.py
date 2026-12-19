@@ -17,26 +17,26 @@ def seite_demo():
     if not bilder:
         inhalt = f'<p>{T("demo.keine")}</p>'
     else:
-        punkte = "".join(f'<button type="button" class="demo-punkt" aria-label="{i + 1}" onclick="demoZeig({i})"></button>'
+        punkte = "".join(f'<button type="button" class="demo-punkt" aria-label="{i + 1}" {bei_ereignis("click", "demoZeig", i)}></button>'
                          for i in range(len(bilder)))
         folien = "".join(f'<figure class="demo-folie" data-i="{i}"{"" if i == 0 else " hidden"}>'
                          f'<img src="/demo/{n}.jpg" alt="{html.escape(T("demo.bild." + n))}" loading="lazy">'
                          f'<figcaption><b>{T("demo.bild." + n)}</b><br><span class="klein">{T("demo.text." + n)}</span></figcaption></figure>'
                          for i, n in enumerate(bilder))
-        inhalt = (f'<div class="demo-buehne"><button type="button" class="demo-pfeil" onclick="demoZeig(demoI-1)" aria-label="←">‹</button>'
+        inhalt = (f'<div class="demo-buehne"><button type="button" class="demo-pfeil" {bei_ereignis("click", "demoWeiter", -1)} aria-label="←">‹</button>'
                   f'<div class="demo-folien">{folien}</div>'
-                  f'<button type="button" class="demo-pfeil" onclick="demoZeig(demoI+1)" aria-label="→">›</button></div>'
+                  f'<button type="button" class="demo-pfeil" {bei_ereignis("click", "demoWeiter", 1)} aria-label="→">›</button></div>'
                   f'<div class="demo-punkte">{punkte}</div>'
-                  "<script>var demoI=0;function demoZeig(i){var f=document.querySelectorAll('.demo-folie'),p=document.querySelectorAll('.demo-punkt');"
+                  + SKRIPT + "var demoI=0;function demoZeig(i){var f=document.querySelectorAll('.demo-folie'),p=document.querySelectorAll('.demo-punkt');"
                   "demoI=(i+f.length)%f.length;f.forEach(function(x,k){x.hidden=k!=demoI});p.forEach(function(x,k){x.classList.toggle('an',k==demoI)})}"
-                  "demoZeig(0);document.addEventListener('keydown',function(e){if(e.key=='ArrowLeft')demoZeig(demoI-1);if(e.key=='ArrowRight')demoZeig(demoI+1)});"
+                  "aktion({demoZeig:function(el,i){demoZeig(i)},demoWeiter:function(el,n){demoZeig(demoI+n)}});demoZeig(0);document.addEventListener('keydown',function(e){if(e.key=='ArrowLeft')demoZeig(demoI-1);if(e.key=='ArrowRight')demoZeig(demoI+1)});"
                   "var demoX=null;document.addEventListener('touchstart',function(e){demoX=e.touches[0].clientX});"
                   "document.addEventListener('touchend',function(e){if(demoX===null)return;var d=e.changedTouches[0].clientX-demoX;"
                   "if(Math.abs(d)>50)demoZeig(demoI+(d<0?1:-1));demoX=null})</script>")
     zurueck = f'<p><a href="/login"><button type="button">← {T("demo.zurueck")}</button></a></p>'
     return seite(T("demo.titel"), f"""<div class="karte" style="max-width:1100px;margin:20px auto">
 <h2 style="margin-top:0">✨ {T("demo.titel")}</h2><p>{T("demo.intro")}</p>{inhalt}{zurueck}</div>
-<style>.demo-buehne{{display:flex;align-items:center;gap:8px}}.demo-folien{{flex:1;min-width:0}}
+{STIL}.demo-buehne{{display:flex;align-items:center;gap:8px}}.demo-folien{{flex:1;min-width:0}}
 .demo-folie{{margin:0}}.demo-folie img{{width:100%;border-radius:10px;border:1px solid var(--linie);box-shadow:0 4px 18px var(--schatten)}}
 .demo-folie figcaption{{margin-top:10px}}.demo-pfeil{{font-size:34px;line-height:1;padding:6px 12px;background:var(--feld);color:var(--text)}}
 .demo-punkte{{display:flex;justify-content:center;gap:8px;margin:12px 0}}.demo-punkt{{width:12px;height:12px;padding:0;border-radius:50%;

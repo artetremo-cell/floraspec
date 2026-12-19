@@ -116,7 +116,7 @@ def ansicht_schalter(weiter="/", gross=False):
     knoepfe = ""
     for a in ANSICHTEN:
         an = a == jetzt
-        frage = (f' onclick="return confirm({e(json.dumps(T("ansicht.hinweis_einfach")))})"'
+        frage = (f' data-frage="{e(T("ansicht.hinweis_einfach"))}"'
                  if a == "einfach" and not an else "")
         knoepfe += (f'<button name="ansicht" value="{a}"{" disabled" if an else ""} aria-pressed="{"true" if an else "false"}"'
                     f'{" class=an" if an else ""}{frage}>{T("ansicht." + a)}</button>')

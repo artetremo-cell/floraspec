@@ -12,7 +12,7 @@ ein brauchbares offizielles (beschädigte oder fremde Dateien schalten nie ein m
 - Verwaltung im Browser: Einstellungen → Module (`/module`), dort auch Modul-Katalog und Einrichtungs-Assistent (`/assistent`).
 - Katalog bauen: `python3 werkzeuge/katalog_bauen.py *.fsmod -o katalog.json` (offizieller Schlüssel).
 
-## Schnittstelle API 1.3 (was `fs` in `einrichten(fs)` kann)
+## Schnittstelle API 1.4 (was `fs` in `einrichten(fs)` kann)
 
 | Aufruf | Wofür |
 |---|---|
@@ -32,6 +32,8 @@ ein brauchbares offizielles (beschädigte oder fremde Dateien schalten nie ein m
 | `fs.geheim(text)` / `fs.geheim_lesen(text)` | *1.1:* Passwörter verschlüsselt ablegen |
 | `fs.assistent_schritt(key, titel, text, pfad="/", recht="kameras")` | *1.2:* nächster Schritt nach dem Einrichtungs-Assistenten (z. B. „Sensor anlernen“) |
 | `fs.meldeweg(key, senden, hat)` | *1.3:* eigener Weg für Warnungen: `senden(konten, titel, text, foto)`, `hat(konto)`; konten = `{"id", "name"}` |
+| `fs.skript(js)`, `fs.stil(css)` | *1.4:* Skript bzw. CSS mit Einmal-Code – nacktes `<script>`/`<style>` blockiert der Browser |
+| `fs.bei(art, name, *werte)` | *1.4:* Attribute statt `onclick="…"`; die Funktion meldet dein Skript mit `aktion({name:function(el,…){…}})` an |
 | `fs.aufgabe(fn, name)` | Hintergrund-Faden, wird nach Absturz neu gestartet |
 | `fs.ereignis(art, fn)` / `fs.ausloesen(was, **daten)` | Ereignisse: `foto.neu`, `durchgang.gestartet`, `durchgang.abgeschlossen`, `stunde`, `tag`, `module.geladen`, `messwert.neu` (`workspace, groesse, wert, quelle, pflanze, zeit`), `sensor.geaendert` (`kamera`), eigene `<id>.<was>` |
 | `fs.recht(key, titel, text)` | eigenes Recht für die Rollenverwaltung → id für `recht=` |

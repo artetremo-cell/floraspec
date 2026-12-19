@@ -4,10 +4,15 @@
 
 # Für jede Antwort: FloraSpec darf nicht in fremde Seiten eingebettet werden (Clickjacking), Formulare und Skripte nur
 # von FloraSpec selbst, keine Adressen an fremde Seiten weitergeben (Referer), Dateitypen nicht erraten.
+# Skripte: nur mit dem Einmal-Code dieser einen Antwort (SKRIPT in grundlagen.py). Eingeschleustes läuft nicht.
+# Stile: <style>-Blöcke ebenso; style="…" an einzelnen Elementen bleibt erlaubt (kann keinen Code ausführen).
+def csp_kopf(nonce=""):
+    skripte = f"script-src 'nonce-{nonce}'; style-src-elem 'self' 'nonce-{nonce}'" if nonce else "script-src 'none'"
+    return (f"default-src 'self'; {skripte}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+            "connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+
+
 SICHERHEITS_KOPF = (
-    ("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' "
-     "'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; "
-     "form-action 'self'; frame-ancestors 'none'"),
     ("X-Frame-Options", "DENY"),
     ("X-Content-Type-Options", "nosniff"),
     ("Referrer-Policy", "same-origin"),      # nicht no-referrer: dann schickt Firefox „Origin: null“ (CSRF-Schutz lehnt ab)
@@ -47,7 +52,11 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
+    _nonce = ""                                    # Einmal-Code der laufenden Antwort (nur Seiten, siehe senden())
+
     def end_headers(self):
+        self.send_header("Content-Security-Policy", csp_kopf(self._nonce))
+        self._nonce = ""
         for k, v in SICHERHEITS_KOPF:
             self.send_header(k, v)
         super().end_headers()
@@ -68,6 +77,10 @@ class Handler(BaseHTTPRequestHandler):
     def senden(self, inhalt, typ="text/html; charset=utf-8", code=200, kopf=()):
         if isinstance(inhalt, str):
             inhalt = inhalt.encode()
+        if typ.startswith(("text/", "application/json")):     # Marke nie nach draußen, auch nicht in JSON
+            nonce = secrets.token_urlsafe(16)
+            inhalt = inhalt.replace(NONCE_MARKE.encode(), nonce.encode())
+            self._nonce = nonce if typ.startswith("text/html") else ""
         self.send_response(code)
         for k, v in kopf:
             self.send_header(k, v)
@@ -857,7 +870,7 @@ class Handler(BaseHTTPRequestHandler):
                 threading.Thread(target=ausfuehren, daemon=True, name="werksreset").start()
                 self.senden(seite(T("reset.titel"), f'<div class="karte" style="max-width:520px;margin:30px auto">'
                                   f'<h2 style="margin-top:0">🧨 {T("reset.laeuft")}</h2><p>{T("reset.laeuft_text")}</p></div>'
-                                  '<script>setTimeout(function(){location.href="/login"},8000)</script>',
+                                  + SKRIPT + 'setTimeout(function(){location.href="/login"},8000)</script>',
                                   hinweise=False, oeffentlich=True), kopf=[("Set-Cookie", cookie_text(""))])
                 return
             if roh_pfad == "/wlan":
@@ -884,7 +897,7 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     melde(f"FloraSpec wird von {self.client_address[0]} über die Weboberfläche neu gestartet")
                     inhalt = (f'<h2 style="margin-top:0">🔁 {T("dienst.startet_neu")}</h2><p>{T("dienst.startet_neu_text")}</p>'
-                              '<script>setTimeout(function(){setInterval(function(){fetch("/login",{cache:"no-store"})'
+                              + SKRIPT + 'setTimeout(function(){setInterval(function(){fetch("/login",{cache:"no-store"})'
                               '.then(function(r){if(r.ok)location.href="/system#dienst"}).catch(function(){})},2000)},4000)</script>')
                 self.senden(seite(T("dienst.titel"), f'<div class="karte" style="max-width:560px;margin:30px auto">{inhalt}</div>',
                                   hinweise=False, oeffentlich=True))
@@ -1030,7 +1043,7 @@ class Handler(BaseHTTPRequestHandler):
                 speichere_gesamt(roh)
             melde(f"Zugriff im WLAN {'eingeschaltet' if neu == '0.0.0.0' else 'ausgeschaltet'} (web_adresse {neu})")
             self.senden(seite(T("netz.titel"), f'<div class="karte"><p><b>{T("netz.neustart")}</b></p></div>'
-                              f'<script>setTimeout(function(){{location.href="/system#netz"}},5000)</script>'))
+                              f'{SKRIPT}setTimeout(function(){{location.href="/system#netz"}},5000)</script>'))
             threading.Timer(1.0, neu_starten).start()
             return
         if pfad == "/abschliessen":

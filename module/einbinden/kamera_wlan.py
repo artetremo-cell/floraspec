@@ -159,7 +159,7 @@ def kwlan_karte():
             f'<form method="post" action="/usb/wlan_waehlen" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap">'
             f'<div><label>{T("kwlan.adresse")}</label><input type="text" name="ip" maxlength="64" '
             f'placeholder="192.168.178.50" style="max-width:220px"></div><button class="zweit">{T("kwlan.waehlen")}</button></form>'
-            '<script>(function(){function f(){fetch("/usb/wlan_geraete").then(function(r){return r.text()}).then(function(t){'
+            + SKRIPT + '(function(){function f(){fetch("/usb/wlan_geraete").then(function(r){return r.text()}).then(function(t){'
             'var l=document.getElementById("kwlan-liste");if(l.innerHTML!==t)l.innerHTML=t})}f();setInterval(f,6000)})()</script></div>')
 
 

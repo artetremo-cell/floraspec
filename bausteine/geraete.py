@@ -119,7 +119,8 @@ def _kamera_diagnose_html(kam, d, fehler="", laeuft=False):
     e = html.escape
     cfg = mit_kamera(kam, lade_config)
     kopf = (f'<h3 style="margin-top:0">{kamera_symbol(kam)} {e(cfg["name"])}'
-            f' <button type="button" class="klein-knopf" onclick="floraspecTeil(\'geraet-{e(kam.id)}\',\'/geraete?holen={e(kam.id)}\',0)">'
+            f' <button type="button" class="klein-knopf" '
+            f'{bei_ereignis("click", "teilHolen", f"geraet-{kam.id}", f"/geraete?holen={kam.id}")}>'
             f'🔄 {T("geraet.aktualisieren")}</button></h3>')
     teile = [kopf]
     if laeuft:
@@ -249,8 +250,8 @@ def _kamera_diagnose_html(kam, d, fehler="", laeuft=False):
                            f'<td style="text-align:left">{fehler_text(f)}</td><td>{int(f.get("anzahl") or 1)}×</td></tr>')
             leeren = ""
             if darf_pfad("POST", "/geraete/leeren"):
-                frage = json.dumps(T("geraet.leeren_frage"))
-                leeren = (f'<form method="post" action="/geraete/leeren" onsubmit="return confirm({e(frage)})">'
+                frage = T("geraet.leeren_frage")
+                leeren = (f'<form method="post" action="/geraete/leeren" data-frage="{e(frage)}">'
                           f'<input type="hidden" name="kamera" value="{e(kam.id)}">'
                           f'<button class="klein-knopf">🧹 {T("geraet.leeren")}</button></form>')
             teile.append(f'<h4>{T("geraet.fehler_titel", n=len(liste))}</h4>'
@@ -427,7 +428,7 @@ def seite_geraete(holen="", meldung="", fehler=False, zeige=""):
     meldung = f'<div class="karte meldung-karte"><b class="{"minus" if fehler else "plus"}">{e(meldung)}</b></div>' if meldung else ""
     kopf = (f'<div class="karte reiter-kopf"><h2 style="margin:0 0 10px">🩺 {T("geraet.titel")}{hilfe_knopf("geraete")}</h2>'
             f'<p class="klein" style="margin-top:0">{T("geraet.text")}</p><div class="reiter-leiste">{knoepfe}</div></div>')
-    skript = f"""<script>(function(){{
+    skript = f"""{SKRIPT}(function(){{
 var ids={js_wert([r for r, _ in reiter])},start={js_wert(zeige)};
 function zeigen(){{var h=decodeURIComponent(location.hash.slice(1))||start;if(ids.indexOf(h)<0)h=ids[0];
 document.querySelectorAll("[data-reiter]").forEach(function(x){{x.classList.toggle("aktiv",x.dataset.reiter===h)}});

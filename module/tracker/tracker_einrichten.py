@@ -253,7 +253,7 @@ def seite_tracker_einrichten(meldung="", fehler=False, werte=None, erg=None):
 {haken("substrat_an", st["substrat"], T("te.erde_an"))}<div class="klein">{T("substrat.bereich_text")}</div>
 <label><input type="checkbox" name="substrat_warnen"{" checked" if c.get("substrat_warnen") else ""}> {T("substrat.warnen")}</label>{erde_link}</fieldset>"""
     texte = json.dumps({"laedt": T("anzeige.laedt"), "fehler": T("anzeige.foto_fehler")}).replace("<", "\\u003c")
-    js = (f"<script>var TE={texte};</script>" + """<script>
+    js = (f"{SKRIPT}var TE={texte};</script>" + SKRIPT + """
 (function(){
  var bild=document.getElementById("te-bild"),rahmen=document.getElementById("te-rahmen"),start=null,
      marken=document.getElementById("te-marken");

@@ -465,7 +465,7 @@ def _sh_homekit_karte(st):
         d = hk_daten()
         if d["paare"]:
             koppeln = (f'<p>✅ {T("sh.hk_gekoppelt", n=len(d["paare"]))}</p>'
-                       f'<form method="post" action="/smarthome/homekit/zuruecksetzen" onsubmit="return confirm({e(json.dumps(T("sh.hk_zuruecksetzen_frage")))})">'
+                       f'<form method="post" action="/smarthome/homekit/zuruecksetzen" data-frage="{e(T("sh.hk_zuruecksetzen_frage"))}">'
                        f'<button class="zweit">♻ {T("sh.hk_zuruecksetzen")}</button></form>')
         else:
             koppeln = (f'<div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center">'

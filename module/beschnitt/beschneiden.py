@@ -269,7 +269,7 @@ def beschnitt_liste_html():
         knoepfe = (f'<form method="post" action="/beschneiden/pruefen" style="display:inline;margin:0">'
                    f'<input type="hidden" name="id" value="{html.escape(b["id"])}"><button type="submit">{T("beschnitt.neu_pruefen")}</button></form> '
                    f'<form method="post" action="/beschneiden/loeschen" style="display:inline;margin:0" '
-                   f'onsubmit="return confirm({html.escape(json.dumps(T("beschnitt.loeschen_frage")))})">'
+                   f'data-frage="{html.escape(T("beschnitt.loeschen_frage"))}">'
                    f'<input type="hidden" name="id" value="{html.escape(b["id"])}"><button class="gefahr">{T("beschnitt.loeschen")}</button></form>')
         teile.append(f'<div style="border-top:1px solid var(--linie);padding-top:10px;margin-top:10px">{kopf}{text}{knoepfe}</div>')
     return "".join(teile)
@@ -310,7 +310,7 @@ def beschnitt_pause_karte(pause):
 <label>{T("beschnitt.notiz")}</label><input type="text" name="notiz" maxlength="200" placeholder="{html.escape(T("beschnitt.notiz_beispiel"))}">
 <p><button>✂️ {T("pause.beschnitt_fertig")}</button></p></form>
 <form method="post" action="/beschneiden/abbrechen" style="margin:0"
- onsubmit="return confirm({html.escape(json.dumps(T("pause.beschnitt_abbrechen_frage")))})">
+ data-frage="{html.escape(T("pause.beschnitt_abbrechen_frage"))}">
 <button class="gefahr">{T("pause.beschnitt_abbrechen")}</button>
 <span class="klein">{T("pause.beschnitt_automatisch", ende=f"{ende:%H:%M}")}</span></form>
 </div>"""

@@ -355,7 +355,7 @@ def seite_klima(meldung="", fehler=False):
         f'<td>{klima_wert_html(vpd_berechnen(x["temp"], x["rlf"], abw), "kPa", ziel and ziel["vpd"], 2)}</td>'
         f'<td class="klein" style="text-align:left">{T("klima.quelle_" + x.get("quelle", "manuell")) if x.get("quelle") in KLIMA_QUELLEN else e(str(x.get("quelle")))}'
         f'{" · " + e(namen.get(x.get("konto"), "")) if x.get("konto") in namen else ""}</td>'
-        f'<td><form method="post" action="/klima/loeschen" style="margin:0" onsubmit="return confirm({e(json.dumps(T("klima.loeschen_frage")))})">'
+        f'<td><form method="post" action="/klima/loeschen" style="margin:0" data-frage="{e(T("klima.loeschen_frage"))}">'
         f'<input type="hidden" name="id" value="{e(x.get("id", ""))}"><button class="gefahr" title="{T("klima.loeschen")}">🗑</button></form></td></tr>'
         for x in reversed(liste[-300:]) for ziel in [klima_ziel(c, x["zeit"])])
     verlauf = (f'<div class="karte"><h3 style="margin-top:0">📋 {T("klima.verlauf", n=len(liste))}</h3>'

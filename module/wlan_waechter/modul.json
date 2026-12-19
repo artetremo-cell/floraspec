@@ -2,7 +2,7 @@
   "id": "wlan_waechter",
   "name": {"de": "WLAN-Wächter", "en": "Wi-Fi Guard"},
   "version": "1.1.0",
-  "api": "1.2",
+  "api": "1.4",
   "autor": "yingasamo",
   "standard_an": false,
   "beschreibung": {"de": "Merkt über WLAN-Funkwellen, ob ein Zelt offen steht oder sich im Raum etwas bewegt – mit ESP32-Sensoren, ohne Kamera.",

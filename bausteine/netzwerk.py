@@ -48,7 +48,7 @@ def netz_karte(meldung=""):
     return f"""<div class="karte" id="netzwerk"><h3 style="margin-top:0">{T("netz.titel")}{hilfe_knopf("netz")}</h3>
 {meldung}<p>{stand}</p>
 <form method="post" action="/netzwerk#netzwerk"
- onsubmit="return confirm({html.escape(json.dumps(T("netz.frage")))})">
+ data-frage="{html.escape(T("netz.frage"))}">
 <label><input type="checkbox" name="wlan" {"checked" if an else ""}> {T("netz.schalter")}</label>
 <p class="klein">{T("netz.hilfe")}</p>
 <p><button>{T("knopf.speichern")}</button></p></form>

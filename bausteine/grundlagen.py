@@ -54,6 +54,23 @@ warnings.simplefilter("error", Image.DecompressionBombWarning)
 
 BASIS = Path(__file__).resolve().parent
 
+# Skripte und <style>-Blöcke laufen nur mit einem Einmal-Code (Content-Security-Policy, webserver.py): Jede Seite bekommt
+# einen neuen, Handler.senden() setzt ihn an die Stelle dieser Marke. Die Marke selbst ist geheim (je Programmstart neu) und
+# verlässt FloraSpec nie – eingeschleustes <script> oder onclick="…" hat also keinen gültigen Code und läuft nicht.
+# Deshalb: eigene Skripte immer mit SKRIPT statt <script> beginnen, Stile mit STIL, Klicks mit bei_ereignis().
+NONCE_MARKE = "fs-nonce-" + secrets.token_hex(16)
+SKRIPT = f'<script nonce="{NONCE_MARKE}">'
+STIL = f'<style nonce="{NONCE_MARKE}">'
+
+
+def bei_ereignis(art, name, *werte):
+    """Ersatz für onclick="…": bei_ereignis("click", "hilfe", "kamera") → Attribute für ein Element. Ruft die Funktion auf,
+    die ein Skript der Seite mit aktion({hilfe:function(el,thema){…}}) angemeldet hat. art: click, change, input, submit."""
+    if art not in ("click", "change", "input", "submit"):
+        raise ValueError(f"unbekanntes Ereignis {art!r}")
+    daten = f' data-a="{html.escape(json.dumps(werte))}"' if werte else ""
+    return f'data-{art}="{html.escape(name)}"{daten}'
+
 
 def _installiert():
     """installiert.json legt der Windows-Installer neben floraspec.py (Sprache aus dem Installer). Dann liegen

@@ -29,7 +29,7 @@ def umhaengen_starten(tausch=False):
         melde(f"Kamera umhängen gestartet: {ok} Fotos von der alten Position gemacht, "
               f"automatische Aufnahme pausiert")
     else:
-        melde("Kamera umhängen gestartet, aber die Kamera war nicht erreichbar – zum Einmessen "
+        melde("Kamera umhängen gestartet, aber kein neues Foto hat geklappt (Grund: Zeile davor) – zum Einmessen "
               "werden die letzten Fotos vor dem Start verwendet. Automatische Aufnahme pausiert")
 
 

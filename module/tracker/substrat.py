@@ -102,7 +102,7 @@ def seite_substrat(meldung="", fehler=False):
 <form method="post" action="/substrat" style="margin-top:12px"><p>{T("substrat.einmessen_text")}</p>
 <p style="display:flex;gap:8px;flex-wrap:wrap"><button name="aktion" value="nass"{"" if aktuell else " disabled"}>💧 {T("substrat.ist_feucht")} ({n_nass})</button>
 <button name="aktion" value="trocken"{"" if aktuell else " disabled"}>☀ {T("substrat.ist_trocken")} ({n_trocken})</button>
-<button name="aktion" value="vergessen" class="gefahr" onclick="return confirm({e(json.dumps(T("substrat.vergessen_frage")))})">{T("substrat.vergessen")}</button></p></form>
+<button name="aktion" value="vergessen" class="gefahr" data-frage="{e(T("substrat.vergessen_frage"))}">{T("substrat.vergessen")}</button></p></form>
 {einrichten}</div>"""
     return seite(T("substrat.titel"), inhalt, aktiv="substrat")
 

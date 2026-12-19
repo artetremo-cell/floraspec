@@ -118,7 +118,7 @@ def pause_hinweis():
 {text}{live_html()}
 <p><a href="/ausrichten"><button type="button">{T("pause.fertig")}</button></a></p>
 <form method="post" action="/umhaengen/abbrechen" style="margin:0"
- onsubmit="return confirm({html.escape(json.dumps(T("pause.abbrechen_frage")))})">
+ data-frage="{html.escape(T("pause.abbrechen_frage"))}">
 <button class="gefahr">{T("pause.abbrechen")}</button>
 <span class="klein">{auto}</span></form>
 </div>"""
@@ -510,7 +510,7 @@ def seite_start(tag=""):
     if cfg["grow_laeuft"] and modul_an("kamera"):
         foto_knoepfe = f"""<form method="post" action="/jetzt" style="margin:0"><button>{T("start.jetzt_foto")}</button></form>
 <a href="/umhaengen"><button type="button">{T("start.umhaengen")}</button></a>"""
-        tausch_knopf = f"""<form method="post" action="/tauschen" style="margin:0" onsubmit="return confirm({html.escape(json.dumps(T("start.tauschen_frage")))})">
+        tausch_knopf = f"""<form method="post" action="/tauschen" style="margin:0" data-frage="{html.escape(T("start.tauschen_frage"))}">
 <button title="{html.escape(T("start.tauschen_hilfe"))}">{T("start.tauschen")}</button></form>"""
         knoepfe = f"""<div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
 {foto_knoepfe}
@@ -623,6 +623,6 @@ def democam_karte():
 <div class="oben">📷 {T("demo.cam_name")}</div><h3 style="margin:2px 0 10px">🌱 {T("demo.cam_titel")}</h3>
 <div class="democam-bild"><img src="/marke/floraspec-icon.svg" alt=""></div>
 <p>{T("demo.cam_text")}</p><p><span class="knopf-look">🔌 {T("demo.cam_knopf")}</span></p></div></a>
-<style>.democam{{border:3px dashed var(--akzent);opacity:.92}}.democam:hover{{opacity:1}}.democam-bild{{display:flex;justify-content:center;
+{STIL}.democam{{border:3px dashed var(--akzent);opacity:.92}}.democam:hover{{opacity:1}}.democam-bild{{display:flex;justify-content:center;
 align-items:center;aspect-ratio:4/3;border-radius:10px;background:var(--bg)}}.democam-bild img{{width:38%;opacity:.55}}
 .knopf-look{{display:inline-block;background:var(--akzent);color:#fff;border-radius:8px;padding:8px 14px;font-weight:600}}</style>"""

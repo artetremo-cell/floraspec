@@ -46,7 +46,7 @@ def dienst_karte(meldung=""):
 <form method="post" action="/floraspec_dienst" autocomplete="off">
 <label>{T("usb.login_passwort")}</label><input type="password" name="login_passwort" autocomplete="current-password" required>
 <p><button name="aktion" value="neustart">🔁 {T("dienst.neustart")}</button>
-<button class="gefahr" name="aktion" value="beenden" onclick="return confirm({e(json.dumps(T("dienst.beenden_frage")))})">⏹ {T("dienst.beenden")}</button></p>
+<button class="gefahr" name="aktion" value="beenden" data-frage="{e(T("dienst.beenden_frage"))}">⏹ {T("dienst.beenden")}</button></p>
 </form></div>"""
 
 

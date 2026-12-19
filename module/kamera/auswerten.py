@@ -63,17 +63,29 @@ def eine_runde(anzahl=1):
     return len(fotos)
 
 
+def arbeitsfoto_schreiben(datei, inhalt):
+    """Messbild ablegen. „Messbilder löschen“ entfernt auch leere Tagesordner – evtl. genau zwischen Anlegen und Schreiben."""
+    for versuch in range(3):
+        datei.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            return datei.write_bytes(inhalt)
+        except FileNotFoundError:
+            if versuch == 2:
+                raise
+
+
 def auswerten(cfg, zeit, daten, nachtrag=False):
     """nachtrag=True: Foto aus dem Fotospeicher der Kamera (aufgenommen, als FloraSpec nicht erreichbar war) – wird
     gemessen und archiviert, löst aber keine Prüfungen/Warnungen aus (die wären längst überholt)."""
     # Gemessen wird das gespeicherte Arbeitsfoto (800x600) – genau wie bei „Alle Fotos neu messen“,
     # damit live gemessene und neu gemessene Werte exakt übereinstimmen.
     ordner = P().fotos / zeit.strftime("%Y-%m-%d")
-    ordner.mkdir(parents=True, exist_ok=True)
     datei = ordner / zeit.strftime("%H%M%S.jpg")
-    Image.open(io.BytesIO(daten)).convert("RGB").resize(ANALYSE_GROESSE, Image.LANCZOS).save(
-        datei, "JPEG", quality=88)
-    bild = Image.open(datei).convert("RGB")
+    puffer = io.BytesIO()
+    Image.open(io.BytesIO(daten)).convert("RGB").resize(ANALYSE_GROESSE, Image.LANCZOS).save(puffer, "JPEG", quality=88)
+    arbeitsfoto_schreiben(datei, puffer.getvalue())
+    # aus dem Speicher messen, nicht aus der Datei: „Messbilder löschen“ kann sie in diesem Moment wegräumen
+    bild = Image.open(puffer).convert("RGB")
     marke = marke_im_bild(cfg, bild)
     versatz = (0.0, 0.0)
     if not nachtrag:

@@ -76,7 +76,7 @@ def werksreset_karte(ip, meldung=""):
         return kopf + f'<p class="klein">🔒 {T("reset.nur_am_geraet", port=web_config()["web_port"])}</p></div>'
     ordner = "".join(f"<li><code>{e(str(o))}</code></li>" for o in tagesfoto_ordner_alle())
     return kopf + f"""<form method="post" action="/werksreset" autocomplete="off"
- onsubmit="return confirm({e(json.dumps(T("reset.frage")))})">
+ data-frage="{e(T("reset.frage"))}">
 <label><input type="checkbox" name="tagesfotos"> {T("reset.tagesfotos")}</label><ul class="klein">{ordner}</ul>
 <label>{T("zugang.benutzer")}</label><input type="text" name="benutzer" autocomplete="off" required>
 <label>{T("zugang.passwort")}</label><input type="password" name="passwort" autocomplete="current-password" required>

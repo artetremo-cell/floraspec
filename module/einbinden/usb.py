@@ -307,10 +307,11 @@ def einbinden_formular(aktion, titel, kopfzeile, versteckt, kamera_id, verwendun
     return f"""<div class="karte"><h3 style="margin-top:0">{titel}</h3>
 {kopfzeile}
 <form method="post" action="{aktion}">{versteckt}
-<label>{T("usb.ziel")}</label><select name="ziel" onchange="document.getElementById('verwendung').style.display=this.value=='neu'?'':'none'">{optionen}</select>
+<label>{T("usb.ziel")}</label><select name="ziel" {bei_ereignis("change", "zielGewaehlt")}>{optionen}</select>
 <div id="verwendung"{"" if vorwahl == "neu" else ' style="display:none"'}><label>{T("usb.verwendung")}</label>
 {"".join(f'<label><input type="radio" name="verwendung" value="{v}"{" checked" if v == verwendung else ""}> '
          f'{T("usb.verwendung_" + v)}</label>' for v in USB_VERWENDUNGEN)}</div>
+{SKRIPT}aktion({{zielGewaehlt:function(el){{document.getElementById("verwendung").style.display=el.value=="neu"?"":"none"}}}})</script>
 <label>{T("usb.platz")}</label><input type="text" name="platz" maxlength="60" placeholder="{e(T("form.kamera_name_bsp"))}">
 <div class="klein">{T("usb.platz_hilfe")}</div>
 <label>{T("usb.name")}</label><input type="text" name="name" value="{e(name)}" required pattern="[a-z0-9][a-z0-9\\-]{{0,30}}">
@@ -399,7 +400,7 @@ def seite_usb(meldung="", fehler=False, kamera_id=None, wlan=("", False), verwen
                     kamera_id, zustand_["verwendung"], usb=True)
     liste = (f'<div class="karte"><h3 style="margin-top:0">{T("usb.geraete_titel")}</h3><div id="usb-liste">{usb_geraete_html()}</div>'
              f'<p class="klein">{T("usb.geraete_hilfe")}</p></div>'
-             '<script>setInterval(function(){fetch("/usb/geraete").then(function(r){return r.text()}).then(function(t){'
+             + SKRIPT + 'setInterval(function(){fetch("/usb/geraete").then(function(r){return r.text()}).then(function(t){'
              'var l=document.getElementById("usb-liste");if(l.innerHTML!==t)l.innerHTML=t})},3000)</script>')
     scout = (f'<div class="karte"><h3 style="margin-top:0">🔍 {T("usb.scout_titel")}</h3><p>{T("usb.scout_text")}</p>'
              f'<p><a href="{SCOUT_URL}" target="_blank" rel="noopener noreferrer">{T("usb.scout_link")}</a></p></div>')

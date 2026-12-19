@@ -1089,7 +1089,7 @@ def steckdose_formular(d):
 <div class="zwei" style="gap:0 12px"><div><label>{T("st.name")}</label><input type="text" name="name" value="{e(d["name"])}" maxlength="40"></div>
 <div><label>{T("st.aufgabe_feld")}</label><select name="aufgabe">{aufg_opt}</select></div>
 <div><label>{T("st.kamera")}</label><select name="kamera">{kam_opt}</select><div class="klein">{T("st.kamera_hilfe")}</div></div>
-<div><label>{T("st.modus_feld")}</label><select name="modus" onchange="stModus(this)">{modus_opt}</select></div></div>
+<div><label>{T("st.modus_feld")}</label><select name="modus" {bei_ereignis("change", "stModus")}>{modus_opt}</select></div></div>
 <div data-modus="zeit"><label>{T("st.zeiten")}</label>{zeit_felder}<div class="klein">{T("st.zeiten_hilfe")}</div></div>
 <div data-modus="intervall" class="zwei" style="gap:0 12px"><div><label>{T("st.iv_an")}</label><input type="number" name="iv_an" min="1" max="1440" value="{int(d["iv_an"])}"></div>
 <div><label>{T("st.iv_aus")}</label><input type="number" name="iv_aus" min="0" max="1440" value="{int(d["iv_aus"])}"></div>
@@ -1113,13 +1113,14 @@ def steckdose_formular(d):
 <div><label>{T("st.adresse")}</label><input type="text" name="adresse" value="{e(d.get("adresse") or "")}" maxlength="63">
 <div class="klein">{T("st.adresse_hilfe")}</div></div></div>
 <p style="display:flex;gap:8px;flex-wrap:wrap"><button>💾 {T("knopf.speichern")}</button>
-<button formaction="/steckdosen/loeschen" class="gefahr" onclick="return confirm('{e(T("st.loeschen_frage"))}')">🗑 {T("st.loeschen")}</button></p>
+<button formaction="/steckdosen/loeschen" class="gefahr" data-frage="{e(T("st.loeschen_frage"))}">🗑 {T("st.loeschen")}</button></p>
 </form></details>"""
 
 
-_ST_SKRIPT = """<script>
+_ST_SKRIPT = SKRIPT + """
 function stModus(s){var f=s.form;f.querySelectorAll('[data-modus]').forEach(function(x){x.hidden=x.dataset.modus!==s.value})}
 document.querySelectorAll('.st-form select[name=modus]').forEach(stModus);
+aktion({stModus:stModus});
 </script>"""
 
 
@@ -1130,9 +1131,9 @@ def _smartlife_karte():
                 f'<p>{T("st.sl_scannen")}</p><div style="background:#fff;display:inline-block;padding:8px;border-radius:8px">'
                 f'{qr_svg(SMARTLIFE["qr"], modul=5)}</div><p class="klein">{T("st.sl_warten")}</p>'
                 f'<form method="post" action="/steckdosen/smartlife/abbrechen"><button class="zweit">{T("knopf.abbrechen")}</button></form>'
-                '<script>setInterval(function(){fetch("/steckdosen/smartlife.json").then(r=>r.json()).then(j=>{if(!j.laeuft)location.reload()})},3000)</script></div>')
+                + SKRIPT + 'setInterval(function(){fetch("/steckdosen/smartlife.json").then(r=>r.json()).then(j=>{if(!j.laeuft)location.reload()})},3000)</script></div>')
     if SMARTLIFE["laeuft"]:
-        return f'<div class="karte"><p>{T("st.sl_laedt")}</p><script>setTimeout(function(){{location.reload()}},3000)</script></div>'
+        return f'<div class="karte"><p>{T("st.sl_laedt")}</p>{SKRIPT}setTimeout(function(){{location.reload()}},3000)</script></div>'
     if SMARTLIFE.get("geraete") is not None:
         vorhanden = {d.get("tuya_id") for d in lade_steckdosen()}
         zeilen = "".join(

@@ -172,7 +172,7 @@ def _suchindex_bauen():
     return liste
 
 
-SUCHE_JS = """<script>(function(){
+SUCHE_JS = SKRIPT + """(function(){
 var feld=document.getElementById("suche"),box=document.getElementById("suche-liste");if(!feld)return;
 if(matchMedia("(pointer:coarse)").matches)feld.placeholder=feld.placeholder.replace(/\\s*\\([^)]*\\)\\s*$/,"");
 var hier=(location.pathname.match(/^\\/k\\/[^\\/]+/)||[""])[0],index=null,laden=null,auswahl=0,treffer=[],T=""" + "__SUCHE_TEXTE__" + """;
@@ -227,14 +227,15 @@ def suche_js():
 
 # Fortschritt (Einbinden per USB, Kamera-Firmware …) ohne die ganze Seite neu zu laden: FloraSpec fragt die Seite im
 # Hintergrund ab und tauscht nur den Kasten mit dieser id aus. Solange er data-laeuft="1" hat, geht es weiter.
-TEIL_JS = """<script>function floraspecTeil(id,url,ms){setTimeout(function(){fetch(url,{cache:"no-store",credentials:"same-origin"})
+TEIL_JS = SKRIPT + """function floraspecTeil(id,url,ms){setTimeout(function(){fetch(url,{cache:"no-store",credentials:"same-origin"})
 .then(function(r){if(!r.ok)throw r.status;return r.text()}).then(function(t){var alt=document.getElementById(id);if(!alt)return;
 var neu=new DOMParser().parseFromString(t,"text/html").getElementById(id);if(!neu)return;alt.replaceWith(neu);
-if(neu.dataset.laeuft==="1")floraspecTeil(id,url,ms)}).catch(function(){floraspecTeil(id,url,Math.min(ms*2,15000))})},ms)}</script>"""
+if(neu.dataset.laeuft==="1")floraspecTeil(id,url,ms)}).catch(function(){floraspecTeil(id,url,Math.min(ms*2,15000))})},ms)}
+aktion({teilHolen:function(el,id,url){floraspecTeil(id,url,0)}})</script>"""
 
 
 def teil_nachladen(element_id, url, ms):
-    return f'<script>floraspecTeil({json.dumps(element_id)},{json.dumps(url)},{int(ms)})</script>'
+    return f'{SKRIPT}floraspecTeil({json.dumps(element_id)},{json.dumps(url)},{int(ms)})</script>'
 
 
 # Adressen (bausteine/einhaengen.py)

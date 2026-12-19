@@ -86,7 +86,7 @@ def _durchgang_karte(w):
         if darf("grow"):
             hinweis = T("ws.ende_kameras", n=len(durchgang_kameras(w["id"]))) if durchgang_kameras(w["id"]) else T("ws.ende_ohne")
             inhalt += (f'<details><summary>{T("ws.ende")}</summary><form method="post" action="/w/{w["id"]}/durchgang/ende" '
-                       f'onsubmit="return confirm({e(json.dumps(T("ws.ende_frage")))})"><p class="klein">{hinweis}</p>'
+                       f'data-frage="{e(T("ws.ende_frage"))}"><p class="klein">{hinweis}</p>'
                        f'<label>{T("ws.durchgang_name")}</label><input type="text" name="name" maxlength="80" value="{e(w.get("grow_name") or "")}">'
                        f'<p><button class="gefahr">📦 {T("ws.ende")}</button></p></form></details>')
     else:
@@ -164,7 +164,7 @@ def seite_workspace(wid, meldung="", fehler=False):
         leer = not w["kameras"] and not workspace_geraete(wid) and not w.get("durchgang")
         verwalten = (f'<div class="karte"><details><summary>✏ {T("ws.bearbeiten")}</summary><form method="post" action="/w/{wid}/speichern">{_ws_felder(w)}'
                      f'<p><button>{T("knopf.speichern")}</button></p></form>'
-                     + (f'<form method="post" action="/w/{wid}/loeschen" onsubmit="return confirm({e(json.dumps(T("ws.loeschen_frage")))})">'
+                     + (f'<form method="post" action="/w/{wid}/loeschen" data-frage="{e(T("ws.loeschen_frage"))}">'
                         f'<button class="gefahr">🗑 {T("ws.loeschen")}</button></form>' if leer else f'<p class="klein">{T("ws.nicht_leer")}</p>')
                      + '</details></div>')
     return seite(w["name"], f'<h2>{workspace_symbol(w)} {e(w["name"])}</h2><p class="klein">{e(kopf_text)}</p>{meldung_html(meldung, fehler)}'

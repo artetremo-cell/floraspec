@@ -131,9 +131,8 @@ class Oberflaeche:
 <div><label>{T("r.bis")}</label><input type="time" name="bis" required value="{e(f("bis"))}"></div></div>
 {zahlfeld("pause_min", 0, 1440)}{zahlfeld("offen_min", 0, 1440)}{self._haken("weg_melden", f("weg_melden"), T("r.weg_melden"))}{zahlfeld("weg_min", 1, 1440)}
 <p><button>{T("speichern")}</button></p></form></div>"""
-        skript = """<script>(function(){setInterval(function(){if(document.hidden)return;fetch("%s").then(function(r){return r.json()}).then(function(d){
-document.querySelectorAll("[data-stand]").forEach(function(x){var t=d.sensoren[x.dataset.stand];if(t)x.textContent=t})}).catch(function(){})},3000)})()</script>""" % (
-            fs.adresse("/stand.json"))
+        skript = fs.skript("""(function(){setInterval(function(){if(document.hidden)return;fetch("%s").then(function(r){return r.json()}).then(function(d){
+document.querySelectorAll("[data-stand]").forEach(function(x){var t=d.sensoren[x.dataset.stand];if(t)x.textContent=t})}).catch(function(){})},3000)})()""" % fs.adresse("/stand.json"))
         return fs.rahmen(T("name"), f'<div class="karte"><h2 style="margin-top:0">📡 {T("name")}</h2>{kasten}<p>{T("intro")}</p>'
                          f'<p class="klein">{T("grenzen")}</p></div>' + "".join(map(self._sensor, geraete)) + neu + regeln + (skript if geraete else ""))
 

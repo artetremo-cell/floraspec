@@ -164,13 +164,13 @@ def foto_machen(cfg, anzahl=1):
 
 def live_html():
     """Knopf „Livebild“: zeigt laufend frische Bilder der Kamera (zum Ausrichten), nur solange eingeschaltet."""
-    return (f'<p><button type="button" id="live-knopf" onclick="liveUmschalten()">📹 {T("live.an")}</button>{hilfe_knopf("livebild")}</p>'
+    return (f'<p><button type="button" id="live-knopf" {bei_ereignis("click", "liveUmschalten")}>📹 {T("live.an")}</button>{hilfe_knopf("livebild")}</p>'
             '<img id="live" alt="" style="max-width:100%;border-radius:8px;display:none">'
-            '<script>var liveLauf=false;function liveUmschalten(){liveLauf=!liveLauf;var b=document.getElementById("live"),'
+            + SKRIPT + 'var liveLauf=false;function liveUmschalten(){liveLauf=!liveLauf;var b=document.getElementById("live"),'
             'k=document.getElementById("live-knopf");k.textContent=liveLauf?' + json.dumps("⏹ " + T("live.aus")) + ':'
             + json.dumps("📹 " + T("live.an")) + ';b.style.display=liveLauf?"block":"none";if(liveLauf)liveNeu()}'
             'function liveNeu(){if(!liveLauf)return;var n=new Image();n.onload=function(){document.getElementById("live").src=n.src;'
-            'setTimeout(liveNeu,300)};n.onerror=function(){setTimeout(liveNeu,3000)};n.src="live.jpg?t="+Date.now()}</script>')
+            'setTimeout(liveNeu,300)};n.onerror=function(){setTimeout(liveNeu,3000)};n.src="live.jpg?t="+Date.now()}aktion({liveUmschalten:liveUmschalten})</script>')
 
 
 def bild_titel(k):
@@ -204,7 +204,7 @@ def bild_formular(c, testfoto=False):
         v = ganz(k)
         return (f'<label>{titel or bild_titel(k)}</label><div style="display:flex;gap:10px;align-items:center">'
                 f'<input type="range" name="{k}" min="{lo}" max="{hi}" value="{v}" style="flex:1" '
-                f'oninput="this.nextElementSibling.value=this.value"><output style="min-width:3em">{v}</output></div>')
+                f'{bei_ereignis("input", "wertDaneben")}><output style="min-width:3em">{v}</output></div>')
 
     def schalter(k):
         return (f'<label><input type="checkbox" name="{k}" value="1"{" checked" if ganz(k) else ""}>'
@@ -229,7 +229,7 @@ def bild_formular(c, testfoto=False):
             f'<span class="klein">{T("schaerfe.link_hilfe")}</span></p><p class="klein">{T("bild.nur_diese_kamera")}'
             + (f' {T("bild.sensor_bereiche", sensor=e(sensor))}' if sensor else "") + "</p>") if _aktuell.get() else ""
     teil = (kopf + f'<h4 style="margin:4px 0">{T("bild.teil_belichtung")} {hilfe_knopf("belichtung")}</h4>'
-            f'<label>{T("form.belichtung_modus")}</label><select name="belichtung" onchange="belichtungZeigen(this.value)">'
+            f'<label>{T("form.belichtung_modus")}</label><select name="belichtung" {bei_ereignis("change", "belichtungZeigen")}>'
             f'<option value="auto"{"" if manuell else " selected"}>{T("form.belichtung_auto")}</option>'
             f'<option value="manuell"{" selected" if manuell else ""}>{T("form.belichtung_manuell")}</option></select>'
             f'<div id="bel-auto"{" style=display:none" if manuell else ""}>'
@@ -265,23 +265,23 @@ def bild_formular(c, testfoto=False):
     standard["belichtung"] = "auto"
     standard["belichtung_regeln"] = STANDARD["belichtung_regeln"]
     namen = json.dumps(["belichtung", "foto_aufloesung"] + list(BELICHTUNG_BEREICH) + [b[0] for b in BILD])
-    js = ('<script>function belichtungZeigen(m){document.getElementById("bel-auto").style.display=m=="auto"?"":"none";'
+    js = (SKRIPT + 'function belichtungZeigen(m){document.getElementById("bel-auto").style.display=m=="auto"?"":"none";'
           'document.getElementById("bel-manuell").style.display=m=="manuell"?"":"none"}'
           'function bildStandard(k){var f=k.form,s=' + json.dumps(standard) + ';for(var n in s){var x=f.elements[n];if(!x)continue;'
           'if(x.type=="checkbox")x.checked=!!s[n];else{x.value=s[n];if(x.nextElementSibling&&x.nextElementSibling.tagName=="OUTPUT")'
-          'x.nextElementSibling.value=s[n]}}belichtungZeigen("auto")}</script>')
-    knoepfe = f'<p><button type="button" onclick="bildStandard(this)">↺ {T("bild.standard")}</button>'
+          'x.nextElementSibling.value=s[n]}}belichtungZeigen("auto")}aktion({bildStandard:bildStandard,belichtungZeigen:function(el){belichtungZeigen(el.value)}})</script>')
+    knoepfe = f'<p><button type="button" {bei_ereignis("click", "bildStandard")}>↺ {T("bild.standard")}</button>'
     if testfoto:
-        knoepfe += (f' <button type="button" onclick="testfoto()">📷 {T("form.testfoto")}</button> '
+        knoepfe += (f' <button type="button" {bei_ereignis("click", "testfoto")}>📷 {T("form.testfoto")}</button> '
                     f'<span class="klein" id="testinfo"></span></p><img id="testbild" alt="" '
                     f'style="max-width:100%;border-radius:8px;display:none">'
-                    '<script>function testfoto(){var f=document.querySelector("[name=belichtung]").form,q=new URLSearchParams();'
+                    + SKRIPT + 'function testfoto(){var f=document.querySelector("[name=belichtung]").form,q=new URLSearchParams();'
                     + namen + '.forEach(function(n){var x=f.elements[n];if(!x)return;if(x.type=="checkbox"){if(x.checked)q.set(n,"1")}else q.set(n,x.value)});'
                     'q.set("test","1");var b=document.getElementById("testbild"),i=document.getElementById("testinfo");i.textContent='
                     + json.dumps(T("form.testfoto_laeuft")) + ';b.onload=function(){i.textContent="";b.style.display="block"};'
                     'b.onerror=function(){i.textContent=' + json.dumps(T("form.testfoto_fehler")) + '};'
                     'var ef=f.elements.bild_effekt;b.style.filter=ef?(' + json.dumps(EFFEKT_FILTER) + ')[ef.value]||"none":"none";'
-                    'b.src="vorschau.jpg?"+q+"&t="+Date.now()}</script>')
+                    'b.src="vorschau.jpg?"+q+"&t="+Date.now()}aktion({testfoto:testfoto})</script>')
     else:
         knoepfe += "</p>"
     return teil + js + f'<div class="klein">{T("form.belichtung_hilfe")}</div>' + knoepfe

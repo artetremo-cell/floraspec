@@ -16,6 +16,9 @@ Themen aufgeteilt:
 - Neuer Code kommt in den Baustein, zu dessen Thema er gehört (Logik und die Karten/Seiten dazu zusammen).
 - Neue Seiten, Menüpunkte, Einstellungs-Themen, Hintergrundaufgaben usw. **anmelden** (`bausteine/einhaengen.py`: `route()`,
   `menue_anmelden()`, `aufgabe_anmelden()` …) statt sie in webserver/navigation/start fest einzutragen – so wie Module.
+- Skripte immer mit `SKRIPT` statt `<script>` beginnen, Stile mit `STIL` statt `<style>`, Klicks mit `bei_ereignis()` statt
+  `onclick="…"`, Rückfragen mit `data-frage="…"` – alles andere blockiert der Browser (Content-Security-Policy, Erklärung in
+  `grundlagen.py`). `tests/csp_test.py` findet Verstöße.
 - Neuer Baustein: Datei anlegen und in `BAUSTEINE` in `floraspec.py` eintragen. Die Reihenfolge zählt nur für Code,
   der schon beim Laden läuft (z. B. Konstanten, die aus anderen Konstanten berechnet werden). Funktionen dürfen
   alles aufrufen, was irgendein Baustein definiert.

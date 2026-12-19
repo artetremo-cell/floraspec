@@ -83,7 +83,7 @@ def ub_speichern(roh):
 
 
 def ub_knopf():
-    return (f'<button type="button" class="ub-knopf" onclick="ubStart()" title="{html.escape(T("ub.knopf_hilfe"))}">'
+    return (f'<button type="button" class="ub-knopf" {bei_ereignis("click", "ubStart")} title="{html.escape(T("ub.knopf_hilfe"))}">'
             f'✏️ {T("ub.knopf")}</button>')
 
 
@@ -92,10 +92,10 @@ def ub_js():
     (erst im Browser gebaut: nur_ansehen() entfernt POST-Formulare aus Wächter-Seiten, die Anordnung dürfen aber alle)."""
     t = {"hoch": T("ub.hoch"), "runter": T("ub.runter"), "zeigen": T("ub.zeigen"), "verbergen": T("ub.verbergen")}
     return f"""<div id="ub-leiste" hidden><b>✏️ {T("ub.leiste")}</b><span class="klein">{T("ub.leiste_hilfe")}</span>
-<button type="button" onclick="ubSpeichern(false)">💾 {T("knopf.speichern")}</button>
-<button type="button" onclick="if(confirm({html.escape(json.dumps(T("ub.standard_frage")))}))ubSpeichern(true)">↺ {T("ub.standard")}</button>
-<button type="button" onclick="location.reload()">{T("ub.abbrechen")}</button></div>
-<style>
+<button type="button" {bei_ereignis("click", "ubSpeichern", False)}>💾 {T("knopf.speichern")}</button>
+<button type="button" data-frage="{html.escape(T("ub.standard_frage"))}" {bei_ereignis("click", "ubSpeichern", True)}>↺ {T("ub.standard")}</button>
+<button type="button" {bei_ereignis("click", "neuLaden")}>{T("ub.abbrechen")}</button></div>
+{STIL}
 .ub-knopf{{background:var(--feld);color:var(--text);border:1px solid var(--linie);font-size:13px;padding:5px 10px}}
 .ub-liste.kacheln>.ub-teil>.kachel{{height:100%;box-sizing:border-box}}
 body.ub-an .ub-teil{{position:relative;outline:2px dashed var(--akzent);outline-offset:3px;border-radius:12px;margin-bottom:12px;cursor:grab}}
@@ -113,7 +113,7 @@ background:var(--karte);border:2px solid var(--akzent);border-radius:14px;paddin
 .ub-liste .ub-liste .ub-werkzeug{{right:auto;left:6px}}
 body.ub-an .infos-liste{{gap:26px 14px;padding-top:16px}}body.ub-an .infos-liste .ub-name{{display:none}}
 </style>
-<script>
+{SKRIPT}
 var ubT={json.dumps(t, ensure_ascii=False)},ubZieh=null;
 if(/[?&]anpassen=/.test(location.search))addEventListener("load",function(){{ubStart();
 history.replaceState(null,"",location.pathname+location.search.replace(/[?&]anpassen=[^&]*/,"").replace(/^&/,"?")+location.hash)}});
@@ -140,4 +140,5 @@ var e={{reihe:[],aus:[]}};l.querySelectorAll(":scope>.ub-teil").forEach(function
 d[l.dataset.liste]=e}});var f=document.createElement("form");f.method="post";f.action="/konto/uebersicht";f.hidden=true;
 [["anordnung",standard?"":JSON.stringify(d)],["weiter",location.pathname+location.search]].forEach(function(x){{
 var i=document.createElement("input");i.type="hidden";i.name=x[0];i.value=x[1];f.appendChild(i)}});document.body.appendChild(f);f.submit()}}
+aktion({{ubStart:function(){{ubStart()}},ubSpeichern:function(el,standard){{ubSpeichern(standard)}}}});
 </script>"""

@@ -139,6 +139,7 @@
  "fw.fertig": "Fertig, der Sensor läuft mit {neu}.",
  "fw.aktuell": "Die Firmware ist schon aktuell.",
  "fw.nicht_zurueck": "Der Sensor meldet sich nicht mit der neuen Firmware. Findet er dein WLAN nicht, nimmt er nach 5 Minuten von selbst wieder die alte.",
+ "fw.schwach": "Das WLAN ist dort sehr schwach ({dbm} dBm). Die alte Firmware läuft weiter. Versuch es nochmal oder hol den Sensor fürs Update näher an den Router.",
  "fw.alt": "Dieser Sensor hat noch die Vorab-Firmware. Richte ihn einmal per USB neu ein, danach kommen Updates über WLAN.",
  "usb.titel": "Neuen Sensor per USB einrichten",
  "usb.kurz": "ESP32 oder ESP32-S3 an den Rechner stecken, auf dem FloraSpec läuft. Firmware, WLAN und Passwort kommen automatisch drauf.",

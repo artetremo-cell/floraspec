@@ -522,7 +522,7 @@ Ein Modul, das ab Werk aus ist (⚙ Einstellungen → 🧩 Module). Kleine ESP32
 - **Raum kalibrieren:** „Kalibrieren starten“, innerhalb von 20 s rausgehen, dann misst er 20 s den leeren Raum. Beim Durchlaufen muss die Kurve über die gestrichelte Linie steigen. Zu viele Meldungen: Empfindlichkeit senken.
 - **Neu anlernen** nach jedem Umstellen von Sensor oder Router, nicht nach Stromausfall oder Update.
 - **Grenzen:** eine praktische Hilfe, keine Alarmanlage. Funkwellen gehen durch Wände; Leute im Nebenraum, Haustiere oder ein Ventilator können Fehlalarme auslösen.
-- **Firmware-Updates** kommen mit dem Modul und laufen über WLAN (Einrichten › Technik). Der Sensor nimmt nur signierte Wächter-Firmware für seinen Chip und keine ältere; kommt er mit der neuen nicht ins WLAN, startet nach 5 Minuten die alte.
+- **Firmware-Updates** kommen mit dem Modul und laufen über WLAN (Einrichten › Technik). Der Sensor nimmt nur signierte Wächter-Firmware für seinen Chip und keine ältere; kommt er mit der neuen nicht ins WLAN, startet nach 5 Minuten die alte. Bei sehr schwachem WLAN (um −80 dBm) kann die Übertragung abreißen; die alte läuft dann weiter. Nochmal versuchen oder den Sensor fürs Update näher an den Router holen.
 - **Ohne FloraSpec-USB:** Ein Sensor ohne WLAN öffnet das Netz `FloraSpec-Waechter-XXXX` (Seite `192.168.4.1`). BOOT 5 s halten = Werkseinstellungen. MQTT/Home Assistant geht über die Seite des Sensors, ab Werk aus.
 - Firmware selbst bauen (nur Entwickler, PlatformIO): `python3 firmware/waechter.py`, Quelltext in [`firmware/FloraSpecWaechter`](../firmware/FloraSpecWaechter).
 

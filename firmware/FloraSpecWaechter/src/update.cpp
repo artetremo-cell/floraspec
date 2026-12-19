@@ -11,6 +11,7 @@ static mbedtls_sha256_context s_sha;
 static bool s_laeuft = false;
 static String s_fehler, s_signatur;
 static size_t s_bytes = 0;
+static bool s_drauf = false;      // neue Firmware liegt bereit, es fehlt nur der Neustart
 // Suche nach der Kennung, auch über Paketgrenzen hinweg
 static size_t s_treffer = 0;
 static int s_nr = -1;            // gefundene Nummer, -1 = noch keine
@@ -68,6 +69,8 @@ bool updateStart(const String &signatur) {
   s_nr = s_lese = -1;
   if (signatur.length() < 16) { updateAbbrechen("Firmware nicht signiert"); return false; }
   // Update.begin() und jedes write() überschreiben die andere Firmware. Auf Probe ist das die einzige, zu der es zurückgeht.
+  // Dasselbe gilt fuer ein zweites Update vor dem Neustart: Es ueberschriebe den Eintrag der laufenden Firmware.
+  if (s_drauf) { updateAbbrechen("Update ist schon drauf, Neustart laeuft"); return false; }
   if (aufProbe()) { updateAbbrechen("neue Firmware ist noch auf Probe, bitte gleich nochmal"); return false; }
   if (!Update.begin(UPDATE_SIZE_UNKNOWN, U_FLASH)) { updateAbbrechen(Update.errorString()); return false; }
   mbedtls_sha256_init(&s_sha);
@@ -99,6 +102,7 @@ bool updateEnde() {
   if (!Update.end(true)) { updateAbbrechen(Update.errorString()); return false; }
   mbedtls_sha256_free(&s_sha);
   s_laeuft = false;
+  s_drauf = true;
   Serial.printf("[UPDATE] waechter-%d geprueft, %u Bytes\n", s_nr, (unsigned)s_bytes);
   return true;
 }

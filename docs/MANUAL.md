@@ -522,7 +522,7 @@ A module that is off by default (⚙ Settings → 🧩 Modules). Small ESP32 sen
 - **Calibrate a room:** “Start calibration”, leave within 20 s, then it measures the empty room for 20 s. When you walk through, the curve must rise above the dashed line. Too many messages: lower the sensitivity.
 - **Teach again** whenever the sensor or router was moved, not after a power cut or update.
 - **Limits:** a practical helper, not an alarm system. Radio waves pass through walls; people next door, pets or a fan can cause false alarms.
-- **Firmware updates** come with the module and run over Wi-Fi (Set up › Technical). The sensor only accepts signed Guard firmware for its chip and nothing older; if the new one cannot join your Wi-Fi, the old one starts again after 5 minutes.
+- **Firmware updates** come with the module and run over Wi-Fi (Set up › Technical). The sensor only accepts signed Guard firmware for its chip and nothing older; if the new one cannot join your Wi-Fi, the old one starts again after 5 minutes. On very weak Wi-Fi (around −80 dBm) the transfer can break off; the old firmware then keeps running. Try again or move the sensor closer to the router for the update.
 - **Without USB on FloraSpec:** a sensor without Wi-Fi opens the network `FloraSpec-Waechter-XXXX` (page `192.168.4.1`, in German). Hold BOOT for 5 s = factory reset. MQTT/Home Assistant is set up on the sensor's own page, off by default.
 - Build the firmware yourself (developers only, PlatformIO): `python3 firmware/waechter.py`, source in [`firmware/FloraSpecWaechter`](../firmware/FloraSpecWaechter).
 

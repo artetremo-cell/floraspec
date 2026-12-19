@@ -205,7 +205,9 @@ class Waechter:
                     self.sensoren[g["id"]].version = version
             self.fs.melde(f"Sensor {g['id']}: Firmware {version}")
         except (OSError, ValueError) as ex:
-            erg["fehler"] = str(ex)[:300]
+            rssi = self.zustand(g["id"]).rssi
+            schwach = str(ex) == self.fs.T("f.keine_antwort") and rssi is not None and rssi <= -70
+            erg["fehler"] = str(ex)[:300] + (" " + self.fs.T("fw.schwach", dbm=round(rssi)) if schwach else "")
             self.fs.melde(f"Sensor {g['id']}: Firmware-Update fehlgeschlagen: {erg['fehler']}")
         finally:
             self.updates[g["id"]] = erg

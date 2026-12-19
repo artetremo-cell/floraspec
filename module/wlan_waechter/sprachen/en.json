@@ -139,6 +139,7 @@
  "fw.fertig": "Done, the sensor is running {neu}.",
  "fw.aktuell": "The firmware is already up to date.",
  "fw.nicht_zurueck": "The sensor did not come back with the new firmware. If it cannot find your Wi-Fi, it returns to the old one by itself after 5 minutes.",
+ "fw.schwach": "The Wi-Fi is very weak there ({dbm} dBm). The old firmware keeps running. Try again, or move the sensor closer to the router for the update.",
  "fw.alt": "This sensor still runs the preview firmware. Set it up once over USB; after that, updates arrive over Wi-Fi.",
  "usb.titel": "Set up a new sensor over USB",
  "usb.kurz": "Plug an ESP32 or ESP32-S3 into the computer running FloraSpec. Firmware, Wi-Fi and password are installed automatically.",

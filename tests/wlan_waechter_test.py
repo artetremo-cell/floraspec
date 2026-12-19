@@ -60,6 +60,8 @@ class Fake(BaseHTTPRequestHandler):
         rumpf = self.rfile.read(int(self.headers["Content-Length"]))
         GESENDET.append((self.headers["Host"], self.path, dict(self.headers), rumpf))
         s = SENSOREN[self.headers["Host"]]
+        if s.get("stumm"):                      # Verbindung reißt ab
+            return
         falsch = s.get("passwort") and self.headers["X-Passwort"] != s["passwort"]
         status = 401 if falsch else 400 if s.get("stur") else 200
         if status == 200 and self.path == "/api/update":
@@ -369,6 +371,12 @@ SENSOREN["10.0.0.1"].update(version="waechter-0", stur=True)
 post("/firmware", id=zid)
 ok("abgelehnt" in update_warten(zid)["fehler"], "abgelehntes Update wird gemeldet")
 del SENSOREN["10.0.0.1"]["stur"]
+SENSOREN["10.0.0.1"]["stumm"] = True
+for dbm, hinweis in ((-50, False), (-81, True)):
+    w.zustand(zid).rssi = float(dbm)
+    post("/firmware", id=zid)
+    ok(("-81 dBm" in update_warten(zid)["fehler"]) == hinweis, f"Update reißt ab bei {dbm} dBm: Hinweis auf schwaches WLAN {'ja' if hinweis else 'nein'}")
+del SENSOREN["10.0.0.1"]["stumm"]
 
 # ---------------------------------------------------------------- per USB einrichten (nachgebautes esptool)
 BEFEHLE, STECKT = [], {"chip": "ESP32-D0WD-V3 (revision v3.1)", "mac": "AA:BB:CC:DD:EE:01"}

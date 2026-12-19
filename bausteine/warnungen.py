@@ -113,75 +113,6 @@ def zustand(schluessel, wert=None):
         speichere_warnungen(w)
 
 
-def pruefen(cfg):
-    """Nach jedem Foto: Sprung in der Blattfläche, Gelbanteil, Licht aus."""
-    messungen = lese_messungen()
-    if not messungen:
-        return
-    korrigiere(messungen)
-    neu = messungen[-1]
-    jetzt = datetime.fromisoformat(neu["zeit"])
-
-    if neu["gemessen"] == "1":
-        # Licht ist an → offene Lichtwarnungen erledigen sich von selbst
-        warnungen_erledigen(lambda w: w["art"] in ("licht_aus", "licht_morgen"), "Licht ist wieder an")
-        if zustand("licht_gewarnt"):
-            zustand("licht_gewarnt", False)
-
-    if neu["zaehlt"]:
-        # 1. Sprung: Vergleich mit den letzten Fotos derselben Kamera-Position (höchstens 3 Std. alt). Ein Sprung
-        # wird erst geglaubt, wenn ein Kontrollfoto 10 Min. später ihn bestätigt – sonst war es ein Ausreißer
-        # (Hand im Bild, Blatt bewegt, Lichtblitz): vermerkt, aber nicht gewertet.
-        if bewegung_offen():
-            return                      # Kamera bewegt? Erst das Kontrollfoto abwarten – kein Sprung-Alarm
-        if flaeche_ausreisser_pruefen(cfg, messungen, neu, jetzt):
-            return
-        # 2. Gelb: Median der letzten 3 Fotos, damit ein einzelnes Foto keinen Alarm macht
-        grenze = cfg["gelb_warnung_prozent"]
-        letzte = [float(m["gelb_prozent"]) for m in messungen if m["zaehlt"] and m.get("gelb_prozent")][-3:]
-        if grenze > 0 and len(letzte) == 3:
-            gelb = statistics.median(letzte)
-            if gelb >= grenze and not zustand("gelb_gewarnt"):
-                zustand("gelb_gewarnt", True)
-                warnen("gelb", "warn.gelb", {"prozent": f"{gelb:.0f}"}, neu)
-            elif gelb < grenze * 0.7 and zustand("gelb_gewarnt"):
-                zustand("gelb_gewarnt", False)
-                melde(f"Gelbanteil wieder unter {grenze} % ({gelb:.1f} %)")
-        # 3. Gelbe Blätter nehmen zu, 4. Wachstum steht still (beide Ansichten)
-        blatt_zunahme_pruefen(cfg, messungen, neu)
-        stillstand_warnung_pruefen(cfg, messungen, neu)
-
-    # 5. Licht aus, obwohl es an sein sollte (nur wenn dunkle Fotos kommen, die Kamera also läuft)
-    if not cfg["licht_ueberwachen"] or neu["gemessen"] == "1" or zustand("licht_gewarnt"):
-        return
-    if any(w["art"] == "licht_morgen" for w in offene_warnungen()):
-        return                       # schon von der Lichtkontrolle gemeldet
-    if licht_plan(cfg):
-        # Mit Lichtplan (auch Dauerlicht): zwei dunkle Fotos hintereinander in der Lichtphase
-        vorher = messungen[-2] if len(messungen) > 1 else None
-        if (vorher and vorher["gemessen"] != "1" and not vorher["ausgeschlossen"]
-                and not im_dunkeln(cfg, datetime.fromisoformat(vorher["zeit"])) and not im_dunkeln(cfg, jetzt)):
-            zustand("licht_gewarnt", True)
-            warnen("licht_aus", "warn.licht_phase", {"zeit1": f"{datetime.fromisoformat(vorher['zeit']):%H:%M}",
-                                                      "zeit2": f"{jetzt:%H:%M}", "plan": licht_text(cfg)}, neu)
-        return
-    # Ohne Lichtplan: Licht länger aus als erlaubt – nur bei Kunstlicht (draußen ist es nachts eben dunkel)
-    if cfg.get("licht_art", "kunstlicht") != "kunstlicht":
-        return
-    stunden = cfg["licht_warnung_stunden"]
-    hell = [m for m in messungen if m["gemessen"] == "1"]
-    seit = datetime.fromisoformat(hell[-1]["zeit"]) if hell else None
-    # Das letzte helle Foto kann bis zu einem Intervall vor dem Ausschalten liegen
-    spielraum = timedelta(minutes=int(cfg["intervall_minuten"]) + LICHT_KONTROLLE)
-    if stunden > 0 and seit and jetzt - seit > timedelta(hours=stunden) + spielraum:
-        zustand("licht_gewarnt", True)
-        dauer = (jetzt - seit).total_seconds() / 3600
-        warnen("licht_aus", "warn.licht_lange", {"stunden": f"{dauer:.0f}", "seit": f"{seit:%d.%m. %H:%M}"}, neu)
-
-
-BLATT_WARN_STUNDEN = 24             # Zunahme gelber Blätter: höchstens einmal in so vielen Stunden melden
-
-
 def letzte_tage(werte, tage=3):
     """Die Werte [(zeit, …)] der letzten Tage vor dem neuesten – nach Zeit statt Anzahl, damit auch bei kurzem
     Foto-Intervall ein Wert von vor 24 Stunden dabei ist."""
@@ -189,51 +120,6 @@ def letzte_tage(werte, tage=3):
         return []
     ab = (datetime.fromisoformat(werte[-1][0]) - timedelta(days=tage)).isoformat()
     return [x for x in werte if x[0] >= ab]
-
-
-def blatt_zunahme_pruefen(cfg, messungen, neu):
-    """Gelbe Blätter nehmen zu: deutlich (mehr als 2 Prozentpunkte in 24 h) sofort, schleichend erst, wenn sie an
-    2 Tagen in Folge zunehmen (floraspec_kern/ampel.py). Höchstens einmal in BLATT_WARN_STUNDEN."""
-    if not cfg.get("grow_laeuft"):
-        return
-    werte = [(m["zeit"], float(m["gelb_prozent"])) for m in messungen if m["zaehlt"] and m.get("gelb_prozent")]
-    if len(werte) < 3:
-        return
-    tage = {}
-    for z, w in werte:
-        tage.setdefault(z[:10], []).append(w)
-    art = ampel_kern.blatt_zunahme(letzte_tage(werte), [(t, statistics.median(v)) for t, v in sorted(tage.items())])
-    if not art:
-        return
-    letzte = zustand("gelb_zunahme_gewarnt")
-    try:
-        if letzte and datetime.fromisoformat(neu["zeit"]) - datetime.fromisoformat(letzte) < timedelta(hours=BLATT_WARN_STUNDEN):
-            return
-    except ValueError:
-        pass
-    zustand("gelb_zunahme_gewarnt", neu["zeit"])
-    jetzt = statistics.median(w for _, w in werte[-3:])
-    schluessel = {"deutlich": "warn.gelb_deutlich", "schleichend": "warn.gelb_schleichend"}[art]
-    warnen("gelb_zunahme", schluessel, {"prozent": zahl_text(jetzt, 1)}, neu)
-
-
-def stillstand_warnung_pruefen(cfg, messungen, neu):
-    """Wachstum steht still: frühestens nach 24 h Messung bewertet, Warnung, wenn die Blattfläche 4 Tage lang im
-    Schnitt weniger als stillstand_prozent (Standard 0,5 %) pro Tag zulegt – außer in Phasen, in denen Stillstand
-    laut Profil normal ist (Winterruhe, Reife, späte Blüte …). Einmal je Stillstand; wächst es wieder, ist er vorbei."""
-    if not cfg.get("grow_laeuft"):
-        return
-    grenze = float(cfg.get("stillstand_prozent", STANDARD["stillstand_prozent"]))
-    tage = tageswerte(messungen)
-    still = grenze > 0 and ampel_kern.stillstand_pruefen(tage, grenze)
-    if still and ampel_kern.phase_ruht(grow_phase(cfg)):
-        still = False
-    if still and not zustand("stillstand_gewarnt"):
-        zustand("stillstand_gewarnt", neu["zeit"])
-        warnen("stillstand", "warn.stillstand", {"tage": ampel_kern.STILLSTAND_TAGE, "prozent": zahl_text(grenze, 1)}, neu)
-    elif not still and zustand("stillstand_gewarnt"):
-        zustand("stillstand_gewarnt", "")
-        warnungen_erledigen(lambda w: w["art"] == "stillstand", "wächst wieder")
 
 
 def warnung_texte(w):

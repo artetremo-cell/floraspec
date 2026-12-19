@@ -364,3 +364,43 @@ def seite_klima(meldung="", fehler=False):
                f'{zeilen}</table></div></div>') if liste else ""
     return seite(T("klima.titel"), eintragen + uebersicht + boden_karte(c) + sensor_namen_karte(c) + (sensor_abgleich_karte(c) if darf("einstellungen") or c.get("sensor_ref") else "") + (anzeige_karte() if darf("einstellungen") and modul_an("tracker") else "") + klima_einstellung_karte(c) + verlauf,
                  aktiv="klima")
+
+
+def klima_plausibel(werte, quelle, zeit, kam=None):
+    """Automatische Klimawerte (Sensor, Anzeige): Fällt ein Wert aus dem Rahmen, wird er erst nach einer
+    Kontrollmessung NACHMESSEN_MIN Minuten später geglaubt. Liefert die Liste der Werte zum Eintragen:
+    [] (Verdacht offen), [werte] oder [verdacht, werte] (Sprung bestätigt)."""
+    art = "klima_" + quelle
+    offen = ausreisser_offen(art)
+    nah = lambda a, b, teiler=1: all(abs(a[k] - b[k]) <= KLIMA_SPRUNG[k] / teiler for k in ("temp", "rlf"))
+    haupt = sensor_haupt(lade_config()).get("klima") if quelle == "kamera" else None
+    vorher = next((x for x in reversed(lade_klima()) if x.get("quelle") == quelle
+                   and (quelle != "kamera" or ist_haupt_eintrag(x, haupt))), None)
+    if vorher and zeit - datetime.fromisoformat(vorher["zeit"]) > timedelta(hours=3):
+        vorher = None
+    if offen:
+        ausreisser_offen(art, loeschen=True)
+        try:
+            frisch = zeit - datetime.fromisoformat(offen["zeit"]) <= timedelta(hours=AUSREISSER_MAX_STD)
+        except (KeyError, ValueError):
+            frisch = False
+        if frisch:
+            if nah(werte, offen, 2):
+                melde(f"Klimawert bestätigt ({werte['temp']:g} °C / {werte['rlf']:g} %)")
+                return [offen, {**werte, "zeit": zeit.isoformat(timespec="seconds")}]
+            if vorher and nah(werte, vorher):
+                ausreisser_merken(art, offen["zeit"], {"temp": offen["temp"], "rlf": offen["rlf"],
+                                                       "vorher": f'{vorher["temp"]:g} °C / {vorher["rlf"]:g} %',
+                                                       "nachher": f'{werte["temp"]:g} °C / {werte["rlf"]:g} %'})
+                melde(f"Ausreißer: {offen['temp']:g} °C / {offen['rlf']:g} % um {offen['zeit'][11:16]} – "
+                      f"Kontrolle zeigt {werte['temp']:g} °C / {werte['rlf']:g} %, wird nicht eingetragen")
+                return [{**werte, "zeit": zeit.isoformat(timespec="seconds")}]
+    if vorher and not nah(werte, vorher):
+        ausreisser_offen(art, {**werte, "zeit": zeit.isoformat(timespec="seconds")})
+        melde(f"Klimawert {werte['temp']:g} °C / {werte['rlf']:g} % weicht stark ab – Kontrollmessung in {nachmessen_text()}")
+        if modul_an("kamera"):
+            nachmessen_planen(kam or P(), quelle)
+        else:
+            threading.Timer(NACHMESSEN_MIN * 60, (kam or P()).wecker("status").set).start()
+        return []
+    return [{**werte, "zeit": zeit.isoformat(timespec="seconds")}]

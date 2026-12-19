@@ -58,6 +58,8 @@ def tagebuch_foto_speichern(bild, ordner, zeit):
 
 def tagebuch_kamerafoto():
     """Aktuelles Foto der Kamera (volle Auflösung); antwortet sie nicht, das letzte Arbeitsfoto."""
+    if not modul_an("kamera"):
+        return None
     try:
         with P().foto_sperre:
             return foto_machen(lade_config(), 1)[0][1]
@@ -306,7 +308,7 @@ def seite_tagebuch(grow="", bearbeiten="", meldung="", form=None):
             f'<input type="checkbox" name="foto_weg" value="{e(x)}"> {T("tagebuch.foto_entfernen")}</label>'
             for x in alt["fotos"]) + '</div>')
     kamerafoto = ""
-    if not grow and cfg["grow_laeuft"] and not alt:
+    if not grow and cfg["grow_laeuft"] and not alt and modul_an("kamera"):
         kamerafoto = (f'<label><input type="checkbox" name="kamerafoto"{" checked" if fw("kamerafoto") == "on" else ""}> '
                       f'{T("tagebuch.kamerafoto")}</label>')
     formular_html = f"""<div class="karte" id="formular"><h3 style="margin-top:0">{T("tagebuch.bearbeiten_titel") if alt else T("tagebuch.neu_titel")}</h3>

@@ -381,7 +381,7 @@ def seite_start_einfach():
             + (f'<div class="klein">{T("start.tag", tag=tag, seit=f"{seit:%d.%m.%Y}")}</div>' if tag else "")
             + f'</div><div style="display:flex;gap:8px;flex-wrap:wrap">'
             + (f'<form method="post" action="/jetzt" style="margin:0"><button>{T("start.jetzt_foto")}</button></form>'
-               if cfg["grow_laeuft"] else "")
+               if cfg["grow_laeuft"] and modul_an("kamera") else "")
             + f'<a href="/tagebuch"><button type="button">{T("nav.tagebuch")}</button></a>'
             + (f'<a href="/klima"><button type="button">{T("nav.klima")}</button></a>' if modul_an("sensoren") else "")
             + '</div></div></div>')

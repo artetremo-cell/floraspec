@@ -13,8 +13,10 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 HIER = Path(__file__).resolve().parent
@@ -27,6 +29,27 @@ KERN = sorted(p.parent.name for p in (WURZEL / "module").glob("*/modul.json")
 PW = "Modul-Test #1"
 
 
+def sensor_geraet():
+    """Nachgestelltes Gerät, das nur Sensorwerte liefert → (Server, Liste der gefragten Pfade)."""
+    anfragen = []
+
+    class Geraet(BaseHTTPRequestHandler):
+        def do_GET(self):
+            anfragen.append(self.path)
+            gut = self.path == "/status"
+            daten = json.dumps({"name": "sensor", "firmware": "floraspec-9", "temperatur": 23.4, "luftfeuchte": 55}).encode() if gut else b"-"
+            self.send_response(200 if gut else 404)
+            self.send_header("Content-Length", str(len(daten)))
+            self.end_headers()
+            self.wfile.write(daten)
+
+        def log_message(self, *a):
+            pass
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), Geraet)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv, anfragen
+
+
 def fall(aus):
     """FloraSpec ohne die Module in aus starten und durchklicken → (Name, [(gut, Text)])."""
     name = "alle an" if not aus else "alle aus" if len(aus) == len(KERN) else "ohne " + ", ".join(aus)
@@ -35,11 +58,14 @@ def fall(aus):
     daten = Path(tempfile.mkdtemp(prefix="floraspec-modul-aus-"))
     port = freier_port()
     kamera = {"kamera_url": "http://127.0.0.1:9", "benachrichtigen": False}
+    geraet, anfragen = sensor_geraet()
     (daten / "config.json").write_text(json.dumps({"web_port": port, "kameras": [
         {**kamera, "id": "kamera-1", "name": "Zelt", "grow_laeuft": True, "grow_start": "2026-01-01T00:00:00",
          "pflanzen": [{"name": "A"}, {"name": "B"}], "boden_trocken_mv": 2800, "boden_nass_mv": 1200},
         {**kamera, "id": "kamera-2", "name": "Wohnzimmer", "modus": "frei", "frei_intervall": 60},
-        {**kamera, "id": "kamera-3", "name": "Falle", "modus": "frei", "tracker": True, "anzeige_an": True}]}), encoding="utf-8")
+        {**kamera, "id": "kamera-3", "name": "Falle", "modus": "frei", "tracker": True, "anzeige_an": True},
+        {**kamera, "id": "kamera-4", "name": "Sensorplatz", "kamera_url": f"http://127.0.0.1:{geraet.server_port}",
+         "grow_laeuft": True, "grow_start": "2026-01-01T00:00:00", "pflanzen": [{"name": "C"}], "bild_helligkeit": 1}]}), encoding="utf-8")
     (daten / "daten" / "kameras" / "kamera-1").mkdir(parents=True)
     ordner = daten / "daten" / "kameras" / "kamera-1"
     zeiten = [(datetime.now() - timedelta(hours=h)).isoformat(timespec="seconds") for h in (3, 2, 1)]
@@ -74,6 +100,34 @@ def fall(aus):
         ok((b.get("/k/kamera-1/klima")[0] == 200) == ("sensoren" not in aus), "Klima-Seite nur mit Modul")
         if "sensoren" in aus:
             ok(len(json.loads((ordner / "klima.json").read_text())["eintraege"]) == 3, "Klimawerte bleiben erhalten")
+        if "kamera" in aus:
+            alle = [b.get("/k/kamera-1" + x)[0] for x in ("/ausrichten", "/umhaengen", "/schaerfe", "/live.jpg", "/vorschau.jpg")]
+            ok(set(alle) == {404}, f"Kamera: Seiten des Moduls gibt es nicht {alle}")
+            for x in ("/jetzt", "/tauschen", "/umhaengen/start", "/neuberechnen"):
+                ok(b.post("/k/kamera-1" + x, {})[0] == 404, f"Kamera: {x} gibt es nicht")
+            ok(not (ordner / "pause.json").exists(), "Kamera: keine Aufnahme-Pause entstanden")
+            form = {"name": "Sensorplatz neu", "kamera_url": f"http://127.0.0.1:{geraet.server_port}", "grow_name": "Test",
+                    "pflanze1": "C", "art1": "Tomate", "standort": "innen", "licht_art": "kunstlicht", "licht_an": "06:00",
+                    "licht_stunden": "18"}
+            vorher = kam(3)
+            t = b.post("/k/kamera-4/einstellungen", form)
+            ok(kam(3)["name"] == "Sensorplatz neu" and 'value="Test"' in html_("/k/kamera-4/einstellungen"),
+               "Kamera: Einstellungen speichern geht " + "".join(re.findall(r'class="minus"><b>([^<]*)', t[2].decode("utf-8", "replace"))[:1]))
+            ok(all(kam(3).get(k) == v for k, v in vorher.items() if k.startswith(("bild_", "archiv", "roi", "intervall"))),
+               "Kamera: Bild- und Foto-Einstellungen bleiben gespeichert")
+            ziel = b.post("/einrichten", {**form, "name": "Neuer Platz", "ohne_kamera": "on", "anzahl": "1", "kamera_warnung_minuten": "60",
+                                         "gelb_warnung_prozent": "10", "sprung_warnung_prozent": "25"})
+            neu = kam(-1)
+            ok(ziel[0] in (200, 302, 303) and neu["name"] == "Neuer Platz" and neu["grow_laeuft"] and not neu.get("einrichtung"),
+               "Kamera: neuer Grow läuft sofort, ohne Markieren")
+            b.post("/k/kamera-4/abschliessen", {"name": "Alt"})
+            ok(not kam(3)["grow_laeuft"] and "/einrichten" in html_("/k/kamera-4/"), "Kamera: abschließen geht, „Neuer Grow“ wird angeboten")
+            b.post("/k/kamera-4/einrichten", {**form, "anzahl": "1"})
+            ok(kam(3)["grow_laeuft"] and b.get("/k/kamera-4/")[0] == 200, "Kamera: nächster Grow läuft sofort")
+            ok(not any(x.startswith(("/capture", "/control", "/puffer")) for x in anfragen), f"Kamera: Gerät wird nie nach Fotos gefragt {sorted(set(anfragen))}")
+            if "sensoren" not in aus:
+                alles = "".join(f.read_text(encoding="utf-8") for f in (daten / "daten" / "kameras" / "kamera-4").rglob("klima.json"))
+                ok("23.4" in alles, "Kamera: Sensorwerte des Geräts kommen trotzdem an")
         if "freecam" in aus:
             t = html_("/k/kamera-2/")
             ok('name="modus" value="pflanzen"' in t and "Module" in t, "Freecam: Pausen-Karte mit Weg zurück")
@@ -89,6 +143,7 @@ def fall(aus):
     except Exception as ex:                 # noqa: BLE001
         ok(False, f"Abbruch: {type(ex).__name__}: {ex}")
     finally:
+        geraet.shutdown()
         proc.terminate()
         try:
             proc.wait(20)

@@ -4,11 +4,8 @@
 
 # Kleine ?-Knöpfe überall auf den Seiten öffnen ein Fenster mit der Hilfe zum Thema. Die Texte stehen in
 # den Sprachpaketen (hilfe.<thema>.titel / .text). [[thema]] im Text wird zum Link auf ein anderes Thema.
-HILFE_THEMEN = ["uebersicht", "werte", "protokoll", "warnung", "kamera_weg", "tagebuch", "grows", "alle",
-                "einstellungen", "kamera", "pflanzen", "licht", "fotos", "bild", "belichtung", "bildwerte", "farbe",
-                "experte", "aufbewahrung", "warnungen", "erkennung", "neu_messen", "speicher", "zugang",
-                "netz", "konten", "abschliessen", "umhaengen", "ausrichten", "livebild", "einrichten", "login", "wlan", "werksreset", "update",
-                "hintergrund", "schaerfe", "profile", "kalender", "geraete", "ansicht"]
+HILFE_THEMEN = ["uebersicht", "werte", "protokoll", "warnung", "tagebuch", "grows", "alle", "einstellungen", "kamera", "pflanzen",
+                "licht", "warnungen", "speicher", "zugang", "netz", "konten", "abschliessen", "einrichten", "login", "wlan", "werksreset", "update", "hintergrund", "profile", "kalender", "geraete", "ansicht"]
 
 
 def hilfe_knopf(thema):
@@ -41,7 +38,7 @@ def hilfe_rahmen():
             'var x=document.getElementById("hilfe-text");x.innerHTML=j.text;x.scrollTop=0;if(!d.open)d.showModal()})}</script>')
 
 
-FAQ_THEMEN = ["ansicht", "workspace", "einstellen", "esp32", "module", "kameras", "linse", "autofokus", "pins", "verbindungen", "dupont", "anbringen", "wackeln", "gruen"]     # + Einträge der Kern-Module (FAQ_THEMEN.extend)
+FAQ_THEMEN = ["ansicht", "workspace", "einstellen", "esp32", "module", "kameras", "pins", "verbindungen", "dupont", "anbringen", "gruen"]     # + Einträge der Kern-Module (FAQ_THEMEN.extend)
 # Anleitungen (Seite /anleitungen): Sensoren an einen ESP32 anschließen. Reihenfolge = Reihenfolge auf der Seite.
 ANLEITUNGEN = ["pinbelegung", "i2c_klima", "ds18b20", "bodenfeuchte", "dht22"]      # Reihenfolge = Reihenfolge auf der Seite
 
@@ -58,7 +55,7 @@ def faq_kameras_html():
         else:
             fokus = T("faq.fokus_fest")
         zeilen.append(f'<li>{T("faq.kamera_zeile", name=html.escape(kamera_name(k)), sensor=html.escape(str(info.get("sensor") or "?")), fokus=fokus)}'
-                      + (f' – <a href="{k.basis}/schaerfe">🔍 {T("schaerfe.titel")}</a>' if darf("einstellungen") else "") + '</li>')
+                      + (f' – <a href="{k.basis}/schaerfe">🔍 {T("schaerfe.titel")}</a>' if darf("einstellungen") and modul_an("kamera") else "") + '</li>')
     if not zeilen:
         return ""
     return f'<div style="background:var(--bg);border-radius:8px;padding:8px 12px;margin:8px 0"><b>{T("faq.deine_kameras")}</b><ul style="margin:4px 0">{"".join(zeilen)}</ul></div>'

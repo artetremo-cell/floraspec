@@ -588,8 +588,7 @@ class Handler(BaseHTTPRequestHandler):
                         b.save(puffer, "JPEG", quality=80)
                     return self.senden(puffer.getvalue(), "image/jpeg")
                 return self.senden(datei.read_bytes(), "image/jpeg")
-            seiten = {"/einstellungen": seite_einstellungen, "/umhaengen": seite_umhaengen,
-                      "/einrichten": seite_einrichten, "/ausrichten": seite_ausrichten}
+            seiten = {"/einstellungen": seite_einstellungen, "/einrichten": seite_einrichten}
             if pfad in seiten:
                 return self.senden(seiten[pfad]())
             if pfad == "/profile":
@@ -602,21 +601,6 @@ class Handler(BaseHTTPRequestHandler):
                     return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
                 return self.senden(profil_export(p), "application/json; charset=utf-8",
                                    kopf=(("Content-Disposition", f'attachment; filename="floraspec-profil-{p["id"]}.json"'),))
-            if pfad == "/schaerfe":
-                return self.senden(seite_schaerfe())
-            if pfad == "/schaerfe.jpg":
-                try:
-                    daten = livebild(lade_config())
-                    wert, hell = schaerfe_messen(daten, schaerfe_bereich(punkte_fuer()))
-                except Exception as e:
-                    return self.senden(T("http.kamera_weg", fehler=e), "text/plain; charset=utf-8", 502)
-                return self.senden(daten, "image/jpeg", kopf=[("X-FloraSpec-Schaerfe", str(wert)),
-                                                               ("X-FloraSpec-Helligkeit", str(hell))])
-            if pfad == "/fokus/status":
-                zustand = dict(AUTOFOKUS.get(P().id, {"laeuft": False, "prozent": 0, "meldung": "", "fehler": False}))
-                if not zustand["laeuft"] and not zustand["fehler"]:
-                    zustand["wert"] = lade_config().get("fokus_wert")
-                return self.senden(json.dumps(zustand), "application/json; charset=utf-8")
             if pfad == "/tagebuch":
                 q = urllib.parse.parse_qs(u.query)
                 return self.senden(seite_tagebuch(q.get("grow", [""])[0],
@@ -647,33 +631,11 @@ class Handler(BaseHTTPRequestHandler):
                 cfg = lade_config()
                 bild = overlay(datei, cfg, punkte)
                 try:                                # erkannte Bezugsmarke einzeichnen (zeigt, dass sie richtig sitzt)
-                    bild = marke_zeichnen_overlay(bild, Image.open(datei).convert("RGB").resize(ANALYSE_GROESSE))
+                    if modul_an("kamera"):
+                        bild = marke_zeichnen_overlay(bild, Image.open(datei).convert("RGB").resize(ANALYSE_GROESSE))
                 except Exception as e:
                     melde(f"Bezugsmarke im Overlay fehlgeschlagen: {e!r}")
                 return self.senden(bild, "image/jpeg")
-            if pfad == "/live.jpg":
-                try:
-                    bild = livebild(lade_config())
-                    if not bild.startswith(b"\xff\xd8"):    # nur JPEG weitergeben – nie beliebige Antworten aus dem Netz
-                        raise ValueError("kein JPEG")
-                    return self.senden(bild, "image/jpeg")
-                except Exception as e:
-                    return self.senden(T("http.kamera_weg", fehler=e), "text/plain; charset=utf-8", 502)
-            if pfad == "/vorschau.jpg":
-                cfg = lade_config()
-                q = urllib.parse.parse_qs(u.query)
-                if "test" in q:            # Testfoto mit den Werten aus dem Formular (noch nicht gespeichert)
-                    cfg.update(bild_werte_lesen(lambda k: q[k][0] if k in q else None, streng=False,
-                                                sensor=kamera_info().get("sensor")))
-                try:
-                    with P().foto_sperre:
-                        daten = foto_machen(cfg, 1)[0][1]
-                except Exception as e:
-                    return self.senden(T("http.kamera_weg", fehler=e), "text/plain; charset=utf-8", 502)
-                puffer = io.BytesIO()
-                Image.open(io.BytesIO(daten)).convert("RGB").resize(ANALYSE_GROESSE, Image.LANCZOS).save(
-                    puffer, "JPEG", quality=85)
-                return self.senden(puffer.getvalue(), "image/jpeg")
             if pfad == "/grow.csv":
                 name = urllib.parse.parse_qs(u.query).get("name", [""])[0]
                 datei = (P().grows / name / "messungen.csv").resolve()
@@ -939,7 +901,7 @@ class Handler(BaseHTTPRequestHandler):
                 c = mit_kamera(kam, lade_config)
                 if c.get("modus", "pflanzen") == "pflanzen" and not c["grow_laeuft"]:
                     return self.weiter(kam.basis + "/einrichten")
-                if pause_info_von(kam):
+                if modul_an("kamera") and pause_info_von(kam):
                     return self.weiter(kam.basis + "/umhaengen")
                 return self.weiter(kam.basis + "/")
             if roh_pfad in ("/geraete/ina", "/geraete/leeren"):
@@ -960,7 +922,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/einrichten":
                 try:
                     kam = kamera_anlegen(form)
-                    return self.weiter(kam.basis + ("/ausrichten" if "ohne_kamera" not in form else "/"))
+                    return self.weiter(kam.basis + ("/ausrichten" if mit_kamera(kam, lade_config)["einrichtung"] else "/"))
                 except ValueError as e:
                     return self.senden(seite_einrichten(T("meldung.korrigieren", fehler=e), form))
             return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
@@ -973,23 +935,6 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as e:
                 return self.senden(seite_einstellungen(str(e)))
             return self.weiter({"frei": "/", "tracker": "/tracker_einrichten"}.get(wert("modus"), "/einrichten"))
-        if pfad == "/tauschen":
-            umhaengen_starten(tausch=True)
-            return self.umleiten(neue_kamera_ziel(P().id))
-        if pfad == "/jetzt":
-            if cfg.get("modus") == "frei":          # Freecam/Tracker: ein Foto außer der Reihe (Tracker zählt gleich)
-                try:
-                    if modul_an("freecam"):
-                        frei_foto()
-                except Exception as e:
-                    melde(f"Fehler beim Foto: {e}")
-                return self.weiter("/")
-            if cfg["grow_laeuft"] and not pause_info():
-                try:
-                    eine_runde()
-                except Exception as e:
-                    melde(f"Fehler beim Foto: {e}")
-            return self.weiter("/")
         if pfad == "/werten":
             if wert("zeit"):
                 foto_werten(wert("zeit"), wert("werten") == "1")
@@ -1000,20 +945,6 @@ class Handler(BaseHTTPRequestHandler):
                 return self.weiter(f"/tagebuch?grow={urllib.parse.quote(grow)}#e-{eid}")
             except ValueError as e:
                 return self.senden(seite_tagebuch(wert("grow"), wert("id"), T("meldung.korrigieren", fehler=e), form))
-        if pfad == "/fokus":
-            meldung, fehler, als_json = fokus_post(form)
-            if als_json:
-                return self.senden(json.dumps({"ok": not fehler, "meldung": meldung}), "application/json; charset=utf-8",
-                                   400 if fehler else 200)
-            return self.senden(seite_schaerfe(meldung, fehler))
-        if pfad == "/kamera_update":
-            try:
-                kamera_update_starten(form, _client_ip.get())
-            except ValueError as e:
-                return self.senden(seite_einstellungen(kfw=(str(e), True)))
-            return self.weiter("/einstellungen#firmware")
-        if pfad == "/puffer":
-            return self.senden(seite_einstellungen(puffer=puffer_post(form)))
         if pfad == "/warnungen":
             try:
                 cfg.update(formular_lesen(form, cfg, ("warnungen",), kamera_id=P().id))
@@ -1063,12 +994,6 @@ class Handler(BaseHTTPRequestHandler):
             if wert("id").isdigit():
                 warnungen_erledigen(None, "gesehen", int(wert("id")))
             return self.weiter("/")
-        if pfad == "/umhaengen/start":
-            umhaengen_starten()
-            return self.weiter("/umhaengen")
-        if pfad == "/umhaengen/abbrechen":
-            umhaengen_abbrechen()
-            return self.weiter("/")
         if pfad == "/einrichten" and ansicht_einfach():
             try:
                 ziel = einfach_einrichten(form)
@@ -1078,15 +1003,9 @@ class Handler(BaseHTTPRequestHandler):
         if pfad == "/einrichten":
             try:
                 grow_einrichten(form)
-                return self.weiter("/ausrichten")
+                return self.weiter("/ausrichten" if lade_config()["einrichtung"] else "/")
             except ValueError as e:
                 return self.senden(seite_einrichten(T("meldung.korrigieren", fehler=e), form))
-        if pfad == "/ausrichten":
-            try:
-                ausrichten_speichern(form)
-                return self.weiter("/")
-            except ValueError as e:
-                return self.senden(seite_ausrichten(str(e)))
         if pfad == "/fortsetzen":
             try:
                 grow_fortsetzen(wert("name"))
@@ -1161,10 +1080,6 @@ class Handler(BaseHTTPRequestHandler):
                 return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
             n, groesse = messbilder_loeschen(tage)
             return self.senden(seite_einstellungen(T("messbilder.geloescht", n=n, groesse=platz_text(groesse))))
-        if pfad == "/neuberechnen":
-            if not neu_messen_starten():
-                return self.senden(seite_einstellungen(T("meldung.neu_messen_laeuft")))
-            return self.senden(seite_einstellungen(T("meldung.neu_messen_gestartet")))
         if pfad == "/standard":
             n, sicherung = alles_auf_standard()
             if not n:

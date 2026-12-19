@@ -130,6 +130,39 @@ def _sensoren_status(status):
 haken_anmelden("kamera_status", _sensoren_status)
 
 
+def _status_schleife(kam):
+    """Ohne Modul „kamera“ fragt niemand mehr das Gerät ab: dann holen sich die Sensoren ihre Werte hier selbst."""
+    if modul_an("kamera"):
+        return
+    _aktuell.set(kam)
+    fehler_gemeldet = False
+    while True:
+        minuten = 15
+        try:
+            c = lade_config()
+            minuten = max(5, int(c.get("intervall_minuten") or 15))
+            if c.get("kamera_url") and c["grow_laeuft"] and not pause_info():
+                status = json.loads(kamera_anfrage(c, "/status", 8))
+                kamera_info_merken(status)
+                haken("kamera_status", status)
+                fehler_gemeldet = False
+        except KameraEntfernt:
+            return
+        except Exception as e:              # noqa: BLE001 – Gerät weg: nächster Versuch beim nächsten Mal
+            if not fehler_gemeldet:
+                melde(f"Sensoren: Gerät antwortet nicht ({str(e)[:200]})")
+                fehler_gemeldet = True
+            try:
+                sensor_still_pruefen()
+            except Exception as e2:         # noqa: BLE001
+                melde(f"Sensoren: {e2!r}")
+        kam.wecker("status").wait(minuten * 60)
+        kam.wecker("status").clear()
+
+
+kamera_faden_anmelden("sensoren", _status_schleife)
+
+
 # ------------------------------------------------------------------ Adressen
 def _klima_antwort(a, meldung, fehler=False):
     """Sensor-Karten stehen auf der Klima-Seite und in den Einstellungen: dorthin zurück, woher das Formular kam."""

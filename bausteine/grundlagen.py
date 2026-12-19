@@ -325,10 +325,9 @@ class Kamera:
 
     def starten(self):
         pid = self.id
-        threading.Thread(target=aufnahme_schleife, args=(self,), daemon=True, name=pid).start()
+        mit_kamera(self, log_laden, self.log, self.logdatei)
         for f in KAMERA_FAEDEN:                     # Fäden der Module je Kamera (einhaengen.kamera_faden_anmelden)
             threading.Thread(target=f["fn"], args=(self,), daemon=True, name=f"{pid}-{f['name']}").start()
-        threading.Thread(target=puffer_schleife, args=(self,), daemon=True, name=pid + "-puffer").start()
 
 
 class KameraListe(dict):

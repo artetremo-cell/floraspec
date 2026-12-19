@@ -1,13 +1,28 @@
 {
   "id": "brand",
-  "name": {"de": "Rauch- und Flammenverdacht", "en": "Smoke and flame alert"},
+  "name": {
+    "de": "Rauch- und Flammenverdacht",
+    "en": "Smoke and flame alert"
+  },
   "version": "1.0.0",
   "api": "1.1",
   "autor": "yingasamo",
   "standard_an": true,
-  "bausteine": ["brand.py"],
-  "beschreibung": {"de": "Die Kamera prüft alle 2 Minuten, ob im Bild Flammen oder Rauch auftauchen, und meldet es sofort an alle – als Zusatz zum Rauchmelder, nie statt ihm.",
-                   "en": "The camera checks every 2 minutes for flames or smoke in the picture and alerts everyone at once – in addition to a smoke detector, never instead of it."},
-  "berechtigungen": ["kamera.bild", "meldungen"],
-  "pakete": ["sicherheit"]
+  "bausteine": [
+    "brand.py"
+  ],
+  "braucht": {
+    "kamera": ">=1.0"
+  },
+  "beschreibung": {
+    "de": "Die Kamera prüft alle 2 Minuten, ob im Bild Flammen oder Rauch auftauchen, und meldet es sofort an alle – als Zusatz zum Rauchmelder, nie statt ihm.",
+    "en": "The camera checks every 2 minutes for flames or smoke in the picture and alerts everyone at once – in addition to a smoke detector, never instead of it."
+  },
+  "berechtigungen": [
+    "kamera.bild",
+    "meldungen"
+  ],
+  "pakete": [
+    "sicherheit"
+  ]
 }

@@ -15,7 +15,8 @@
     "anmelden.py"
   ],
   "kann": {
-    "tracker": ">=1.0"
+    "tracker": ">=1.0",
+    "kamera": ">=1.0"
   },
   "beschreibung": {
     "de": "Temperatur, Luftfeuchte, VPD und Bodenfeuchte: messen, von Hand eintragen, abgleichen, warnen – mit Verlauf und Richtwerten.",

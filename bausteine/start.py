@@ -73,6 +73,19 @@ def auf_kameras_umstellen():
               f"(Daten jetzt in daten/kameras/)")
 
 
+def belichtung_regeln_umstellen():
+    """Einmalig beim Update: Kameras, die es schon gab, behalten ihre Belichtung (Schalter aus) – neue Kameras
+    regeln ab Werk nach (STANDARD)."""
+    with config_sperre:
+        roh = lade_gesamt()
+        if roh.get("belichtung_regeln_eingefuehrt") or not CONFIG.exists():
+            return
+        for e in roh.get("kameras", []):
+            e.setdefault("belichtung_regeln", 0)
+        roh["belichtung_regeln_eingefuehrt"] = 1
+        speichere_gesamt(roh)
+
+
 def main():
     for strom in (sys.stdout, sys.stderr):      # Windows-Konsole: Sonderzeichen nicht zum Absturz werden lassen
         try:
@@ -127,7 +140,7 @@ def main():
     if "--einmal" in sys.argv:
         for e in lade_gesamt()["kameras"]:
             _aktuell.set(Kamera(e["id"]))
-            if lade_config()["grow_laeuft"]:
+            if lade_config()["grow_laeuft"] and modul_an("kamera"):
                 eine_runde()
         return
     module_laden()                          # Module (bausteine/module.py): Fehler schalten nur das Modul ab

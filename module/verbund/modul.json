@@ -11,6 +11,9 @@
   "bausteine": [
     "verbund.py"
   ],
+  "braucht": {
+    "kamera": ">=1.0"
+  },
   "kann": {
     "telegram": ">=1.0"
   },

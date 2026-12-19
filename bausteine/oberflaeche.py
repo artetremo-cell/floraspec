@@ -221,7 +221,7 @@ def seite(titel, inhalt, nachladen=False, hinweise=True, aktiv="", oeffentlich=F
         frei = kc.get("modus") == "frei"
         if hinweise:
             inhalt = (speicher_hinweis() + ausfall_hinweis() + (leer_hinweis() if frei else grow_hinweis() + neu_messen_hinweis() + pause_hinweis())
-                      + warn_hinweis() + firmware_hinweis() + inhalt)
+                      + warn_hinweis() + (firmware_hinweis() if modul_an("kamera") else "") + inhalt)
         # /usb, /wlan, /werksreset, /system und /konto gibt es nur einmal (nicht je Kamera): nicht mit dem Kamera-Präfix versehen
         # nur echte HTML-Attribute (mit Leerraum davor) – nicht location.href="/…" oder bild.src="/…" im JavaScript
         inhalt = re.sub(r'(?<=\s)(href|formaction|action|src)="/(?!/|usb\b|wlan\b|werksreset\b|hintergrund/|konto\b|fehlerbericht\b|update\b|sicherung\.zip|aenderungen\b|profil\b|logo/|marke/|faq\b|bezugsmarke\b|anleitungen\b|system\b|suche\b|kamera_verwalten\b|profilbild/|kalender\b|kamera_zuordnen\b|kamera_loeschen\b|floraspec_dienst\b|zertifikat\b|floraspec-ca\.crt|verbund\b|geraete\b|display\b|steckdosen\b|smarthome\b|api/|sensoren\b|module\b|workspaces\b|w/|m/|k/)', lambda m: f'{m.group(1)}="{kam.basis}/', inhalt)

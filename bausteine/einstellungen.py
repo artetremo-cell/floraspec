@@ -6,6 +6,7 @@ def formular(c, abschnitte, anzahl_waehlbar=False, schritte=False, loeschen=Fals
     """Eingabefelder für Einrichtung und Einstellungen – dieselben Felder an beiden Stellen.
     loeschen=True (nur Einstellungen): Knöpfe zum Löschen der Messbilder bei der Aufbewahrung."""
     e = html.escape
+    abschnitte = abschnitte_da(abschnitte)
 
     def feld(name, titel, wert, typ="text", extra="", hilfe=""):
         if isinstance(wert, float) and wert.is_integer():
@@ -227,7 +228,7 @@ lichtInfo()</script>""")
                       + feld("archiv_uhrzeit", T("form.archiv_uhrzeit"), c["archiv_uhrzeit"], "time", "required")
                       + archiv_ordner_feld(T("form.archiv_ordner"), c["archiv_ordner"])
                       + f'<label>{T("form.datumsformat")}</label><select name="datumsformat">{fmt}</select>'))
-    if "belichtung" in abschnitte:
+    if "belichtung" in abschnitte and modul_an("kamera"):
         teile.append((T("form.belichtung"), bild_formular(c, testfoto=loeschen)))
     if "aufbewahrung" in abschnitte:
         teile.append((T("form.aufbewahrung"),
@@ -266,7 +267,7 @@ lichtInfo()</script>""")
                       + f'<div class="klein">{T("form.halterung_hilfe")}</div>'
                       + haken("bezugsmarke", T("form.bezugsmarke"), c.get("bezugsmarke"))
                       + f'<div class="klein">{T("form.bezugsmarke_hilfe")}</div>'
-                      + (marke_status_html(c) if _aktuell.get() else "")))
+                      + (marke_status_html(c) if _aktuell.get() and modul_an("kamera") else "")))
     themen = {T("form.kamera"): "kamera", T("form.pflanzen"): "pflanzen", T("form.licht"): "licht",
               T("form.fotos"): "fotos", T("form.belichtung"): "bild", T("form.aufbewahrung"): "aufbewahrung",
               T("form.warnungen"): "warnungen", T("form.erkennung"): "erkennung"}
@@ -301,6 +302,7 @@ def formular_lesen(form, c, abschnitte, anzahl_waehlbar=False, kamera_id=None):
     """Prüft die Eingaben aus formular() und gibt die geänderten Einstellungen zurück.
     Fehler → ValueError mit verständlicher Meldung."""
     wert = lambda k: form.get(k, [""])[0].strip()
+    abschnitte = abschnitte_da(abschnitte)
 
     def zahl(k, typ, lo, hi, titel):
         try:
@@ -343,7 +345,7 @@ def formular_lesen(form, c, abschnitte, anzahl_waehlbar=False, kamera_id=None):
             neu["kamera_zertifikat"] = ""      # andere Kamera: Zertifikat beim nächsten Kontakt neu merken
         # Nur die Adresse geändert (ohne neues Passwort): dieselbe Kamera unter neuer Adresse – der gemerkte
         # Fingerabdruck bleibt. Sonst ginge das gespeicherte Kamera-Passwort an jedes Gerät, das man einträgt.
-    if "belichtung" in abschnitte:
+    if "belichtung" in abschnitte and modul_an("kamera"):
         neu.update(bild_werte_lesen(lambda k: form[k][0].strip() if k in form else None,
                                     sensor=kamera_info().get("sensor") if _aktuell.get() else None))
     if "pflanzen" in abschnitte:
@@ -559,13 +561,16 @@ def seite_einstellungen(meldung="", form=None, puffer=("", False), kfw=("", Fals
     if form:
         c = form_werte(c, form)
     e = html.escape
-    firmware = thema("firmware", kamera_update_karte(*kfw), usb_karte() if modul_an("einbinden") else "")
+    firmware = speicherkarte = ""
+    if modul_an("kamera"):
+        firmware = thema("firmware", kamera_update_karte(*kfw), usb_karte() if modul_an("einbinden") else "")
+        speicherkarte = thema("puffer", puffer_karte(*puffer))
     kamera = thema("kamera", formular_karte(c, "kamera"))
     bild = thema("bild", formular_karte(c, "belichtung"))
     if c.get("modus") == "frei":
         inhalt = (thema("frei", f'<div class="karte formular-karte">{zum_formular(frei_felder(c))}</div>' if modul_an("freecam") else frei_pause_html())
                   + kamera + bild
-                  + thema("puffer", puffer_karte(*puffer)) + firmware
+                  + speicherkarte + firmware
                   + thema("modus", f"""<div class="karte"><h3 style="margin-top:0">🌱 {T("frei.zurueck_titel")}</h3><p>{T("frei.zurueck_text")}</p>
 <form method="post" action="/modus" onsubmit="return confirm({e(json.dumps(T("frei.zurueck_frage")))})">
 <input type="hidden" name="modus" value="pflanzen"><button>🌱 {T("frei.zurueck_knopf")}</button></form></div>"""))
@@ -578,7 +583,7 @@ def seite_einstellungen(meldung="", form=None, puffer=("", False), kfw=("", Fals
 <input type="text" name="name" value="{e(c["grow_name"])}" placeholder="{e(T("form.grow_name_bsp"))}">
 <p><button class="gefahr">{T("abschluss.knopf")}</button></p></form>"""
         markieren = ""
-        if c["grow_laeuft"]:
+        if c["grow_laeuft"] and modul_an("kamera"):
             markieren = (f'<p><a href="/ausrichten"><button type="button">{T("einstellungen.markieren")}</button></a> '
                          f'<span class="klein">{T("einstellungen.markieren_hilfe")}</span></p>')
         kein_grow = f"<p>{T('abschluss.kein_grow')} <a href='/einrichten'>{T('hinweis.kein_grow.knopf')}</a></p>"
@@ -595,7 +600,7 @@ def seite_einstellungen(meldung="", form=None, puffer=("", False), kfw=("", Fals
                                        f'{abschluss or kein_grow}{tabelle}</div>')
                   + kamera + thema("tauschen", tauschen_karte(c))
                   + thema("fotos", formular_karte(c, "fotos")) + thema("aufbewahrung", formular_karte(c, "aufbewahrung"))
-                  + bild + thema("puffer", puffer_karte(*puffer)) + firmware)
+                  + bild + speicherkarte + firmware)
     inhalt += einst_zusatz_html("k")      # + Themen der Module für diese Kamera
     if c.get("modus") != "frei":
         inhalt += thema("richtwerte", zurueck_einstellungen(klima_einstellung_karte(c)))

@@ -50,7 +50,7 @@ def ausfall_hinweis():
 
 def leer_hinweis():
     """Platz ohne Kamera (sie wurde einem anderen Platz gegeben): Kamera hierher holen."""
-    if lade_config()["kamera_url"]:
+    if lade_config()["kamera_url"] or not modul_an("kamera"):
         return ""
     ohne = not lese_messungen()            # noch nie eine Kamera: Grow bewusst ohne Kamera angelegt
     return f"""<div class="karte" style="border:3px solid var(--akzent)">
@@ -61,7 +61,7 @@ def leer_hinweis():
 def grow_hinweis():
     """Hinweis oben: kein Grow, Einrichtung fast fertig oder Lichtplan fehlt."""
     c = lade_config()
-    if not c["kamera_url"]:
+    if not c["kamera_url"] and modul_an("kamera"):
         return leer_hinweis()
     if c["grow_laeuft"]:
         if licht_plan(c) or c.get("licht_art", "kunstlicht") != "kunstlicht":
@@ -69,7 +69,7 @@ def grow_hinweis():
         return f"""<div class="karte" style="border:3px solid #e69500">
 <h3 style="margin-top:0">{T("hinweis.lichtplan.titel")}</h3>
 <p>{T("hinweis.lichtplan.text")}</p></div>"""
-    if c["einrichtung"]:
+    if c["einrichtung"] and modul_an("kamera"):
         return f"""<div class="karte" style="border:3px solid var(--akzent)">
 <h3 style="margin-top:0">{T("hinweis.markieren.titel")}</h3>
 <p>{T("hinweis.markieren.text")}</p><p><a href="/ausrichten"><button type="button">{T("hinweis.markieren.knopf")}</button></a></p></div>"""
@@ -97,6 +97,8 @@ def pause_hinweis():
     karte = haken_html("pause_karte", pause)    # z. B. Beschneiden (Modul beschnitt)
     if karte:
         return karte
+    if not modul_an("kamera"):
+        return ""
     seit = datetime.fromisoformat(pause["seit"])
     ende = datetime.fromisoformat(pause.get("eingebunden") or pause["seit"]) + timedelta(minutes=PAUSE_MAX_MIN)
     if pause.get("tausch"):
@@ -505,13 +507,15 @@ def seite_start(tag=""):
                 f'<button class="{"" if aus else "gefahr"}" title="{T("start.nicht_werten_hilfe")}">'
                 f'{T("start.wieder_werten") if aus else T("start.nicht_werten")}</button></form>')
     knoepfe = ""
-    if cfg["grow_laeuft"]:
+    if cfg["grow_laeuft"] and modul_an("kamera"):
+        foto_knoepfe = f"""<form method="post" action="/jetzt" style="margin:0"><button>{T("start.jetzt_foto")}</button></form>
+<a href="/umhaengen"><button type="button">{T("start.umhaengen")}</button></a>"""
+        tausch_knopf = f"""<form method="post" action="/tauschen" style="margin:0" onsubmit="return confirm({html.escape(json.dumps(T("start.tauschen_frage")))})">
+<button title="{html.escape(T("start.tauschen_hilfe"))}">{T("start.tauschen")}</button></form>"""
         knoepfe = f"""<div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-<form method="post" action="/jetzt" style="margin:0"><button>{T("start.jetzt_foto")}</button></form>
-<a href="/umhaengen"><button type="button">{T("start.umhaengen")}</button></a>
+{foto_knoepfe}
 {f'<a href="/beschneiden"><button type="button">{T("start.beschneiden")}</button></a>' if modul_an("beschnitt") else ""}
-<form method="post" action="/tauschen" style="margin:0" onsubmit="return confirm({html.escape(json.dumps(T("start.tauschen_frage")))})">
-<button title="{html.escape(T("start.tauschen_hilfe"))}">{T("start.tauschen")}</button></form>
+{tausch_knopf}
 <span class="klein">{T("start.foto_licht", n=cfg["intervall_minuten"], licht=html.escape(licht_text(cfg)))}</span></div>"""
     protokoll = (f'<div class="karte"><h3 style="margin-top:0">{T("start.protokoll")}{hilfe_knopf("protokoll")}</h3>'
                  f'<p class="klein">{T("start.protokoll_hilfe", pfad=f"daten/kameras/{P().id}/floraspec.log")} '

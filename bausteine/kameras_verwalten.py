@@ -104,15 +104,16 @@ def _nach_neuer_hardware(kam, alt_url):
     """Platz hat eine andere Kamera bekommen: laufender Grow → wie beim Kamera-Tausch neu ausrichten/einmessen."""
     def innen():
         c = lade_config()
-        AUTOFOKUS.pop(kam.id, None)
-        KAMERA_UPDATE.pop(kam.id, None)
+        haken("kamera_wechsel", kam.id)
         kam.anzeige_bild = None
         zustand("zertifikat_fremd", "")
         if not c["kamera_url"]:
             melde(f"Kamera {alt_url or '–'} wurde einem anderen Platz zugeordnet – hier ist jetzt keine Kamera")
         else:
             melde(f"Kamera zugeordnet: {c['kamera_url']} (vorher {alt_url or 'keine'})")
-        if c.get("modus") != "frei" and c["grow_laeuft"] and c["kamera_url"]:
+        if not modul_an("kamera"):
+            pass                                # ohne Fotos gibt es nichts auszurichten
+        elif c.get("modus") != "frei" and c["grow_laeuft"] and c["kamera_url"]:
             pause = umhaengen_pause() or {"seit": datetime.now().replace(microsecond=0).isoformat(), "tausch": True}
             pause["eingebunden"] = datetime.now().replace(microsecond=0).isoformat()
             json_schreiben(kam.pause, pause)
@@ -262,8 +263,7 @@ def kamera_loeschen(kid, ip="", passwort=None, grow_verwerfen=False):
             t = konto_nachrichten(k)
             if t["kameras"] and kid in t["kameras"]:
                 konto_nachrichten_aendern(k["id"], kameras=[i for i in t["kameras"] if i != kid])
-        AUTOFOKUS.pop(kid, None)
-        KAMERA_UPDATE.pop(kid, None)
+        haken("kamera_wechsel", kid)
     melde(f"Kamera „{c['name']}“ ({kid}, {c['kamera_url'] or 'ohne Kamera'}) gelöscht – Daten gesichert in {ziel}")
     return ziel
 

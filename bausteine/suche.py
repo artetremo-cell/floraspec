@@ -126,7 +126,7 @@ def _suchindex_bauen():
                            + [("nav.grows", "/grows")])
             seiten += [("nav.profile", "/profile")]
             if einst:
-                seiten += [("nav.livebild", "/schaerfe")] + ([("te.titel", "/tracker_einrichten")] if modul_an("tracker") else [])
+                seiten += ([("nav.livebild", "/schaerfe")] if modul_an("kamera") else []) + ([("te.titel", "/tracker_einrichten")] if modul_an("tracker") else [])
             for schluessel, pfad in seiten:
                 if seite_sichtbar(pfad):
                     neu(T("suche.g_seiten"), T(schluessel), k.basis + pfad, name)

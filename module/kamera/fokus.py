@@ -1,6 +1,5 @@
-# Baustein von FloraSpec: Schärfe & Fokus: Autofokus (OV5640) und Schärfe-Assistent.
-# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
-# Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
+# Kern-Modul „kamera“ von FloraSpec: Schärfe und Autofokus.
+# Läuft im gemeinsamen Namensraum (modul.json → "bausteine"); Regeln: bausteine/README.md, Abschnitt „Kern-Module“.
 
 # Die meisten ESP32-Kameras haben eine fest eingeschraubte Linse (von Hand drehbar) – dafür misst der
 # Schärfe-Assistent live, wie scharf das Bild ist. Kameras mit Fokusmotor (OV5640 „AF“) stellt FloraSpec selbst

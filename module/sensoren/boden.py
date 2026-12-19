@@ -70,6 +70,8 @@ def messwerte_abholen(cfg, nur_alle_min=0):
     """Messwerte aus dem Kameraspeicher (Firmware ab floraspec-14) nachtragen. Gibt die Anzahl neuer Einträge zurück.
     Klimawerte nur, wo FloraSpec selbst keinen Sensorwert hat (mind. KLIMA_SENSOR_MIN - 5 Min. Abstand), und nicht
     dichter als das; Bodenwerte ebenso. Bereits geholte Zeilen merkt sich puffer.json („mess_bis“)."""
+    if not modul_an("kamera"):
+        return 0                                    # Fotospeicher der Kamera gehört zum Modul „kamera“
     if kamera_firmware_nr() < MESSWERTE_FIRMWARE or not cfg["grow_laeuft"] or cfg.get("modus") == "frei":
         return 0
     z = puffer_zustand()

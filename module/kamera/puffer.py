@@ -1,6 +1,5 @@
-# Baustein von FloraSpec: Fotospeicher der Kamera (ab floraspec-7).
-# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
-# Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
+# Kern-Modul „kamera“ von FloraSpec: Fotospeicher der Kamera (SD-Karte/Flash) abgleichen.
+# Läuft im gemeinsamen Namensraum (modul.json → "bausteine"); Regeln: bausteine/README.md, Abschnitt „Kern-Module“.
 
 # Meldet sich FloraSpec länger nicht bei der Kamera (PC aus, WLAN weg …), fotografiert sie nach dem zuletzt geschickten
 # Plan selbst weiter – auf die SD-Karte, ohne Karte in ihren internen Speicher (8 MB). FloraSpec schickt den Plan alle
@@ -16,11 +15,6 @@ PUFFER_EXIF_LAENGE = 186            # siehe firmware/FloraSpecCam/puffer_exif.h
 PUFFER_BESCHREIBUNG = (62, 64)      # Stelle und Länge der Beschreibung „planty b=… u=… t=… q=…“ (Kennzeichen bleibt)
 PUFFER_DATUM = (126, 166)           # DateTime und DateTimeOriginal (je 20 Bytes, Ortszeit)
 PUFFER_NAME = re.compile(r"F\d{8}\.jpg")
-
-
-def firmware_nr(text):
-    m = re.fullmatch(r"(?:floraspec|planty)-(\d+)", str(text or ""))  # ALT_PLANTY: Firmware vor der Umbenennung
-    return int(m.group(1)) if m else 0
 
 
 # Kamera-Verbund = Modul „verbund“. Ohne das Modul ist keine Kamera im Verbund – und das wird ihr auch gesagt.

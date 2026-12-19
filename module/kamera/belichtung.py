@@ -1,6 +1,5 @@
-# Baustein von FloraSpec: Belichtung nach der Pflanze: Helligkeit der Blätter je Foto, Korrektur langsam nachregeln.
-# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
-# Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
+# Kern-Modul „kamera“ von FloraSpec: Belichtung selbst nachregeln.
+# Läuft im gemeinsamen Namensraum (modul.json → "bausteine"); Regeln: bausteine/README.md, Abschnitt „Kern-Module“.
 
 BELICHTUNG_VERLAUF = 6                  # so viele Urteile je Stufe merken
 
@@ -64,16 +63,3 @@ def belichtung_nachregeln(cfg, zeit, bild, maske, helligkeit):
     melde(f"Belichtung nachgeregelt: Korrektur {stufe:+d} → {neu:+d} (Blätter "
           + ("zu hell" if neu < stufe else "zu dunkel")
           + f": Helligkeit {letzte['median']}, {letzte['anschlag'] * 100:.1f} % am Anschlag) – ab dem nächsten Foto")
-
-
-def belichtung_regeln_umstellen():
-    """Einmalig beim Update: Kameras, die es schon gab, behalten ihre Belichtung (Schalter aus) – neue Kameras
-    regeln ab Werk nach (STANDARD)."""
-    with config_sperre:
-        roh = lade_gesamt()
-        if roh.get("belichtung_regeln_eingefuehrt") or not CONFIG.exists():
-            return
-        for e in roh.get("kameras", []):
-            e.setdefault("belichtung_regeln", 0)
-        roh["belichtung_regeln_eingefuehrt"] = 1
-        speichere_gesamt(roh)

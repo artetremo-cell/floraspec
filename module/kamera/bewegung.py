@@ -1,6 +1,5 @@
-# Baustein von FloraSpec: Kamera bewegt? (App-Seite: Referenzbild, Prüfung, neu einmessen).
-# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
-# Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
+# Kern-Modul „kamera“ von FloraSpec: „Kamera bewegt?“ – Vergleich mit dem Referenzbild.
+# Läuft im gemeinsamen Namensraum (modul.json → "bausteine"); Regeln: bausteine/README.md, Abschnitt „Kern-Module“.
 
 def bewegung_zustand():
     return json_lesen(P().ordner / "bewegung.json", {})

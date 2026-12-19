@@ -1,6 +1,5 @@
-# Baustein von FloraSpec: Aufnahme: Uhr abwarten, Foto-Schleife je Kamera.
-# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
-# Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
+# Kern-Modul „kamera“ von FloraSpec: Uhr abwarten, Foto-Schleife je Kamera.
+# Läuft im gemeinsamen Namensraum (modul.json → "bausteine"); Regeln: bausteine/README.md, Abschnitt „Kern-Module“.
 
 _uhr = {"geprueft": False, "sperre": threading.Lock()}
 UHR_WARTEN_MIN = 10
@@ -42,7 +41,6 @@ def aufnahme_schleife(kam):
     """Läuft für immer: Ein unerwarteter Fehler (volle Festplatte, kaputte Datei …) darf die Fotos
     nicht still und dauerhaft beenden – die Weboberfläche liefe sonst weiter, als wäre alles gut."""
     _aktuell.set(kam)
-    log_laden(kam.log, kam.logdatei)
     try:
         messversion_pruefen()
     except Exception as e:
@@ -151,3 +149,64 @@ def _aufnahme(kam):
         if P().jetzt_foto.is_set():      # vorzeitig geweckt (z. B. Einstellungen) → normales Foto
             kontrolle = False
         P().jetzt_foto.clear()
+
+
+def naechste_kontrolle(cfg, nach):
+    """Zeitpunkt der nächsten Lichtkontrolle (LICHT_KONTROLLE Min. nach dem Einschalten)."""
+    plan = licht_plan(cfg)
+    if not plan or plan[0] == plan[1]:
+        return None
+    t = nach.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(minutes=plan[0] + LICHT_KONTROLLE)
+    while t <= nach:
+        t += timedelta(days=1)
+    return t
+
+
+def licht_kontrolle(cfg):
+    """Erstes Foto nach dem Einschalten: ist das Licht an, und zwar überall?"""
+    messungen = lese_messungen()
+    if not messungen or not cfg["licht_ueberwachen"]:
+        return
+    korrigiere(messungen)
+    neu = messungen[-1]
+    plan = licht_plan(cfg)
+    if not plan:
+        return
+    an = f"{plan[0] // 60:02d}:{plan[0] % 60:02d}"
+    if neu["gemessen"] != "1":
+        warnen("licht_morgen", "warn.licht_morgen",
+               {"an": an, "minuten": LICHT_KONTROLLE, "hell": f"{float(neu['helligkeit']):.0f}"}, neu)
+        return
+    # Vergleich mit den hellen Fotos vom Vortag an derselben Kamera-Position: Gesamthelligkeit und
+    # Helligkeitsverteilung im Bild (3×3 Felder). Fällt eine von mehreren Lampen aus, wird ein Teil
+    # des Bildes dunkler – das fällt auch auf, wenn die Kamera die Belichtung nachregelt.
+    jetzt = datetime.fromisoformat(neu["zeit"])
+    ref = [m for m in messungen[:-1] if m["gemessen"] == "1" and m["position"] == neu["position"]
+           and not m["ausgeschlossen"] and timedelta(hours=2) < jetzt - datetime.fromisoformat(m["zeit"]) < timedelta(hours=36)][-6:]
+    hell = float(neu["helligkeit"])
+    if len(ref) < 2:
+        melde(f"Lichtkontrolle {an}: Licht ist an (Helligkeit {hell:.0f}) – noch keine Vergleichsfotos")
+        return
+    ref_hell = statistics.median(float(m["helligkeit"]) for m in ref)
+
+    def felder(datei):
+        g = Image.open(P().fotos / datei).convert("L")
+        w, h = g.size
+        v = [ImageStat.Stat(g.crop((x * w // 3, y * h // 3, (x + 1) * w // 3, (y + 1) * h // 3))).mean[0]
+             for y in range(3) for x in range(3)]
+        mittel = sum(v) / 9 or 1
+        return [a / mittel for a in v]
+    try:
+        jetzt_f = felder(neu["datei"])
+        ref_f = [statistics.median(sp) for sp in zip(*(felder(m["datei"]) for m in ref))]
+        abweichung = max((abs(a / b - 1) for a, b in zip(jetzt_f, ref_f) if b > 0.01), default=0)
+    except OSError:
+        abweichung = 0
+    # Hat FloraSpec seit den Vergleichsfotos die Belichtung nachgeregelt, sagt die Gesamthelligkeit nichts über die
+    # Lampe – dann zählt nur die Verteilung im Bild (die bleibt beim Nachregeln gleich).
+    nachgeregelt = any(m["zeit"] < belichtung_geaendert_seit() for m in ref)
+    if (hell < ref_hell * 0.7 and not nachgeregelt) or abweichung > 0.25:
+        warnen("licht_morgen", "warn.licht_anders",
+               {"hell": f"{hell:.0f}", "sonst": f"{ref_hell:.0f}", "abweichung": f"{abweichung * 100:.0f}"}, neu)
+    else:
+        melde(f"Lichtkontrolle {an}: Licht ist an (Helligkeit {hell:.0f}, sonst {ref_hell:.0f})")

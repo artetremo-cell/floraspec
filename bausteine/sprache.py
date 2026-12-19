@@ -108,12 +108,9 @@ def sprachen_pruefen():
     benutzt |= {f"anl.{k}.{x}" for k in ANLEITUNGEN for x in ("titel", "text")}
     benutzt |= {f"ub.{liste}.{k}" for liste, ids in UB_LISTEN.items() for k in ids + uebersicht_ids(liste)}
     benutzt |= {f"kal.wdh_{w or 'keine'}" for w in KALENDER_WIEDERHOLUNG} | {"kal.tg_abgelehnt", "kal.tg_ausgetragen"}
-    benutzt |= {f"fokus.modus_{m}" for m in FOKUS_MODI}
     benutzt |= ({f"groesse.{g}" for g in GROESSEN_FEST} | {f"ws.art_{a}" for a in ("keine",) + WS_ARTEN}
                 | {f"ws.standort_{s}" for s in STANDORTE})
     benutzt |= {f"usb.verwendung_{v}" for v in USB_VERWENDUNGEN}
-    benutzt |= ({f"marke.{x}.{v}" for v, _ in MARKE_VARIANTEN for x in ("farbe", "fuer")}
-                | {f"marke.licht.{l}" for l, _ in MARKE_LICHT})
     benutzt |= ({f"geraet.reset.{g}" for g in NEUSTART_TEXTE} | {f"geraet.f.{c}" for c in FEHLER_CODES}
                 | {f"geraet.wlan_grund.{g}" for g in WLAN_GRUENDE} | {f"geraet.aufgabe_{a}" for a in GERAET_AUFGABEN}
                 | {f"geraet.teil_{t}" for t in ("cpu", "wlan", "kamera", "psram", "sd")})

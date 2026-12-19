@@ -202,10 +202,11 @@ def menue_html(kam, aktiv):
         if not frei and darf("grow"):
             eintraege += "<hr>"
             if c0["grow_laeuft"]:
-                eintraege += (_a(f"{basis}/umhaengen", "🔁 " + T("nav.umhaengen"), aktiv == "umhaengen", r("/umhaengen"))
+                eintraege += ((_a(f"{basis}/umhaengen", "🔁 " + T("nav.umhaengen"), aktiv == "umhaengen", r("/umhaengen")) if modul_an("kamera") else "")
                               + (_a(f"{basis}/beschneiden", "✂️ " + T("nav.beschneiden"), aktiv == "beschneiden", r("/beschneiden"))
                                  if modul_an("beschnitt") else "")
-                              + _a(f"{basis}/ausrichten", "🎯 " + T("nav.markieren"), aktiv == "ausrichten", r("/ausrichten")))
+                              + (_a(f"{basis}/ausrichten", "🎯 " + T("nav.markieren"), aktiv == "ausrichten", r("/ausrichten"))
+                                 if modul_an("kamera") else ""))
             else:
                 eintraege += _a(f"{basis}/einrichten", "🌱 " + T("nav.neuer_grow"), rel=r("/einrichten"))
         grow_kat = next((t for kk, _, t in einst_kategorien(kam) if kk == "grow"), [])
@@ -280,7 +281,7 @@ def _nav_kameras(m):
                  + (_a(f"{k.basis}/einstellungen", "⚙ " + T("nav.einstellungen_kurz"), k is kam and aktiv == "einstellungen")
                     if _darf(f"{k.basis}/einstellungen") else "")
                  + (_a(f"{k.basis}/schaerfe", "🔍 " + T("nav.livebild_kurz"), k is kam and aktiv == "schaerfe")
-                    if _darf(f"{k.basis}/schaerfe") else "")
+                    if modul_an("kamera") and _darf(f"{k.basis}/schaerfe") else "")
                  + (_a(f"{k.basis}/klima", "🌡 " + T("nav.klima_kurz"), k is kam and aktiv == "klima")
                     if c.get("modus") != "frei" and modul_an("sensoren") else "")
                  + (_a(f"/geraete#{k.id}", "🩺 " + T("nav.geraete_kurz")) if _darf("/geraete") and darf("kameras") else "")

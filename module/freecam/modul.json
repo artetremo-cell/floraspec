@@ -11,6 +11,9 @@
   "bausteine": [
     "freecam.py"
   ],
+  "braucht": {
+    "kamera": ">=1.0"
+  },
   "beschreibung": {
     "de": "Kamera ohne Pflanzen: Livebild und Fotos nach festem Plan, auch als Zusatzkamera für einen Durchgang.",
     "en": "Camera without plants: live picture and photos on a fixed schedule, also as an extra camera for a grow."

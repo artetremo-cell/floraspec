@@ -13,12 +13,10 @@ GET_GLOBAL = {      # (Seiten, die sich mit route() anmelden, bringen ihr Recht 
 }
 GET_GLOBAL_PRAEFIX = ("/profilbild/", "/logo/", "/hintergrund/", "/p/")
 GET_KAMERA = {
-    "/": ALLE, "/foto": ALLE, "/overlay": ALLE, "/live.jpg": ALLE, "/freifoto": ALLE, "/tagebuch": ALLE,
+    "/": ALLE, "/foto": ALLE, "/overlay": ALLE, "/freifoto": ALLE, "/tagebuch": ALLE,
     "/tagebuch.jpg": ALLE, "/grows": ALLE, "/profile": ALLE,
-    "/einstellungen": "einstellungen", "/schaerfe": "einstellungen", "/schaerfe.jpg": "einstellungen",
-    "/fokus/status": "einstellungen",
-    "/vorschau.jpg": "einstellungen",
-    "/umhaengen": "grow", "/ausrichten": "grow", "/einrichten": "grow",
+    "/einstellungen": "einstellungen", 
+    "/einrichten": "grow",
     "/grow.csv": "herunterladen", "/grow.zip": "herunterladen", "/alle_grows.zip": "herunterladen",
     "/daten.csv": "herunterladen", "/profile/export": "herunterladen",
 }
@@ -36,16 +34,15 @@ POST_PRAEFIX_ALLE = ("/konto/", "/kalender/")       # prüfen selbst genauer (ei
 POST_KAMERA = dict(POST_SYSTEM, **{
     "/abmelden": ALLE,
     "/werten": "warnungen", "/warnung/ok": "warnungen",
-    "/jetzt": "fotos",
     "/tagebuch": "tagebuch", "/tagebuch/loeschen": "tagebuch", "/tagebuch/merken": "tagebuch",
-    "/einstellungen": "einstellungen", "/modus": "einstellungen", "/fokus": "einstellungen", "/standard": "einstellungen",
-    "/puffer": "einstellungen", "/warnungen": "einstellungen",
+    "/einstellungen": "einstellungen", "/modus": "einstellungen", "/standard": "einstellungen",
+    "/warnungen": "einstellungen",
     "/klima/einstellung": "einstellungen",
     "/profile/speichern": "einstellungen", "/profile/import": "einstellungen", "/profile/loeschen": "einstellungen",
-    "/messbilder_loeschen": "einstellungen", "/neuberechnen": "einstellungen",
-    "/umhaengen/start": "grow", "/umhaengen/abbrechen": "grow", "/einrichten": "grow", "/ausrichten": "grow",
+    "/messbilder_loeschen": "einstellungen",
+    "/einrichten": "grow",
     "/fortsetzen": "grow", "/grow_loeschen": "grow", "/abschliessen": "grow",
-    "/tauschen": "kameras", "/kamera_update": "kameras", "/kamera_vertrauen": "kameras",
+    "/kamera_vertrauen": "kameras",
 })
 # Kacheln der System-Seite
 SYSTEM_RECHT = {"kameraliste": "kameras", "kamera_wlan": "kameras",

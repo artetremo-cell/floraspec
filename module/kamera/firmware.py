@@ -1,6 +1,5 @@
-# Baustein von FloraSpec: Kamera-Firmware über WLAN aktualisieren.
-# Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
-# Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
+# Kern-Modul „kamera“ von FloraSpec: Firmware der Kamera über WLAN aktualisieren.
+# Läuft im gemeinsamen Namensraum (modul.json → "bausteine"); Regeln: bausteine/README.md, Abschnitt „Kern-Module“.
 
 # FloraSpec bringt die Kamera-Firmware mit (firmware/bin/esp32s3-cam, kommt mit jedem FloraSpec-Update). Ist sie neuer als
 # die auf der Kamera, kann man sie per Knopf über WLAN aufspielen: POST /ota mit SHA-256, die Kamera prüft, startet
@@ -8,24 +7,6 @@
 OTA_FIRMWARE = 7                        # ab dieser Version kann die Kamera per WLAN aktualisiert werden
 OTA_WARTEN_S = 150                      # so lange auf die neu gestartete Kamera warten
 KAMERA_UPDATE = {}                      # Kamera-ID → {"laeuft", "schritt", "fehler", "ergebnis"}
-
-
-def firmware_mitgeliefert():
-    return str(firmware_info().get("version") or "")
-
-
-def firmware_veraltet(fw):
-    """True, wenn die mitgelieferte Firmware neuer ist als fw (nur FloraSpec-Firmware, sonst False)."""
-    return bool(firmware_nr(fw)) and firmware_nr(firmware_mitgeliefert()) > firmware_nr(fw)
-
-
-def kameras_firmware():
-    """[(ID, Name, Firmware)] aller Kameras – aus dem zuletzt gemerkten /status."""
-    erg = []
-    for e in lade_gesamt().get("kameras", []):
-        info = json_lesen(KAMERA_ORDNER / e["id"] / "kamera_info.json", {})
-        erg.append((e["id"], e.get("name") or e["id"], str(info.get("firmware") or "")))
-    return erg
 
 
 def kamera_update_lauf(kid):
@@ -127,10 +108,3 @@ def firmware_hinweis():
         return ""
     return (f'<div class="karte"><p>🔄 {T("kfw.hinweis", alt=html.escape(fw), neu=html.escape(firmware_mitgeliefert()))} '
             f'<a href="/einstellungen#firmware">{T("kfw.hinweis_link")}</a></p></div>')
-
-
-def kamera_starten(pid, starten=True):
-    kam = KAMERAS[pid] = Kamera(pid)
-    if starten:
-        kam.starten()
-    return kam

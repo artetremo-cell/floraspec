@@ -846,7 +846,7 @@ for _p in ("pruefen", "einbinden", "fertig", "speichern", "senden", "loeschen", 
 menue_anmelden("uebersicht", _nav_displays, 300)
 geraetetyp_anmelden("dsp", lambda: [{"id": d["id"], "name": d.get("name") or d["id"], "symbol": "🖥",
                                      "html": display_diagnose_html(d)} for d in lade_displays()], "kameras")
-einst_thema_anmelden(("sensoren", "geraete"), "display", "🖥", display_karte, "kameras", nach="verbund")
+einst_thema_anmelden(("sensoren", "geraete"), "display", "🖥", display_karte, "kameras", nach=("anzeige", "abgleich", "verbund"))
 ereignis_anmelden("sensor.geaendert", lambda daten: DISPLAY_WECKEN.set())
 haken_anmelden("alle_sensoren", displays_sensoren_karte)
 NUR_ERWEITERT.add("display")

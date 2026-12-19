@@ -119,7 +119,9 @@ def einst_kategorien_alle():
             if not kat:
                 kat = (kid, "🧩", [])
                 kats.insert(next((i for i, x in enumerate(kats) if x[0] == "wartung"), len(kats)), kat)
-            pos = next((i + 1 for i, t in enumerate(kat[2]) if t[0] == z["nach"]), len(kat[2]))
+            nach = z["nach"] if isinstance(z["nach"], tuple) else (z["nach"],)     # erster vorhandene Nachbar gilt
+            namen = [t[0] for t in kat[2]]
+            pos = next((namen.index(n) + 1 for n in nach if n in namen), len(kat[2]))
             kat[2].insert(pos, (z["thema"], z["symbol"], z["ort"]))
     return kats
 

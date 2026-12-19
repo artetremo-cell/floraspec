@@ -182,6 +182,33 @@ BAUSTEIN_STATUS = {}    # id → (status, fehler) für module_laden()
 _GEFUNDEN_BEIM_START = {}
 
 
+# Kern-Listen, in die Kern-Module beim Laden direkt eintragen – scheitert ein Modul, wird alles zurückgenommen
+_KERN_SAMMLUNGEN = ("STANDARD", "HILFE_THEMEN", "FAQ_THEMEN", "NUR_ERWEITERT", "USB_VERWENDUNGEN", "NOTFALL_NACHRICHTEN",
+                    "SPRACH_SCHLUESSEL")
+
+
+def _namensraum_merken(ns):
+    return dict(ns), {n: copy.copy(ns[n]) for n in _KERN_SAMMLUNGEN if n in ns}
+
+
+def _namensraum_zuruecksetzen(ns, vorher):
+    """Namen, die ein gescheitertes Kern-Modul angelegt oder überschrieben hat, und seine Einträge in den Kern-Listen
+    zurücknehmen (Listen bleiben dieselben Objekte – andere Bausteine halten Verweise darauf)."""
+    namen, sammlungen = vorher
+    for n in [n for n in ns if n not in namen]:
+        del ns[n]
+    for n, wert in namen.items():
+        if ns.get(n) is not wert:
+            ns[n] = wert
+    for n, alt in sammlungen.items():
+        ziel = ns[n]
+        if isinstance(ziel, list):
+            ziel[:] = alt
+        else:
+            ziel.clear()
+            ziel.update(alt)
+
+
 def bausteinmodule_laden(namensraum, alle=False):
     """floraspec.py, nach den Bausteinen: Kern-Module, die an sind, in den Namensraum laden (alle=True: auch die
     ausgeschalteten, z. B. für --sprachen-pruefen). Fehler schalten nur das Modul ab."""
@@ -232,6 +259,7 @@ def bausteinmodule_laden(namensraum, alle=False):
             BAUSTEIN_STATUS[mid] = ("abhaengig", T("mod.f_braucht_fehler"))
             continue
         _LADE_HERKUNFT[0] = mid
+        vorher = _namensraum_merken(namensraum)
         try:
             for datei in e["steckbrief"]["bausteine"]:
                 pfad = e["ordner"] / datei
@@ -239,6 +267,7 @@ def bausteinmodule_laden(namensraum, alle=False):
             zusatz_texte(_modul_sprachdateien(e["ordner"]))
         except Exception as ex:             # noqa: BLE001 – ein kaputtes Modul darf FloraSpec nicht mitreißen
             anmeldungen_entfernen(mid)
+            _namensraum_zuruecksetzen(namensraum, vorher)
             BAUSTEIN_STATUS[mid] = ("fehler", f"{type(ex).__name__}: {str(ex)[:300]}")
             melde(f"Modul {mid} abgeschaltet – Fehler beim Laden: {BAUSTEIN_STATUS[mid][1]}")
             continue
@@ -563,8 +592,9 @@ class ModulKontext:
         anfrage (einhaengen.Anfrage): .query, .form, .dateien, .konto, .pfad"""
         self._route("GET", pfad, fn, recht, ebene)
 
-    def post(self, pfad, fn, recht="einstellungen", ebene="global"):
-        """Formular unter /m/<id>/<pfad>. fn(anfrage) wie bei seite(); anfrage.form = Felder."""
+    def post(self, pfad, fn, recht="system", ebene="global"):
+        """Formular unter /m/<id>/<pfad>. fn(anfrage) wie bei seite(); anfrage.form = Felder. Ohne recht= nur Konten mit
+        „system“ (Einstellungen für ganz FloraSpec) – für alles andere ein passendes oder eigenes Recht angeben."""
         self._route("POST", pfad, fn, recht, ebene)
 
     def menue(self, titel, pfad="/", symbol="🧩", recht=ALLE, bereich="uebersicht", reihenfolge=700):
@@ -745,8 +775,11 @@ def modul_installieren(zip_bytes):
         name = unicodedata.normalize("NFC", i.filename)
         if not _modulpaket.pfad_ok(name) or name in dateien or (i.external_attr >> 16) & 0o170000 == 0o120000:
             raise ModulFehler(T("mod.f_dateiname", datei=i.filename[:80]))
-        with z.open(i) as f:
-            daten = f.read(MODUL_ENTPACKT_MAX + 1)
+        try:
+            with z.open(i) as f:
+                daten = f.read(MODUL_ENTPACKT_MAX + 1)
+        except (zipfile.BadZipFile, RuntimeError, NotImplementedError, EOFError, OSError, ValueError):
+            raise ModulFehler(T("mod.f_kein_zip")) from None      # beschädigt, verschlüsselt oder unbekannt gepackt
         if len(daten) != i.file_size:
             raise ModulFehler(T("mod.f_zu_gross"))
         dateien[name] = daten
@@ -754,8 +787,9 @@ def modul_installieren(zip_bytes):
     vertrauen = modul_vertrauen(dateien)
     mid = m["id"]
     mitgeliefert = MODUL_ORDNER / mid
-    if mitgeliefert.is_dir() and (MODULE.get(mid) or {}).get("quelle") == "mitgeliefert" and vertrauen["stufe"] != "offiziell":
-        raise ModulFehler(T("mod.f_mitgeliefert", id=mid))       # eingebautes Modul nicht durch fremdes ersetzen
+    if mitgeliefert.is_dir() and vertrauen["stufe"] != "offiziell":
+        raise ModulFehler(T("mod.f_mitgeliefert", id=mid))       # eingebautes Modul nie durch fremdes ersetzen (auch nach Update)
+    vorher = MODULE.get(mid) or {}
     MODUL_INSTALLIERT.mkdir(parents=True, exist_ok=True)
     neu = MODUL_INSTALLIERT / f".neu-{mid}-{secrets.token_hex(4)}"
     try:
@@ -773,8 +807,8 @@ def modul_installieren(zip_bytes):
     finally:
         if neu.exists():
             shutil.rmtree(neu, ignore_errors=True)
-    if vertrauen["stufe"] in ("offiziell", "geprueft"):
-        modul_zustand_aendern(mid, an=True)
+    if vertrauen["stufe"] in ("offiziell", "geprueft") and vorher.get("status") != "aus":
+        modul_zustand_aendern(mid, an=True)         # neu oder lief schon; ein ausgeschaltetes bleibt beim Update aus
     melde(f"Modul {mid} {m['version']} installiert ({vertrauen['stufe']}{', ersetzt' if ersetzt else ''})")
     return {"steckbrief": m, "vertrauen": vertrauen}, ersetzt
 
@@ -873,7 +907,7 @@ def seite_module(meldung="", fehler=False):
 def seite_modul_neustart(text, ziel="/module"):
     inhalt = (f'<h2 style="margin-top:0">🔁 {T("dienst.startet_neu")}</h2><p>{html.escape(text)}</p><p>{T("mod.neustart_text")}</p>'
               '<script>setTimeout(function(){setInterval(function(){fetch("/login",{cache:"no-store"})'
-              '.then(function(r){if(r.ok)location.href=' + json.dumps(sicheres_ziel(ziel)) + '}).catch(function(){})},2000)},4000)</script>')
+              '.then(function(r){if(r.ok)location.href=' + json.dumps(sicheres_ziel(ziel)).replace("</", "<\\/") + '}).catch(function(){})},2000)},4000)</script>')
     return seite(T("mod.titel"), f'<div class="karte" style="max-width:560px;margin:30px auto">{inhalt}</div>',
                  hinweise=False, oeffentlich=True)
 

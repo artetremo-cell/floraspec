@@ -259,7 +259,7 @@ EINST_ZUSATZ = []       # dicts: kat, thema, symbol, fn (→ HTML der Karten), r
 
 def einst_thema_anmelden(kat, thema, symbol, fn, recht, herkunft=None, ort="s", nach=None):
     """ort "s": Thema auf /system (fn() → HTML); "k": auf der Einstellungsseite jeder Kamera (fn() → HTML, P() = die
-    Kamera); "/pfad" bzw. "k:/pfad": nur ein Link auf eine eigene Seite (fn None). nach: in der Seitenleiste hinter
+    Kamera); "/pfad" bzw. "k:/pfad": nur ein Link auf eine eigene Seite (fn None). nach (Name oder Tupel, erster vorhandener gilt): in der Seitenleiste hinter
     diesem Thema (sonst am Ende der Kategorie)."""
     if not re.fullmatch(r"[a-z][a-z0-9_-]{1,60}", thema):
         raise ValueError(f"ungültiger Themenname {thema!r}")

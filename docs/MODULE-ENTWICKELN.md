@@ -65,7 +65,7 @@ Wichtig:
   `einstellungs_thema` usw. sind Textschlüssel.
 - **HTML**: fremden Text immer mit `fs.e(text)` maskieren. `fs.rahmen(titel, inhalt)` setzt deine Seite in den
   FloraSpec-Rahmen (Menü, Hell/Dunkel).
-- **Rechte**: `fs.seite` ist ohne Angabe für jedes angemeldete Konto sichtbar, `fs.post` braucht „einstellungen“.
+- **Rechte**: `fs.seite` ist ohne Angabe für jedes angemeldete Konto sichtbar, `fs.post` ohne Angabe „system“ (Einstellungen für ganz FloraSpec) – gib für alles andere ein passendes Recht an.
   Eigene Rechte mit `fs.recht(...)` erscheinen in der Rollenverwaltung.
 - **Daten** gehören in `fs.daten` (eigener Ordner, bleibt beim Update erhalten). Erst in eine Hilfsdatei schreiben,
   dann umbenennen – dann geht bei einem Stromausfall nichts kaputt.

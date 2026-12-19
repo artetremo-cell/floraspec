@@ -59,20 +59,32 @@ def _tracker_post(a):
         return seite_frei("", str(e), True)
 
 
+def _einzeln(text, fn, *args):
+    """Jeder Schritt für sich – ein Fehler beim Ablesen darf Erde und Gelbtafel nicht aufhalten (wie früher im Kern)."""
+    try:
+        fn(*args)
+    except Exception as e:              # noqa: BLE001
+        melde(f"{text} fehlgeschlagen: {e!r}")
+
+
 def _nach_hellem_foto(cfg, zeit, daten, bild, **_):
-    anzeige_auswerten(cfg, zeit, daten)
-    substrat_auswerten(cfg, zeit, bild)
-    schaedlinge_nebenbei(cfg, zeit, bild)
+    _einzeln("Anzeige ablesen", anzeige_auswerten, cfg, zeit, daten)
+    _einzeln("Substrat auswerten", substrat_auswerten, cfg, zeit, bild)
+    _einzeln("Gelbtafel zählen", schaedlinge_nebenbei, cfg, zeit, bild)
+
+
+def _substrat_frei(cfg, zeit, daten):
+    with Image.open(io.BytesIO(daten)) as b:
+        substrat_auswerten(cfg, zeit, b.convert("RGB"))
 
 
 def _nach_freifoto(cfg, zeit, pfad, daten, **_):
     if gelbtafel_aktiv(cfg):
-        tracker_auswerten(cfg, zeit, pfad)
+        _einzeln("Tracker: Auswerten", tracker_auswerten, cfg, zeit, pfad)
     if cfg.get("anzeige_an"):
-        anzeige_auswerten(cfg, zeit, daten)
+        _einzeln("Anzeige ablesen", anzeige_auswerten, cfg, zeit, daten)
     if substrat_aktiv(cfg):
-        with Image.open(io.BytesIO(daten)) as b:
-            substrat_auswerten(cfg, zeit, b.convert("RGB"))
+        _einzeln("Substrat auswerten", _substrat_frei, cfg, zeit, daten)
 
 
 def _frei_felder(c):

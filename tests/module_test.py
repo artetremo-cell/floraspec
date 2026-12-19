@@ -124,6 +124,16 @@ ok(all(fs.modul_an(m) for m in KERN) and not fs.modul_an("gibtsnicht"), "modul_a
 ok(callable(getattr(fs, "brand_schleife", None)) and any(f["herkunft"] == "brand" for f in fs.KAMERA_FAEDEN)
    and fs.ROUTEN[("POST", "kamera", "/brand")]["herkunft"] == "brand", "Anmeldungen eines Kern-Moduls tragen seine Herkunft")
 
+aufrufe = []
+echt_tr = {n: getattr(fs, n) for n in ("anzeige_auswerten", "substrat_auswerten", "schaedlinge_nebenbei")}
+fs.anzeige_auswerten = lambda *a: (_ for _ in ()).throw(RuntimeError("Anzeige kaputt"))
+fs.substrat_auswerten = lambda *a: aufrufe.append("substrat")
+fs.schaedlinge_nebenbei = lambda *a: aufrufe.append("gelbtafel")
+fs.haken("foto_hell", cfg={}, zeit=None, daten=b"", bild=None)
+for n, f in echt_tr.items():
+    setattr(fs, n, f)
+ok(aufrufe == ["substrat", "gelbtafel"], "Tracker: Fehler beim Ablesen hält Erde und Gelbtafel nicht auf")
+
 
 def kern_modul(mid, code, **steckbrief):
     return dict(modul(mid, api="1.1", bausteine=["teil.py"], **steckbrief), **{"teil.py": code.encode()})
@@ -150,7 +160,9 @@ if SK:
                                                                  serialization.PublicFormat.Raw).hex()
     try:
         ablegen(entwickler_signieren(kern_modul("testkern", "TEST_KERN = 1\nroute('GET', '/testkern', lambda a: 'x', ALLE)\n"), SK))
-        ablegen(entwickler_signieren(kern_modul("kaputtkern", "route('GET', '/kaputtkern', lambda a: 'x', ALLE)\n1/0\n"), SK))
+        ablegen(entwickler_signieren(kern_modul("kaputtkern", "route('GET', '/kaputtkern', lambda a: 'x', ALLE)\n"
+                                                "KAPUTT_HALB = 1\nSTANDARD['kaputt_x'] = 1\nFAQ_THEMEN.append('kaputt')\n"
+                                                "melde = None\n1/0\n"), SK))
         ablegen(entwickler_signieren(kern_modul("braucht_kaputt", "BRAUCHT = 1\n", braucht={"kaputtkern": ""}), SK))
         ablegen(entwickler_signieren(kern_modul("auskern", "AUS_KERN = 1\n", standard_an=False), SK))
         ns = dict(vars(fs))
@@ -160,6 +172,8 @@ if SK:
            "offizielles Kern-Modul: Code im Namensraum, Adresse angemeldet")
         ok(st["kaputtkern"][0] == "fehler" and "ZeroDivisionError" in st["kaputtkern"][1]
            and ("GET", "global", "/kaputtkern") not in fs.ROUTEN, "Fehler beim Laden: Modul aus, seine Anmeldungen entfernt")
+        ok("KAPUTT_HALB" not in ns and "kaputt_x" not in fs.STANDARD and "kaputt" not in fs.FAQ_THEMEN
+           and ns["melde"] is fs.melde, "… und seine halben Namen und Listeneinträge zurückgenommen")
         ok(st["braucht_kaputt"][0] in ("abhaengig", "fehler") and "BRAUCHT" not in ns, "was ein kaputtes Modul braucht, bleibt aus")
         ok(st["auskern"] == ("aus", "") and "AUS_KERN" not in ns, "ausgeschaltetes Kern-Modul wird nicht geladen")
         fs.json_schreiben(fs.MODUL_ZUSTAND, {"module": {"auskern": {"an": True}, "testkern": {"an": False}}})

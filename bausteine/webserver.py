@@ -28,6 +28,17 @@ def upload_grenze(pfad):
     return UPLOAD_GRENZEN.get(re.sub(r"^/k/[^/]+(?=/)", "", pfad), POST_MAX_BYTES)
 
 
+# Freecam (modus „frei“): Seiten, die es dort nicht gibt (→ zur Kamera-Startseite), und die einzigen erlaubten Formulare.
+# Gilt auch für Kamera-Adressen, die Kern-Module angemeldet haben (/beschneiden, /brand …).
+FREI_GET_GESPERRT = frozenset({"/umhaengen", "/beschneiden", "/einrichten", "/ausrichten", "/tagebuch", "/klima", "/grows",
+                               "/foto", "/overlay", "/grow.zip", "/alle_grows.zip", "/grow.csv", "/daten.csv"})
+FREI_POST_ERLAUBT = frozenset({
+    "/einstellungen", "/modus", "/telegram", "/speicher", "/kamera_vertrauen", "/puffer", "/tracker", "/jetzt",
+    "/tracker_einrichten", "/substrat",
+    "/klima/sensornamen", "/klima/boden", "/klima/sensor",    # Sensor-Karten stehen auch in den Freecam-Einstellungen
+    "/netzwerk", "/hintergrund", "/logo", "/fokus"})
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "FloraSpec"                      # verrät weder Python- noch FloraSpec-Version
     sys_version = ""
@@ -552,6 +563,8 @@ class Handler(BaseHTTPRequestHandler):
                 rest, kamera = pfad_teilen(u.path)
                 if kamera and self.kamera_waehlen() is False:
                     return self.senden(T("http.kamera_unbekannt"), "text/plain; charset=utf-8", 404)
+                if kamera and rest in FREI_GET_GESPERRT and lade_config().get("modus") == "frei":
+                    return self.weiter("/")                     # gleiche Sperren wie für die Seiten im Kern
                 return route_ausfuehren(self, angemeldet, "GET", rest, urllib.parse.parse_qs(u.query))
             if u.path == "/system":
                 return self.senden(seite_system()) if KAMERAS or lade_workspaces() else self.weiter("/einrichten")
@@ -619,9 +632,7 @@ class Handler(BaseHTTPRequestHandler):
                 if u.path.startswith("/p/"):        # Adressen von vor Dezember 2026
                     return self.weiter("/")
                 return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
-            frei = lade_config().get("modus") == "frei"
-            if frei and pfad in ("/umhaengen", "/beschneiden", "/einrichten", "/ausrichten", "/tagebuch", "/klima", "/grows", "/foto",
-                                 "/overlay", "/grow.zip", "/alle_grows.zip", "/grow.csv", "/daten.csv"):
+            if lade_config().get("modus") == "frei" and pfad in FREI_GET_GESPERRT:
                 return self.weiter("/")
             if pfad == "/":
                 return self.senden(seite_start(urllib.parse.parse_qs(u.query).get("tag", [""])[0]))
@@ -862,6 +873,8 @@ class Handler(BaseHTTPRequestHandler):
             rest, kamera = pfad_teilen(roh_pfad)
             if kamera and self.kamera_waehlen() is False:
                 return self.senden(T("http.kamera_unbekannt"), "text/plain; charset=utf-8", 404)
+            if kamera and rest not in FREI_POST_ERLAUBT and lade_config().get("modus") == "frei":
+                return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
             return route_ausfuehren(self, angemeldet, "POST", rest,
                                     urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query), form, dateien)
         pfad = self.kamera_waehlen()
@@ -1056,11 +1069,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.senden(seite_einrichten(T("meldung.korrigieren", fehler=e), form))
             return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
         cfg = lade_config()
-        if cfg.get("modus") == "frei" and pfad not in (
-                "/einstellungen", "/modus", "/telegram", "/speicher", "/kamera_vertrauen", "/puffer", "/tracker", "/jetzt",
-                "/tracker_einrichten", "/substrat",
-                "/klima/sensornamen", "/klima/boden", "/klima/sensor",    # Sensor-Karten stehen auch in den Freecam-Einstellungen
-                "/netzwerk", "/hintergrund", "/logo", "/fokus"):
+        if cfg.get("modus") == "frei" and pfad not in FREI_POST_ERLAUBT:
             return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
         if pfad == "/modus":
             try:

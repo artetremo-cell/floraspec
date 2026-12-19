@@ -1323,7 +1323,7 @@ for _p in ("neu", "speichern", "schalten", "automatik", "loeschen", "suchen", "s
           ("kameras", "einstellungen") if _p in ("schalten", "automatik") else "kameras")
 menue_anmelden("uebersicht", _nav_steckdosen, 400)
 geraetetyp_anmelden("st", _steckdosen_geraete, ("kameras", "einstellungen"))   # Reiter-ids „st-…“ wie bisher
-einst_thema_anmelden("geraete", "steckdosen", "🔌", None, ("kameras", "einstellungen"), ort="/steckdosen", nach="verbund")
+einst_thema_anmelden("geraete", "steckdosen", "🔌", None, ("kameras", "einstellungen"), ort="/steckdosen", nach=("display", "verbund"))
 NUR_ERWEITERT.add("steckdosen")
 sprachschluessel_anmelden(lambda: (
     {f"st.aufgabe.{a}" for a in STECKDOSE_AUFGABEN} | {f"st.modus.{m}" for m in STECKDOSE_MODI}

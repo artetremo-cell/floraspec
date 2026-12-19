@@ -15,7 +15,7 @@ unter `daten/module_installiert/`. Gleiche id an beiden Orten: die höhere Versi
 
 | Aufruf | Wofür |
 |---|---|
-| `fs.seite(pfad, fn, recht=None)` / `fs.post(pfad, fn, recht="einstellungen")` | Seite / Formular unter `/m/<id>/<pfad>`; `fn(anfrage)` → HTML, dict (JSON), `(bytes, typ)` oder `fs.umleiten(…)`; `anfrage.query`, `.form`, `.dateien`, `.konto` |
+| `fs.seite(pfad, fn, recht=None)` / `fs.post(pfad, fn, recht="system")` | Seite / Formular unter `/m/<id>/<pfad>`; `fn(anfrage)` → HTML, dict (JSON), `(bytes, typ)` oder `fs.umleiten(…)`; `anfrage.query`, `.form`, `.dateien`, `.konto` |
 | `fs.rahmen(titel, inhalt)` | fertige FloraSpec-Seite um eigenes HTML (Menü, Hell/Dunkel, Rechte-Filter) |
 | `fs.menue(titel, pfad, symbol, recht, bereich="uebersicht", reihenfolge=700)` | Menüpunkt (Bereiche: uebersicht, hilfe, konto) |
 | `fs.einstellungen({...})`, `fs.einstellung(name)`, `fs.einstellungen_setzen({...})` | eigene Einstellungen mit Standardwerten |

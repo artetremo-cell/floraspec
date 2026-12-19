@@ -27,6 +27,7 @@ jobs:
       - run: pip install pillow cryptography
       - run: python floraspec.py --sprachen-pruefen
       - run: python tests/kern_test.py
+      - run: python tests/csp_test.py
       - run: python tests/steckdosen_test.py
       - run: python tests/regression_test.py
       - run: python tests/workspaces_test.py

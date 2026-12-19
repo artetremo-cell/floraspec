@@ -66,6 +66,7 @@ Alles läuft auf deinem eigenen Rechner oder Raspberry Pi. Keine Cloud, kein Kon
 - Abgeschlossene Durchgänge als ZIP herunterladen, fortsetzen oder löschen
 
 **🧩 Einfach zu bedienen**
+- **Module**: an ist nur, was du brauchst – Kamera, Sensoren, Steckdosen, Smarthome, Displays, Telegram … lassen sich einzeln abschalten. Eigene Module sind möglich ([Anleitung](docs/MODULE-ENTWICKELN.md))
 - **🚦 Einfache und erweiterte Ansicht** je Konto: einfach = je Pflanze eine Karte mit Ampeln (🟢 🟡 🔴 plus Zeichen und Wort) und einem klaren Satz „Was ist zu tun?“, Einrichtung in 4 Fragen, gebündelte Nachrichten; erweitert = alle Zahlen, Diagramme und Einstellungen. Umschalten jederzeit, nichts geht verloren
 - Einrichtungsassistent, Suche über alle Einstellungen (Strg+K), ein **?** an jeder Einstellung, FAQ und Schritt-für-Schritt-Anleitungen in der App
 - Übersicht frei anordnen, helles und dunkles Design, eigener Hintergrund, Deutsch und Englisch

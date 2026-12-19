@@ -68,6 +68,7 @@ Everything runs on your own computer or Raspberry Pi. No cloud, no account with 
 - Download finished cycles as ZIP, continue or delete them
 
 **🧩 Easy to use**
+- **Modules**: only what you need is on – camera, sensors, smart plugs, smart home, displays, Telegram … can each be switched off. You can build your own modules ([guide, German](docs/MODULE-ENTWICKELN.md))
 - **🚦 Simple and advanced view** per account: simple = one card per plant with traffic lights (🟢 🟡 🔴 plus symbol and word) and one clear “What to do?” sentence, setup in 4 questions, bundled messages; advanced = all numbers, charts and settings. Switch at any time, nothing is lost
 - Setup wizard, search across all settings (Ctrl+K), a **?** at every setting, FAQ and step-by-step tutorials in the app
 - Arrange the overview freely, light and dark design, your own background, English and German

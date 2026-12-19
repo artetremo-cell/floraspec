@@ -367,6 +367,22 @@ for f in (kam.tagebuch, kam.klima):
     f.unlink(missing_ok=True)
 ok(fs.grow_abschliessen("Leer") is None, "Grow ganz ohne Daten: kein leerer Archiv-Eintrag")
 
+# Update: nur das echte Repository, beim Konto oder nach dem Umzug bei der Organisation
+echt_json = fs.github_json
+try:
+    for name, besitzer, nr, gut in (("artetremo-cell/floraspec", 286244923, fs.REPO_ID, True), ("floraspec-app/floraspec", 370893325, fs.REPO_ID, True),
+                                    ("floraspec-app/floraspec", 286244923, fs.REPO_ID, False), ("artetremo-cell/floraspec", 1, fs.REPO_ID, False),
+                                    ("fremd/floraspec", 370893325, fs.REPO_ID, False), ("floraspec-app/floraspec", 370893325, 5, False)):
+        fs.github_json = lambda pfad: {"id": nr, "full_name": name, "owner": {"id": besitzer}}
+        try:
+            fs.repo_pruefen()
+            durch = True
+        except ValueError:
+            durch = False
+        ok(durch == gut, f"Update-Quelle {name} (Besitzer {besitzer}, Nr. {nr}): {'erlaubt' if gut else 'abgelehnt'}")
+finally:
+    fs.github_json = echt_json
+
 # module.json mit falschen Typen darf den Start nicht verhindern
 vorher = fs.MODUL_ZUSTAND.read_text() if fs.MODUL_ZUSTAND.exists() else None
 for inhalt in ({"module": {"kamera": None, "brand": "x", "demo": {"an": False}}}, [], {"module": []}):

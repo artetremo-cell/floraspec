@@ -10,8 +10,10 @@
 # meldet. Vorher kann (und sollte) man eine Sicherung machen.
 REPO_ID = 1482433931                      # GitHub-Nummer von artetremo-cell/floraspec (unveränderlich)
 REPO_NAME = "artetremo-cell/floraspec"
-REPO_NAMEN = {REPO_NAME, "artetremo-cell/planty-healthcare"}   # ALT_PLANTY: Name vor der Umbenennung
-REPO_BESITZER_ID = 286244923              # GitHub-Nummer des Kontos artetremo-cell
+# Erlaubt sind nur diese Paare aus Name und GitHub-Nummer des Besitzers: Konto artetremo-cell und die Organisation
+# floraspec-app (geplanter Umzug – so findet der Update-Knopf auch danach noch nach Hause).
+REPO_ERLAUBT = {(REPO_NAME, 286244923), ("artetremo-cell/planty-healthcare", 286244923),   # ALT_PLANTY: alter Name
+                ("floraspec-app/floraspec", 370893325)}
 GITHUB_API = "https://api.github.com"
 UPDATE_HOSTS = {"api.github.com", "github.com", "codeload.github.com", "objects.githubusercontent.com",
                 "release-assets.githubusercontent.com"}
@@ -112,8 +114,7 @@ def git(*args, timeout=60):
 def repo_pruefen():
     """Fragt GitHub über die feste Repository-Nummer und prüft Name und Besitzer – sonst ValueError."""
     repo = github_json(f"/repositories/{REPO_ID}")
-    if (repo.get("id") != REPO_ID or repo.get("full_name") not in REPO_NAMEN
-            or (repo.get("owner") or {}).get("id") != REPO_BESITZER_ID):
+    if repo.get("id") != REPO_ID or (repo.get("full_name"), (repo.get("owner") or {}).get("id")) not in REPO_ERLAUBT:
         raise ValueError(T("upd.falsches_repo", name=str(repo.get("full_name"))[:80]))
     return repo
 

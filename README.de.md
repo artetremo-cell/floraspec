@@ -70,7 +70,7 @@ Alles läuft auf deinem eigenen Rechner oder Raspberry Pi. Keine Cloud, kein Kon
 - **WLAN-Steckdosen** direkt im Heimnetz: Tuya/Smart Life, dazu Shelly und Tasmota (noch ungetestet) – Lichtplan, Zeitplan, Intervall oder Klima-Regel, mit Stromverbrauch und Höchstdauer
 - **Home Assistant** (MQTT) und **Apple Home / Siri** – ab Werk aus, mit Anleitung
 - **Touch-Displays** mit Klima und Vorschaubild: 2,8″ („Cheap Yellow Display“) oder 7″
-- **📡 WLAN-Wächter** (ab Werk aus): merkt mit ESP32-Sensoren an den Funkwellen, ob ein Zelt offen steht oder sich im Raum etwas bewegt – ohne Kamera. Praktische Hilfe, keine Alarmanlage. *Die Firmware für diese Sensoren ist noch nicht öffentlich.*
+- **📡 WLAN-Wächter** (ab Werk aus): merkt mit ESP32-Sensoren an den Funkwellen, ob ein Zelt offen steht oder sich im Raum etwas bewegt – ohne Kamera. Praktische Hilfe, keine Alarmanlage. Firmware ist dabei: ESP32 oder ESP32-S3 anstecken, FloraSpec spielt sie auf.
 
 **🧩 Einfach zu bedienen**
 - **Module**: an ist nur, was du brauchst – Kamera, Sensoren, Steckdosen, Smarthome, Displays, Telegram … lassen sich einzeln abschalten; der Assistent „Was hast du?“ wählt das Passende aus

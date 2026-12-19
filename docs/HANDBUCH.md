@@ -517,9 +517,14 @@ Ein Modul, das ab Werk aus ist (⚙ Einstellungen → 🧩 Module). Kleine ESP32
 
 - **Zelt:** Grow-Zelte sind innen mit Folie beschichtet, die WLAN dämpft. Liegt der Sensor im Zelt, kommt bei offener Tür mehr Signal an. Den Unterschied lernt er einmal an. FloraSpec erinnert auf Wunsch, wenn das Zelt zu lange offen steht.
 - **Raum:** Scharf stellen, eine Minute Zeit zum Rausgehen, danach meldet FloraSpec Bewegung.
-- **Einbinden:** Sensor ins WLAN bringen, auf seiner eigenen Seite anlernen, in FloraSpec Adresse und Workspace eintragen.
+- **Sensor einrichten:** klassischen ESP32 oder ESP32-S3 (mind. 4 MB Speicher, sonst keine Teile) an den FloraSpec-Rechner stecken → 🏠 Übersicht › 📡 WLAN-Wächter › **Neuen Sensor per USB einrichten**. Firmware, gespeichertes WLAN und ein eigenes Passwort kommen automatisch drauf; danach reicht ein USB-Netzteil. C3, C6 und S2 gehen nicht.
+- **Zelt anlernen** (beim Sensor auf **Einrichten**): Zelt schließen → „Zelt ist jetzt ZU“, 10 s warten; Zelt öffnen → „Zelt ist jetzt OFFEN“, 10 s warten. Ab 3 dB Unterschied ist es zuverlässig, sonst einen anderen Platz probieren.
+- **Raum kalibrieren:** „Kalibrieren starten“, innerhalb von 20 s rausgehen, dann misst er 20 s den leeren Raum. Beim Durchlaufen muss die Kurve über die gestrichelte Linie steigen. Zu viele Meldungen: Empfindlichkeit senken.
+- **Neu anlernen** nach jedem Umstellen von Sensor oder Router, nicht nach Stromausfall oder Update.
 - **Grenzen:** eine praktische Hilfe, keine Alarmanlage. Funkwellen gehen durch Wände; Leute im Nebenraum, Haustiere oder ein Ventilator können Fehlalarme auslösen.
-- Die Sensoren brauchen die WLAN-Wächter-Firmware ab 0.4.0. Sie ist **noch nicht öffentlich**.
+- **Firmware-Updates** kommen mit dem Modul und laufen über WLAN (Einrichten › Technik). Der Sensor nimmt nur signierte Wächter-Firmware für seinen Chip und keine ältere; kommt er mit der neuen nicht ins WLAN, startet nach 5 Minuten die alte.
+- **Ohne FloraSpec-USB:** Ein Sensor ohne WLAN öffnet das Netz `FloraSpec-Waechter-XXXX` (Seite `192.168.4.1`). BOOT 5 s halten = Werkseinstellungen. MQTT/Home Assistant geht über die Seite des Sensors, ab Werk aus.
+- Firmware selbst bauen (nur Entwickler, PlatformIO): `python3 firmware/waechter.py`, Quelltext in [`firmware/FloraSpecWaechter`](../firmware/FloraSpecWaechter).
 
 ### Steckdosen (Licht, Lüfter & Co. schalten)
 

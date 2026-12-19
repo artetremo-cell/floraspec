@@ -148,7 +148,7 @@ Weitere Einhängepunkte für Kern-Module: `kamera_faden_anmelden(name, fn)` (Fad
 | `beschnitt.py` | Beschnitt-Ausgleich im Wachstum (eingetragene Beschnitte zählen nicht als Schrumpfen); Eintragen/Prüfen bringt das Modul `beschnitt` | 103 |
 | `tagebuch.py` | Tagebuch je Grow | 370 |
 | `grows.py` | Grows: Liste, Download (ZIP), Löschen | 187 |
-| `netzwerk.py` | Netzwerk: Zugriff im WLAN | 117 |
+| `netzwerk.py` | Netzwerk: Zugriff im WLAN; Anfragen an Geräte im Heimnetz (`lan_anfrage`, `lan_post`) | 145 |
 | `dienst.py` | Dienst: Neustart, Beenden, Öffnen | 126 |
 | `kameramodus.py` | Modus eines Platzes (Pflanzen, Freecam, Tracker) und Freecam-Ordner; Hinweiskarte, wenn das Modul `freecam` aus ist | 103 |
 | `zugang.py` | Zugang: Passwörter, Sitzungen, Login-Sperre | 198 |
@@ -159,7 +159,7 @@ Weitere Einhängepunkte für Kern-Module: `kamera_faden_anmelden(name, fn)` (Fad
 | `tls.py` | HTTPS: eigene Zertifizierungsstelle (Name Constraints), Server-Zertifikat, TLS-Kontext, Server mit Verbindungsgrenzen | 368 |
 | `zertifikat.py` | Zertifikat eintragen: Seite /zertifikat, Download, Eintragen per Knopf/Startmenü | 110 |
 | `werksreset.py` | Werksreset | 101 |
-| `flashen.py` | Werkzeug zum Bespielen per USB (esptool) für die Module `einbinden` und `display`, `neue_kamera_ziel()` | 123 |
+| `flashen.py` | Werkzeug zum Bespielen per USB (esptool) für die Module `einbinden` und `display`, `EspUsb` (= `fs.usb`), `neue_kamera_ziel()` | 277 |
 | `wlan.py` | WLAN der Kameras: Netze suchen, speichern | 155 |
 | `aussehen.py` | Aussehen: Hintergrund, eigenes Logo, Abzeichen | 263 |
 | `hilfe.py` | Hilfe (?-Knöpfe) und FAQ | 106 |

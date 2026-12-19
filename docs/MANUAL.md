@@ -517,9 +517,14 @@ A module that is off by default (⚙ Settings → 🧩 Modules). Small ESP32 sen
 
 - **Tent:** grow tents are lined with foil that dampens Wi-Fi. With the sensor inside the tent, more signal arrives when the door is open. It learns the difference once. If you like, FloraSpec reminds you when the tent has been open too long.
 - **Room:** arm it, one minute to leave, then FloraSpec reports movement.
-- **Connecting:** get the sensor onto your Wi-Fi, teach it on its own page, then enter its address and workspace in FloraSpec.
+- **Set up a sensor:** plug a classic ESP32 or an ESP32-S3 (at least 4 MB of flash, no other parts) into the FloraSpec computer → 🏠 Overview › 📡 Wi-Fi Guard › **Set up a new sensor over USB**. Firmware, your saved Wi-Fi and its own password are installed automatically; after that a USB charger is enough. C3, C6 and S2 do not work.
+- **Teach a tent** (**Set up** on the sensor): close the tent → “Tent is CLOSED now”, wait 10 s; open it → “Tent is OPEN now”, wait 10 s. From 3 dB difference it is reliable, otherwise try another spot.
+- **Calibrate a room:** “Start calibration”, leave within 20 s, then it measures the empty room for 20 s. When you walk through, the curve must rise above the dashed line. Too many messages: lower the sensitivity.
+- **Teach again** whenever the sensor or router was moved, not after a power cut or update.
 - **Limits:** a practical helper, not an alarm system. Radio waves pass through walls; people next door, pets or a fan can cause false alarms.
-- The sensors need the Wi-Fi Guard firmware 0.4.0 or later. It is **not public yet**.
+- **Firmware updates** come with the module and run over Wi-Fi (Set up › Technical). The sensor only accepts signed Guard firmware for its chip and nothing older; if the new one cannot join your Wi-Fi, the old one starts again after 5 minutes.
+- **Without USB on FloraSpec:** a sensor without Wi-Fi opens the network `FloraSpec-Waechter-XXXX` (page `192.168.4.1`, in German). Hold BOOT for 5 s = factory reset. MQTT/Home Assistant is set up on the sensor's own page, off by default.
+- Build the firmware yourself (developers only, PlatformIO): `python3 firmware/waechter.py`, source in [`firmware/FloraSpecWaechter`](../firmware/FloraSpecWaechter).
 
 ### Smart plugs (switch light, fans & co.)
 

@@ -12,7 +12,7 @@ ein brauchbares offizielles (beschädigte oder fremde Dateien schalten nie ein m
 - Verwaltung im Browser: Einstellungen → Module (`/module`), dort auch Modul-Katalog und Einrichtungs-Assistent (`/assistent`).
 - Katalog bauen: `python3 werkzeuge/katalog_bauen.py *.fsmod -o katalog.json` (offizieller Schlüssel).
 
-## Schnittstelle API 1.4 (was `fs` in `einrichten(fs)` kann)
+## Schnittstelle API 1.5 (was `fs` in `einrichten(fs)` kann)
 
 | Aufruf | Wofür |
 |---|---|
@@ -29,6 +29,8 @@ ein brauchbares offizielles (beschädigte oder fremde Dateien schalten nie ein m
 | `fs.messwert(ws, groesse, wert, geraet, name)`, `fs.messwert_aktuell(ws, groesse, hoechstens_min)`, `fs.groesse(key, titel, einheit, nachkomma)` | *1.1:* gemeinsamer Messwert-Speicher, eigene Messgrößen |
 | `fs.zeitleiste(ws, text)`, `fs.benachrichtigen(titel, text, workspace)` | *1.1:* Zeitleiste des Workspace; Meldung auf Desktop/Telegram/ntfy |
 | `fs.lan_json(adresse, pfad, timeout)` | *1.1:* JSON von einem Gerät im Heimnetz holen (nur private Adressen, ohne Weiterleitung) |
+| `fs.lan_json(…, kopf={…})`, `fs.lan_post(adresse, pfad, felder, kopf, timeout, datei)` | *1.5:* mit eigenen Kopfzeilen lesen; Formular oder Datei an ein Gerät im Heimnetz schicken → `(Status, dict)` |
+| `fs.usb` | *1.5, nur offizielle Module:* ESP32 per USB prüfen und bespielen (`pruefen`, `starten`, `stand`, `fertig`, `geraete`, `bereit`; `EspUsb` in `bausteine/flashen.py`). Das WLAN setzt FloraSpec selbst ein, das Modul sieht das Passwort nie |
 | `fs.geheim(text)` / `fs.geheim_lesen(text)` | *1.1:* Passwörter verschlüsselt ablegen |
 | `fs.assistent_schritt(key, titel, text, pfad="/", recht="kameras")` | *1.2:* nächster Schritt nach dem Einrichtungs-Assistenten (z. B. „Sensor anlernen“) |
 | `fs.meldeweg(key, senden, hat)` | *1.3:* eigener Weg für Warnungen: `senden(konten, titel, text, foto)`, `hat(konto)`; konten = `{"id", "name"}` |

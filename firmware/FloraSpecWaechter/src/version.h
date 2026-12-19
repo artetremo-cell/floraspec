@@ -2,7 +2,7 @@
 #pragma once
 #include "sdkconfig.h"
 
-#define FW_NR 1
+#define FW_NR 2
 #define FW_TEXT_(x) #x
 #define FW_TEXT(x) FW_TEXT_(x)
 #define FW_VERSION "waechter-" FW_TEXT(FW_NR)

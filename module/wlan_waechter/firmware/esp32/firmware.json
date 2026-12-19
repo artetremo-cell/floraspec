@@ -1,6 +1,6 @@
 {
- "version": "waechter-1",
- "nr": 1,
+ "version": "waechter-2",
+ "nr": 2,
  "chip": "esp32",
  "flash_modus": "dio",
  "flash_takt": "40m",
@@ -25,6 +25,6 @@
  ],
  "konfig_adresse": "0x3d0000",
  "konfig_groesse": 4096,
- "sha256": "290b1f9ee67a6a5f046de941686d4914ba4069a5f71b7027d821f898554fdc38",
- "signatur": "3045022059e38c8d1ab36f368401522bb2997deb3afc16862e7a028b0ad8d5eb31a2b7b2022100976ccb08ab564fd3ae812f716794bcdf3ec16e2e6ecb64b060a51809c2403a4f"
+ "sha256": "59732b4948e36f6024683f9ddf5549dcb3e219c54b17a68911872ded37f7faef",
+ "signatur": "3045022036fa9e0de2dd4a3dfc03fb69bcd1a36b9eeafa4e12e4cf93f3926e3c971656f30221009aaf3c26514100ba46de00253b099a9432c493702bb1007556aaa3f03bebe62f"
 }

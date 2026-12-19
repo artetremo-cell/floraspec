@@ -12,7 +12,13 @@
 #include "webseite.h"   // erzeugt aus web/index.html (werkzeug/webseite.py)
 const char *neustartGrund();   // main.cpp
 
-static WebServer server(80);
+// Der Kern bricht eine Uebertragung ab, sobald 5 s nichts ankommt. Bei schwachem WLAN reicht das fuer kein Update.
+class Webserver : public WebServer {
+public:
+  using WebServer::WebServer;
+  void mehrGeduld() { _currentClient.setTimeout(30); }   // Sekunden, nur fuer diese Verbindung
+};
+static Webserver server(80);
 static uint32_t s_neustartUm = 0;
 static bool s_updateGut = false, s_updateErlaubt = false;
 
@@ -385,6 +391,7 @@ static void updateEmpfangen() {
     s_updateErlaubt = berechtigt();
     if (!s_updateErlaubt) return;
     sensorStopp();   // Funk entlasten; loop() startet die Messung danach wieder
+    server.mehrGeduld();
     updateStart(server.header("X-FloraSpec-Signatur"));
   } else if (!s_updateErlaubt) {
     return;

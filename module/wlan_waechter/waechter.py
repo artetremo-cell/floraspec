@@ -188,7 +188,8 @@ class Waechter:
         erg = {"laeuft": False}
         try:
             daten = (self.fs.ordner / "firmware" / fw["chip"] / "firmware.bin").read_bytes()
-            self.senden(g, "/api/update", timeout=120, kopf={"X-FloraSpec-Signatur": fw["signatur"]}, datei=("firmware", daten))
+            self.senden(g, "/api/update", timeout=300,   # bei −80 dBm dauert es rund zwei Minuten
+                         kopf={"X-FloraSpec-Signatur": fw["signatur"]}, datei=("firmware", daten))
             ende, version = time.monotonic() + UPDATE_WARTEN, None
             while time.monotonic() < ende and version != fw["version"]:
                 time.sleep(1)

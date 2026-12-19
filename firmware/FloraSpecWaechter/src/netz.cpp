@@ -57,6 +57,11 @@ static void apStoppen() {
 static int s_festFehlversuche = 0;
 static uint32_t s_festVersuchMs = 0;
 
+// Trotz Sortierung nach Staerke landet etwa jeder dritte Start beim schwachen Sender eines Mesh-Netzes (gemessen: -80 statt
+// -52 dBm). Darum nach dem Start bis zu zweimal neu suchen. Wer nur schwachen Empfang hat, verliert damit ein paar Sekunden.
+static const int SCHWACH_DBM = -70;
+static int s_nachsuchen = 2;
+
 static void staVerbinden() {
   if (konfig.ssid.isEmpty()) return;
   WiFi.disconnect(false, false);
@@ -189,6 +194,13 @@ void netzTick() {
       Serial.printf("[NETZ] verbunden: %s (%s, Kanal %d), IP %s, RSSI %d\n", WiFi.SSID().c_str(),
                     macText(WiFi.BSSID()).c_str(), WiFi.channel(), WiFi.localIP().toString().c_str(), WiFi.RSSI());
       s_getrenntSeitMs = 0;
+      if (WiFi.RSSI() >= SCHWACH_DBM) s_nachsuchen = 0;
+      if (s_nachsuchen > 0 && konfig.apFest.isEmpty() && !s_ap) {
+        s_nachsuchen--;
+        Serial.println("[NETZ] schwacher Sender, suche noch einmal nach einem staerkeren");
+        staVerbinden();
+        return;
+      }
     }
     // fester Zugangspunkt gewuenscht, aber ersatzweise woanders verbunden -> alle 15 min neu versuchen
     uint8_t fest[6];

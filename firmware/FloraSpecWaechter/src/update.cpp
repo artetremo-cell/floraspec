@@ -53,6 +53,12 @@ void updateAbbrechen(const char *grund) {
   Serial.printf("[UPDATE] abgelehnt: %s\n", grund);
 }
 
+// Läuft diese Firmware noch auf Probe (frisch aufgespielt, noch nicht bewährt)?
+static bool aufProbe() {
+  esp_ota_img_states_t z;
+  return esp_ota_get_state_partition(esp_ota_get_running_partition(), &z) == ESP_OK && z == ESP_OTA_IMG_PENDING_VERIFY;
+}
+
 bool updateStart(const String &signatur) {
   if (s_laeuft) updateAbbrechen("neu begonnen");
   s_fehler = "";
@@ -61,6 +67,8 @@ bool updateStart(const String &signatur) {
   s_treffer = 0;
   s_nr = s_lese = -1;
   if (signatur.length() < 16) { updateAbbrechen("Firmware nicht signiert"); return false; }
+  // Update.begin() und jedes write() überschreiben die andere Firmware. Auf Probe ist das die einzige, zu der es zurückgeht.
+  if (aufProbe()) { updateAbbrechen("neue Firmware ist noch auf Probe, bitte gleich nochmal"); return false; }
   if (!Update.begin(UPDATE_SIZE_UNKNOWN, U_FLASH)) { updateAbbrechen(Update.errorString()); return false; }
   mbedtls_sha256_init(&s_sha);
   mbedtls_sha256_starts_ret(&s_sha, 0);
@@ -103,8 +111,7 @@ extern "C" bool verifyRollbackLater() { return true; }
 void updateBewaehrung(bool imHeimnetz) {
   static bool fertig = false;
   if (fertig) return;
-  esp_ota_img_states_t z;
-  if (esp_ota_get_state_partition(esp_ota_get_running_partition(), &z) != ESP_OK || z != ESP_OTA_IMG_PENDING_VERIFY) {
+  if (!aufProbe()) {
     fertig = true;
     return;
   }

@@ -437,6 +437,25 @@ fs.fokus_automatisch(cfg)
 fs.autofokus_lauf = echt_lauf
 ok(fs.lade_config()["fokus_motor"] == "nein" and cfg["fokus_modus"] == "aus", "Suchlauf ohne Unterschied: als „ohne Motor“ eingetragen")
 
+# Zweiter Sprung, während die Warnung zum ersten noch offen ist: eigene Warnung, Nachtragen schlägt den zweiten vor
+neu(sprung_warnung_prozent=25)
+echt_nach, fs.nachmessen_planen = fs.nachmessen_planen, lambda *a: None
+fotos_ = []
+for min_, f_ in ((300, 22.2), (270, 22.1), (240, 22.1), (210, 15.0), (200, 15.1), (170, 15.1), (140, 15.1), (110, 7.7),
+                 (100, 7.7), (70, 7.6)):
+    z_ = JETZT - timedelta(minutes=min_)
+    fotos_.append(messung(z_, f_))
+    fs.schreibe_messungen(fotos_)
+    ms_ = fs.lese_messungen()
+    fs.korrigiere(ms_)
+    fs.flaeche_ausreisser_pruefen(fs.lade_config(), ms_, ms_[-1], z_)
+fs.nachmessen_planen = echt_nach
+spr = [(w["werte"]["vorher"], w["werte"]["jetzt"]) for w in fs.offene_warnungen() if w["art"] == "sprung"]
+ok(spr == [("22.10", "15.10"), ("15.10", "7.70")], f"zwei Sprünge, zwei Warnungen, keine doppelt ({spr})")
+ok(fs.beschnitt_vorschlag() == ((JETZT - timedelta(minutes=140) + timedelta(seconds=1)).isoformat(),
+                                (JETZT - timedelta(minutes=110)).isoformat()),
+   f"Nachtragen schlägt den letzten Sprung vor ({fs.beschnitt_vorschlag()})")
+
 # Unlesbare config.json: klare Meldung statt Absturz mit Fehlerspur, Datei bleibt unangetastet
 D2 = Path(tempfile.mkdtemp(prefix="floraspec-kaputt-"))
 (D2 / "config.json").write_text('{"kameras": [', encoding="utf-8")

@@ -49,6 +49,17 @@ def nachmessen_planen(kam, art):
     t.start()
 
 
+def gleicher_sprung(w, vorher):
+    """Gehört ein bestätigter Sprung (vorher = Blattfläche davor) zur offenen Sprung-Warnung w? Kurz nach einem Sprung
+    liegt „vorher“ noch auf dem alten Stand und derselbe Sprung würde noch einmal gemeldet. Ging es dagegen vom neuen
+    Stand aus weiter, ist es ein neuer Sprung – auch wenn die alte Warnung noch niemand gesehen hat (sonst fehlt die
+    Warnung zum echten Schnitt, und „Nachtragen“ schlägt den falschen Zeitraum vor)."""
+    try:
+        return abs(vorher - float(w["werte"]["vorher"])) <= abs(vorher - float(w["werte"]["jetzt"]))
+    except (KeyError, TypeError, ValueError):
+        return True
+
+
 def flaeche_ausreisser_pruefen(cfg, messungen, neu, jetzt):
     """True = Prüfungen für dieses Foto abbrechen (Verdacht offen oder Foto als Ausreißer ausgeschlossen)."""
     grenze = cfg["sprung_warnung_prozent"] / 100
@@ -75,7 +86,7 @@ def flaeche_ausreisser_pruefen(cfg, messungen, neu, jetzt):
             # bestätigt: der Sprung ist echt
             melde(f"Sprung bestätigt: Kontrollfoto zeigt {jetzt_wert:.2f} % (vorher ~{vorher:.2f} %)")
             if grenze > 0 and abs(jetzt_wert / vorher - 1) > grenze \
-                    and not any(w["art"] == "sprung" for w in offene_warnungen()):
+                    and not any(w["art"] == "sprung" and gleicher_sprung(w, vorher) for w in offene_warnungen()):
                 warnen("sprung", "warn.sprung", {"prozent": f"{(jetzt_wert / vorher - 1) * 100:+.0f}",
                                                   "jetzt": f"{jetzt_wert:.2f}", "vorher": f"{vorher:.2f}"}, neu)
             return False

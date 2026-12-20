@@ -36,6 +36,7 @@ STICH_FAKTOR = 1.5                  # je Punkt Grünstich darüber steigen die S
 STICH_MAX = 0.06                    # … aber höchstens um so viel
 STICH_PIXEL = 0.025                 # so viel Hintergrund (Anteil des Bildes) braucht ein Helligkeitsbereich mindestens –
                                     # sonst gälte ein großes blasses Blatt selbst als „grünstichiger Hintergrund“
+STICH_GESAMT = 0.1                  # … und so viel neutraler Hintergrund muss insgesamt da sein, sonst keine Korrektur
 STARK_SCHWELLE = 0.15               # kräftig grün: entscheidet, welche Fläche „die Pflanze“ ist (nicht Folie/Kabel)
 BRUECKE = 3                         # Lücken bis ~1 Rasterpunkt (4 px) gelten als zusammenhängend – größere nicht:
                                     # sonst hängt grünes Klebeband, ein Gießschlauch oder Folienrauschen an der Pflanze
@@ -73,6 +74,8 @@ def gruenstich(bild):
                 spanne = gross - min(r, g, b)
                 if spanne < 0.25 * gross or spanne <= 24:
                     liste.append((2 * g - r - b) / s)
+    if sum(map(len, werte)) < STICH_GESAMT * w * h:
+        return [0.0] * 766
     zuschlag, z = [0.0] * len(werte), 0.0
     for i in range(len(werte) - 1, -1, -1):     # zu wenig Hintergrund dieser Helligkeit: Wert des nächsthelleren
         if len(werte[i]) > STICH_PIXEL * w * h:

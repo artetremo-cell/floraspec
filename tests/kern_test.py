@@ -227,6 +227,11 @@ for name, wand, rand in (("ohne Stich", (80, 78, 84), (100, 106, 94)), ("Grünst
     ok(abs(f - soll) < 0.1, f"{name}: Blatt samt blassem Rand, ohne Zeltwand ({f:.2f} %, soll {soll:.2f})")
 ok(max(bild.gruenstich(_zelt((80, 78, 84), (100, 106, 94)))) == 0, "ohne Grünstich bleiben die Schwellen, wie sie sind")
 ok(max(bild.gruenstich(Image.new("RGB", (800, 600), (60, 150, 60)))) == 0, "Foto voller Blätter: kein Hintergrund, kein Zuschlag")
+b = Image.new("RGB", (800, 600), (110, 70, 50))
+d_ = ImageDraw.Draw(b)
+d_.rectangle((200, 100, 299, 399), fill=(60, 150, 60))
+d_.rectangle((300, 100, 399, 399), fill=(180, 186, 170))            # blasses Blatt, 6 % des Bildes, sonst nichts Graues
+ok(abs(bild.messen(b, c)["flaeche"] - 12.5) < 0.1, "großes blasses Blatt gilt nicht als grünstichiger Hintergrund")
 
 # Belichtung nach der Pflanze
 maske = Image.new("L", (800, 600), 0)

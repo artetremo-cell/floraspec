@@ -5,6 +5,7 @@ Teil von floraspec_kern: reine Auswertung ohne Webserver, Dateien oder FloraSpec
 läuft genauso in FloraSpec (PC/Pi) und später in der Android-App."""
 import math
 import io
+from statistics import median
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 
@@ -28,6 +29,13 @@ RAND_SCHRITTE = 400                 # … zählt, solange es an sicherem Grün h
 MIN_HELL = 120                      # R+G+B: dunklere Pixel zählen nie als grün (Farbrauschen der Kamera in dunklen
                                     # Töpfen/Zeltwand: (45,47,26) wäre sonst „grün“ und hing über den Rand an der Pflanze)
 RAND_MIN_HELL = 200                 # schwach grün erst ab dieser Helligkeit (dunkles Grau mit Grünstich des Weißabgleichs)
+STICH_MITTEN = (160, 250, 375, 570)  # Grünstich des Hintergrunds wird je Helligkeit (R+G+B) gemessen: Mitte der Bereiche …
+STICH_GRENZEN = ((120, 200), (200, 300), (300, 450), (450, 690))     # … und ihre Grenzen
+STICH_NORMAL = -0.02                # so grün darf neutrales Grau sein, ohne dass die Schwellen steigen
+STICH_FAKTOR = 1.5                  # je Punkt Grünstich darüber steigen die Schwellen um das 1,5-Fache (die Folie streut)
+STICH_MAX = 0.06                    # … aber höchstens um so viel
+STICH_PIXEL = 0.025                 # so viel Hintergrund (Anteil des Bildes) braucht ein Helligkeitsbereich mindestens –
+                                    # sonst gälte ein großes blasses Blatt selbst als „grünstichiger Hintergrund“
 STARK_SCHWELLE = 0.15               # kräftig grün: entscheidet, welche Fläche „die Pflanze“ ist (nicht Folie/Kabel)
 BRUECKE = 3                         # Lücken bis ~1 Rasterpunkt (4 px) gelten als zusammenhängend – größere nicht:
                                     # sonst hängt grünes Klebeband, ein Gießschlauch oder Folienrauschen an der Pflanze
@@ -38,6 +46,49 @@ LOCH_BRAUN = 0.3                    # … außer sie sind überwiegend braun (Er
 def pixel(bild):
     """Alle Pixel eines Bildes (Pillow ≥ 12: get_flattened_data, getdata fällt in Pillow 14 weg)."""
     return bild.get_flattened_data() if hasattr(bild, "get_flattened_data") else bild.getdata()
+
+
+def gruenstich(bild):
+    """Wie stark das ganze Foto grünstichig ist → Zuschlag auf die Grün-Schwellen je Helligkeit R+G+B (Liste 0…765).
+
+    Der Weißabgleich der Kamera schwankt, und die Pflanze spiegelt sich in der Silberfolie: Dann sind auch graue
+    Zeltwand und Lüftungsschlauch schwach grün und hingen über den Rand an der Pflanze. Gemessen wird am
+    neutralen Hintergrund (grau, mit Abstand zu allem deutlich Grünen), Mittelwert = Median: Die grünsten Teile des
+    Hintergrunds taugen nicht als Maß, dort liegen oft blasse Blätter. Ohne Grünstich ist der Zuschlag überall 0."""
+    w, h = bild.size
+    px = list(pixel(bild))
+    gruen = bytes(255 if (s := r + g + b) > MIN_HELL and (2 * g - r - b) > 0.08 * s else 0 for r, g, b in px)
+    nah = Image.frombytes("L", (w, h), gruen).filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MaxFilter(21)).tobytes()
+    bereich = [None] * 766
+    werte = [[] for _ in STICH_GRENZEN]
+    for (von, bis), liste in zip(STICH_GRENZEN, werte):
+        for s in range(von + 1, bis + 1):
+            bereich[s] = liste
+    for (r, g, b), n in zip(px, nah):
+        if not n:
+            s = r + g + b
+            liste = bereich[s]
+            if liste is not None:
+                gross = max(r, g, b)
+                spanne = gross - min(r, g, b)
+                if spanne < 0.25 * gross or spanne <= 24:
+                    liste.append((2 * g - r - b) / s)
+    zuschlag, z = [0.0] * len(werte), 0.0
+    for i in range(len(werte) - 1, -1, -1):     # zu wenig Hintergrund dieser Helligkeit: Wert des nächsthelleren
+        if len(werte[i]) > STICH_PIXEL * w * h:
+            z = min(STICH_MAX, max(0.0, (median(werte[i]) - STICH_NORMAL) * STICH_FAKTOR))
+        zuschlag[i] = z
+    erg = []
+    for s in range(766):
+        if s <= STICH_MITTEN[0]:
+            erg.append(zuschlag[0])
+        elif s >= STICH_MITTEN[-1]:
+            erg.append(zuschlag[-1])
+        else:
+            i = next(i for i in range(1, len(STICH_MITTEN)) if s <= STICH_MITTEN[i])
+            a, b = STICH_MITTEN[i - 1], STICH_MITTEN[i]
+            erg.append(zuschlag[i - 1] + (zuschlag[i] - zuschlag[i - 1]) * (s - a) / (b - a))
+    return erg
 
 
 def gruen_maske(bild, cfg, stark=False):
@@ -54,13 +105,14 @@ def gruen_maske(bild, cfg, stark=False):
     kraeftig = bytearray(w * h) if stark else None
     summe = 0
     ths = min(th, RAND_SCHWELLE)
+    stich = gruenstich(bild)
     for i, (r, g, b) in enumerate(px):
         s = r + g + b
         summe += s
-        if s > MIN_HELL and (2 * g - r - b) > ths * s:
+        if s > MIN_HELL and (2 * g - r - b) > (ths + stich[s]) * s:
             y, x = divmod(i, w)
             if rx1 <= x < rx2 and ry1 <= y < ry2:
-                if (2 * g - r - b) > th * s and g > r * gr:
+                if (2 * g - r - b) > (th + stich[s]) * s and g > r * gr:
                     werte[i] = 255
                     if stark and (2 * g - r - b) > STARK_SCHWELLE * s:
                         kraeftig[i] = 255

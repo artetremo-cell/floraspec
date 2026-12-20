@@ -212,6 +212,22 @@ ok(m.getpixel((440, 340)) == 255, "blasse Blatthälfte zählt ganz (auch > 30 px
 ok(m.getpixel((306, 206)) == 255, "umschlossenes Glanzlicht wird gefüllt")
 ok(m.getpixel((350, 400)) == 0, "Erde neben dem Blatt bleibt draußen")
 
+# Grünstich im ganzen Foto (Weißabgleich, Spiegelung in der Folie): graue Wand am Blatt zählt nicht mit
+def _zelt(wand, rand):
+    z = Image.new("RGB", (800, 600), (110, 70, 50))
+    zz = ImageDraw.Draw(z)
+    zz.rectangle((0, 0, 799, 299), fill=wand)                       # graue Zeltwand, das Blatt ragt davor
+    zz.rectangle((300, 200, 399, 399), fill=(60, 150, 60))
+    zz.rectangle((400, 200, 429, 399), fill=rand)                   # blasser Blattrand, 30 px
+    return z
+soll = 130 * 200 / 4800
+for name, wand, rand in (("ohne Stich", (80, 78, 84), (100, 106, 94)), ("Grünstich", (80, 85, 80), (96, 112, 92))):
+    z = _zelt(wand, rand)
+    f = bild.messen(z, c)["flaeche"]
+    ok(abs(f - soll) < 0.1, f"{name}: Blatt samt blassem Rand, ohne Zeltwand ({f:.2f} %, soll {soll:.2f})")
+ok(max(bild.gruenstich(_zelt((80, 78, 84), (100, 106, 94)))) == 0, "ohne Grünstich bleiben die Schwellen, wie sie sind")
+ok(max(bild.gruenstich(Image.new("RGB", (800, 600), (60, 150, 60)))) == 0, "Foto voller Blätter: kein Hintergrund, kein Zuschlag")
+
 # Belichtung nach der Pflanze
 maske = Image.new("L", (800, 600), 0)
 ImageDraw.Draw(maske).rectangle((100, 100, 300, 300), fill=255)

@@ -3,7 +3,8 @@
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 #
 # Ein Modul ist ein Ordner mit modul.json (Steckbrief), __init__.py (einrichten(fs)) und optional sprachen/, web/ …
-# Es liegt mitgeliefert in <Programm>/module/<id>/ oder hochgeladen (.fsmod = ZIP) in <Daten>/module_installiert/<id>/.
+# Es liegt mitgeliefert in <Programm>/module/<id>/ (seit 1.13 nur noch das Demo-Modul) oder installiert (.fsmod = ZIP,
+# hochgeladen oder aus dem Katalog) in <Daten>/module_installiert/<id>/.
 # Beim Start: Signatur/Vertrauen prüfen, API-Version und Abhängigkeiten prüfen, nach Abhängigkeiten sortiert laden und
 # einrichten(fs) aufrufen. Ein Fehler schaltet nur das eine Modul (und was davon abhängt) ab, FloraSpec läuft weiter.
 # Installieren, Entfernen, Ein/Aus → Neustart (heißes Nachladen von Python-Code ist fehleranfällig).
@@ -15,6 +16,12 @@ MODUL_API = "1.5"           # 1.1: Workspaces, Messwerte, Geräte, Zeitleiste, M
 # öffentlicher Teil des offiziellen Modul-Schlüssels (privater Teil nur beim Entwickler, nie im Repo)
 MODUL_SCHLUESSEL_OFFIZIELL = "30ce1b2acebebef756b8b0a6bdab7e1616e203a14e1dad97945041c28dd76c5e"
 MODUL_ORDNER = BASIS / "module"
+MODULE_MITGELIEFERT = ("demo",)         # was das Programm selbst mitbringt – alles andere kommt aus dem Katalog
+# Bis 1.12 mitgeliefert, seit 1.13 nur im Katalog: beim ersten Start nach dem Update übernimmt module_umzug() die,
+# die an waren (aus dem alten Programmordner oder der Git-Geschichte – ohne Internet), sonst Karte „aus dem Katalog holen“
+MODULE_FRUEHER_MITGELIEFERT = ("beschnitt", "brand", "display", "einbinden", "freecam", "kamera", "sensoren", "smarthome",
+                               "steckdosen", "telegram", "tracker", "verbund", "wlan_waechter")
+MODULE_FRUEHER_AUS = ("wlan_waechter",)  # war ab Werk aus
 MODUL_INSTALLIERT = DATEN / "module_installiert"
 MODUL_DATEN = DATEN / "module_daten"
 MODUL_ZUSTAND = DATEN / "module.json"
@@ -179,6 +186,8 @@ def module_finden():
         if not wurzel.is_dir():
             continue
         for ordner in sorted(p for p in wurzel.iterdir() if p.is_dir() and not p.name.startswith((".", "_"))):
+            if quelle == "mitgeliefert" and ordner.name not in MODULE_MITGELIEFERT:
+                continue                    # Reste früher mitgelieferter Module (z. B. nur __pycache__): module_umzug()
             eintrag = {"id": ordner.name, "ordner": ordner, "quelle": quelle, "steckbrief": {}, "status": "fehler",
                        "fehler": "", "vertrauen": {"stufe": "fremd", "schluessel": "", "kennung": "", "kaputt": False}}
             try:
@@ -233,9 +242,108 @@ def _namensraum_zuruecksetzen(ns, vorher):
             ziel.update(alt)
 
 
+def _ordner_als_paket(ordner):
+    """Modulordner → .fsmod-Bytes (für modul_installieren, das alles noch einmal prüft)."""
+    puffer = io.BytesIO()
+    with zipfile.ZipFile(puffer, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, daten in modul_dateien(ordner).items():
+            z.writestr(name, daten)
+    return puffer.getvalue()
+
+
+def _paket_aus_git(mid):
+    """Git-Installation: das Modul so, wie es vor dem Umzug in den Katalog im Programm lag (lokale Geschichte, offline).
+    → .fsmod-Bytes oder None."""
+    if not (BASIS / ".git").exists() or not shutil.which("git"):
+        return None
+
+    def git_roh(*args):
+        r = subprocess.run(["git", "-C", str(BASIS), *args], capture_output=True, timeout=60,
+                           env=dict(os.environ, GIT_TERMINAL_PROMPT="0", LC_ALL="C"), **OHNE_FENSTER)
+        if r.returncode:
+            raise OSError(r.stderr.decode("utf-8", "replace")[-200:])
+        return r.stdout
+
+    try:
+        weg = git_roh("log", "-1", "--format=%H", "--diff-filter=D", "--", f"module/{mid}/modul.json").decode().strip()
+        if not weg:
+            return None
+        namen = [n for n in git_roh("ls-tree", "-r", "-z", "--name-only", f"{weg}^", "--", f"module/{mid}/").decode(
+            "utf-8").split("\0") if n]
+        puffer = io.BytesIO()
+        with zipfile.ZipFile(puffer, "w", zipfile.ZIP_DEFLATED) as z:
+            for n in namen:
+                z.writestr(n[len(f"module/{mid}/"):], git_roh("cat-file", "blob", f"{weg}^:{n}"))
+        return puffer.getvalue() if namen else None
+    except (OSError, subprocess.SubprocessError, UnicodeDecodeError):
+        return None
+
+
+def module_umzug():
+    """Einmal nach dem Update auf 1.13: Früher mitgelieferte Module, die an waren, werden installierte Module – damit
+    nichts fehlt, obwohl das Programm sie nicht mehr mitbringt. Neue Installationen bekommen nur das Grundprogramm."""
+    z = modul_zustand()
+    if z.get("umzug"):
+        return
+    erledigt = {"zeit": datetime.now().replace(microsecond=0).isoformat(), "fehlend": []}
+    if CONFIG.exists():                     # sonst: neue Installation, nichts umzuziehen
+        for mid in MODULE_FRUEHER_MITGELIEFERT:
+            if (MODUL_INSTALLIERT / mid).is_dir() or not z["module"].get(mid, {}).get("an", mid not in MODULE_FRUEHER_AUS):
+                continue
+            rest = MODUL_ORDNER / mid
+            for quelle, holen in (("Programmordner", lambda: _ordner_als_paket(rest) if (rest / "modul.json").is_file() else None),
+                                  ("Git-Geschichte", lambda: _paket_aus_git(mid))):
+                try:
+                    paket = holen()
+                    if paket and modul_vertrauen_paket(paket) == "offiziell":
+                        modul_installieren(paket)
+                        melde(f"Modul {mid} übernommen (seit 1.13 nicht mehr mitgeliefert, Quelle: {quelle})")
+                        break
+                except (ModulFehler, OSError, ValueError) as ex:
+                    melde(f"Modul {mid}: Übernahme aus {quelle} fehlgeschlagen – {ex}")
+            else:
+                erledigt["fehlend"].append(mid)
+    for mid in MODULE_FRUEHER_MITGELIEFERT:  # Reste im Programmordner (Git lässt __pycache__ stehen)
+        if mid not in MODULE_MITGELIEFERT and (MODUL_ORDNER / mid).is_dir():
+            shutil.rmtree(MODUL_ORDNER / mid, ignore_errors=True)
+    with _modul_zustand_sperre:
+        z = modul_zustand()
+        z["umzug"] = erledigt
+        json_schreiben(MODUL_ZUSTAND, z)
+    if erledigt["fehlend"]:
+        melde(f"Module nicht mehr mitgeliefert, bitte aus dem Katalog holen: {', '.join(erledigt['fehlend'])}")
+
+
+def module_umzug_fehlend():
+    """Früher mitgelieferte Module, die nach dem Update noch fehlen (Windows: Installer räumt den Ordner leer)."""
+    return [m for m in (modul_zustand().get("umzug") or {}).get("fehlend", []) if not (MODUL_INSTALLIERT / m).is_dir()]
+
+
+def module_umzug_vergessen():
+    with _modul_zustand_sperre:
+        z = modul_zustand()
+        if isinstance(z.get("umzug"), dict):
+            z["umzug"]["fehlend"] = []
+            json_schreiben(MODUL_ZUSTAND, z)
+
+
+def modul_vertrauen_paket(zip_bytes):
+    """Vertrauensstufe eines .fsmod (ohne zu installieren) – "" bei unlesbarem Paket."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(zip_bytes)) as z:
+            return modul_vertrauen({i.filename: z.read(i) for i in z.infolist() if not i.is_dir()})["stufe"]
+    except (zipfile.BadZipFile, ValueError, OSError):
+        return ""
+
+
 def bausteinmodule_laden(namensraum, alle=False):
     """floraspec.py, nach den Bausteinen: Kern-Module, die an sind, in den Namensraum laden (alle=True: auch die
     ausgeschalteten, z. B. für --sprachen-pruefen). Fehler schalten nur das Modul ab."""
+    if not alle:
+        try:
+            module_umzug()
+        except Exception as ex:             # noqa: BLE001 – der Umzug darf den Start nie verhindern
+            melde(f"Modul-Umzug fehlgeschlagen: {type(ex).__name__}: {ex}")
     gefunden = module_finden()
     _GEFUNDEN_BEIM_START.clear()
     _GEFUNDEN_BEIM_START.update(gefunden)

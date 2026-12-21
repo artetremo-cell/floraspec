@@ -44,4 +44,6 @@ def bereitstellen(datenort, ids=None):
 
 if __name__ == "__main__":       # python3 tests/modulquelle.py <Datenort>  (z. B. vor floraspec.py --sprachen-pruefen)
     import sys
-    print("bereitgestellt:", ", ".join(bereitstellen(sys.argv[1])))
+    ids = bereitstellen(sys.argv[1])
+    print("bereitgestellt:", ", ".join(ids) or f"NICHTS – keine Module unter {QUELLE}")
+    sys.exit(0 if ids else 1)

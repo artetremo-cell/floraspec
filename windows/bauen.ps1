@@ -43,8 +43,17 @@ Copy-Item (Join-Path $wurzel "firmware\LICENSE-APACHE-2.0.txt") (Join-Path $app 
 # 4. Kurzer Selbsttest des eingebetteten Pythons
 & (Join-Path $app "python\python.exe") -c "import PIL, cryptography, esptool, serial, ssl, ctypes, hashlib; hashlib.scrypt(b'x', salt=b'y', n=16, r=8, p=1); print('Pakete ok, Pillow', PIL.__version__)"
 if ($LASTEXITCODE -ne 0) { throw "Eingebettetes Python unvollständig" }
+# Sprachen mit allen Modulen prüfen: seit 1.13 kommen sie aus dem Katalog (tests/modulquelle.py, FLORASPEC_MODUL_QUELLE)
+$pruefdaten = Join-Path ([IO.Path]::GetTempPath()) "floraspec-sprachpruefung"
+Remove-Item -Recurse -Force $pruefdaten -ErrorAction SilentlyContinue
+& (Join-Path $app "python\python.exe") (Join-Path $wurzel "tests\modulquelle.py") $pruefdaten
+if ($LASTEXITCODE -ne 0) { throw "Module für die Sprachprüfung fehlen (Katalog-Repo auschecken)" }
+$env:FLORASPEC_DATEN = $pruefdaten
 & (Join-Path $app "python\python.exe") (Join-Path $app "floraspec.py") --sprachen-pruefen
-if ($LASTEXITCODE -ne 0) { throw "Sprachpakete unvollständig" }
+$ergebnis = $LASTEXITCODE
+Remove-Item Env:FLORASPEC_DATEN
+Remove-Item -Recurse -Force $pruefdaten -ErrorAction SilentlyContinue
+if ($ergebnis -ne 0) { throw "Sprachpakete unvollständig" }
 Remove-Item -Recurse -Force (Join-Path $app "daten") -ErrorAction SilentlyContinue   # vom Selbsttest
 Get-ChildItem $app -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse -Force
 

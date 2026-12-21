@@ -95,7 +95,7 @@ Weitere Einhängepunkte für Kern-Module: `kamera_faden_anmelden(name, fn)` (Fad
 
 | Modul | Inhalt | Zeilen |
 |---|---|---|
-| `bild.py` | Blattfläche: grüne und gelbe Pixel, zusammenhängende Flächen, Pflanzen-Markierungen, Overlay-Bild | 337 |
+| `bild.py` | Bild-Werkzeuge: Analysegröße, Raster, zusammenhängende Flächen, Pflanzen-Markierungen, Farben (die Blatterkennung selbst ist seit 1.13 das Modul `blatt`) | 101 |
 | `wachstum.py` | Wachstum: Tageswerte (Median) und durchschnittliches Wachstum pro Tag | 54 |
 | `schaerfe.py` | Schärfe und Helligkeit eines Fotos (Schärfe-Assistent, Kontrast-Autofokus) | 33 |
 | `bewegung.py` | Kamera bewegt? Kantenbild des Hintergrunds und Vergleich mit einem Referenzbild | 63 |
@@ -113,13 +113,14 @@ Weitere Einhängepunkte für Kern-Module: `kamera_faden_anmelden(name, fn)` (Fad
 
 | Modul | Inhalt | braucht | Zeilen |
 |---|---|---|---|
-| `beschnitt` | Pause zum Schneiden mit Fotos vorher/nachher: FloraSpec prüft, ob wirklich Blätter fehlen, trägt es ins Tagebuch ein und zählt den Schnitt nicht als Schrumpfen. | `kamera` | 349 |
+| `blatt` | Blatterkennung: Blattfläche je Pflanze, gelbe Blätter, Messbild (`/overlay`), `MESS_VERSION`; das Kamera-Modul misst nur mit ihr (`modul_an("blatt")`), ohne sie nur Fotos. Einstellungen „Erkennung“ nur mit ihr (`THEMA_MODUL` in ansicht.py). | `kamera` | 315 |
+| `beschnitt` | Pause zum Schneiden mit Fotos vorher/nachher: FloraSpec prüft, ob wirklich Blätter fehlen, trägt es ins Tagebuch ein und zählt den Schnitt nicht als Schrumpfen. | `kamera`, `blatt` | 349 |
 | `brand` | Die Kamera prüft alle 2 Minuten, ob im Bild Flammen oder Rauch auftauchen, und meldet es sofort an alle – als Zusatz zum Rauchmelder, nie statt ihm. | `kamera` | 131 |
 | `demo` | Zeigt vor dem ersten Login in Bildern, was FloraSpec kann (Seite /demo ohne Anmeldung). | – | 80 |
 | `display` | ESP32-Displays (CYD, 7-Zoll-Board) per USB einrichten; FloraSpec schickt ihnen Klima, Boden und ein Vorschaubild – signiert, mit Firmware-Update über WLAN. | – | 853 |
 | `einbinden` | Neue Kameras per USB bespielen oder im WLAN finden und sicher einbinden – mit eigenem Zertifikat und Passwort je Kamera. | – | 745 |
 | `freecam` | Kamera ohne Pflanzen: Livebild und Fotos nach festem Plan, auch als Zusatzkamera für einen Durchgang. | `kamera` | 243 |
-| `kamera` | Fotos nach Plan, Blattfläche und Wachstum aus dem Bild messen, Livebild, Schärfe, Fotospeicher und Firmware der Kameras. Ohne dieses Modul sind alle Plätze Grows ohne Kamera – Tagebuch, Klima und Kalender laufen weiter. | – | 2522 |
+| `kamera` | Fotos nach Plan (Blattfläche misst `blatt`), Livebild, Schärfe, Fotospeicher und Firmware der Kameras. Ohne dieses Modul sind alle Plätze Grows ohne Kamera – Tagebuch, Klima und Kalender laufen weiter. | – | 2522 |
 | `sensoren` | Temperatur, Luftfeuchte, VPD und Bodenfeuchte: messen, von Hand eintragen, abgleichen, warnen – mit Verlauf und Richtwerten. | – | 1566 |
 | `smarthome` | Gibt Klima, Boden, Durchgang und Steckdosen an Home Assistant (MQTT), Apple Home (HomeKit) und Kurzbefehle/Siri weiter. Alle Anbindungen ab Werk aus. | – | 1945 |
 | `steckdosen` | WLAN-Steckdosen (Tuya/Smart Life lokal, Shelly, Tasmota) nach Lichtplan, Zeitplan, Intervall oder Klima-Regel schalten, mit Stromverbrauch. | – | 1335 |

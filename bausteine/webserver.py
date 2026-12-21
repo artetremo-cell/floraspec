@@ -633,7 +633,7 @@ class Handler(BaseHTTPRequestHandler):
                 datei = self.foto_pfad(u.query)
                 if not datei:
                     return self.senden(T("http.nicht_gefunden"), "text/plain; charset=utf-8", 404)
-                if pfad == "/foto":
+                if pfad == "/foto" or not modul_an("blatt"):     # Messbild nur mit dem Modul Blatterkennung
                     return self.senden(datei.read_bytes(), "image/jpeg")
                 try:
                     rel = datei.relative_to(P().fotos.resolve()).as_posix()

@@ -69,17 +69,22 @@ def ansicht_einfach(k=None):
     return konto_ansicht(k) == "einfach"
 
 
-# Themen und Formular-Abschnitte, die es nur mit dem Modul „kamera“ gibt
+# Themen und Formular-Abschnitte, die es nur mit dem Modul „kamera“ gibt („erkennung“: dazu die Blatterkennung)
 KAMERA_THEMEN = {"fotos", "bild", "livebild", "puffer", "aufbewahrung", "firmware", "tauschen", "erkennung"}
+THEMA_MODUL = {"erkennung": "blatt"}        # sonst: kamera
+
+
+def _thema_da(th):
+    return th not in KAMERA_THEMEN or (modul_an("kamera") and modul_an(THEMA_MODUL.get(th, "kamera")))
 
 
 def abschnitte_da(abschnitte):
-    """Formular-Abschnitte ohne die des Moduls „kamera“, wenn es aus ist (gespeicherte Werte bleiben)."""
-    return abschnitte if modul_an("kamera") else tuple(a for a in abschnitte if ABSCHNITT_THEMA.get(a, a) not in KAMERA_THEMEN)
+    """Formular-Abschnitte ohne die der Module „kamera“/„blatt“, wenn sie aus sind (gespeicherte Werte bleiben)."""
+    return tuple(a for a in abschnitte if _thema_da(ABSCHNITT_THEMA.get(a, a)))
 
 
 def thema_sichtbar(th, k=None):
-    if th in KAMERA_THEMEN and not modul_an("kamera"):
+    if not _thema_da(th):
         return False
     return th not in NUR_ERWEITERT or not ansicht_einfach(k)
 

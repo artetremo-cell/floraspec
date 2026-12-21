@@ -2,8 +2,8 @@
 # Kein eigenständiges Modul: floraspec.py lädt alle Bausteine der Reihe nach in einen gemeinsamen
 # Namensraum (wie früher die eine große Datei). Reihenfolge und Übersicht: bausteine/README.md
 
-from floraspec_kern import MESS_VERSION
-from floraspec_kern.bild import (FARBEN, FARBEN_CSS, pflanzen_farbe, GROB, SUCHRADIUS, ANALYSE_GROESSE, pixel, gruen_maske, komponenten, naechste_komponente, suchradien, komponenten_maske, messen, gelb_maske, gelb_anteil, overlay)
+# Blattfläche (messen, gelb_anteil, overlay, MESS_VERSION …) bringt das Modul „blatt“ – nur mit modul_an("blatt") benutzen
+from floraspec_kern.bild import (FARBEN, FARBEN_CSS, pflanzen_farbe, GROB, SUCHRADIUS, ANALYSE_GROESSE, pixel, komponenten, naechste_komponente, suchradien, komponenten_maske)
 from floraspec_kern.wachstum import (tageswerte, durchschnitt)
 from floraspec_kern.schaerfe import (schaerfe_bereich, schaerfe_messen)
 from floraspec_kern.bewegung import (BEWEGUNG_GROESSE, BEWEGUNG_SUCHE, BEWEGUNG_MIN_PX, BEWEGUNG_BESSER, BEWEGUNG_ANDERS, BEWEGUNG_MIN_FLAECHE, bewegung_bild, bewegung_vergleich)

@@ -20,7 +20,9 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "tests"))
 sys.path.insert(0, str(REPO))
 import systemtest as st                                   # noqa: E402  (Fake-Kamera, Browser, Formulare)
-from floraspec_kern import MESS_VERSION                      # noqa: E402
+import modulquelle                                         # noqa: E402  (Module aus dem Katalog-Repo)
+MESS_VERSION = int(re.search(r"^MESS_VERSION = (\d+)", (modulquelle.ordner("blatt") / "blatt_bild.py").read_text(
+    encoding="utf-8"), re.M).group(1))                     # Stand der Messung: Modul Blatterkennung
 from PIL import Image, ImageDraw, ImageFilter             # noqa: E402
 
 ZIEL = REPO / "marke" / "demo"
@@ -185,6 +187,7 @@ def main():
     st.FAKE["firmware"] = st.FAKE["ota_neu"] = fw                   # kein „neue Firmware verfügbar“ im Bild
     licht_an = (datetime.now().hour - 9) % 24                         # Aufnahme mitten in der Lichtphase
     daten = Path(tempfile.mkdtemp(prefix="floraspec-demo-"))
+    modulquelle.bereitstellen(daten)                      # seit 1.13: Module wie aus dem Katalog installiert
     (daten / "config.json").write_text(json.dumps({"web_port": port, "kameras": [], "sprache": SPRACHE}))
     env = dict(os.environ, FLORASPEC_DATEN=str(daten), FLORASPEC_BILDER=str(daten / "bilder"), LANG="de_DE.UTF-8" if SPRACHE == "de" else "en_US.UTF-8")
 

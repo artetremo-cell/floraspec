@@ -159,8 +159,9 @@ def grow_abschliessen(name="", datumsformat=None):
             schnappschuss["grow_ende"] = datetime.now().replace(microsecond=0).isoformat()
             # Stand, mit dem die Fotos dieses Grows wirklich gemessen sind – läuft „neu messen“ nach einem Update noch
             # (bricht beim Abschließen ab), ist es der alte, und „Fortsetzen“ misst dann neu
-            schnappschuss["mess_version"] = json_lesen(P().ordner / "messversion.json", {}).get("version", MESS_VERSION)
-            json_schreiben(P().ordner / "messversion.json", {"version": MESS_VERSION})   # keine Fotos mehr da
+            if modul_an("blatt"):              # MESS_VERSION kommt aus dem Modul Blatterkennung
+                schnappschuss["mess_version"] = json_lesen(P().ordner / "messversion.json", {}).get("version", MESS_VERSION)
+                json_schreiben(P().ordner / "messversion.json", {"version": MESS_VERSION})   # keine Fotos mehr da
             json_schreiben(ziel / "grow.json", schnappschuss)
             P().fotos.mkdir(parents=True, exist_ok=True)
             # Tagesfotos im Archivordner in einen Unterordner verschieben
@@ -326,7 +327,7 @@ def grow_fortsetzen(name):
             speichere_config(cfg)
     melde(f"Grow „{name}“ fortgesetzt: {len(alt)} alte + {len(neu)} neue Messungen, "
           f"{zurueck} Tagesfotos zurückgeholt")
-    if modul_an("kamera") and schnappschuss.get("mess_version") != MESS_VERSION:     # mit einer älteren Messung gemessen: angleichen
+    if modul_an("kamera") and modul_an("blatt") and schnappschuss.get("mess_version") != MESS_VERSION:     # mit einer älteren Messung gemessen: angleichen
         melde("Der fortgesetzte Grow wurde mit einer älteren Messung gemessen – alle Fotos werden neu gemessen")
         neu_messen_starten()
 

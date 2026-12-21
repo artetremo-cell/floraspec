@@ -19,9 +19,10 @@ MODUL_ORDNER = BASIS / "module"
 MODULE_MITGELIEFERT = ("demo",)         # was das Programm selbst mitbringt – alles andere kommt aus dem Katalog
 # Bis 1.12 mitgeliefert, seit 1.13 nur im Katalog: beim ersten Start nach dem Update übernimmt module_umzug() die,
 # die an waren (aus dem alten Programmordner oder der Git-Geschichte – ohne Internet), sonst Karte „aus dem Katalog holen“
-MODULE_FRUEHER_MITGELIEFERT = ("beschnitt", "brand", "display", "einbinden", "freecam", "kamera", "sensoren", "smarthome",
-                               "steckdosen", "telegram", "tracker", "verbund", "wlan_waechter")
+MODULE_FRUEHER_MITGELIEFERT = ("kamera", "blatt", "beschnitt", "brand", "display", "einbinden", "freecam", "sensoren",
+                               "smarthome", "steckdosen", "telegram", "tracker", "verbund", "wlan_waechter")
 MODULE_FRUEHER_AUS = ("wlan_waechter",)  # war ab Werk aus
+MODULE_FRUEHER_TEIL_VON = {"blatt": "kamera"}    # war bis 1.12 Teil der Kamera: übernehmen, wenn die Kamera an war
 MODUL_INSTALLIERT = DATEN / "module_installiert"
 MODUL_DATEN = DATEN / "module_daten"
 MODUL_ZUSTAND = DATEN / "module.json"
@@ -298,7 +299,8 @@ def module_umzug():
     erledigt = {"zeit": datetime.now().replace(microsecond=0).isoformat(), "fehlend": []}
     if _alte_installation():                # sonst: neue Installation, nichts umzuziehen
         for mid in MODULE_FRUEHER_MITGELIEFERT:
-            if (MODUL_INSTALLIERT / mid).is_dir() or not z["module"].get(mid, {}).get("an", mid not in MODULE_FRUEHER_AUS):
+            vorher = MODULE_FRUEHER_TEIL_VON.get(mid, mid)
+            if (MODUL_INSTALLIERT / mid).is_dir() or not z["module"].get(vorher, {}).get("an", vorher not in MODULE_FRUEHER_AUS):
                 continue
             rest = MODUL_ORDNER / mid
             for quelle, holen in (("Programmordner", lambda: _ordner_als_paket(rest) if (rest / "modul.json").is_file() else None),

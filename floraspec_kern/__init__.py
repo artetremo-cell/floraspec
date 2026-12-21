@@ -4,9 +4,7 @@
 Bilder und Zahlen rein, Ergebnisse raus: kein Webserver, keine Dateien, keine Einstellungen, keine Texte.
 Läuft in FloraSpec (PC/Raspberry Pi) und später in der Android-App. Braucht nur Pillow.
 
-Module: bild, wachstum, schaerfe, bewegung, marke, sonne, klima, tracker, anzeige, substrat, brand, beschnitt, ampel, ed25519, modulpaket
+Module: bild (Bild-Werkzeuge; die Blatterkennung ist seit 1.13 das Modul „blatt“), wachstum, schaerfe, bewegung, marke, sonne, klima, tracker, anzeige, substrat, brand, beschnitt, ampel, ed25519, modulpaket
 """
 
-# Stand der Messung (Blattfläche, Gelb). Um 1 erhöhen, wenn ein Update an Erkennung oder Messen etwas ändert,
-# das alte Werte anders aussehen ließe: FloraSpec misst dann nach dem Start alle Fotos des laufenden Grows neu.
-MESS_VERSION = 9
+# Stand der Messung (MESS_VERSION) steht seit 1.13 im Modul „blatt“ (blatt_bild.py).

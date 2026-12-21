@@ -791,10 +791,10 @@ def main():
         daten = Path(tempfile.mkdtemp(prefix="floraspec-test-"))
         umgebung["FLORASPEC_DATEN"] = str(daten)
         umgebung["FLORASPEC_BILDER"] = str(daten / "bilder")     # Tagesfotos nicht in den echten Bilder-Ordner
-        sys.path.insert(0, str(Path(__file__).resolve().parent))
-        import modulquelle                  # seit 1.13 kommen die Module aus dem Katalog: wie installiert bereitlegen
-        modulquelle.bereitstellen(daten)
     daten.mkdir(parents=True, exist_ok=True)
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import modulquelle                      # seit 1.13 kommen die Module aus dem Katalog: wie installiert bereitlegen
+    modulquelle.bereitstellen(daten)
     roh = json.loads((daten / "config.json").read_text(encoding="utf-8")) if (daten / "config.json").exists() else {}
     roh.update(web_port=port)
     roh.setdefault("kameras", [])

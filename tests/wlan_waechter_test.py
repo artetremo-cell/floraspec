@@ -21,6 +21,9 @@ os.environ["FLORASPEC_DATEN"] = str(D)
 os.environ["FLORASPEC_BILDER"] = str(D / "bilder")
 
 import modulquelle  # noqa: E402
+if not modulquelle.da("wlan_waechter"):        # geparkt und nur lokal beim Entwickler (tests/modulquelle.py)
+    print("(Modul wlan_waechter nicht da – übersprungen)")
+    sys.exit(0)
 modulquelle.bereitstellen(os.environ["FLORASPEC_DATEN"])
 import floraspec as fs  # noqa: E402
 
@@ -356,7 +359,7 @@ for chip in ("esp32", "esp32s3"):
     ok(fs.hashlib.sha256(bild).hexdigest() == fw["sha256"] and bild.count(f"FLORASPEC-FW|waechter|{chip}|{fw['nr']}|".encode()) == 1, f"mitgelieferte Firmware {chip}: Prüfsumme und Kennung")
     from cryptography.hazmat.primitives import hashes, serialization
     from cryptography.hazmat.primitives.asymmetric import ec
-    quelle = (WURZEL / "firmware/FloraSpecWaechter/src/signatur_schluessel.h").read_text()
+    quelle = (modulquelle.GEPARKT / "firmware/FloraSpecWaechter/src/signatur_schluessel.h").read_text()
     pem = "".join(z.split('"')[1].replace("\\n", "\n") for z in quelle.splitlines() if z.strip().startswith('"') and ("KEY" in z or z.strip().endswith(('\\n"',))))
     serialization.load_pem_public_key(pem.encode()).verify(bytes.fromhex(fw["signatur"]), bild, ec.ECDSA(hashes.SHA256()))
     ok(True, f"mitgelieferte Firmware {chip}: Signatur gültig")

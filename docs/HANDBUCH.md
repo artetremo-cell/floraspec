@@ -415,7 +415,7 @@ FloraSpec besteht aus einem Grundprogramm (Pflanzen, Workspaces, Licht, Tagebuch
 
 - **Einrichtungs-Assistent „Was hast du?“:** fragt beim ersten Start nach Kamera, Sensoren, Steckdosen usw. und installiert die passenden Module aus dem Katalog (dafür einmal dein Passwort; braucht Internet). Er lässt sich auf der Module-Seite jederzeit wieder öffnen.
 - **Update von 1.12 oder älter:** Was du an Modulen benutzt hast, bleibt. Linux/Pi (Git) übernimmt sie ohne Internet aus dem alten Stand; unter Windows erscheint einmal die Karte **Module aus dem Katalog nachholen** – ein Klick mit Passwort, fertig.
-- **Ohne Internet:** Module als `.fsmod`-Datei von der [Katalog-Seite](https://github.com/floraspec-app/module/releases/latest) herunterladen und unter Module → **Hochladen** installieren.
+- **Ohne Internet:** Module als `.fsmod`-Datei von der [Katalog-Seite](https://github.com/floraspec-app/module/releases/latest) herunterladen und unter Module → **Modul hochladen** installieren.
 - **Abhängigkeiten:** Freecam, Tracker, Beschneiden, Rauch/Flammen und Verbund brauchen das Kamera-Modul. Beim Installieren aus dem Katalog kommt das Nötige mit; beim Ausschalten steht da, was mit ausfällt; beim Einschalten geht das Nötige mit an.
 - **Ohne Kamera-Modul** ist jeder Platz ein Durchgang ohne Kamera: Tagebuch, Klima und Kalender laufen weiter, alte Fotos und Messwerte bleiben.
 - **Blatterkennung** ist ein eigenes Modul: Sie misst auf jedem Foto Blattfläche und gelbe Blätter, zeichnet das Messbild und regelt die Belichtung nach den Blättern. Ohne sie macht die Kamera nur Fotos (Tagesfotos, Zeitraffer); Beschneiden braucht sie. Schaltest du sie später ein, misst FloraSpec die Fotos des laufenden Durchgangs nach.
@@ -513,21 +513,6 @@ Es gibt zwei passende Displays: das **ESP32-2432S028R** („Cheap Yellow Display
 - **Anzeige aus:** nach der eingestellten Zeit ohne Berührung (Standard 5 Min., 0 = bleibt an). **BOOT-Knopf** kurz drücken = aus/an, Antippen weckt.
 - Pro Display einstellbar: Helligkeit, Aus-Zeit, welche Kameras, Adresse (normalerweise `<name>.local`, sonst die IP, die das Display beim Warten anzeigt).
 - Firmware selbst bauen (nur Entwickler): `python3 firmware/display.py bauen`.
-
-### WLAN-Wächter (Zelt offen? Bewegung im Raum?)
-
-Ein Modul, das ab Werk aus ist (⚙ Einstellungen → 🧩 Module). Kleine ESP32-Sensoren merken an den WLAN-Funkwellen, ob ein Zelt offen steht oder sich im Raum etwas bewegt – ohne Kamera, Bilder oder Töne, alles bleibt im Heimnetz.
-
-- **Zelt:** Grow-Zelte sind innen mit Folie beschichtet, die WLAN dämpft. Liegt der Sensor im Zelt, kommt bei offener Tür mehr Signal an. Den Unterschied lernt er einmal an. FloraSpec erinnert auf Wunsch, wenn das Zelt zu lange offen steht.
-- **Raum:** Scharf stellen, eine Minute Zeit zum Rausgehen, danach meldet FloraSpec Bewegung.
-- **Sensor einrichten:** klassischen ESP32 oder ESP32-S3 (mind. 4 MB Speicher, sonst keine Teile) an den FloraSpec-Rechner stecken → 🏠 Übersicht › 📡 WLAN-Wächter › **Neuen Sensor per USB einrichten**. Firmware, gespeichertes WLAN und ein eigenes Passwort kommen automatisch drauf; danach reicht ein USB-Netzteil. C3, C6 und S2 gehen nicht.
-- **Zelt anlernen** (beim Sensor auf **Einrichten**): Zelt schließen → „Zelt ist jetzt ZU“, 10 s warten; Zelt öffnen → „Zelt ist jetzt OFFEN“, 10 s warten. Ab 3 dB Unterschied ist es zuverlässig, sonst einen anderen Platz probieren.
-- **Raum kalibrieren:** „Kalibrieren starten“, innerhalb von 20 s rausgehen, dann misst er 20 s den leeren Raum. Beim Durchlaufen muss die Kurve über die gestrichelte Linie steigen. Zu viele Meldungen: Empfindlichkeit senken.
-- **Neu anlernen** nach jedem Umstellen von Sensor oder Router, nicht nach Stromausfall oder Update.
-- **Grenzen:** eine praktische Hilfe, keine Alarmanlage. Funkwellen gehen durch Wände; Leute im Nebenraum, Haustiere oder ein Ventilator können Fehlalarme auslösen.
-- **Firmware-Updates** kommen mit dem Modul und laufen über WLAN (Einrichten › Technik). Der Sensor nimmt nur signierte Wächter-Firmware für seinen Chip und keine ältere; kommt er mit der neuen nicht ins WLAN, startet nach 5 Minuten die alte. Bei sehr schwachem WLAN (um −80 dBm) kann die Übertragung abreißen; die alte läuft dann weiter. Nochmal versuchen oder den Sensor fürs Update näher an den Router holen.
-- **Ohne FloraSpec-USB:** Ein Sensor ohne WLAN öffnet das Netz `FloraSpec-Waechter-XXXX` (Seite `192.168.4.1`). BOOT 5 s halten = Werkseinstellungen. MQTT/Home Assistant geht über die Seite des Sensors, ab Werk aus.
-- Firmware selbst bauen (nur Entwickler, PlatformIO): `python3 firmware/waechter.py`, Quelltext in [`firmware/FloraSpecWaechter`](../firmware/FloraSpecWaechter).
 
 ### Steckdosen (Licht, Lüfter & Co. schalten)
 
@@ -778,4 +763,4 @@ Die Blattfläche von oben hängt gut mit der Pflanzenmasse zusammen, besonders b
 
 - **`floraspec_kern/`**: eigenständiges Python-Paket mit der reinen Bildauswertung (Blattfläche, Gelbanteil, Tracker, Bewegung, Schärfe, Hygrometer ablesen, Substrat, Rauch/Flammen, VPD, Sonnenzeiten). Ohne Webserver, Dateien oder Einstellungen, nur Pillow. Es soll später auch in einer Android-App laufen. Test: `python3 tests/kern_test.py`
 - **`bausteine/`**: der Rest des Programms, je Thema eine Datei (Kamera, Messungen, Telegram, Konten, Klima, Webserver …). `floraspec.py` lädt sie in einen gemeinsamen Namensraum, als stünde alles in einer Datei.
-- **`module/`**: alles, was man abschalten kann, je Modul ein Ordner: Kamera, Sensoren, Freecam, Tracker, Beschneiden, Rauch/Flammen, Steckdosen, Display, Smarthome, Telegram/ntfy, WLAN-Wächter, Verbund, Einbinden, Demo. Offizielle Module sind signiert; ist eines aus, gibt es seine Seiten nicht. Übersicht: [`module/README.md`](../module/README.md)
+- **`module/`**: nur das mitgelieferte Demo-Modul. Alle anderen Module (Kamera, Blatterkennung, Sensoren, Freecam, Tracker, Beschneiden, Rauch/Flammen, Steckdosen, Display, Smarthome, Telegram/ntfy, Verbund, Einbinden) liegen seit 1.13 im [Katalog-Repo](https://github.com/floraspec-app/module) und landen installiert unter `daten/module_installiert/`. Offizielle Module sind signiert; ist eines aus, gibt es seine Seiten nicht. Übersicht: [`module/README.md`](../module/README.md)

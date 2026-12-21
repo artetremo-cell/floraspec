@@ -99,9 +99,11 @@ def sprachen_pruefen():
     sprachen_laden()
     quelle = "\n".join(p.read_text(encoding="utf-8") for ordner in ("bausteine", "floraspec_kern")
                         for p in sorted((BASIS / ordner).glob("*.py")))
-    for ordner in sorted((BASIS / "module").glob("*/modul.json")):       # Kern-Module (Code im gemeinsamen Namensraum)
-        for datei in json.loads(ordner.read_text(encoding="utf-8")).get("bausteine", []):
-            quelle += "\n" + (ordner.parent / datei).read_text(encoding="utf-8")
+    # Kern-Module (Code im gemeinsamen Namensraum): mitgelieferte und installierte – seit 1.13 kommen fast alle aus dem
+    # Katalog, für eine vollständige Prüfung also vorher alle installieren (python3 tests/modulquelle.py <Datenort>)
+    for e in sorted(module_finden().values(), key=lambda e: e["id"]):
+        for datei in (e["steckbrief"] or {}).get("bausteine", []):
+            quelle += "\n" + (e["ordner"] / datei).read_text(encoding="utf-8")
     benutzt = set(re.findall(r"""\bTS?\(\s*["']([^"']+)["']""", quelle))
     for k in re.findall(r"""\bwarnen\(\s*["'][^"']+["']\s*,\s*["']([^"']+)["']""", quelle):
         benutzt |= {k + ".titel", k + ".text"}
@@ -139,7 +141,7 @@ def sprachen_pruefen():
     alle = set(_pakete.get("de", (0, {}))[1]) | set(ZUSATZ_TEXTE.get("de", {}))
     benutzt |= {k for k in re.findall(r"""["']([a-z_]+(?:\.[a-z0-9_]+)+)["']""", quelle) if k in alle}
     benutzt |= {k + x for k in re.findall(r"""["'](warn\.[a-z0-9_.]+)["']""", quelle) for x in (".titel", ".text") if k + x in alle}
-    benutzt |= {f"kat.z_{z}" for z in ("verfuegbar", "installiert", "update", "aelter", "api")}
+    benutzt |= {f"kat.z_{z}" for z in ("verfuegbar", "installiert", "update", "aelter", "api", "alt")}
     for fn in SPRACH_SCHLUESSEL:
         benutzt |= set(fn())
     benutzt = {k for k in benutzt if not k.endswith((".", "_"))}

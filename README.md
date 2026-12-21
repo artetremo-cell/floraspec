@@ -72,7 +72,6 @@ Everything runs on your own computer or Raspberry Pi. No cloud, no account with 
 - **Wi-Fi smart plugs** directly on your home network: Tuya/Smart Life, plus Shelly and Tasmota (not tested yet) – light schedule, timer, interval or climate rule, with power use and a maximum on-time
 - **Home Assistant** (MQTT) and **Apple Home / Siri** – off by default, with a guide
 - **Touch displays** with climate and preview picture: 2.8″ (“Cheap Yellow Display”) or 7″
-- **📡 Wi-Fi Guard** (off by default): uses ESP32 sensors and radio waves to notice an open tent or movement in a room – no camera. A practical helper, not an alarm system. Firmware included: plug in an ESP32 or ESP32-S3 and FloraSpec installs it.
 
 **🧩 Easy to use**
 - **Modules**: the download is just the base program – camera, sensors, smart plugs, smart home, displays, Telegram … come from the module catalog; the “What do you have?” assistant installs what fits

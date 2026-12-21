@@ -411,12 +411,15 @@ Camera firmware **floraspec-7** or newer (re-flash older cameras via USB). If Fl
 
 ### Modules: switch on what you need
 
-FloraSpec consists of a basic program (plants, workspaces, light, diary, calendar, accounts) and modules. Under **⚙ Settings → 🧩 Modules** you can switch each one off and on again; FloraSpec then restarts briefly. Your data is kept.
+FloraSpec consists of a basic program (plants, workspaces, light, diary, calendar, accounts, demo gallery) and modules. Since version 1.13 you only download the basic program; all modules (camera, leaf detection, sensors, power sockets, smart home, displays, Telegram …) come from the **module catalog**. Under **⚙ Settings → 🧩 Modules** you can switch each one off and on again or remove it; FloraSpec then restarts briefly. Your data is kept.
 
-- **Setup assistant “What do you have?”:** asks about camera, sensors, power sockets etc. on first start and switches on the matching modules. You can open it again on the modules page at any time.
-- **Dependencies:** free cam, tracker, pruning, smoke/flames and camera network need the camera module. When switching off, FloraSpec tells you what stops working too; when switching on, whatever is needed is switched on as well.
+- **Setup assistant “What do you have?”:** asks about camera, sensors, power sockets etc. on first start and installs the matching modules from the catalog (your password once; needs internet). You can open it again on the modules page at any time.
+- **Updating from 1.12 or older:** the modules you used stay. Linux/Pi (git) takes them over from the old version without internet; on Windows a card **Get your modules from the catalog** appears once – one click with your password.
+- **Without internet:** download modules as `.fsmod` files from the [catalog page](https://github.com/floraspec-app/module/releases/latest) and install them under Modules → **Upload module**.
+- **Dependencies:** free cam, tracker, pruning, smoke/flames and camera network need the camera module. Installing from the catalog brings what is needed along; when switching off, FloraSpec tells you what stops working too; when switching on, whatever is needed is switched on as well.
 - **Without the camera module** every place is a cycle without a camera: diary, climate and calendar keep working, old photos and measurements stay.
-- **Module catalog:** **Load catalog** fetches the list of official add-on modules from GitHub – only when you press it. FloraSpec checks signature and checksum, installing needs your password. One example is the **Watering plan** (remembers per workspace when it was last watered); bundled modules can be updated individually this way too.
+- **Leaf detection** is a module of its own: it measures leaf area and yellow leaves on every photo, draws the measurement image and controls exposure by the leaves. Without it the camera only takes photos (daily photos, time-lapse); pruning needs it. If you switch it on later, FloraSpec re-measures the photos of the running cycle.
+- **Module catalog:** **Load catalog** fetches the list of official add-on modules from GitHub – only when you press it. FloraSpec checks signature and checksum, installing needs your password. All official modules are listed there, e.g. the **Watering plan** (remembers per workspace when it was last watered); updates of single modules come from there as well.
 - **Third-party modules** only run after the boss has confirmed them with the password. Only install what you trust: a module can do everything FloraSpec can.
 - If a module is damaged, a red notice appears at the top of every page.
 
@@ -510,21 +513,6 @@ Two displays fit: the **ESP32-2432S028R** (“Cheap Yellow Display”, 2.8″ to
 - **Screen off:** after the set time without touch (default 5 min, 0 = stays on). Press the **BOOT button** briefly = off/on, a tap wakes it.
 - Per display: brightness, off time, which cameras, address (usually `<name>.local`, otherwise the IP the display shows while waiting).
 - Build the firmware yourself (developers only): `python3 firmware/display.py bauen`.
-
-### Wi-Fi Guard (tent open? movement in the room?)
-
-A module that is off by default (⚙ Settings → 🧩 Modules). Small ESP32 sensors use Wi-Fi radio waves to notice an open tent or movement in a room – no camera, pictures or sound, and everything stays on your home network.
-
-- **Tent:** grow tents are lined with foil that dampens Wi-Fi. With the sensor inside the tent, more signal arrives when the door is open. It learns the difference once. If you like, FloraSpec reminds you when the tent has been open too long.
-- **Room:** arm it, one minute to leave, then FloraSpec reports movement.
-- **Set up a sensor:** plug a classic ESP32 or an ESP32-S3 (at least 4 MB of flash, no other parts) into the FloraSpec computer → 🏠 Overview › 📡 Wi-Fi Guard › **Set up a new sensor over USB**. Firmware, your saved Wi-Fi and its own password are installed automatically; after that a USB charger is enough. C3, C6 and S2 do not work.
-- **Teach a tent** (**Set up** on the sensor): close the tent → “Tent is CLOSED now”, wait 10 s; open it → “Tent is OPEN now”, wait 10 s. From 3 dB difference it is reliable, otherwise try another spot.
-- **Calibrate a room:** “Start calibration”, leave within 20 s, then it measures the empty room for 20 s. When you walk through, the curve must rise above the dashed line. Too many messages: lower the sensitivity.
-- **Teach again** whenever the sensor or router was moved, not after a power cut or update.
-- **Limits:** a practical helper, not an alarm system. Radio waves pass through walls; people next door, pets or a fan can cause false alarms.
-- **Firmware updates** come with the module and run over Wi-Fi (Set up › Technical). The sensor only accepts signed Guard firmware for its chip and nothing older; if the new one cannot join your Wi-Fi, the old one starts again after 5 minutes. On very weak Wi-Fi (around −80 dBm) the transfer can break off; the old firmware then keeps running. Try again or move the sensor closer to the router for the update.
-- **Without USB on FloraSpec:** a sensor without Wi-Fi opens the network `FloraSpec-Waechter-XXXX` (page `192.168.4.1`, in German). Hold BOOT for 5 s = factory reset. MQTT/Home Assistant is set up on the sensor's own page, off by default.
-- Build the firmware yourself (developers only, PlatformIO): `python3 firmware/waechter.py`, source in [`firmware/FloraSpecWaechter`](../firmware/FloraSpecWaechter).
 
 ### Smart plugs (switch light, fans & co.)
 
@@ -775,4 +763,4 @@ The top-view leaf area correlates well with plant biomass, especially for young 
 
 - **`floraspec_kern/`**: standalone Python package with the pure image analysis (leaf area, yellow share, tracker, movement, sharpness, hygrometer reading, substrate, smoke/flames, VPD, sun times). No web server, files or settings, only Pillow. It is meant to run in an Android app later too. Test: `python3 tests/kern_test.py`
 - **`bausteine/`** ("building blocks"): the rest of the program, one file per topic (camera, measurements, Telegram, accounts, climate, web server …). `floraspec.py` loads them into one shared namespace, as if everything were still one file.
-- **`module/`**: everything you can switch off, one folder per module: camera, sensors, free cam, tracker, pruning, smoke/flames, power sockets, display, smart home, Telegram/ntfy, Wi-Fi Guard, camera network, connecting cameras, demo. Official modules are signed; when one is off, its pages do not exist. Overview (German): [`module/README.md`](../module/README.md)
+- **`module/`**: only the bundled demo module. All other modules (camera, leaf detection, sensors, free cam, tracker, pruning, smoke/flames, power sockets, display, smart home, Telegram/ntfy, camera network, connecting cameras) live in the [catalog repo](https://github.com/floraspec-app/module) since 1.13 and are installed into `daten/module_installiert/`. Official modules are signed; when one is off, its pages do not exist. Overview (German): [`module/README.md`](../module/README.md)

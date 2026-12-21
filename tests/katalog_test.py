@@ -29,6 +29,7 @@ OFFIZIELL_PEM = Path(os.environ.get("FLORASPEC_MODUL_SIGNATUR") or
 PW = "Katalog-Test #1"
 NEUSTART = 'location.href="'
 NICHT_IM_KATALOG = "verbund"        # fehlt absichtlich im Test-Katalog
+WW = modulquelle.da("wlan_waechter")  # geparkt, nur lokal beim Entwickler
 fehler = 0
 
 
@@ -124,7 +125,7 @@ try:
        "Assistent: nichts gewählt, Pakete kommen aus dem Katalog, Passwortfeld")
     b.post("/module/katalog", {})                       # Katalog bekannt → Assistent nennt die Module
     t = b.get("/assistent")[2].decode("utf-8", "replace")
-    ok("⬇" in t and "WLAN" in t, "mit geladenem Katalog nennt der Assistent die Module (⬇)")
+    ok("⬇" in t and "Rauch" in t, "mit geladenem Katalog nennt der Assistent die Module (⬇)")
     t = b.post("/assistent", {"aktion": "fertig", "paket": ["anzeige", "sicherheit"], "login_passwort": "falsch"})[2].decode("utf-8", "replace")
     ok(not (lauf.installiert / "display").exists() and "Aus dem Katalog ließ sich nichts installieren" in t,
        "falsches Passwort: nichts installiert, Meldung")
@@ -132,10 +133,11 @@ try:
     t = b.post("/assistent", {"aktion": "fertig", "paket": ["anzeige", "sicherheit"], "login_passwort": PW})[2].decode("utf-8", "replace")
     ok(NEUSTART in t and lauf.neustart_abwarten(vorher), "Pakete gewählt → installiert, ein Neustart")
     da = sorted(p.name for p in lauf.installiert.iterdir() if not p.name.startswith("."))
-    ok(da == ["brand", "display", "kamera", "wlan_waechter"], f"Anzeige + Sicherheit + Abhängigkeit Kamera installiert {da}")
+    ok(da == ["brand", "display", "kamera"] + ["wlan_waechter"] * WW, f"Anzeige + Sicherheit + Abhängigkeit Kamera installiert {da}")
     t = b.get("/module")[2].decode("utf-8", "replace")
-    ok(b.get("/k/neu")[0] != 500 and "/m/wlan_waechter/" in b.get("/assistent/fertig")[2].decode("utf-8", "replace"),
-       "Module laufen nach dem Neustart (nächster Schritt des WLAN-Wächters)")
+    t = b.get("/assistent/fertig")[2].decode("utf-8", "replace")
+    ok(("/m/wlan_waechter/" in t) == WW and ("Rauch" in b.get("/module")[2].decode("utf-8", "replace")),
+       "Module laufen nach dem Neustart")
 
     print("— C) Katalog: einzelnes Modul —")
     vorher = lauf.starts()
@@ -206,12 +208,12 @@ if (WURZEL / ".git").exists():
     status = json.loads(next((z[7:] for z in r.stdout.splitlines() if z.startswith("STATUS ")), "{}"))
     da = sorted(p.name for p in (daten / "daten" / "module_installiert").iterdir())
     z = json.loads((daten / "daten" / "module.json").read_text())
-    ok(set(da) >= {"kamera", "blatt", "sensoren", "telegram", "wlan_waechter"}, f"alle früher mitgelieferten übernommen {da}")
+    ok(set(da) >= {"kamera", "blatt", "sensoren", "telegram"}, f"alle früher mitgelieferten übernommen {da}")   # aus der Geschichte
     ok(status.get("kamera", [""])[0] == "aus" and status.get("blatt", [""])[0] in ("aus", "abhaengig")
        and status.get("sensoren", [""])[0] == "aus" and status.get("telegram", [""])[0] == "an",
        f"an/aus wie vorher (Blatterkennung folgt der Kamera) {status}")
-    ok(z["module"].get("wlan_waechter", {}).get("an") is False and z["umzug"]["fehlend"] == [],
-       "WLAN-Wächter bleibt aus, nichts fehlt")
+    ok("wlan_waechter" not in da and z["umzug"]["fehlend"] == [],
+       "WLAN-Wächter (zurückgezogen, war aus) nicht übernommen, nichts fehlt")
     v = json.loads((daten / "daten" / "module_installiert" / "kamera" / "modul.json").read_text())["version"]
     ok(v >= "1.1.0", f"Kamera aus der Geschichte ist die neue Fassung ({v})")
     # Mindestversion: eine alte Kamera 1.0.x (z. B. aus einem alten Katalog) läuft mit diesem Kern nicht

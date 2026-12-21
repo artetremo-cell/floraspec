@@ -13,6 +13,11 @@ on:
 permissions:
   contents: read                # schreiben darf nur der Job „release“
 
+# Seit 1.13 liegen alle Module außer demo im Katalog-Repo floraspec-app/module: die Tests holen sie von dort
+# (tests/modulquelle.py). Darum vor einem Release zuerst den Katalog pushen.
+env:
+  FLORASPEC_MODUL_QUELLE: ${{ github.workspace }}/katalog/module
+
 jobs:
   linux:
     runs-on: ubuntu-latest
@@ -21,11 +26,18 @@ jobs:
         python: ["3.11", "3.13"]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5.1.0
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5.1.0
+        with:
+          repository: floraspec-app/module
+          path: katalog
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1   # v6.3.0
         with:
           python-version: ${{ matrix.python }}
       - run: pip install pillow cryptography
-      - run: python floraspec.py --sprachen-pruefen
+      - name: Sprachen prüfen (mit allen Modulen aus dem Katalog)
+        run: |
+          python tests/modulquelle.py "$RUNNER_TEMP/sprachen"
+          FLORASPEC_DATEN="$RUNNER_TEMP/sprachen" python floraspec.py --sprachen-pruefen
       - run: python tests/kern_test.py
       - run: python tests/csp_test.py
       - run: python tests/steckdosen_test.py
@@ -33,6 +45,8 @@ jobs:
       - run: python tests/workspaces_test.py
       - run: python tests/wlan_waechter_test.py
       - run: python tests/beispielmodul_test.py
+      - run: python tests/blatt_aus_test.py
+      - run: python tests/katalog_test.py
       - run: python tests/module_test.py
       - run: python tests/modul_aus_test.py
       - run: python tests/smarthome_test.py
@@ -42,6 +56,10 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5.1.0
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5.1.0
+        with:
+          repository: floraspec-app/module
+          path: katalog
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1   # v6.3.0
         with:
           python-version: "3.13"
@@ -69,7 +87,7 @@ jobs:
           Start-Process $exe -Wait -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LANG=en','/TASKS=desktop,autostart','/DIR="C:\Test Pfad\FloraSpec"','/LOG=install.log'
           Get-Content install.log -Tail 15
           $ziel = 'C:\Test Pfad\FloraSpec'
-          foreach ($d in "floraspec.py", "bausteine\start.py", "module\kamera\modul.json", "floraspec_kern\bild.py", "python\pythonw.exe", "python\python.exe", "installiert.json", "unins000.exe", "firmware\bin\esp32s3-cam\firmware.bin") {
+          foreach ($d in "floraspec.py", "bausteine\start.py", "module\demo\modul.json", "floraspec_kern\bild.py", "python\pythonw.exe", "python\python.exe", "installiert.json", "unins000.exe", "firmware\bin\esp32s3-cam\firmware.bin") {
             if (-not (Test-Path (Join-Path $ziel $d))) { throw "fehlt nach der Installation: $d" }
           }
           Get-Content (Join-Path $ziel "installiert.json")

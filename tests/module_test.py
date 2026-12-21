@@ -294,6 +294,7 @@ try:
     t = b.get("/assistent")[2].decode("utf-8", "replace")
     ok(all(f'value="{p}"' in t for p in ("kamera", "sicherheit", "steuerung", "anzeige")) and 'href="/assistent"' in
        b.get("/module")[2].decode("utf-8", "replace"), "Assistent zeigt die Pakete, Seite Module verlinkt ihn")
+    WW = modulquelle.da("wlan_waechter")     # geparkt, nur lokal beim Entwickler
     ok('value="sicherheit" checked' in t, "Paket Sicherheit gilt als gewählt (Brand an, WLAN-Wächter ab Werk aus)")
     vorher = starts()
     code, _, t = b.post("/assistent", {"aktion": "fertig", "paket": ["kamera"]})
@@ -311,9 +312,9 @@ try:
     code, _, t = b.post("/assistent", {"aktion": "fertig", "paket": ["kamera", "sicherheit", "steuerung", "anzeige"]})
     ok(neustart_abwarten(vorher) and b.get("/steckdosen")[0] == 200, "Paket wieder gewählt → Steckdosen zurück")
     z = json.loads((daten / "daten" / "module.json").read_text(encoding="utf-8"))
-    ok(all(z["module"][m]["an"] for m in ("steckdosen", "smarthome", "display", "brand", "wlan_waechter"))
+    ok(all(z["module"][m]["an"] for m in ("steckdosen", "smarthome", "display", "brand") + ("wlan_waechter",) * WW)
        and z["assistent"]["fertig"], "neu gewählte Pakete: alle ihre Module an (auch der ab Werk aus), Assistent gemerkt")
-    ok('href="/m/wlan_waechter/"' in b.get("/assistent/fertig")[2].decode("utf-8", "replace"),
+    ok(not WW or 'href="/m/wlan_waechter/"' in b.get("/assistent/fertig")[2].decode("utf-8", "replace"),
        "nächster Schritt eines Moduls (fs.assistent_schritt) erscheint, sobald es läuft")
     code, url, _ = b.post("/assistent", {"aktion": "spaeter"})
     ok(code == 200 and url == "/", "„Später“ ändert nichts und führt zur Übersicht")

@@ -22,6 +22,8 @@ MODULE_MITGELIEFERT = ("demo",)         # was das Programm selbst mitbringt – 
 MODULE_FRUEHER_MITGELIEFERT = ("kamera", "blatt", "beschnitt", "brand", "display", "einbinden", "freecam", "sensoren",
                                "smarthome", "steckdosen", "telegram", "tracker", "verbund", "wlan_waechter")
 MODULE_FRUEHER_AUS = ("wlan_waechter",)  # war ab Werk aus
+# vorerst zurückgezogen (nicht im Katalog): beim Umzug nur übernehmen, wenn es wirklich an war
+MODULE_ZURUECKGEZOGEN = ("wlan_waechter",)
 MODULE_FRUEHER_TEIL_VON = {"blatt": "kamera"}    # war bis 1.12 Teil der Kamera: an, wenn die Kamera an war
 # Kern-Module, die ältere Fassungen dieses Kerns nicht mehr kennen (Kamera 1.0 rief die Blattmessung noch im Kern auf)
 MODUL_MINDESTENS = {"kamera": "1.1.0", "beschnitt": "1.1.0"}
@@ -311,7 +313,7 @@ def module_umzug():
         for mid in MODULE_FRUEHER_MITGELIEFERT:
             vorher = MODULE_FRUEHER_TEIL_VON.get(mid, mid)
             war_an = bool(z["module"].get(vorher, {}).get("an", vorher not in MODULE_FRUEHER_AUS))
-            if (MODUL_INSTALLIERT / mid).is_dir():
+            if (MODUL_INSTALLIERT / mid).is_dir() or (mid in MODULE_ZURUECKGEZOGEN and not war_an):
                 continue
             rest = MODUL_ORDNER / mid
             for quelle, holen in (("Programmordner", lambda: _ordner_als_paket(rest) if (rest / "modul.json").is_file() else None),

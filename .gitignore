@@ -10,4 +10,3 @@ firmware/geheim/
 firmware/*/kamera_geheim.h
 build/
 firmware/*/.pio/
-firmware/FloraSpecWaechter/src/webseite.h

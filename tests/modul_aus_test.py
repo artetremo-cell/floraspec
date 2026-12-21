@@ -27,7 +27,7 @@ from systemtest import Browser, durchklicken, erreichbar, freier_port, warten  #
 import modulquelle  # noqa: E402
 
 # Kern-Module: das mitgelieferte Demo-Modul + die aus dem Katalog-Repo (seit 1.13, siehe modulquelle.py)
-ORDNER = {p.parent.name: p.parent for w in (WURZEL / "module", modulquelle.QUELLE) for p in w.glob("*/modul.json")}
+ORDNER = {p.parent.name: p.parent for w in (WURZEL / "module", modulquelle.QUELLE, modulquelle.GEPARKT) for p in w.glob("*/modul.json")}
 KERN = sorted(m for m, o in ORDNER.items() if json.loads((o / "modul.json").read_text(encoding="utf-8")).get("bausteine"))
 BRAUCHT = {m: set(json.loads((ORDNER[m] / "modul.json").read_text(encoding="utf-8")).get("braucht", {})) for m in KERN}
 PW = "Modul-Test #1"

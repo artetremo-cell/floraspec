@@ -86,9 +86,11 @@ def katalog_gemerkt():
 
 
 def katalog_zustand(m):
-    """verfuegbar | installiert | update | aelter | api (braucht neueres FloraSpec)"""
+    """verfuegbar | installiert | update | aelter | api (braucht neueres FloraSpec) | alt (zu alt für dieses FloraSpec)"""
     if not _api_passt(m["api"]):
         return "api"
+    if modul_zu_alt(m["id"], m["version"]):
+        return "alt"
     e = MODULE.get(m["id"])
     if not e or not e["steckbrief"]:
         return "verfuegbar"

@@ -1781,6 +1781,8 @@
   "kat.f_nicht_noetig": "Dieses Modul ist schon in dieser oder einer neueren Version installiert.",
   "kat.f_pruefsumme": "Das geladene Paket passt nicht zur Prüfsumme im Katalog – nicht installiert.",
   "kat.f_anderes": "Das Paket enthält ein anderes Modul als im Katalog angegeben.",
+  "mod.f_zu_alt": "Version {version} ist zu alt für dieses FloraSpec (mindestens {mindestens}) – bitte unter Module → Katalog aktualisieren.",
+  "kat.z_alt": "zu alt für dieses FloraSpec – der Katalog hat noch keine neuere Fassung",
   "kat.braucht": "braucht: {module} (wird mitinstalliert)",
   "kat.installiert": "Installiert: {module}.",
   "kat.f_api_id": "„{modul}“ braucht ein neueres FloraSpec – bitte zuerst FloraSpec aktualisieren.",

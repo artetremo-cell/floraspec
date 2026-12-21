@@ -1781,6 +1781,8 @@
   "kat.f_nicht_noetig": "This module is already installed in this or a newer version.",
   "kat.f_pruefsumme": "The downloaded package does not match the checksum in the catalog – not installed.",
   "kat.f_anderes": "The package contains a different module than the catalog says.",
+  "mod.f_zu_alt": "Version {version} is too old for this FloraSpec (at least {mindestens}) – please update it under Modules → Catalog.",
+  "kat.z_alt": "too old for this FloraSpec – the catalog has no newer version yet",
   "kat.braucht": "needs: {module} (installed along with it)",
   "kat.installiert": "Installed: {module}.",
   "kat.f_api_id": "“{modul}” needs a newer FloraSpec – please update FloraSpec first.",

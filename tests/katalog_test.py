@@ -193,5 +193,38 @@ except Exception as ex:             # noqa: BLE001
 finally:
     lauf.ende()
 
+# ------------------------------------------------------------------ E: Update einer Git-Installation (offline)
+print("— E) Update einer Git-Installation: an/aus bleibt —")
+if (WURZEL / ".git").exists():
+    daten = Path(tempfile.mkdtemp(prefix="floraspec-katalogtest-git-"))
+    (daten / "config.json").write_text(json.dumps({"konten": [{"id": "k1", "rolle": "chef", "hash": "x", "name": ""}]}))
+    (daten / "daten").mkdir()
+    (daten / "daten" / "module.json").write_text(json.dumps({"module": {"kamera": {"an": False}, "sensoren": {"an": False}}}))
+    r = subprocess.run([sys.executable, "-c", "import json, floraspec as fs; print('STATUS ' + json.dumps(fs.BAUSTEIN_STATUS, default=str))"],
+                       cwd=WURZEL, capture_output=True, text=True, timeout=120,
+                       env=dict(os.environ, FLORASPEC_DATEN=str(daten), FLORASPEC_BILDER=str(daten / "bilder"), PYTHONIOENCODING="utf-8"))
+    status = json.loads(next((z[7:] for z in r.stdout.splitlines() if z.startswith("STATUS ")), "{}"))
+    da = sorted(p.name for p in (daten / "daten" / "module_installiert").iterdir())
+    z = json.loads((daten / "daten" / "module.json").read_text())
+    ok(set(da) >= {"kamera", "blatt", "sensoren", "telegram", "wlan_waechter"}, f"alle früher mitgelieferten übernommen {da}")
+    ok(status.get("kamera", [""])[0] == "aus" and status.get("blatt", [""])[0] in ("aus", "abhaengig")
+       and status.get("sensoren", [""])[0] == "aus" and status.get("telegram", [""])[0] == "an",
+       f"an/aus wie vorher (Blatterkennung folgt der Kamera) {status}")
+    ok(z["module"].get("wlan_waechter", {}).get("an") is False and z["umzug"]["fehlend"] == [],
+       "WLAN-Wächter bleibt aus, nichts fehlt")
+    v = json.loads((daten / "daten" / "module_installiert" / "kamera" / "modul.json").read_text())["version"]
+    ok(v >= "1.1.0", f"Kamera aus der Geschichte ist die neue Fassung ({v})")
+    # Mindestversion: eine alte Kamera 1.0.x (z. B. aus einem alten Katalog) läuft mit diesem Kern nicht
+    alt = daten / "daten" / "module_installiert" / "kamera" / "modul.json"
+    m = json.loads(alt.read_text())
+    (daten / "daten" / "module.json").write_text(json.dumps(dict(z, module={"kamera": {"an": True}})))
+    r = subprocess.run([sys.executable, "-c", "import sys, json, floraspec as fs; print('STATUS ' + json.dumps(fs.BAUSTEIN_STATUS, default=str)); "
+                        "print('ZUALT', fs.modul_zu_alt('kamera', '1.0.1'), fs.modul_zu_alt('kamera', '1.1.0'), fs.modul_zu_alt('telegram', '0.1'))"],
+                       cwd=WURZEL, capture_output=True, text=True, timeout=120,
+                       env=dict(os.environ, FLORASPEC_DATEN=str(daten), FLORASPEC_BILDER=str(daten / "bilder"), PYTHONIOENCODING="utf-8"))
+    ok("ZUALT True False False" in r.stdout, "Mindestversion: Kamera 1.0.1 zu alt, 1.1.0 passt, andere ohne Grenze")
+else:
+    print("(kein Git – übersprungen)")
+
 print("ALLES OK" if not fehler else f"{fehler} FEHLER")
 sys.exit(1 if fehler else 0)

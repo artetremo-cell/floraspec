@@ -22,7 +22,15 @@ MODULE_MITGELIEFERT = ("demo",)         # was das Programm selbst mitbringt – 
 MODULE_FRUEHER_MITGELIEFERT = ("kamera", "blatt", "beschnitt", "brand", "display", "einbinden", "freecam", "sensoren",
                                "smarthome", "steckdosen", "telegram", "tracker", "verbund", "wlan_waechter")
 MODULE_FRUEHER_AUS = ("wlan_waechter",)  # war ab Werk aus
-MODULE_FRUEHER_TEIL_VON = {"blatt": "kamera"}    # war bis 1.12 Teil der Kamera: übernehmen, wenn die Kamera an war
+MODULE_FRUEHER_TEIL_VON = {"blatt": "kamera"}    # war bis 1.12 Teil der Kamera: an, wenn die Kamera an war
+# Kern-Module, die ältere Fassungen dieses Kerns nicht mehr kennen (Kamera 1.0 rief die Blattmessung noch im Kern auf)
+MODUL_MINDESTENS = {"kamera": "1.1.0", "beschnitt": "1.1.0"}
+
+
+def modul_zu_alt(mid, version):
+    """Läuft diese Fassung eines offiziellen Moduls mit diesem Kern nicht mehr? (Update aus dem Katalog nötig)"""
+    mindestens = MODUL_MINDESTENS.get(mid)
+    return bool(mindestens) and _modulpaket.version_tupel(str(version)) < _modulpaket.version_tupel(mindestens)
 MODUL_INSTALLIERT = DATEN / "module_installiert"
 MODUL_DATEN = DATEN / "module_daten"
 MODUL_ZUSTAND = DATEN / "module.json"
@@ -291,8 +299,10 @@ def _alte_installation():
 
 
 def module_umzug():
-    """Einmal nach dem Update auf 1.13: Früher mitgelieferte Module, die an waren, werden installierte Module – damit
-    nichts fehlt, obwohl das Programm sie nicht mehr mitbringt. Neue Installationen bekommen nur das Grundprogramm."""
+    """Einmal nach dem Update auf 1.13: Früher mitgelieferte Module werden installierte Module, an/aus bleibt, wie es
+    war – damit sich nichts ändert, obwohl das Programm sie nicht mehr mitbringt. Was sich nicht übernehmen lässt
+    (Windows: der Installer räumt den Programmordner), steht auf der Karte „aus dem Katalog nachholen“, wenn es an war.
+    Neue Installationen bekommen nur das Grundprogramm."""
     z = modul_zustand()
     if z.get("umzug"):
         return
@@ -300,7 +310,8 @@ def module_umzug():
     if _alte_installation():                # sonst: neue Installation, nichts umzuziehen
         for mid in MODULE_FRUEHER_MITGELIEFERT:
             vorher = MODULE_FRUEHER_TEIL_VON.get(mid, mid)
-            if (MODUL_INSTALLIERT / mid).is_dir() or not z["module"].get(vorher, {}).get("an", vorher not in MODULE_FRUEHER_AUS):
+            war_an = bool(z["module"].get(vorher, {}).get("an", vorher not in MODULE_FRUEHER_AUS))
+            if (MODUL_INSTALLIERT / mid).is_dir():
                 continue
             rest = MODUL_ORDNER / mid
             for quelle, holen in (("Programmordner", lambda: _ordner_als_paket(rest) if (rest / "modul.json").is_file() else None),
@@ -309,12 +320,15 @@ def module_umzug():
                     paket = holen()
                     if paket and modul_vertrauen_paket(paket) == "offiziell":
                         modul_installieren(paket)
-                        melde(f"Modul {mid} übernommen (seit 1.13 nicht mehr mitgeliefert, Quelle: {quelle})")
+                        modul_zustand_aendern(mid, an=war_an)       # an/aus wie vorher (Installieren schaltet sonst an)
+                        melde(f"Modul {mid} übernommen ({'an' if war_an else 'aus'}; seit 1.13 nicht mehr mitgeliefert, "
+                              f"Quelle: {quelle})")
                         break
                 except (ModulFehler, OSError, ValueError) as ex:
                     melde(f"Modul {mid}: Übernahme aus {quelle} fehlgeschlagen – {ex}")
             else:
-                erledigt["fehlend"].append(mid)
+                if war_an:
+                    erledigt["fehlend"].append(mid)
     for mid in MODULE_FRUEHER_MITGELIEFERT:  # Reste im Programmordner (Git lässt __pycache__ stehen)
         if mid not in MODULE_MITGELIEFERT and (MODUL_ORDNER / mid).is_dir():
             shutil.rmtree(MODUL_ORDNER / mid, ignore_errors=True)
@@ -372,7 +386,10 @@ def bausteinmodule_laden(namensraum, alle=False):
         elif not _api_passt(m.get("api")):
             BAUSTEIN_STATUS[mid] = ("fehler", TS("mod.f_api", api=m.get("api"), kern=MODUL_API))
         elif alle or zustand.get(mid, {}).get("an", m.get("standard_an", True)):
-            kandidaten.add(mid)
+            if modul_zu_alt(mid, m["version"]):
+                BAUSTEIN_STATUS[mid] = ("fehler", TS("mod.f_zu_alt", version=m["version"], mindestens=MODUL_MINDESTENS[mid]))
+            else:
+                kandidaten.add(mid)
         else:
             BAUSTEIN_STATUS[mid] = ("aus", "")
     while True:                             # Abhängigkeiten: nur andere Kern-Module (normale laden erst in main())

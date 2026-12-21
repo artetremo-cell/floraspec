@@ -85,6 +85,7 @@ Weitere Einhängepunkte für Kern-Module: `kamera_faden_anmelden(name, fn)` (Fad
 
 - `python3 tests/systemtest.py` und `LANG=en_US.UTF-8 python3 tests/systemtest.py --sprache en`
 - `python3 tests/regression_test.py`: Fehler, die es schon einmal gab (schnell, ohne Webserver).
+- `python3 tests/blatt_aus_test.py`: Kamera ohne Blatterkennung – Fotos ja, Messung nein, keine Fehler (~5 s).
 - `python3 tests/katalog_test.py`: neue Installation nur mit Demo, Assistent und Katalog installieren mit Abhängigkeiten, Umzug von 1.12 (~1 Min).
 - `python3 tests/module_test.py`: Modulverwaltung (Signatur, Hochladen, Bestätigen, Lader, Kern-Module, Einrichtungs-Assistent, Katalog, FAQ der Module), ~2 Min.
 - `python3 tests/modul_aus_test.py [modul …]`: jedes Kern-Modul einzeln aus, alle aus, alle an.

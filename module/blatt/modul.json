@@ -1,0 +1,28 @@
+{
+  "id": "blatt",
+  "name": {
+    "de": "Blatterkennung",
+    "en": "Leaf detection"
+  },
+  "version": "1.0.0",
+  "api": "1.5",
+  "autor": "yingasamo",
+  "standard_an": true,
+  "bausteine": [
+    "blatt_bild.py"
+  ],
+  "braucht": {
+    "kamera": ">=1.1"
+  },
+  "beschreibung": {
+    "de": "Erkennt auf jedem Kamerafoto die Blätter: Blattfläche je Pflanze, gelbe Blätter, Wachstum, Sprung- und Stillstand-Warnungen, das farbige Messbild und die Belichtungsregelung nach den Blättern. Ohne dieses Modul macht die Kamera nur Fotos (Zeitraffer, Tagesfotos).",
+    "en": "Finds the leaves on every camera photo: leaf area per plant, yellow leaves, growth, jump and standstill warnings, the coloured measurement image and exposure control by the leaves. Without this module the camera only takes photos (time-lapse, daily photos)."
+  },
+  "berechtigungen": [
+    "kamera.bild",
+    "messwerte"
+  ],
+  "pakete": [
+    "kamera"
+  ]
+}

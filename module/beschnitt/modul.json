@@ -1,0 +1,29 @@
+{
+  "id": "beschnitt",
+  "name": {
+    "de": "Beschneiden",
+    "en": "Pruning"
+  },
+  "version": "1.1.0",
+  "api": "1.5",
+  "autor": "yingasamo",
+  "standard_an": true,
+  "bausteine": [
+    "beschneiden.py"
+  ],
+  "braucht": {
+    "kamera": ">=1.1",
+    "blatt": ">=1.0"
+  },
+  "beschreibung": {
+    "de": "Pause zum Schneiden mit Fotos vorher/nachher: FloraSpec prüft, ob wirklich Blätter fehlen, trägt es ins Tagebuch ein und zählt den Schnitt nicht als Schrumpfen.",
+    "en": "A pause for pruning with photos before/after: FloraSpec checks whether leaves are really gone, adds it to the diary and does not count the cut as shrinking."
+  },
+  "berechtigungen": [
+    "kamera.bild",
+    "tagebuch"
+  ],
+  "pakete": [
+    "kamera"
+  ]
+}

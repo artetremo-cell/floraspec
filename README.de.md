@@ -73,7 +73,7 @@ Alles läuft auf deinem eigenen Rechner oder Raspberry Pi. Keine Cloud, kein Kon
 - **📡 WLAN-Wächter** (ab Werk aus): merkt mit ESP32-Sensoren an den Funkwellen, ob ein Zelt offen steht oder sich im Raum etwas bewegt – ohne Kamera. Praktische Hilfe, keine Alarmanlage. Firmware ist dabei: ESP32 oder ESP32-S3 anstecken, FloraSpec spielt sie auf.
 
 **🧩 Einfach zu bedienen**
-- **Module**: an ist nur, was du brauchst – Kamera, Sensoren, Steckdosen, Smarthome, Displays, Telegram … lassen sich einzeln abschalten; der Assistent „Was hast du?“ wählt das Passende aus
+- **Module**: Herunterladen musst du nur das Grundprogramm – Kamera, Sensoren, Steckdosen, Smarthome, Displays, Telegram … kommen aus dem Modul-Katalog; der Assistent „Was hast du?“ installiert das Passende
 - **📚 Modul-Katalog**: weitere Module wie den **Gießplan** auf Knopfdruck nachladen ([Katalog](https://github.com/floraspec-app/module)). Eigene Module sind möglich ([Anleitung](docs/MODULE-ENTWICKELN.md))
 - **🚦 Einfache und erweiterte Ansicht** je Konto: einfach = je Pflanze eine Karte mit Ampeln (🟢 🟡 🔴 plus Zeichen und Wort) und einem klaren Satz „Was ist zu tun?“, Einrichtung in 4 Fragen, gebündelte Nachrichten; erweitert = alle Zahlen, Diagramme und Einstellungen. Umschalten jederzeit, nichts geht verloren
 - Einrichtungsassistent, Suche über alle Einstellungen (Strg+K), ein **?** an jeder Einstellung, FAQ und Schritt-für-Schritt-Anleitungen in der App
@@ -83,7 +83,7 @@ Alles läuft auf deinem eigenen Rechner oder Raspberry Pi. Keine Cloud, kein Kon
 **🔒 Sicher und privat**
 - HTTPS, Passwörter nur als Hash, Sperre nach Fehlversuchen, aus dem Internet unerreichbar
 - Kameras werden per USB eingebunden: eigener Schlüssel, eigenes Zertifikat und ein Passwort, das niemand sieht
-- Der Browser führt nur Skripte aus, die FloraSpec selbst gekennzeichnet hat; mitgelieferte Module und Geräte-Firmware sind signiert
+- Der Browser führt nur Skripte aus, die FloraSpec selbst gekennzeichnet hat; Module und Geräte-Firmware sind signiert
 - Updates nur auf Knopfdruck und nur, wenn geprüft ist, dass sie wirklich aus diesem Repository stammen
 
 👉 Jede Funktion im Detail: **[Handbuch](docs/HANDBUCH.md)**

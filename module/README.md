@@ -1,13 +1,21 @@
-# Mitgelieferte Module
+# Module
 
-Hier liegen die Module, die mit FloraSpec ausgeliefert werden – je Modul ein Ordner `<id>/` mit `modul.json`,
-`__init__.py` (Funktion `einrichten(fs)`) und `signatur.json`. Hochgeladene Module landen dagegen im Datenordner
-unter `daten/module_installiert/`. Gleiche id an beiden Orten: die höhere Version gewinnt – ein offizielles Modul ersetzt aber nur
+Seit FloraSpec 1.13 bringt das Programm **nur noch das Demo-Modul** (`demo/`) mit. Alle anderen offiziellen Module
+(Kamera, Sensoren, Steckdosen, Smarthome, Displays, Telegram, Tracker …) liegen im Katalog-Repo
+[`floraspec-app/module`](https://github.com/floraspec-app/module) unter `module/<id>/` und kommen per
+**Modul-Katalog** oder Einrichtungs-Assistent auf den Rechner. Installierte Module liegen im Datenordner unter
+`daten/module_installiert/`. Gleiche id an beiden Orten: die höhere Version gewinnt – ein offizielles Modul ersetzt aber nur
 ein brauchbares offizielles (beschädigte oder fremde Dateien schalten nie ein mitgeliefertes ab).
 
-- Signieren (offizieller Schlüssel, liegt nur beim Entwickler): `python3 werkzeuge/modul_packen.py module/<id> --ins-verzeichnis`
+Je Modul ein Ordner `<id>/` mit `modul.json`, `__init__.py` (Funktion `einrichten(fs)`) und `signatur.json`.
+
+- Signieren (offizieller Schlüssel, liegt nur beim Entwickler): `python3 werkzeuge/modul_packen.py <ordner> --ins-verzeichnis`
   – nach JEDER Änderung an einer Datei des Moduls neu signieren, sonst gilt es als verändert (fremd).
-- Als Datei zum Hochladen: `python3 werkzeuge/modul_packen.py module/<id>` → `<id>-<version>.fsmod`
+- Als Datei zum Hochladen: `python3 werkzeuge/modul_packen.py <ordner>` → `<id>-<version>.fsmod`
+- In eine laufende Installation einspielen (Entwicklung, ohne Katalog): `python3 werkzeuge/modul_einspielen.py <ordner> [--daten <Datenort>]`, danach FloraSpec neu starten.
+- Update über den Katalog: `version` in `modul.json` erhöhen, signieren, im Katalog-Repo `python3 bauen.py <FloraSpec>` + Release.
+- Update von 1.12: Beim ersten Start übernimmt FloraSpec die früher mitgelieferten Module, die an waren (`module_umzug()` in `bausteine/module.py`).
+- Tests holen die Module aus dem Katalog-Repo daneben (`tests/modulquelle.py`, sonst `FLORASPEC_MODUL_QUELLE`).
 - Anleitung für eigene Module: `docs/MODULE-ENTWICKELN.md`, Vorlage `beispiele/giessplan/`; jeder Einhängepunkt einmal: `tests/module/hallo/`. Schnittstelle: `bausteine/module.py` (Klasse `ModulKontext`).
 - Verwaltung im Browser: Einstellungen → Module (`/module`), dort auch Modul-Katalog und Einrichtungs-Assistent (`/assistent`).
 - Katalog bauen: `python3 werkzeuge/katalog_bauen.py *.fsmod -o katalog.json` (offizieller Schlüssel).

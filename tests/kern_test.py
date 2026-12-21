@@ -42,6 +42,12 @@ for datei in sorted((WURZEL / "floraspec_kern").glob("*.py")):
 
 import floraspec_kern  # noqa: E402
 from floraspec_kern import anzeige, bewegung, bild, brand, klima, schaerfe, sonne, substrat, tracker, wachstum  # noqa
+import importlib.util  # noqa: E402
+import modulquelle  # noqa: E402
+# Die Blatterkennung ist seit 1.13 ein eigenes Modul (Katalog-Repo, module/blatt/blatt_bild.py) – rein wie der Kern
+_spec = importlib.util.spec_from_file_location("blatt_bild", modulquelle.ordner("blatt") / "blatt_bild.py")
+blatt = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(blatt)
 ok("bausteine" not in sys.modules and "floraspec" not in sys.modules, "Kern lädt ohne FloraSpec")
 
 # 2. Blattfläche: grünes Quadrat auf grauem Grund
@@ -51,22 +57,22 @@ foto = Image.new("RGB", (800, 600), (120, 110, 100))
 zeichnen = ImageDraw.Draw(foto)
 zeichnen.rectangle([100, 100, 299, 249], fill=(40, 160, 40))        # 200×150 = 6,25 % von 800×600
 zeichnen.rectangle([600, 400, 619, 414], fill=(40, 160, 40))        # kleiner Störfleck
-erg = bild.messen(foto, CFG)
+erg = blatt.messen(foto, CFG)
 ok(abs(erg["flaeche"] - 6.25) < 0.2, f"Blattfläche größte Pflanze {erg['flaeche']:.2f} % (soll 6,25)")
-erg = bild.messen(foto, dict(CFG, nur_groesste_pflanze=False))
+erg = blatt.messen(foto, dict(CFG, nur_groesste_pflanze=False))
 ok(abs(erg["flaeche"] - 6.31) < 0.2, f"Blattfläche alles Grüne {erg['flaeche']:.2f} % (soll ≈ 6,31)")
 zwei = dict(CFG, pflanzen=[{"name": "A"}, {"name": "B"}])
-erg = bild.messen(foto, zwei, punkte=[[0.25, 0.29], [0.76, 0.68]])
+erg = blatt.messen(foto, zwei, punkte=[[0.25, 0.29], [0.76, 0.68]])
 ok(erg["einzeln"][0] and abs(erg["einzeln"][0] - 6.25) < 0.2 and erg["einzeln"][1] and erg["einzeln"][1] < 0.2,
    f"zwei markierte Pflanzen getrennt gemessen {erg['einzeln']}")
 
 # 3. Gelbe Blätter zählen nur an der Pflanze, die Gelbtafel-Maske ist eine andere
 gelb = foto.copy()
 ImageDraw.Draw(gelb).rectangle([300, 100, 339, 249], fill=(210, 200, 40))   # vergilbtes Stück direkt dran
-pflanze = bild.messen(gelb, CFG)["maske"]
-anteil, _ = bild.gelb_anteil(gelb, pflanze)
+pflanze = blatt.messen(gelb, CFG)["maske"]
+anteil, _ = blatt.gelb_anteil(gelb, pflanze)
 ok(10 < anteil < 25, f"Gelbanteil an der Pflanze {anteil:.1f} % (soll ≈ 17)")
-ok(tracker.gelbtafel_maske is not bild.gelb_maske, "Gelbtafel-Maske und Blatt-Gelb sind getrennt")
+ok(tracker.gelbtafel_maske is not blatt.gelb_maske, "Gelbtafel-Maske und Blatt-Gelb sind getrennt")
 
 # 4. Wachstum: Median je Tag und Wachstum gegenüber dem Vortag
 mess = [{"zeit": f"2026-01-0{t}T12:00:00", "wert": w, "zaehlt": True} for t, w in ((1, 10), (1, 12), (2, 22))]
@@ -98,10 +104,10 @@ nach = vor.copy()
 ImageDraw.Draw(nach).rectangle([200, 300, 399, 399], fill=(120, 85, 60))     # untere Hälfte ab
 gelb = vor.copy()
 ImageDraw.Draw(gelb).rectangle([200, 300, 399, 399], fill=(210, 200, 40))    # untere Hälfte vergilbt
-m = lambda b: bild.messen(b, CFG)["maske"]
-u = beschnitt.unterschied(vor, nach, m(vor), m(nach), bild.gelb_anteil(nach, m(nach))[1])
+m = lambda b: blatt.messen(b, CFG)["maske"]
+u = beschnitt.unterschied(vor, nach, m(vor), m(nach), blatt.gelb_anteil(nach, m(nach))[1])
 ok(3.0 < u["entfernt"] < 4.3 and u["verfaerbt"] < 0.1 and u["bild"].size == (800, 600), f"Vergleich: Hälfte entfernt {u['entfernt']:.2f} %")
-u = beschnitt.unterschied(vor, gelb, m(vor), m(gelb), bild.gelb_anteil(gelb, m(gelb))[1])
+u = beschnitt.unterschied(vor, gelb, m(vor), m(gelb), blatt.gelb_anteil(gelb, m(gelb))[1])
 ok(u["verfaerbt"] > u["entfernt"], f"Vergleich: vergilbt statt entfernt ({u['verfaerbt']:.2f} / {u['entfernt']:.2f})")
 
 # 5. Klima: VPD bei 25 °C / 60 % ≈ 1,27 kPa (ohne Blatt-Abweichung)
@@ -168,7 +174,7 @@ dd.rectangle((100, 100, 199, 199), fill=(20, 100, 110))           # bläulich-gr
 dd.rectangle((300, 100, 399, 199), fill=(40, 150, 50))            # sicher grün …
 dd.rectangle((400, 100, 402, 199), fill=(100, 106, 92))           # … mit schwach grünem Rand (3 px)
 dd.rectangle((600, 400, 605, 405), fill=(100, 106, 92))           # schwach grüner Krümel allein
-gm, _, _ = bild.gruen_maske(bb, {"gruen_schwelle": 0.06, "gelb_ausblenden": True, "roi": [0, 0, 1, 1]})
+gm, _, _ = blatt.gruen_maske(bb, {"gruen_schwelle": 0.06, "gelb_ausblenden": True, "roi": [0, 0, 1, 1]})
 ok(gm.getpixel((150, 150)) == 255, "bläulich-grünes Blatt zählt")
 ok(gm.getpixel((401, 150)) == 255 and gm.getpixel((602, 402)) == 0, "schwacher Rand nur an sicherem Grün")
 
@@ -206,7 +212,7 @@ d_.ellipse((300, 200, 312, 212), fill=(245, 245, 240))             # Glanzlicht 
 d_.rectangle((470, 300, 495, 590), fill=(170, 230, 60))            # grünes Klebeband, 20 px neben dem Blatt
 c = {"gruen_schwelle": 0.06, "gelb_ausblenden": True, "roi": [0, 0, 1, 1], "nur_groesste_pflanze": True,
      "pflanzen": [{"name": "a"}]}
-m = bild.messen(b, c)["maske"]
+m = blatt.messen(b, c)["maske"]
 ok(m.getpixel((480, 500)) == 0, "Klebeband 20 px neben dem Blatt zählt nicht zur Pflanze")
 ok(m.getpixel((440, 340)) == 255, "blasse Blatthälfte zählt ganz (auch > 30 px vom satten Grün)")
 ok(m.getpixel((306, 206)) == 255, "umschlossenes Glanzlicht wird gefüllt")
@@ -223,15 +229,15 @@ def _zelt(wand, rand):
 soll = 130 * 200 / 4800
 for name, wand, rand in (("ohne Stich", (80, 78, 84), (100, 106, 94)), ("Grünstich", (80, 85, 80), (96, 112, 92))):
     z = _zelt(wand, rand)
-    f = bild.messen(z, c)["flaeche"]
+    f = blatt.messen(z, c)["flaeche"]
     ok(abs(f - soll) < 0.1, f"{name}: Blatt samt blassem Rand, ohne Zeltwand ({f:.2f} %, soll {soll:.2f})")
-ok(max(bild.gruenstich(_zelt((80, 78, 84), (100, 106, 94)))) == 0, "ohne Grünstich bleiben die Schwellen, wie sie sind")
-ok(max(bild.gruenstich(Image.new("RGB", (800, 600), (60, 150, 60)))) == 0, "Foto voller Blätter: kein Hintergrund, kein Zuschlag")
+ok(max(blatt.gruenstich(_zelt((80, 78, 84), (100, 106, 94)))) == 0, "ohne Grünstich bleiben die Schwellen, wie sie sind")
+ok(max(blatt.gruenstich(Image.new("RGB", (800, 600), (60, 150, 60)))) == 0, "Foto voller Blätter: kein Hintergrund, kein Zuschlag")
 b = Image.new("RGB", (800, 600), (110, 70, 50))
 d_ = ImageDraw.Draw(b)
 d_.rectangle((200, 100, 299, 399), fill=(60, 150, 60))
 d_.rectangle((300, 100, 399, 399), fill=(180, 186, 170))            # blasses Blatt, 6 % des Bildes, sonst nichts Graues
-ok(abs(bild.messen(b, c)["flaeche"] - 12.5) < 0.1, "großes blasses Blatt gilt nicht als grünstichiger Hintergrund")
+ok(abs(blatt.messen(b, c)["flaeche"] - 12.5) < 0.1, "großes blasses Blatt gilt nicht als grünstichiger Hintergrund")
 
 # Belichtung nach der Pflanze
 maske = Image.new("L", (800, 600), 0)

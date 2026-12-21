@@ -75,7 +75,7 @@ Everything runs on your own computer or Raspberry Pi. No cloud, no account with 
 - **📡 Wi-Fi Guard** (off by default): uses ESP32 sensors and radio waves to notice an open tent or movement in a room – no camera. A practical helper, not an alarm system. Firmware included: plug in an ESP32 or ESP32-S3 and FloraSpec installs it.
 
 **🧩 Easy to use**
-- **Modules**: only what you need is on – camera, sensors, smart plugs, smart home, displays, Telegram … can each be switched off; the “What do you have?” assistant picks what fits
+- **Modules**: the download is just the base program – camera, sensors, smart plugs, smart home, displays, Telegram … come from the module catalog; the “What do you have?” assistant installs what fits
 - **📚 Module catalog**: add more modules such as the **Watering plan** at the push of a button ([catalog](https://github.com/floraspec-app/module)). You can build your own modules too ([guide, German](docs/MODULE-ENTWICKELN.md))
 - **🚦 Simple and advanced view** per account: simple = one card per plant with traffic lights (🟢 🟡 🔴 plus symbol and word) and one clear “What to do?” sentence, setup in 4 questions, bundled messages; advanced = all numbers, charts and settings. Switch at any time, nothing is lost
 - Setup wizard, search across all settings (Ctrl+K), a **?** at every setting, FAQ and step-by-step tutorials in the app
@@ -85,7 +85,7 @@ Everything runs on your own computer or Raspberry Pi. No cloud, no account with 
 **🔒 Secure and private**
 - HTTPS, passwords only as hashes, lockout after failed attempts, unreachable from the internet
 - Cameras are connected via USB: own key, own certificate and a password nobody ever sees
-- The browser only runs scripts that FloraSpec itself has marked; bundled modules and device firmware are signed
+- The browser only runs scripts that FloraSpec itself has marked; modules and device firmware are signed
 - Updates only at the push of a button and only once verified that they really come from this repository
 
 👉 Every feature in detail: **[Manual](docs/MANUAL.md)**

@@ -64,7 +64,8 @@ def katalog_pruefen(roh, schluessel=None):
         erg.append({"id": mid, "version": version, "api": str(m.get("api", "1.0")), "url": url, "sha256": sha,
                     "groesse": m["groesse"], "name": m.get("name") or mid, "beschreibung": m.get("beschreibung") or "",
                     "autor": str(m.get("autor") or "")[:80],
-                    "pakete": [p for p in m.get("pakete") or [] if isinstance(p, str)][:10]})
+                    "pakete": [p for p in m.get("pakete") or [] if isinstance(p, str)][:10],
+                    "braucht": [d for d in (m.get("braucht") or {}) if isinstance(d, str) and MODUL_ID.fullmatch(d)][:20]})
     return {"erstellt": str(inhalt.get("erstellt") or "")[:40], "module": erg}
 
 
@@ -96,22 +97,49 @@ def katalog_zustand(m):
     return "update" if neu > da else "installiert" if neu == da else "aelter"
 
 
-def katalog_installieren(mid):
-    k = katalog_gemerkt()
-    m = next((x for x in (k or {}).get("module", []) if x["id"] == mid), None)
-    if not m:
-        raise ModulFehler(T("kat.f_unbekannt"))
-    if katalog_zustand(m) not in ("verfuegbar", "update"):
-        raise ModulFehler(T("kat.f_nicht_noetig"))
+def _katalog_paket(k, m):
+    """Ein Paket aus dem Katalog laden, Größe + SHA-256 prüfen, installieren (ohne Neustart). → info"""
     url = urllib.parse.urljoin(k["quelle"], m["url"])
     daten = _katalog_holen(url, m["groesse"] + 1)      # ein Byte mehr: falsche Größe meldet die Prüfsumme
     if len(daten) != m["groesse"] or not hmac.compare_digest(hashlib.sha256(daten).hexdigest(), m["sha256"]):
         raise ModulFehler(T("kat.f_pruefsumme"))
     info, _ = modul_installieren(daten)
-    if info["steckbrief"]["id"] != mid or info["steckbrief"]["version"] != m["version"]:
+    if info["steckbrief"]["id"] != m["id"] or info["steckbrief"]["version"] != m["version"]:
         raise ModulFehler(T("kat.f_anderes"))       # kann nach passender Prüfsumme nur ein falsch gebauter Katalog sein
-    melde(f"Modul {mid} {m['version']} aus dem Katalog installiert")
+    melde(f"Modul {m['id']} {m['version']} aus dem Katalog installiert")
     return info
+
+
+def katalog_installieren(mids, k=None):
+    """Module aus dem Katalog installieren – samt allem, was sie brauchen (z. B. Tracker → Kamera). Was schon da ist,
+    bleibt (ein ausgeschaltetes, das gebraucht wird, geht an). Ein Neustart danach reicht für alle.
+    → Liste „id version“ der installierten Pakete; Fehler → ModulFehler (bis dahin Installiertes bleibt)."""
+    if isinstance(mids, str):
+        mids = [mids]
+    k = k or katalog_gemerkt()
+    eintraege = {m["id"]: m for m in (k or {}).get("module", [])}
+    offen, gesehen, fertig = list(mids), set(), []
+    while offen:
+        mid = offen.pop(0)
+        if mid in gesehen:
+            continue
+        gesehen.add(mid)
+        m, e = eintraege.get(mid), MODULE.get(mid)
+        if m and katalog_zustand(m) in ("verfuegbar", "update"):
+            braucht = _katalog_paket(k, m)["steckbrief"].get("braucht") or {}
+            fertig.append(f"{mid} {m['version']}")
+        elif e and e["steckbrief"]:
+            braucht = e["steckbrief"].get("braucht") or {}
+            if mid not in mids and e.get("status") == "aus":
+                modul_zustand_aendern(mid, an=True)
+        elif m:                                     # braucht ein neueres FloraSpec
+            raise ModulFehler(T("kat.f_api_id", modul=mid))
+        else:
+            raise ModulFehler(T("kat.f_unbekannt_id", modul=mid))
+        offen += [d for d in braucht if d not in gesehen]
+    if mids and not fertig:
+        raise ModulFehler(T("kat.f_nicht_noetig"))
+    return fertig
 
 
 def katalog_karte():
@@ -134,7 +162,9 @@ def katalog_karte():
         zeilen.append(f'<div style="border-top:1px solid var(--rand);padding:8px 0"><b>{e(_mehrsprachig(m["name"], m["id"]))}</b> '
                       f'<span class="klein">{e(m["version"])} · <code>{e(m["id"])}</code>'
                       + (f' · {T("mod.autor")}: {e(m["autor"])}' if m["autor"] else "") + f'</span>'
-                      f'<br>{e(_mehrsprachig(m["beschreibung"]))}<br><span class="klein">{T("kat.z_" + z)}</span>{knopf}</div>')
+                      f'<br>{e(_mehrsprachig(m["beschreibung"]))}'
+                      + (f'<br><span class="klein">{T("kat.braucht", module=e(", ".join(m.get("braucht") or [])))}</span>'
+                         if m.get("braucht") else "") + f'<br><span class="klein">{T("kat.z_" + z)}</span>{knopf}</div>')
     stand = T("kat.stand", erstellt=e(k.get("erstellt") or "?"), geladen=e(k.get("geladen", "")[:16].replace("T", " ")))
     return (f'<div class="karte" id="katalog">{kopf}<p class="klein">{stand}</p>'
             f'{"".join(zeilen) or "<p>" + T("kat.leer") + "</p>"}</div>')
@@ -146,11 +176,10 @@ def _katalog_post(a):
             k = katalog_laden()
             return seite_module(T("kat.geladen", anzahl=len(k["module"])))
         login_bestaetigen(a.handler.client_address[0], a.wert("login_passwort"))
-        info = katalog_installieren(a.wert("modul"))
+        fertig = katalog_installieren(a.wert("modul"))
     except (ModulFehler, ValueError, OSError) as ex:
         return seite_module(str(ex), True)
-    m = info["steckbrief"]
-    a.handler.senden(seite_modul_neustart(T("mod.installiert", modul=m["id"], version=m["version"])))
+    a.handler.senden(seite_modul_neustart(T("kat.installiert", module=", ".join(fertig))))
     threading.Thread(target=dienst_ausfuehren, args=("neustart",), daemon=True, name="dienst").start()
 
 

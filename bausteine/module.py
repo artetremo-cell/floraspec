@@ -279,6 +279,16 @@ def _paket_aus_git(mid):
         return None
 
 
+def _alte_installation():
+    """Lief hier schon ein FloraSpec (Konten, Modul-Zustand oder Kameradaten)? Eine neue Installation hat noch nichts davon."""
+    if MODUL_ZUSTAND.exists() or KAMERA_ORDNER.is_dir():
+        return True
+    try:
+        return bool(json.loads(text_lesen(CONFIG)).get("konten")) if CONFIG.exists() else False
+    except (ValueError, AttributeError, OSError):
+        return True                         # kaputte config.json: lieber übernehmen als etwas verlieren
+
+
 def module_umzug():
     """Einmal nach dem Update auf 1.13: Früher mitgelieferte Module, die an waren, werden installierte Module – damit
     nichts fehlt, obwohl das Programm sie nicht mehr mitbringt. Neue Installationen bekommen nur das Grundprogramm."""
@@ -286,7 +296,7 @@ def module_umzug():
     if z.get("umzug"):
         return
     erledigt = {"zeit": datetime.now().replace(microsecond=0).isoformat(), "fehlend": []}
-    if CONFIG.exists():                     # sonst: neue Installation, nichts umzuziehen
+    if _alte_installation():                # sonst: neue Installation, nichts umzuziehen
         for mid in MODULE_FRUEHER_MITGELIEFERT:
             if (MODUL_INSTALLIERT / mid).is_dir() or not z["module"].get(mid, {}).get("an", mid not in MODULE_FRUEHER_AUS):
                 continue
@@ -306,6 +316,7 @@ def module_umzug():
     for mid in MODULE_FRUEHER_MITGELIEFERT:  # Reste im Programmordner (Git lässt __pycache__ stehen)
         if mid not in MODULE_MITGELIEFERT and (MODUL_ORDNER / mid).is_dir():
             shutil.rmtree(MODUL_ORDNER / mid, ignore_errors=True)
+    MODUL_ZUSTAND.parent.mkdir(parents=True, exist_ok=True)     # neue Installation: daten/ gibt es noch nicht
     with _modul_zustand_sperre:
         z = modul_zustand()
         z["umzug"] = erledigt
@@ -1063,19 +1074,37 @@ def modul_gebraucht_von(mid):
 def module_ausgefallen():
     """Offizielle Module, die laufen sollten, aber nicht können (beschädigt, Dateien fehlen) – nicht die, die jemand
     ausgeschaltet hat, und nicht die, die nur deshalb stehen. → sortierte ids."""
-    return sorted(mid for mid, e in MODULE.items() if e["status"] == "fehler" and e["quelle"] == "mitgeliefert")
+    return sorted(mid for mid, e in MODULE.items() if e["status"] == "fehler" and (
+        e["quelle"] == "mitgeliefert" or (e["steckbrief"] or {}).get("bausteine")))     # Kern-Module, auch aus dem Katalog
+
+
+def module_umzug_karte():
+    """Nach dem Update auf 1.13 ohne alte Module (Windows-Installer räumt den Programmordner): mit einem Klick aus dem
+    Katalog nachholen. Nur für den Chef (installiert Code)."""
+    fehlt = module_umzug_fehlend()
+    if not fehlt or not ist_chef():
+        return ""
+    namen = ", ".join(html.escape(m) for m in fehlt)
+    return (f'<div class="karte" style="border:3px solid var(--akzent)"><h3 style="margin-top:0">🧩 {T("mod.umzug_titel")}</h3>'
+            f'<p>{T("mod.umzug_text", module=namen)}</p>'
+            f'<form method="post" action="/module/umzug"><label>{T("usb.login_passwort")}</label>'
+            f'<input type="password" name="login_passwort" autocomplete="current-password" required style="max-width:320px">'
+            f'<button type="submit">⬇ {T("mod.umzug_knopf")}</button></form>'
+            f'<form method="post" action="/module/umzug/vergessen" style="margin-top:6px"><button type="submit" class="zweit">'
+            f'{T("mod.umzug_vergessen")}</button></form></div>')
 
 
 def module_hinweis():
-    """Rote Karte oben auf jeder Seite, solange ein mitgeliefertes Modul ausgefallen ist (nur wer es beheben darf)."""
+    """Rote Karte oben auf jeder Seite, solange ein mitgeliefertes Modul ausgefallen ist (nur wer es beheben darf);
+    nach dem Update auf 1.13 außerdem die Karte „Module aus dem Katalog nachholen“."""
     weg = module_ausgefallen()
     if not weg or not darf("system"):
-        return ""
+        return module_umzug_karte()
     auch = sorted({m for mid in weg for m, e in MODULE.items() if e["status"] == "abhaengig" and mid in modul_braucht(m)})
     namen = lambda ids: ", ".join(html.escape(modul_name(m)) for m in ids)
     return (f'<div class="karte" style="border:3px solid var(--gefahr)"><h3 style="margin-top:0">🧩 {T("mod.ausfall_titel", module=namen(weg))}</h3>'
             f'<p>{T("mod.ausfall_text")}{" " + T("mod.ausfall_auch", module=namen(auch)) if auch else ""} '
-            f'<a href="/module">{T("mod.ausfall_link")}</a></p></div>')
+            f'<a href="/module">{T("mod.ausfall_link")}</a></p></div>') + module_umzug_karte()
 
 
 def module_ausfall_melden():
@@ -1168,7 +1197,7 @@ def seite_modul_neustart(text, ziel="/module"):
 route("GET", "/module", lambda a: seite_module(), "system")
 # Ein/Aus mit „system“; hochladen, bestätigen, entfernen (fremder Code) nur der Chef – jeweils mit Passwort
 for _p, _r in (("/module/schalten", "system"), ("/module/bestaetigen", CHEF), ("/module/entfernen", CHEF),
-               ("/module/hochladen", CHEF)):
+               ("/module/hochladen", CHEF), ("/module/umzug", CHEF), ("/module/umzug/vergessen", CHEF)):
     route("POST", _p, lambda a: module_post(a.handler, a.pfad, a.formular_alle, a.dateien), _r)
 
 
@@ -1191,6 +1220,14 @@ def module_post(handler, pfad, form, dateien):
             login_bestaetigen(handler.client_address[0], wert("login_passwort"))
             modul_entfernen(mid, wert("daten_loeschen") == "1")
             text = T("mod.entfernt", modul=mid)
+        elif pfad == "/module/umzug/vergessen":
+            module_umzug_vergessen()
+            return handler.senden(seite_module(T("mod.umzug_vergessen_ok")))
+        elif pfad == "/module/umzug":
+            login_bestaetigen(handler.client_address[0], wert("login_passwort"))
+            k = katalog_laden()
+            da = {m["id"] for m in k["module"]}     # was (noch) nicht im Katalog steht, bleibt auf der Karte
+            text = T("kat.installiert", module=", ".join(katalog_installieren([m for m in module_umzug_fehlend() if m in da], k)))
         elif pfad == "/module/hochladen":
             login_bestaetigen(handler.client_address[0], wert("login_passwort"))
             if not dateien:

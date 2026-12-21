@@ -21,6 +21,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 os.environ["FLORASPEC_DATEN"] = tempfile.mkdtemp(prefix="floraspec-steckdosen-")
 os.environ["FLORASPEC_BILDER"] = os.path.join(os.environ["FLORASPEC_DATEN"], "bilder")
 
+import modulquelle  # noqa: E402
+modulquelle.bereitstellen(os.environ["FLORASPEC_DATEN"])
 import floraspec as fs  # noqa: E402
 from fake_tuya import FakeTuya  # noqa: E402
 

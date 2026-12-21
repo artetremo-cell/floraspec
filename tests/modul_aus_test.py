@@ -24,12 +24,14 @@ HIER = Path(__file__).resolve().parent
 WURZEL = HIER.parent
 sys.path.insert(0, str(HIER))
 from systemtest import Browser, durchklicken, erreichbar, freier_port, warten  # noqa: E402
+import modulquelle  # noqa: E402
 
-KERN = sorted(p.parent.name for p in (WURZEL / "module").glob("*/modul.json")
-              if json.loads(p.read_text(encoding="utf-8")).get("bausteine"))
-BRAUCHT = {m: set(json.loads((WURZEL / "module" / m / "modul.json").read_text(encoding="utf-8")).get("braucht", {})) for m in KERN}
+# Kern-Module: das mitgelieferte Demo-Modul + die aus dem Katalog-Repo (seit 1.13, siehe modulquelle.py)
+ORDNER = {p.parent.name: p.parent for w in (WURZEL / "module", modulquelle.QUELLE) for p in w.glob("*/modul.json")}
+KERN = sorted(m for m, o in ORDNER.items() if json.loads((o / "modul.json").read_text(encoding="utf-8")).get("bausteine"))
+BRAUCHT = {m: set(json.loads((ORDNER[m] / "modul.json").read_text(encoding="utf-8")).get("braucht", {})) for m in KERN}
 PW = "Modul-Test #1"
-SCHLUESSEL = {k for f in [WURZEL / "sprachen" / "de.json", *(WURZEL / "module").glob("*/sprachen/de.json")]
+SCHLUESSEL = {k for f in [WURZEL / "sprachen" / "de.json", *(o / "sprachen" / "de.json" for o in ORDNER.values())] if f.is_file()
               for k in json.loads(f.read_text(encoding="utf-8")) if "." in k}
 
 
@@ -93,6 +95,7 @@ def fall(aus):
     (ordner / "klima.json").write_text(json.dumps({"eintraege": [
         {"id": f"k{i}", "zeit": z, "temp": 24.5, "rlf": 60, "pflanze": 0, "quelle": "manuell"} for i, z in enumerate(zeiten)]}))
     (ordner / "boden.json").write_text(json.dumps([{"zeit": z, "mv": 2000, "quelle": "kamera"} for z in zeiten]))
+    modulquelle.bereitstellen(daten)
     (daten / "daten" / "module.json").write_text(json.dumps({"module": {m: {"an": m not in aus} for m in KERN}}))
     ausgabe = daten / "ausgabe.txt"
     log = open(ausgabe, "w", encoding="utf-8")
@@ -196,8 +199,10 @@ def fall_kaputt():
     code, daten = (Path(tempfile.mkdtemp(prefix="floraspec-modul-kaputt-")) / n for n in ("code", "daten"))
     shutil.copytree(WURZEL, code, ignore=shutil.ignore_patterns(".git", "firmware", "docs", "daten", "__pycache__"))
     daten.mkdir()
-    (code / "module" / "telegram" / "Thumbs.db").write_bytes(b"x")     # legt Windows selbst an: darf nichts ausmachen
-    with open(code / "module" / "kamera" / "foto.py", "ab") as f:
+    installiert = daten / "daten" / "module_installiert"
+    modulquelle.bereitstellen(daten)
+    (installiert / "telegram" / "Thumbs.db").write_bytes(b"x")     # legt Windows selbst an: darf nichts ausmachen
+    with open(installiert / "kamera" / "foto.py", "ab") as f:
         f.write(b"# veraendert\n")
     port = freier_port()
     (daten / "config.json").write_text(json.dumps({"web_port": port, "kameras": [

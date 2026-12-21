@@ -411,12 +411,14 @@ Kamera-Firmware **floraspec-7** oder neuer (ältere Kameras per USB neu einbinde
 
 ### Module: an- und abschalten, was du brauchst
 
-FloraSpec besteht aus einem Grundprogramm (Pflanzen, Workspaces, Licht, Tagebuch, Kalender, Konten) und Modulen. Unter **⚙ Einstellungen → 🧩 Module** schaltest du jedes einzeln ab und wieder an; danach startet FloraSpec kurz neu. Deine Daten bleiben dabei erhalten.
+FloraSpec besteht aus einem Grundprogramm (Pflanzen, Workspaces, Licht, Tagebuch, Kalender, Konten, Demo-Galerie) und Modulen. Seit Version 1.13 lädst du nur noch das Grundprogramm herunter; alle Module (Kamera, Sensoren, Steckdosen, Smarthome, Displays, Telegram …) kommen aus dem **Modul-Katalog**. Unter **⚙ Einstellungen → 🧩 Module** schaltest du jedes einzeln ab und wieder an oder entfernst es; danach startet FloraSpec kurz neu. Deine Daten bleiben dabei erhalten.
 
-- **Einrichtungs-Assistent „Was hast du?“:** fragt beim ersten Start nach Kamera, Sensoren, Steckdosen usw. und schaltet die passenden Module ein. Er lässt sich auf der Module-Seite jederzeit wieder öffnen.
-- **Abhängigkeiten:** Freecam, Tracker, Beschneiden, Rauch/Flammen und Verbund brauchen das Kamera-Modul. Beim Ausschalten steht da, was mit ausfällt; beim Einschalten geht das Nötige mit an.
+- **Einrichtungs-Assistent „Was hast du?“:** fragt beim ersten Start nach Kamera, Sensoren, Steckdosen usw. und installiert die passenden Module aus dem Katalog (dafür einmal dein Passwort; braucht Internet). Er lässt sich auf der Module-Seite jederzeit wieder öffnen.
+- **Update von 1.12 oder älter:** Was du an Modulen benutzt hast, bleibt. Linux/Pi (Git) übernimmt sie ohne Internet aus dem alten Stand; unter Windows erscheint einmal die Karte **Module aus dem Katalog nachholen** – ein Klick mit Passwort, fertig.
+- **Ohne Internet:** Module als `.fsmod`-Datei von der [Katalog-Seite](https://github.com/floraspec-app/module/releases/latest) herunterladen und unter Module → **Hochladen** installieren.
+- **Abhängigkeiten:** Freecam, Tracker, Beschneiden, Rauch/Flammen und Verbund brauchen das Kamera-Modul. Beim Installieren aus dem Katalog kommt das Nötige mit; beim Ausschalten steht da, was mit ausfällt; beim Einschalten geht das Nötige mit an.
 - **Ohne Kamera-Modul** ist jeder Platz ein Durchgang ohne Kamera: Tagebuch, Klima und Kalender laufen weiter, alte Fotos und Messwerte bleiben.
-- **Modul-Katalog:** **Katalog laden** holt die Liste offizieller Zusatzmodule von GitHub – nur, wenn du drückst. FloraSpec prüft Signatur und Prüfsumme, Installieren braucht dein Passwort. Dort gibt es z. B. den **Gießplan** (merkt sich je Workspace, wann zuletzt gegossen wurde), und auch mitgelieferte Module lassen sich so einzeln aktualisieren.
+- **Modul-Katalog:** **Katalog laden** holt die Liste offizieller Zusatzmodule von GitHub – nur, wenn du drückst. FloraSpec prüft Signatur und Prüfsumme, Installieren braucht dein Passwort. Dort stehen alle offiziellen Module, z. B. auch der **Gießplan** (merkt sich je Workspace, wann zuletzt gegossen wurde); Updates einzelner Module kommen ebenfalls von dort.
 - **Fremde Module** laufen erst, wenn der Chef sie mit Passwort bestätigt hat. Installiere nur, wem du vertraust: Ein Modul kann alles, was FloraSpec kann.
 - Ist ein Modul beschädigt, steht oben auf jeder Seite ein roter Hinweis.
 

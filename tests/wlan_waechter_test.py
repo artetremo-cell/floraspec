@@ -20,6 +20,8 @@ D = Path(tempfile.mkdtemp(prefix="floraspec-waechter-"))
 os.environ["FLORASPEC_DATEN"] = str(D)
 os.environ["FLORASPEC_BILDER"] = str(D / "bilder")
 
+import modulquelle  # noqa: E402
+modulquelle.bereitstellen(os.environ["FLORASPEC_DATEN"])
 import floraspec as fs  # noqa: E402
 
 FEHLER = []
@@ -85,7 +87,7 @@ MELDUNGEN = []
 fs.desktop_meldung = lambda *a, **k: None
 fs.benachrichtigen_allgemein = lambda titel, text, art, workspace=None: MELDUNGEN.append((titel, text, art, workspace))
 
-fs.DATEN.mkdir(parents=True)
+fs.DATEN.mkdir(parents=True, exist_ok=True)
 (D / "config.json").write_text(json.dumps({"kameras": []}), encoding="utf-8")
 fs.sprachen_laden()
 fs.workspaces_umziehen()

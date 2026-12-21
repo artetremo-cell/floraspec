@@ -23,6 +23,8 @@ sys.path.insert(0, str(WURZEL))
 os.environ["FLORASPEC_DATEN"] = tempfile.mkdtemp(prefix="floraspec-smarthome-")
 os.environ["FLORASPEC_BILDER"] = os.path.join(os.environ["FLORASPEC_DATEN"], "bilder")
 
+import modulquelle  # noqa: E402
+modulquelle.bereitstellen(os.environ["FLORASPEC_DATEN"])
 import floraspec as fs  # noqa: E402
 from cryptography.hazmat.primitives import serialization  # noqa: E402
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey  # noqa: E402

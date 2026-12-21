@@ -19,6 +19,8 @@ sys.path.insert(0, str(WURZEL))
 os.environ["FLORASPEC_DATEN"] = tempfile.mkdtemp(prefix="floraspec-csp-")
 os.environ["FLORASPEC_BILDER"] = os.environ["FLORASPEC_DATEN"] + "/bilder"
 
+import modulquelle  # noqa: E402
+modulquelle.bereitstellen(os.environ["FLORASPEC_DATEN"])
 import floraspec as fs  # noqa: E402
 
 fehler = 0
@@ -30,8 +32,10 @@ def ok(bedingung, text):
     print(("✅ " if bedingung else "❌ ") + text)
 
 
-quellen = {f: f.read_text(encoding="utf-8") for ordner in ("bausteine", "module", "beispiele", "sprachen")
-           for f in (WURZEL / ordner).rglob("*") if f.suffix in (".py", ".json") and f.name != "signatur.json"}
+# Quelltext des Kerns + aller Module (die meisten liegen seit 1.13 im Katalog-Repo, siehe modulquelle.py)
+ORTE = [(WURZEL / o, o) for o in ("bausteine", "module", "beispiele", "sprachen")] + [(modulquelle.QUELLE, "katalog")]
+quellen = {f: f.read_text(encoding="utf-8") for wurzel, _ in ORTE
+           for f in wurzel.rglob("*") if f.suffix in (".py", ".json") and f.name != "signatur.json"}
 code = {}
 for f, text in quellen.items():      # Kommentarzeilen und die Erklärungen in Docstrings dürfen <script> erwähnen
     code[f] = "\n".join(z for z in text.split("\n") if not z.lstrip().startswith("#"))
@@ -40,7 +44,7 @@ ERLAUBT = {("bausteine/oberflaeche.py", "<script>"), ("bausteine/grundlagen.py",
            ("bausteine/module.py", "onclick="), ("bausteine/module.py", "<style>")}       # nur in Docstrings
 funde = []
 for f, text in code.items():
-    rel = f.relative_to(WURZEL).as_posix()
+    rel = next(f"{name}/{f.relative_to(w).as_posix()}" for w, name in ORTE if f.is_relative_to(w))
     for m in re.finditer(r"""<(?:script|style)>|\bon[a-z]{3,}=(?=\\?["'{])|javascript:""", text):
         wort = m.group(0).lstrip(" \n\"'\\")
         if (rel, wort) not in ERLAUBT:

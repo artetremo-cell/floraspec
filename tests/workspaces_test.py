@@ -18,6 +18,8 @@ D = Path(tempfile.mkdtemp(prefix="floraspec-workspaces-"))
 os.environ["FLORASPEC_DATEN"] = str(D)
 os.environ["FLORASPEC_BILDER"] = str(D / "bilder")
 
+import modulquelle  # noqa: E402
+modulquelle.bereitstellen(os.environ["FLORASPEC_DATEN"])
 import floraspec as fs  # noqa: E402
 
 FEHLER = []

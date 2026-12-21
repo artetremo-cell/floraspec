@@ -29,7 +29,7 @@ def eintrag(pfad, basis):
     with zipfile.ZipFile(io.BytesIO(daten)) as z:
         m = json.loads(z.read("modul.json"))
     return {"id": m["id"], "version": m["version"], "api": m.get("api", "1.0"), "name": m.get("name", m["id"]),
-            "beschreibung": m.get("beschreibung", ""), "autor": m.get("autor", ""), "pakete": m.get("pakete", []),
+            "beschreibung": m.get("beschreibung", ""), "autor": m.get("autor", ""), "pakete": m.get("pakete", []), "braucht": m.get("braucht", {}),
             "url": basis + Path(pfad).name, "sha256": hashlib.sha256(daten).hexdigest(), "groesse": len(daten)}
 
 

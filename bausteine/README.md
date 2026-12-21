@@ -32,7 +32,8 @@ Themen aufgeteilt:
 
 ## Kern-Module (seit Schritt 8 des modularen Umbaus)
 
-Fachliche Zusätze, die nicht jeder braucht, liegen nicht mehr hier, sondern als **Kern-Module** in `module/<id>/`:
+Fachliche Zusätze, die nicht jeder braucht, liegen nicht mehr hier, sondern als **Kern-Module** in `module/<id>/`
+(seit 1.13 nur noch `demo` im Hauptprojekt, alle anderen im Katalog-Repo `floraspec-module/module/<id>/`):
 `beschnitt`, `brand`, `demo`, `display`, `einbinden`, `freecam`, `kamera`, `sensoren`, `smarthome`, `steckdosen`, `telegram`, `tracker`, `verbund` (Tabelle unten).
 Ihr Code läuft genauso im gemeinsamen Namensraum (Liste `"bausteine"` in `modul.json`), aber nur, wenn das Modul an ist.
 Daraus folgen zwei Regeln für den Kern:
@@ -49,7 +50,7 @@ Einen Link auf „Neue Kamera“ immer mit `neue_kamera_ziel()` bauen.
 `tests/modul_aus_test.py` startet FloraSpec einmal ohne jedes einzelne Kern-Modul, ohne alle und mit allen und klickt in
 beiden Ansichten alle Seiten durch. Nach jeder Änderung an einem Modul oder an dessen Nahtstellen laufen lassen (~1 Min).
 
-Der Systemtest startet am Ende ohne alle Kern-Module neu, klickt alle Seiten durch und macht ein Foto – so fällt auf, wenn der
+Der Systemtest startet am Ende ohne alle Kern-Module neu, klickt alle Seiten durch und drückt „Foto jetzt“ (ohne Kamera-Modul: kein Foto, kein Fehler) – so fällt auf, wenn der
 Kern doch noch einen Namen eines Moduls braucht.
 
 ### Haken (`haken_anmelden(name, fn)`, `haken(name, …)` in `einhaengen.py`)
@@ -84,6 +85,7 @@ Weitere Einhängepunkte für Kern-Module: `kamera_faden_anmelden(name, fn)` (Fad
 
 - `python3 tests/systemtest.py` und `LANG=en_US.UTF-8 python3 tests/systemtest.py --sprache en`
 - `python3 tests/regression_test.py`: Fehler, die es schon einmal gab (schnell, ohne Webserver).
+- `python3 tests/katalog_test.py`: neue Installation nur mit Demo, Assistent und Katalog installieren mit Abhängigkeiten, Umzug von 1.12 (~1 Min).
 - `python3 tests/module_test.py`: Modulverwaltung (Signatur, Hochladen, Bestätigen, Lader, Kern-Module, Einrichtungs-Assistent, Katalog, FAQ der Module), ~2 Min.
 - `python3 tests/modul_aus_test.py [modul …]`: jedes Kern-Modul einzeln aus, alle aus, alle an.
 - `python3 tests/beispielmodul_test.py`: Beispielmodul `beispiele/giessplan` läuft mit der aktuellen Schnittstelle (~5 s).
@@ -107,7 +109,7 @@ Weitere Einhängepunkte für Kern-Module: `kamera_faden_anmelden(name, fn)` (Fad
 | `ed25519.py` | Ed25519-Signaturen prüfen (RFC 8032), rein in Python; nimmt `cryptography`, wenn vorhanden – für signierte Module | 100 |
 | `modulpaket.py` | Inhalt eines Moduls für die Signatur (sortierte Dateiliste mit SHA-256), Dateinamen prüfen, Versionen vergleichen – gleiche Rechnung in FloraSpec und `werkzeuge/modul_packen.py` | 90 |
 
-## Kern-Module (`module/<id>/`)
+## Kern-Module (`module/<id>/` im Katalog-Repo, `demo` hier)
 
 | Modul | Inhalt | braucht | Zeilen |
 |---|---|---|---|

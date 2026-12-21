@@ -26,6 +26,8 @@ D = Path(tempfile.mkdtemp(prefix="floraspec-module-"))
 os.environ["FLORASPEC_DATEN"] = str(D)
 os.environ["FLORASPEC_BILDER"] = str(D / "bilder")
 
+import modulquelle  # noqa: E402
+modulquelle.bereitstellen(os.environ["FLORASPEC_DATEN"])
 import floraspec as fs  # noqa: E402
 from floraspec_kern import modulpaket  # noqa: E402
 from systemtest import Browser, erreichbar, freier_port, warten  # noqa: E402
@@ -241,6 +243,7 @@ port = freier_port()
 (daten / "config.json").write_text(json.dumps({"web_port": port, "kameras": [
     {"id": "kamera-1", "name": "Testkamera", "kamera_url": "http://127.0.0.1:9", "benachrichtigen": False,
      "grow_laeuft": True, "pflanzen": [{"name": "A"}]}]}), encoding="utf-8")
+modulquelle.bereitstellen(daten)            # wie aus dem Katalog installiert (seit 1.13 nicht mehr mitgeliefert)
 umgebung = dict(os.environ, PYTHONIOENCODING="utf-8", LC_ALL="de_DE.UTF-8",   # geprüft werden deutsche Texte, auch auf englischen Rechnern
                 FLORASPEC_DATEN=str(daten), FLORASPEC_BILDER=str(daten / "bilder"),
                 FLORASPEC_MODUL_EINRICHTEN_S="3",          # hängendes Modul nach 3 s abschalten

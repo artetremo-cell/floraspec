@@ -791,6 +791,9 @@ def main():
         daten = Path(tempfile.mkdtemp(prefix="floraspec-test-"))
         umgebung["FLORASPEC_DATEN"] = str(daten)
         umgebung["FLORASPEC_BILDER"] = str(daten / "bilder")     # Tagesfotos nicht in den echten Bilder-Ordner
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import modulquelle                  # seit 1.13 kommen die Module aus dem Katalog: wie installiert bereitlegen
+        modulquelle.bereitstellen(daten)
     daten.mkdir(parents=True, exist_ok=True)
     roh = json.loads((daten / "config.json").read_text(encoding="utf-8")) if (daten / "config.json").exists() else {}
     roh.update(web_port=port)
@@ -2409,10 +2412,13 @@ def main():
         b.post("/floraspec_dienst", {"aktion": "beenden", "login_passwort": "falsch"})
         time.sleep(3)
         ok(erreichbar(port), "Beenden mit falschem Passwort abgelehnt")
-        # Kern-Module (module/<id> mit "bausteine") alle aus: Neustart über den Knopf, dann muss FloraSpec ohne sie laufen
-        kern_module = sorted(f.parent.name for f in (Path(args.floraspec).parent / "module").glob("*/modul.json")
-                             if json.loads(f.read_text(encoding="utf-8")).get("bausteine"))
-        (daten / "module.json").write_text(json.dumps({"module": {m: {"an": False} for m in kern_module}}), encoding="utf-8")
+        # Kern-Module (mit "bausteine"; mitgeliefert oder installiert) alle aus: Neustart über den Knopf, dann muss FloraSpec ohne sie laufen
+        kern_module = sorted({f.parent.name for w in (Path(args.floraspec).parent / "module", daten / "daten" / "module_installiert")
+                              for f in w.glob("*/modul.json") if json.loads(f.read_text(encoding="utf-8")).get("bausteine")})
+        modul_zustand = daten / "daten" / "module.json"
+        zustand_vorher = modul_zustand.read_bytes() if modul_zustand.exists() else None
+        modul_zustand.write_text(json.dumps({"module": {m: {"an": False} for m in kern_module}, "umzug": {"fehlend": []}}),
+                                 encoding="utf-8")
         log_vorher = len(protokoll.read_text(encoding="utf-8", errors="replace"))
         vorher = starts()
         code, _, t = b.post("/floraspec_dienst", {"aktion": "neustart", "login_passwort": pw})
@@ -2427,14 +2433,17 @@ def main():
             for pfad in ("/system", "/k/kamera-1/einstellungen", "/einfach/karten.json", "/suche.json", "/geraete"):
                 ok(bo.get(pfad)[0] == 200, f"ohne Kern-Module: GET {pfad}")
             zeilen_vorher = bo.get("/k/kamera-1/daten.csv")[2].count(b"\n")
-            bo.post("/k/kamera-1/jetzt", {})
-            ok(warten(lambda: bo.get("/k/kamera-1/daten.csv")[2].count(b"\n") > zeilen_vorher, 90, 1),
-               "ohne Kern-Module: Foto gemacht und gemessen")
-            time.sleep(3)
+            code_jetzt = bo.post("/k/kamera-1/jetzt", {})[0]       # Fotos macht das Kamera-Modul – ohne es: nichts, aber kein Fehler
+            time.sleep(8)
+            ok(code_jetzt in (200, 404) and bo.get("/k/kamera-1/daten.csv")[2].count(b"\n") == zeilen_vorher,
+               f"ohne Kern-Module: „Foto jetzt“ macht kein Foto und keinen Fehler ({code_jetzt})")
             neu_im_log = protokoll.read_text(encoding="utf-8", errors="replace")[log_vorher:]
             fehler_zeilen = [z for z in neu_im_log.splitlines() if re.search(r"NameError|Traceback|Fehler (im|in|auf|bei|beim)", z)]
             ok(not fehler_zeilen, f"ohne Kern-Module: keine Fehler im Protokoll {fehler_zeilen[:5] or ''}")
-            (daten / "module.json").unlink()
+            if zustand_vorher is None:
+                modul_zustand.unlink()
+            else:
+                modul_zustand.write_bytes(zustand_vorher)
         code, _, t = b.post("/floraspec_dienst", {"aktion": "beenden", "login_passwort": pw})
         ok(code == 200 and warten(lambda: not erreichbar(port) and proc.poll() is not None, 90, 1)
            and proc.returncode == 0, f"Knopf „FloraSpec beenden“ (Exit-Code {proc.returncode})")

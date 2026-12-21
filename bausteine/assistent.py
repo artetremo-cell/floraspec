@@ -4,8 +4,10 @@
 #
 # Ein Paket ist nur ein Name für mehrere Module: Jedes Modul sagt in modul.json ("pakete"), zu welchen Paketen es gehört.
 # Der Assistent erscheint einmal nach dem Anlegen des Chef-Kontos (neue Installation) und jederzeit über Einstellungen →
-# Module. Er zwingt nichts: „Später“ lässt alles, wie es ist (ab Werk sind alle mitgelieferten Module an). Wer Pakete
-# abwählt, schaltet deren Module aus – das Grundprogramm (Pflanzen, Workspaces, Licht, Tagebuch, Kalender, Konten) bleibt immer.
+# Module. Er zwingt nichts: „Später“ lässt alles, wie es ist. Seit 1.13 bringt FloraSpec außer dem Demo-Modul keine
+# Module mehr mit: Ein gewähltes Paket, von dem noch nichts installiert ist, holt der Assistent aus dem Katalog (GitHub,
+# nur auf Knopfdruck, mit Passwort des Chefs). Wer Pakete abwählt, schaltet deren Module aus – das Grundprogramm
+# (Pflanzen, Workspaces, Licht, Tagebuch, Kalender, Konten) bleibt immer.
 # Braucht ein gewähltes Modul ein anderes (Brand → Kamera), bleibt bzw. geht das andere mit an.
 # Danach zeigt er die nächsten Schritte: feste aus dem Kern und die, die Module mit fs.assistent_schritt() anmelden.
 
@@ -30,6 +32,13 @@ def paket_module(pid):
     """ids aller gefundenen Module (an oder aus), die zu diesem Paket gehören – ohne fremde, unbestätigte."""
     return sorted(mid for mid, e in MODULE.items() if e["steckbrief"] and pid in (e["steckbrief"].get("pakete") or [])
                   and e["status"] != "bestaetigen")
+
+
+def paket_katalog(pid, k=None):
+    """ids der Module dieses Pakets, die nur im Katalog stehen (noch nicht installiert, passen zu diesem FloraSpec)."""
+    k = k or katalog_gemerkt() or {}
+    return sorted(m["id"] for m in k.get("module", []) if pid in m["pakete"] and m["id"] not in MODULE
+                  and katalog_zustand(m) == "verfuegbar")
 
 
 def _gewaehlt(mid):
@@ -100,9 +109,12 @@ def pakete_waehlen(gewaehlt):
 def _paket_karte(pid, symbol):
     e = html.escape
     mids = paket_module(pid)
+    k = katalog_gemerkt() or {}
+    neu = {m["id"]: m for m in k.get("module", []) if m["id"] in paket_katalog(pid, k)}
+    namen = ", ".join([e(_mehrsprachig(MODULE[m]["steckbrief"].get("name"), m)) for m in mids]
+                      + [e(_mehrsprachig(m["name"], mid)) + " ⬇" for mid, m in sorted(neu.items())])
     if not mids:
-        return ""
-    namen = ", ".join(e(_mehrsprachig(MODULE[m]["steckbrief"].get("name"), m)) for m in mids)
+        namen = namen or T("assistent.aus_katalog")
     braucht = ", ".join(e(modul_name(m)) for m in paket_braucht(pid))
     braucht = f' · {T("assistent.braucht", module=braucht)}' if braucht else ""
     return (f'<label class="karte" style="display:block;cursor:pointer;margin:10px 0">'
@@ -119,6 +131,9 @@ def seite_assistent(meldung="", fehler=False):
               f'<p class="klein">{T("assistent.grundprogramm")}</p></div>'
               + (meldung_html(meldung, fehler) if meldung else "")
               + f'<form method="post" action="/assistent">{karten}'
+              f'<div class="karte"><p class="klein" style="margin-top:0">⬇ {T("assistent.katalog_hinweis")}</p>'
+              f'<label>{T("usb.login_passwort")}</label><input type="password" name="login_passwort" '
+              f'autocomplete="current-password" style="max-width:320px"></div>'
               f'<p style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><button name="aktion" value="fertig">✅ {T("assistent.weiter")}</button>'
               f'<button name="aktion" value="spaeter" class="zweit" formnovalidate>{T("assistent.spaeter")}</button>'
               f'<a href="/module">🧩 {T("assistent.einzeln")}</a></p></form>')
@@ -155,7 +170,20 @@ def _assistent_post(a):
         assistent_merken()
         return Umleitung("/")
     gewaehlt = {p for p in a.formular_alle.get("paket", []) if p in dict(PAKETE)}
-    geaendert = pakete_waehlen(gewaehlt)
+    installiert = []
+    fehlt = [pid for pid in sorted(gewaehlt) if not paket_module(pid)]   # davon ist noch nichts installiert
+    if fehlt:
+        try:
+            if not ist_chef():
+                raise ModulFehler(T("assistent.nur_chef"))
+            login_bestaetigen(a.handler.client_address[0], a.wert("login_passwort"))
+            k = katalog_laden()
+            mids = sorted({m for pid in fehlt for m in paket_katalog(pid, k)})
+            if mids:
+                installiert = katalog_installieren(mids, k)
+        except (ModulFehler, ValueError, OSError) as ex:
+            return seite_assistent(T("assistent.f_katalog", fehler=str(ex)), True)
+    geaendert = pakete_waehlen(gewaehlt) + installiert
     assistent_merken()
     if not geaendert:
         return Umleitung("/assistent/fertig")

@@ -158,7 +158,9 @@ melden; nach einer Durchsicht wird es gegengezeichnet („geprüft“) und aufge
 
 ## 7. Kern-Module (nur für das FloraSpec-Projekt)
 
-Die mitgelieferten Module `brand`, `demo`, `beschnitt`, `tracker`, `display`, `steckdosen` und `smarthome` sind
-**Kern-Module**: offiziell signiert, mit `"bausteine"` in `modul.json`, und ihr Code läuft direkt im Namensraum von
-FloraSpec (wie früher als Baustein). Das ist nur für offizielle Module erlaubt; fremde Module mit `"bausteine"` lädt
-FloraSpec nicht. Details: `module/README.md` und `bausteine/README.md`.
+Die offiziellen Module `kamera`, `sensoren`, `beschnitt`, `tracker`, `brand`, `display`, `steckdosen`, `smarthome`,
+`telegram`, `freecam`, `einbinden`, `verbund` und das mitgelieferte `demo` sind **Kern-Module**: offiziell signiert,
+mit `"bausteine"` in `modul.json`, und ihr Code läuft direkt im Namensraum von FloraSpec (wie früher als Baustein).
+Das ist nur für offizielle Module erlaubt; fremde Module mit `"bausteine"` lädt FloraSpec nicht. Seit 1.13 liegt ihr
+Quelltext im Katalog-Repo [`floraspec-app/module`](https://github.com/floraspec-app/module) (`module/<id>/`), im
+Hauptprojekt nur noch `module/demo/`. Details: `module/README.md` und `bausteine/README.md`.
